@@ -6,6 +6,7 @@ import sys
 
 base, candidate, out = map(lambda s: Path(s).resolve(), sys.argv[1:4])
 out.mkdir()
+expect_same = "--same-code" in sys.argv[4:]
 rng = random.Random(2301)
 def i64(x):
     return ((x + 2**63) % 2**64) - 2**63
@@ -59,5 +60,5 @@ for name, content, exp in [('positive',positive,expected),('negative',negative, 
             exp=stdout
         assert stdout==exp, (name,i,next((j for j,(x,y) in enumerate(zip(stdout,exp)) if x!=y), None))
         bins.append(b.read_bytes())
-    assert (bins[0]==bins[1]) == (name=='negative')
+    assert (bins[0]==bins[1]) == (expect_same or name=='negative')
 print(f'PASS {len(expected)} i64 oracle rows per compiler; fallback-only ELF byte-identical')

@@ -8513,7 +8513,7 @@ fn cg_word_leaf_expr(out: *ArrayList[Instr], n: *Node, params: ArrayList[Param],
     return 0;
 }
 
-fn cg_plan_word_body(plan: *ArrayList[Instr], f: FnDecl, cg: *Cg) i32 {
+fn cg_word_body_shape(f: FnDecl, cg: *Cg) i32 {
     if (cg.*.safety_checked!=0 || cg.*.sanitize_memory!=0 || cg.*.v2_edition!=0 || f.is_extern!=0 || f.is_pub!=0 ||
         f.annots.len!=0 || f.caps!=0 || f.cap_names.len!=0 || f.tparams.len!=0 ||
         cg_is_clos_name(f.name)==1 || f.params.len<1 || f.params.len>6 ||
@@ -8527,6 +8527,16 @@ fn cg_plan_word_body(plan: *ArrayList[Instr], f: FnDecl, cg: *Cg) i32 {
         i=i+1;
     }
     switch (get[*Node](f.body,0).*) {
+        .ret => |r| { return (r.has_expr==1) as i32; }
+        else => { return 0; }
+    }
+    return 0;
+}
+
+// The allocation and expression search happen only after the cheap proof
+// above. Both the standalone and inline path share the same admission rule.
+fn cg_plan_word_body(plan: *ArrayList[Instr], f: FnDecl) i32 {
+    switch (get[*Node](f.body,0).*) {
         .ret => |r| {
             if(r.has_expr!=1){return 0;}
             let fuel:i32=48;
@@ -8538,8 +8548,9 @@ fn cg_plan_word_body(plan: *ArrayList[Instr], f: FnDecl, cg: *Cg) i32 {
 }
 
 fn cg_word_leaf(out: *ArrayList[Instr], f: FnDecl, lbl: i32, cg: *Cg) i32 {
+    if(cg_word_body_shape(f,cg)==0){return 0;}
     let plan:ArrayList[Instr]=make[Instr](48);
-    let ok:i32=cg_plan_word_body(&plan,f,cg);
+    let ok:i32=cg_plan_word_body(&plan,f);
     if(ok==1) {
         push[Instr](out,i_label(lbl));
         let i:i32=0;
@@ -8559,9 +8570,9 @@ fn cg_inline_word_plan(out:*ArrayList[Instr],name:[]u8,n:i32,cg:*Cg)i32{
     if(hit<=0){return 0;}
     switch(get[*Node](cg.*.decls,hit-1).*) {
         .fn_decl => |f| {
-            if(f.params.len!=n){return 0;}
+            if(f.params.len!=n||cg_word_body_shape(f,cg)==0){return 0;}
             let plan:ArrayList[Instr]=make[Instr](48);
-            let ok:i32=cg_plan_word_body(&plan,f,cg);
+            let ok:i32=cg_plan_word_body(&plan,f);
             if(ok==0||plan.len>28||plan.len>cg.*.word_inline_fuel){
                 free[Instr](&plan);return 0;
             }
