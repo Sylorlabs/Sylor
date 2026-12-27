@@ -1,0 +1,109 @@
+// Concatenated with the existing checked kernels by contract_check.py.
+// This closed input is a data-only transition contract, not arbitrary Zag code.
+fn checked_row(row:i64,input:i64) i64 {
+    if(row<0||row>3){return 0;}
+    let next:i64=row&1;
+    let count:i64=row/2;
+    if(next==input&&count==0){return 1;}
+    if(next!=input&&count==1){return 1;}
+    return 0;
+}
+
+fn checked_plan(table:*i64,n:i64,observer:i64,request:i64) i64 {
+    if(n<1||n>16||observer<0||observer>1||request<0||request>2){return -1;}
+    // Unwritten slots are symbol 0; its transfer must be the identity.
+    if(table[0]!=0||table[1]!=1){return -1;}
+    let toggle:i64=0;
+    let i:i64=0;
+    while(i<n){
+        let a:i64=table[2*i];let b:i64=table[2*i+1];
+        if(checked_row(a,0)==0||checked_row(b,1)==0){return -1;}
+        if((a&1)==1&&(b&1)==0){toggle=1;}
+        i=i+1;
+    }
+    if(observer==1||request==0){return 0;}
+    if(request==1&&toggle==0){return 1;}
+    return 2;
+}
+
+fn contract_run(words:*i64,table:*i64) i32 {
+    if(exact_io(0,words as i64,32)==0){return 2;}
+    let n:i64=words[0];let observer:i64=words[1];
+    let request:i64=words[2];let width:i64=words[3];
+    if(n<1||n>16||width<1||width>1024){return 3;}
+    if(exact_io(0,table as i64,n*16)==0){return 2;}
+    let plan:i64=checked_plan(table,n,observer,request);
+    if(plan<0){return 3;}
+    let bytes:i64=8192;
+    if(plan==1){bytes=272;}
+    if(plan==2){bytes=32768;}
+    let rep:*i64=_zag_malloc(bytes) as *i64;
+    if(rep==null as *i64){return 7;}
+    let i:i64=0;
+    if(plan==1){while(i<34){rep[i]=0;i=i+1;}}
+    else if(plan==2){
+        while(i<1024){
+            rep[(1024+i)*2]=0;rep[(1024+i)*2+1]=1;i=i+1;
+        }
+        i=1023;
+        while(i>0){rebuild(rep,i);i=i-1;}
+    }else{while(i<width){rep[i]=0;i=i+1;}}
+    words[0]=plan;
+    let rc:i32=0;
+    if(exact_io(1,words as i64,8)==0){rc=6;}
+    while(rc==0){
+        if(exact_io(0,words as i64,32)==0){rc=2;break;}
+        if(words[0]==0){break;}
+        if(words[0]==1){
+            let idx:i64=words[1];let symbol:i64=words[2];
+            if(idx<0||idx>=width||symbol<0||symbol>=n){rc=4;break;}
+            let a:i64=table[2*symbol];let b:i64=table[2*symbol+1];
+            if(plan==1){
+                let cls:i64=-1;
+                if((a&1)==(b&1)){cls=a&1;}
+                edit_event(rep,idx,cls);
+            }else if(plan==2){
+                let node:i64=1024+idx;
+                if(rep[2*node]!=a||rep[2*node+1]!=b){
+                    rep[2*node]=a;rep[2*node+1]=b;
+                    node=node/2;
+                    while(node>0){rebuild(rep,node);node=node/2;}
+                }
+            }else{rep[idx]=symbol;}
+        }else if(words[0]==2){
+            let s:i64=words[3];
+            if(s<0||s>1){rc=4;break;}
+            let first:i64=-1;
+            if(plan==1){words[0]=query_event(rep,s);}
+            else if(plan==2){words[0]=rep[2+s];}
+            else{
+                let count:i64=0;
+                i=0;
+                while(i<width){
+                    let row:i64=table[2*rep[i]+s];
+                    let c:i64=row/2;
+                    if(c!=0&&first<0){first=i;}
+                    count=count+c;
+                    s=row&1;
+                    i=i+1;
+                }
+                words[0]=2*count+s;
+            }
+            let out_bytes:i64=8;
+            if(observer==1){words[1]=first;out_bytes=16;}
+            if(exact_io(1,words as i64,out_bytes)==0){rc=6;break;}
+        }else{rc=4;break;}
+    }
+    _zag_free(rep);
+    return rc;
+}
+
+fn main() i32 {
+    let words:*i64=_zag_malloc(32) as *i64;
+    let table:*i64=_zag_malloc(256) as *i64;
+    if(words==null as *i64||table==null as *i64){return 7;}
+    let rc:i32=contract_run(words,table);
+    _zag_free(table);
+    _zag_free(words);
+    return rc;
+}
