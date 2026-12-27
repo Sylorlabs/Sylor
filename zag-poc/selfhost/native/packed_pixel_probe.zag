@@ -2,10 +2,10 @@
 // AST recognition. Static physical register assignment intentionally avoids
 // generic vector width and regalloc passes across the mixed-width pack.
 @import("packed_byte_emit.zag")
-@import("packed_helper_plan.zag")
+@import("packed_stage_schedule.zag")
 @import("../v2_edition.zag")
 
-struct PPPlans { tone:ArrayList[PHStep], contrast:ArrayList[PHStep], custom:ArrayList[PHStep], use_source:i32 }
+struct PPPlans { tone:ArrayList[PHStep], contrast:ArrayList[PHStep], custom:ArrayList[PHStep], use_source:i32, ops:ArrayList[PPVectorOp], bank:ArrayList[i32] }
 fn pp_source_plan(out:*ArrayList[PHStep],decls:ArrayList[*Node],name:[]u8,arity:i32)i32{
     let i:i32=0;let count:i32=0;let admitted:i32=0;
     while(i<decls.len){
@@ -90,10 +90,20 @@ fn pp_emit(out:*ArrayList[u8], lab:*ArrayList[i32], defer:i32,plan:PPPlans) i32 
     let cursor:i32=R_R10(); let k:i32=R_R11();
     err=err+pp_scalar(out,lab.*,i_cmp_imm(blocks,0));
     err=err+pp_scalar(out,lab.*,i_je(3));
-    let c:i32=8;
-    while(c<=14){
-        err=err+vec_mem(out,2,1,0,111,VW_256(),c,constants,(c-8)*32);
-        c=c+1;
+    if(plan.use_source==2){
+        err=err+vec_mem(out,2,1,0,111,VW_256(),8,constants,0);
+        err=err+vec_mem(out,2,1,0,111,VW_256(),14,constants,192);
+        let j:i32=0;
+        while(j<plan.bank.len){
+            err=err+vec_mem(out,2,1,0,111,VW_256(),9+j,constants,(get[i32](plan.bank,j)+7)*32);
+            j=j+1;
+        }
+    }else{
+        let c:i32=8;
+        while(c<=14){
+            err=err+vec_mem(out,2,1,0,111,VW_256(),c,constants,(c-8)*32);
+            c=c+1;
+        }
     }
     set[i32](lab,0,out.*.len); // Full block loop.
     err=err+pp_scalar(out,lab.*,i_mov_rr(cursor,src));
@@ -108,7 +118,15 @@ fn pp_emit(out:*ArrayList[u8], lab:*ArrayList[i32], defer:i32,plan:PPPlans) i32 
     err=err+pp_scalar(out,lab.*,i_je(2));
     err=err+pp_vec(out,239,7,7,7); // k=0 for word lanes.
     set[i32](lab,1,out.*.len);
-    if(plan.use_source==1){
+    if(plan.use_source==2){
+        let j:i32=0;
+        while(j<plan.ops.len){
+            let e:PPVectorOp=get[PPVectorOp](plan.ops,j);
+            if(e.op==4){err=err+pp_vec(out,235,e.dst,e.lhs,e.rhs);}
+            else{err=err+pp_op(out,e.op,e.dst,e.lhs,e.rhs);}
+            j=j+1;
+        }
+    }else if(plan.use_source==1){
         // Read old channels for all three helpers before committing any.
         err=err+pp_stage(out,plan.tone,4,0,7,0);
         err=err+pp_stage(out,plan.contrast,5,1,0,0);
@@ -154,9 +172,16 @@ fn pp_emit(out:*ArrayList[u8], lab:*ArrayList[i32], defer:i32,plan:PPPlans) i32 
 fn main() i32 {
     let defer:i32=_zag_str_to_i64(_zag_arg(2)) as i32;
     if(defer!=0&&defer!=1){return 2;}
-    let plan:PPPlans=PPPlans{.tone=make[PHStep](32),.contrast=make[PHStep](32),.custom=make[PHStep](32),.use_source=0};
+    let plan:PPPlans=PPPlans{.tone=make[PHStep](32),.contrast=make[PHStep](32),.custom=make[PHStep](32),.use_source=0,.ops=make[PPVectorOp](32),.bank=make[i32](5)};
     let src:[]u8=_zag_arg(3);
     if(src.len>0&&pp_read_plans(src,&plan)==0){return 2;}
+    if(@strEq(_zag_arg(4),"regs")&&plan.use_source==1){
+        // Unfit candidate falls back to the same source-derived memory plan
+        // atomically: no partially built fast instructions can be emitted.
+        if(ps_stage(plan.tone,&plan.ops,&plan.bank,4,0,7,0)==1&&
+           ps_stage(plan.contrast,&plan.ops,&plan.bank,5,1,0,0)==1&&
+           ps_stage(plan.custom,&plan.ops,&plan.bank,6,2,1,3)==1){plan.use_source=2;}
+    }
     let out:ArrayList[u8]=make[u8](1024);
     let labels:ArrayList[i32]=make[i32](4);
     let j:i32=0;
@@ -168,6 +193,7 @@ fn main() i32 {
     let rc:i32=_zag_write_file(_zag_arg(1),out.data[0..out.len]);
     free[u8](&out);
     free[i32](&labels);
+    free[PPVectorOp](&plan.ops);free[i32](&plan.bank);
     free[PHStep](&plan.tone);free[PHStep](&plan.contrast);free[PHStep](&plan.custom);
     return rc;
 }

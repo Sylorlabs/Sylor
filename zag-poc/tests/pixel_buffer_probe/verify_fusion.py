@@ -25,7 +25,21 @@ for tag, text in mutations.items():
 
 new=Path('alternate.zag')
 new.write_text(helpers.replace('v*9+bias','v*5-bias+3').replace('v*v+base*3+17','base*v+23'))
-subprocess.run([emit,'alternate.bin','0',new],check=True,timeout=15)
+subprocess.run([emit,'alternate.bin','0',new,'regs'],check=True,timeout=15)
+# Too many literals or too many simultaneously live scratch registers
+# must discard the entire register plan, with the verified memory fallback.
+pressure_cases = {
+    'literal-pressure': helpers.replace('v*9+bias','v*9+bias+19'),
+    'scratch-pressure': helpers.replace('v*(r+7)-seed+131',
+                                        '((v+r)+(v+r))+((v+r)+(v+r))'),
+}
+for tag, text in pressure_cases.items():
+    pressure=Path(tag+'.zag')
+    pressure.write_text(text)
+    fast, slow=Path(tag+'.bin'), Path(tag+'-memory.bin')
+    subprocess.run([emit,fast,'0',pressure,'regs'],check=True,timeout=15)
+    subprocess.run([emit,slow,'0',pressure],check=True,timeout=15)
+    assert fast.read_bytes()==slow.read_bytes(),tag
 assert Path('alternate.bin').read_bytes()!=Path('source.bin').read_bytes()
 Path('alternate.s').write_text('''.section .note.GNU-stack,"",@progbits
 .text

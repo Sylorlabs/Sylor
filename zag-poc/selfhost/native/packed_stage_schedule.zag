@@ -1,0 +1,75 @@
+// A bounded three-operand schedule, not a global register allocator.
+// Parameters and literals are immutable register references. Only temporary
+// slots consumed by a tree node are reusable before the stage commits.
+@import("packed_helper_plan.zag")
+struct PPVectorOp { op:i32, dst:i32, lhs:i32, rhs:i32 }
+fn ps_literal(bank:*ArrayList[i32], v:i32) i32 {
+    if(v==1){return 8;}
+    if(v==255){return 14;}
+    let j:i32=0;
+    while(j<bank.*.len){
+        if(get[i32](bank.*,j)==v){return 9+j;}
+        j=j+1;
+    }
+    if(j>=5){return 0-1;}
+    push[i32](bank,v);
+    return 9+j;
+}
+fn ps_ref_live(refs:ArrayList[i32],reg:i32)i32{
+    let i:i32=0;
+    while(i<refs.len){
+        if(get[i32](refs,i)==reg){return 1;}
+        i=i+1;
+    }
+    return 0;
+}
+fn ps_stage(steps:ArrayList[PHStep], out:*ArrayList[PPVectorOp], bank:*ArrayList[i32], result:i32,a:i32,b:i32,c:i32) i32 {
+    if(steps.len==0||result<4||result>6){return 0;}
+    let refs:ArrayList[i32]=make[i32](8);
+    let i:i32=0;
+    while(i<8){push[i32](&refs,0-1);i=i+1;}
+    i=0;
+    let ok:i32=1;
+    while(i<steps.len&&ok==1){
+        let e:PHStep=get[PHStep](steps,i);
+        if(e.dst<3||e.dst>7){ok=0;}
+        else if(e.op==4){
+            let r:i32=0-1;
+            if(e.src==0){r=a;}
+            if(e.src==1){r=b;}
+            if(e.src==2){r=c;}
+            if(r<0||r>7){ok=0;}
+            else{set[i32](&refs,e.dst,r);}
+        }else if(e.op==5){
+            let r:i32=ps_literal(bank,e.src);
+            if(r<0){ok=0;}
+            else{set[i32](&refs,e.dst,r);}
+        }else if(e.op>=1&&e.op<=3&&e.src==e.dst+1&&e.src<8){
+            let lhs:i32=get[i32](refs,e.dst);
+            let rhs:i32=get[i32](refs,e.src);
+            if(lhs<0||rhs<0){ok=0;}
+            else {
+                // Only the two consumed operands end their lifetimes here.
+                set[i32](&refs,e.dst,0-1);set[i32](&refs,e.src,0-1);
+                let dst:i32=result;
+                if(i+1<steps.len){
+                    while(dst<=6&&ps_ref_live(refs,dst)==1){dst=dst+1;}
+                    if(dst>6){dst=15;}
+                }
+                if(ps_ref_live(refs,dst)==1){ok=0;}
+                else{
+                    push[PPVectorOp](out,PPVectorOp{.op=e.op,.dst=dst,.lhs=lhs,.rhs=rhs});
+                    set[i32](&refs,e.dst,dst);
+                }
+            }
+        }else{ok=0;}
+        i=i+1;
+    }
+    if(ok==1){
+        let r:i32=get[i32](refs,3);
+        if(r<0){ok=0;}
+        else if(r!=result){push[PPVectorOp](out,PPVectorOp{.op=4,.dst=result,.lhs=r,.rhs=r});}
+    }
+    free[i32](&refs);
+    return ok;
+}
