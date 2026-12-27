@@ -1,0 +1,20 @@
+fn main() i32 {
+    let buf:[]f32=zalloc(16384);
+    let j:i32=0;
+    while(j<33) {
+        let n:i32=16384-(j%11);
+        let freq:f32=(73+j*37) as f32;
+        renderBlock(buf,n,freq);
+        let size:i64=(n as i64)*8;
+        let pos:i64=0;
+        let base:i64=(&buf[0]) as i64;
+        while(pos<size){
+            let wrote:i64=_zag_raw_syscall(1,1,base+pos,size-pos,0,0,0);
+            if(wrote<=0){zfree(buf);return 1;}
+            pos=pos+wrote;
+        }
+        j=j+1;
+    }
+    zfree(buf);
+    return 0;
+}

@@ -1,0 +1,6 @@
+warning[A0107]: dead loop — condition uses `<`/`<=` but body decrements
+  --> driver.zag:21
+   = note: in function `main`: the loop variable decreases but the condition requires it to be lesser
+   = hint: fix the condition to `>`/`>=`, or fix the decrement to an increment
+znc: analyzer found 1 issue(s) (warnings above; use --analyze-strict to fail the build, --no-analyze to silence)
+znc: wrote native binary native (3260 bytes main, 0 external tools)
