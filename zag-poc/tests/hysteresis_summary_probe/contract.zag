@@ -10,7 +10,7 @@ fn checked_row(row:i64,input:i64) i64 {
 }
 
 fn checked_plan(table:*i64,n:i64,observer:i64,request:i64) i64 {
-    if(n<1||n>16||observer<0||observer>1||request<0||request>2){return -1;}
+    if(n<1||n>16||observer<0||observer>2||request<0||request>2){return -1;}
     // Unwritten slots are symbol 0; its transfer must be the identity.
     if(table[0]!=0||table[1]!=1){return -1;}
     let toggle:i64=0;
@@ -21,9 +21,28 @@ fn checked_plan(table:*i64,n:i64,observer:i64,request:i64) i64 {
         if((a&1)==1&&(b&1)==0){toggle=1;}
         i=i+1;
     }
-    if(observer==1||request==0){return 0;}
-    if(request==1&&toggle==0){return 1;}
+    if(request==0){return 0;}
+    if(observer==0&&request==1&&toggle==0){return 1;}
     return 2;
+}
+
+// rank is one-based; the root row is already needed for the aggregate.
+fn ranked_change(tree:*i64,initial:i64,rank:i64,root:i64) i64 {
+    if(rank<1||rank>root/2){return -1;}
+    let state:i64=initial;
+    let remaining:i64=rank;
+    let node:i64=1;
+    while(node<1024){
+        let left:i64=tree[4*node+state];
+        let count:i64=left/2;
+        if(remaining<=count){node=node*2;}
+        else{
+            remaining=remaining-count;
+            state=left&1;
+            node=node*2+1;
+        }
+    }
+    return node-1024;
 }
 
 fn contract_run(words:*i64,table:*i64) i32 {
@@ -73,16 +92,21 @@ fn contract_run(words:*i64,table:*i64) i32 {
         }else if(words[0]==2){
             let s:i64=words[3];
             if(s<0||s>1){rc=4;break;}
-            let first:i64=-1;
+            let where:i64=-1;
+            let rank:i64=1;
+            if(observer==2){rank=words[1];}
             if(plan==1){words[0]=query_event(rep,s);}
-            else if(plan==2){words[0]=rep[2+s];}
+            else if(plan==2){
+                words[0]=rep[2+s];
+                if(observer!=0){where=ranked_change(rep,s,rank,words[0]);}
+            }
             else{
                 let count:i64=0;
                 i=0;
                 while(i<width){
                     let row:i64=table[2*rep[i]+s];
                     let c:i64=row/2;
-                    if(c!=0&&first<0){first=i;}
+                    if(observer!=0&&c!=0&&count+c==rank){where=i;}
                     count=count+c;
                     s=row&1;
                     i=i+1;
@@ -90,7 +114,7 @@ fn contract_run(words:*i64,table:*i64) i32 {
                 words[0]=2*count+s;
             }
             let out_bytes:i64=8;
-            if(observer==1){words[1]=first;out_bytes=16;}
+            if(observer!=0){words[1]=where;out_bytes=16;}
             if(exact_io(1,words as i64,out_bytes)==0){rc=6;break;}
         }else{rc=4;break;}
     }
