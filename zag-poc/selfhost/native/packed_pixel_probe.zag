@@ -1,0 +1,95 @@
+// Focused experimental lowering of the known pure RGB prefix, not automatic
+// AST recognition. Static physical register assignment intentionally avoids
+// generic vector width and regalloc passes across the mixed-width pack.
+@import("packed_byte_emit.zag")
+
+fn pp_scalar(out:*ArrayList[u8], labels:ArrayList[i32], ins:Instr) i32 {
+    return encode_one(out,ins,labels,out.*.len);
+}
+fn pp_op(out:*ArrayList[u8],op:i32,d:i32,a:i32,b:i32) i32 {
+    return pbyte_binary(out,op,d,a,b);
+}
+fn pp_vec(out:*ArrayList[u8],opc:i32,d:i32,a:i32,b:i32) i32 {
+    return vec_op3_vex(out,1,1,0,opc,VW_256(),d,a,b);
+}
+
+// SysV args: dst, src, plane_stride, rounds, full_blocks, constants.
+// Caller qualifies AVX2, limits rounds to 0..64, supplies disjoint valid
+// planes and full_blocks <= stride/16. Scalar tail and held effect stay outside.
+fn pp_emit(out:*ArrayList[u8], lab:*ArrayList[i32], defer:i32) i32 {
+    let err:i32=0;
+    let dst:i32=R_RDI(); let src:i32=R_RSI(); let stride:i32=R_RDX();
+    let rounds:i32=R_RCX(); let blocks:i32=R_R8(); let constants:i32=R_R9();
+    let cursor:i32=R_R10(); let k:i32=R_R11();
+    err=err+pp_scalar(out,lab.*,i_cmp_imm(blocks,0));
+    err=err+pp_scalar(out,lab.*,i_je(3));
+    let c:i32=8;
+    while(c<=14){
+        err=err+vec_mem(out,2,1,0,111,VW_256(),c,constants,(c-8)*32);
+        c=c+1;
+    }
+    set[i32](lab,0,out.*.len); // Full block loop.
+    err=err+pp_scalar(out,lab.*,i_mov_rr(cursor,src));
+    let ch:i32=0;
+    while(ch<4){
+        err=err+pbyte_load16(out,ch,cursor,0);
+        if(ch<3){err=err+pp_scalar(out,lab.*,i_add(cursor,stride));}
+        ch=ch+1;
+    }
+    err=err+pp_scalar(out,lab.*,i_mov_rr(k,rounds));
+    err=err+pp_scalar(out,lab.*,i_cmp_imm(k,0));
+    err=err+pp_scalar(out,lab.*,i_je(2));
+    err=err+pp_vec(out,239,7,7,7); // k=0 for word lanes.
+    set[i32](lab,1,out.*.len);
+    err=err+pp_op(out,3,4,0,11);
+    err=err+pp_op(out,1,4,4,7); // rr=r*9+k
+    err=err+pp_op(out,3,5,1,1);
+    err=err+pp_op(out,3,15,0,9);
+    err=err+pp_op(out,1,5,5,15);
+    err=err+pp_op(out,1,5,5,12); // gg=g*g+r*3+17
+    err=err+pp_op(out,1,6,1,10);
+    err=err+pp_op(out,3,6,6,2);
+    err=err+pp_op(out,2,6,6,3);
+    err=err+pp_op(out,1,6,6,13); // bb=b*(g+7)-a+131
+    ch=0;
+    while(ch<3){
+        if(defer==1){err=err+pp_vec(out,235,ch,ch+4,ch+4);}
+        else{err=err+pp_vec(out,219,ch,ch+4,14);}
+        ch=ch+1;
+    }
+    err=err+pp_op(out,1,7,7,8);
+    err=err+pp_scalar(out,lab.*,i_sub_imm(k,1));
+    err=err+pp_scalar(out,lab.*,i_jne(1));
+    set[i32](lab,2,out.*.len); // Normalize+pack only observable bytes.
+    err=err+pp_scalar(out,lab.*,i_mov_rr(cursor,dst));
+    ch=0;
+    while(ch<4){
+        err=err+pbyte_low8_ordered(out,15,ch,15,14);
+        err=err+vec_mem(out,2,1,0,127,VW_128(),15,cursor,0);
+        if(ch<3){err=err+pp_scalar(out,lab.*,i_add(cursor,stride));}
+        ch=ch+1;
+    }
+    err=err+pp_scalar(out,lab.*,i_add_imm(src,16));
+    err=err+pp_scalar(out,lab.*,i_add_imm(dst,16));
+    err=err+pp_scalar(out,lab.*,i_sub_imm(blocks,1));
+    err=err+pp_scalar(out,lab.*,i_jne(0));
+    eb(out,197);eb(out,248);eb(out,119); // vzeroupper
+    set[i32](lab,3,out.*.len);
+    return err+pp_scalar(out,lab.*,i_ret());
+}
+fn main() i32 {
+    let defer:i32=_zag_str_to_i64(_zag_arg(2)) as i32;
+    if(defer!=0&&defer!=1){return 2;}
+    let out:ArrayList[u8]=make[u8](1024);
+    let labels:ArrayList[i32]=make[i32](4);
+    let j:i32=0;
+    while(j<4){push[i32](&labels,0);j=j+1;}
+    if(pp_emit(&out,&labels,defer)!=0){return 3;}
+    let byte_count:i32=out.len;
+    out.len=0;
+    if(pp_emit(&out,&labels,defer)!=0||out.len!=byte_count){return 4;}
+    let rc:i32=_zag_write_file(_zag_arg(1),out.data[0..out.len]);
+    free[u8](&out);
+    free[i32](&labels);
+    return rc;
+}

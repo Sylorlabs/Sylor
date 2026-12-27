@@ -5257,8 +5257,7 @@ fn znc_native_view(path:[]u8,source:[]u8,operation:[]u8)i32 {
     let view_native_derived:i32=0;
     let optimized:ArrayList[Instr]=optimize_freedom(allocated,znc_freedom_enabled(),&view_native_derived);
     free[Instr](&allocated);
-    let selected_instrs:ArrayList[Instr]=peephole(optimized);
-    free[Instr](&optimized);
+    let selected_instrs:ArrayList[Instr]=peephole_consume(&optimized);
     let bytes:ArrayList[u8]=encode(selected_instrs);
     let rendered:ArrayList[u8]=print_mlir(authority.module);
     _zag_print(rendered.data[0..rendered.len]);
@@ -6891,11 +6890,10 @@ fn znc_hot_patch(path: []u8) i32 {
     let hp_prog2: ArrayList[Instr] = regalloc(prog);
     let hp_native_derived: i32 = 0;
     let hp_prog3: ArrayList[Instr] = optimize_freedom(hp_prog2, znc_freedom_enabled(), &hp_native_derived);
-    let hp_opt: ArrayList[Instr] = peephole(hp_prog3);
+    let hp_opt: ArrayList[Instr] = peephole_consume(&hp_prog3);
     let code: ArrayList[u8] = encode(hp_opt);
     free[Instr](&prog);
     free[Instr](&hp_prog2);
-    free[Instr](&hp_prog3);
     free[Instr](&hp_opt);
 
     // Layout guard: an in-place swap is only safe if the code (and the absolute-
@@ -7689,8 +7687,7 @@ fn znc_driver(snapshot:[]u8,session:*EditSession) i32 {
             if (native_freedom_enabled == 1) { native_freedom_invoked = 1; }
             let prog3:ArrayList[Instr]=optimize_freedom_consume_stats(&prog2,native_freedom_enabled,&native_derived_count,&native_rejected_count);
             free[Instr](&prog2);
-            let opt:ArrayList[Instr]=peephole(prog3);
-            free[Instr](&prog3);
+            let opt:ArrayList[Instr]=peephole_consume(&prog3);
             free[u8](&code);
             code=encode(opt);free[Instr](&opt);
             cache_stored=foreground_cache_store(project_root,cache_key,code,data,cache_config.max_cache_bytes);
@@ -7730,8 +7727,7 @@ fn znc_driver(snapshot:[]u8,session:*EditSession) i32 {
         if (native_freedom_enabled == 1) { native_freedom_invoked = 1; }
         let prog3:ArrayList[Instr]=optimize_freedom_consume_stats(&prog2,native_freedom_enabled,&native_derived_count,&native_rejected_count);
         free[Instr](&prog2);
-        let opt:ArrayList[Instr]=peephole(prog3);
-        free[Instr](&prog3);
+        let opt:ArrayList[Instr]=peephole_consume(&prog3);
         free[u8](&code);
         if(x86_object_mode==1){let encoded:X86Encoded=encode_with_labels_mode(opt,driver_module_mode);code=encoded.text;object_labels=encoded.labels;object_relocs=encoded.relocs;}else{code=encode(opt);}free[Instr](&opt);
     }

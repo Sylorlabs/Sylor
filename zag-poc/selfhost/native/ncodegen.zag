@@ -474,6 +474,8 @@ struct Cg {
     globals: *ArrayList[GlobalSym], // explicit zero-initialized v2 scalar globals
     affine_loops: i32,
     affine_count: i32,
+    word_inline_decl: *map.StringMap[i32],
+    word_inline_fuel:i32,
 }
 
 // User globals occupy the unused tail of the writable BSS mapping.  This is
@@ -6589,6 +6591,50 @@ fn cg_emit_carrier_call(out: *ArrayList[Instr], slots: ArrayList[i32], nargs: i3
     push[Instr](out, i_push(R_RAX()));
 }
 
+// Stage only value-loads that neither observe side effects nor clobber an
+// earlier argument register. Unsupported calls keep the general spill path.
+fn cg_plan_int_arg(out: *ArrayList[Instr], arg: *Node, reg: i32, ty: []u8, env: *Env) i32 {
+    if (!@strEq(ty, "i64") && !@strEq(ty, "i32")) { return 0; }
+    switch (arg.*) {
+        .id => |x| {
+            let slot: i32 = cg_slot_find(env.*, x.name);
+            if (slot == cg_not_found() || !@strEq(cg_slot_type(env.*, x.name), ty)) { return 0; }
+            push[Instr](out, i_load(reg, R_RBP(), slot));
+            return 1;
+        }
+        .ilit => |x| {
+            if (!@strEq(ty,"i64") || cg_is_int_text(x.text) != 1) { return 0; }
+            push[Instr](out, i_mov_imm(reg, cg_parse_i64(x.text)));
+            return 1;
+        }
+        else => { return 0; }
+    }
+    return 0;
+}
+
+fn cg_direct_int_call(out: *ArrayList[Instr], c: Call, fname: []u8, lbl: i32, env: *Env, syms: ArrayList[FnSym], cg: *Cg) i32 {
+    let n: i32 = c.args.len;
+    if (n < 1 || n > 6 || c.targs.len > 0 || cg_dynamic_index(cg, fname) >= 0) { return 0; }
+    let rt: []u8 = cg_fn_ret(syms, fname);
+    if (!@strEq(rt, "i64") && !@strEq(rt, "i32")) { return 0; }
+    let plan: ArrayList[Instr] = make[Instr](n);
+    let i: i32 = 0;
+    while (i < n) {
+        let pt: []u8 = cg_fn_param_type(cg, fname, i);
+        if (cg_plan_int_arg(&plan, get[*Node](c.args,i), arg_reg(i), pt, env) == 0) {
+            free[Instr](&plan);
+            return 0;
+        }
+        i = i+1;
+    }
+    i=0;
+    while(i<n){push[Instr](out,get[Instr](plan,i));i=i+1;}
+    free[Instr](&plan);
+    if(cg_inline_word_plan(out,fname,n,cg)==0){push[Instr](out,i_call(lbl));}
+    push[Instr](out,i_push(R_RAX()));
+    return 1;
+}
+
 fn cg_lower_call(out: *ArrayList[Instr], c: Call, env: *Env, syms: ArrayList[FnSym], cg: *Cg) void {
     let nargs: i32 = len[*Node](c.args);
     // callee must be a plain Ident naming a known function or a print builtin
@@ -6965,6 +7011,9 @@ fn cg_lower_call(out: *ArrayList[Instr], c: Call, env: *Env, syms: ArrayList[FnS
         push[Instr](out, i_push(R_RAX()));
         return;
     }
+
+    // No writes to the output or frame until every argument is admitted.
+    if (cg_direct_int_call(out,c,fname,lbl,env,syms,cg)==1) { return; }
 
     // ── argument lowering, with by-value AGGREGATE copy ──────────────────────
     // Evaluate args left→right, each leaving an 8-byte value (the arg-register
@@ -8397,10 +8446,160 @@ fn cg_body_has_async_spawn(body: ArrayList[*Node]) i32 {
 }
 
 // ── per-function lowering ────────────────────────────────────────────────────
+// The three temporary registers are caller-saved and disjoint from the
+// six integer argument registers. No calls, spills, or effects in this lane.
+fn cg_word_leaf_reg(depth: i32) i32 {
+    if (depth == 0) { return R_RAX(); }
+    if (depth == 1) { return R_R10(); }
+    return R_R11();
+}
+
+fn cg_word_leaf_expr(out: *ArrayList[Instr], n: *Node, params: ArrayList[Param], slot: i32, fuel: *i32, need_typed: i32) i32 {
+    if (slot > 2 || fuel.* <= 0) { return 0; }
+    fuel.* = fuel.* - 1;
+    let dst: i32 = cg_word_leaf_reg(slot);
+    switch (n.*) {
+        .id => |x| {
+            let i:i32=0;
+            while (i < params.len) {
+                if (@strEq(get[Param](params,i).name,x.name)) {
+                    push[Instr](out,i_mov_rr(dst,arg_reg(i)));
+                    return 1;
+                }
+                i=i+1;
+            }
+            return 0;
+        }
+        .ilit => |x| {
+            if (need_typed == 1 || cg_is_int_text(x.text) != 1) { return 0; }
+            push[Instr](out,i_mov_imm(dst,cg_parse_i64(x.text)));
+            return 1;
+        }
+        .bin => |b| {
+            let op:i32=0;
+            if (@strEq(b.op,"+")) {op=1;}
+            if (@strEq(b.op,"-")) {op=2;}
+            if (@strEq(b.op,"*")) {op=3;}
+            if (@strEq(b.op,"&")) {op=4;}
+            if (op==0) { return 0; }
+            // An untyped literal on the left can give the old bridge a
+            // narrower width. Admit only a known i64 left spine.
+            if (cg_word_leaf_expr(out,b.l,params,slot,fuel,1)==0) { return 0; }
+            switch (b.r.*) {
+                .ilit => |x| {
+                    if (op!=3 && fuel.*>0 && cg_is_int_text(x.text)==1) {
+                        let value:i64=cg_parse_i64(x.text);
+                        if (value>=0-2147483648 && value<=2147483647) {
+                            fuel.*=fuel.*-1;
+                            if(op==1){push[Instr](out,i_add_imm(dst,value));}
+                            if(op==2){push[Instr](out,i_sub_imm(dst,value));}
+                            if(op==4){push[Instr](out,i_and_imm(dst,value));}
+                            return 1;
+                        }
+                    }
+                }
+                else => { }
+            }
+            if (cg_word_leaf_expr(out,b.r,params,slot+1,fuel,0)==0) { return 0; }
+            let rhs:i32=cg_word_leaf_reg(slot+1);
+            if (op==1){push[Instr](out,i_add(dst,rhs));}
+            if (op==2){push[Instr](out,i_sub(dst,rhs));}
+            if (op==3){push[Instr](out,i_imul(dst,rhs));}
+            if (op==4){push[Instr](out,i_and(dst,rhs));}
+            return 1;
+        }
+        else => { return 0; }
+    }
+    return 0;
+}
+
+fn cg_plan_word_body(plan: *ArrayList[Instr], f: FnDecl, cg: *Cg) i32 {
+    if (cg.*.safety_checked!=0 || cg.*.sanitize_memory!=0 || cg.*.v2_edition!=0 || f.is_extern!=0 || f.is_pub!=0 ||
+        f.annots.len!=0 || f.caps!=0 || f.cap_names.len!=0 || f.tparams.len!=0 ||
+        cg_is_clos_name(f.name)==1 || f.params.len<1 || f.params.len>6 ||
+        !@strEq(f.ret,"i64") || f.body.len!=1) { return 0; }
+    let i:i32=0;
+    while(i<f.params.len){
+        let p:Param=get[Param](f.params,i);
+        if(!@strEq(p.pty,"i64")){return 0;}
+        let j:i32=0;
+        while(j<i){if(@strEq(p.name,get[Param](f.params,j).name)){return 0;}j=j+1;}
+        i=i+1;
+    }
+    switch (get[*Node](f.body,0).*) {
+        .ret => |r| {
+            if(r.has_expr!=1){return 0;}
+            let fuel:i32=48;
+            return cg_word_leaf_expr(plan,r.expr,f.params,0,&fuel,1);
+        }
+        else => { return 0; }
+    }
+    return 0;
+}
+
+fn cg_word_leaf(out: *ArrayList[Instr], f: FnDecl, lbl: i32, cg: *Cg) i32 {
+    let plan:ArrayList[Instr]=make[Instr](48);
+    let ok:i32=cg_plan_word_body(&plan,f,cg);
+    if(ok==1) {
+        push[Instr](out,i_label(lbl));
+        let i:i32=0;
+        while(i<plan.len){push[Instr](out,get[Instr](plan,i));i=i+1;}
+        push[Instr](out,i_ret());
+    }
+    free[Instr](&plan);
+    return ok;
+}
+
+// Inline the very same bounded body emitted for this private symbol. The
+// argument path already committed its pure value loads in ABI registers.
+// All body registers are caller-saved; the return remains in RAX.
+fn cg_inline_word_plan(out:*ArrayList[Instr],name:[]u8,n:i32,cg:*Cg)i32{
+    if(cg.*.word_inline_fuel<=0){return 0;}
+    let hit:i32=map.get[i32](cg.*.word_inline_decl.*,name) orelse 0;
+    if(hit<=0){return 0;}
+    switch(get[*Node](cg.*.decls,hit-1).*) {
+        .fn_decl => |f| {
+            if(f.params.len!=n){return 0;}
+            let plan:ArrayList[Instr]=make[Instr](48);
+            let ok:i32=cg_plan_word_body(&plan,f,cg);
+            if(ok==0||plan.len>28||plan.len>cg.*.word_inline_fuel){
+                free[Instr](&plan);return 0;
+            }
+            cg.*.word_inline_fuel=cg.*.word_inline_fuel-plan.len;
+            let i:i32=0;
+            while(i<plan.len){push[Instr](out,get[Instr](plan,i));i=i+1;}
+            free[Instr](&plan);
+            return 1;
+        }
+        else => { return 0; }
+    }
+    return 0;
+}
+
+// An ambiguous symbol never supplies an inline body, even if one duplicate
+// happens to match the candidate's scalar profile.
+fn cg_build_inline_decl(decls:ArrayList[*Node],enabled:i32)map.StringMap[i32]{
+    let index:map.StringMap[i32]=map.make[i32](32);
+    if(enabled==0){return index;}
+    let i:i32=0;
+    while(i<decls.len){
+        switch(get[*Node](decls,i).*) {
+            .fn_decl => |f| {
+                if(map.has[i32](index,f.name)){map.put[i32](&index,f.name,0);}
+                else{map.put[i32](&index,f.name,i+1);}
+            }
+            else => { }
+        }
+        i=i+1;
+    }
+    return index;
+}
+
 fn cg_lower_fn(out: *ArrayList[Instr], f: FnDecl, lbl: i32, syms: ArrayList[FnSym], cg: *Cg) void {
     cg.*.cur_fn = f.name;
     cg.*.cur_fn_line = f.line;
     cg.*.cur_cap_names = f.cap_names;
+    if(cg_word_leaf(out,f,lbl,cg)==1){return;}
     // Estimate worst-case frame WORDS. Each param needs ONE word (a by-value
     // aggregate param holds the incoming POINTER, a scalar holds its value), plus
     // every distinct `let`/assign target sized by type (scalar 1, aggregate N),
@@ -12681,6 +12880,8 @@ fn lower_program_mode_cpu_affine(decls0in: ArrayList[*Node], errout: *i32, datao
     let rti: i32 = 0;
     while (rti < RT_COUNT()) { push[i32](&rt_used, 0); rti = rti + 1; }
     let globals: ArrayList[GlobalSym] = make[GlobalSym](8);
+    let inline_enabled:i32=(dynamic_mode==0&&object_mode==0&&v2_edition==0&&safety_checked==0&&sanitize_memory==0) as i32;
+    let word_inline_decl:map.StringMap[i32]=cg_build_inline_decl(decls,inline_enabled);
     let cg: Cg = Cg{
         .next = rt_base + RT_COUNT(),
         .err = top_err,
@@ -12722,6 +12923,8 @@ fn lower_program_mode_cpu_affine(decls0in: ArrayList[*Node], errout: *i32, datao
         .affine_loops=(affine_loops==1&&dynamic_mode==0&&object_mode==0&&
             safety_checked==0&&sanitize_memory==0&&v2_edition==0) as i32,
         .affine_count=0,
+        .word_inline_decl=&word_inline_decl,
+        .word_inline_fuel=192*inline_enabled,
     };
     cg_collect_globals(decls, &cg, &globals);
 
@@ -12742,6 +12945,7 @@ fn lower_program_mode_cpu_affine(decls0in: ArrayList[*Node], errout: *i32, datao
         push[Instr](&out, i_mov_imm(R_RDI(), 0));
         push[Instr](&out, i_mov_imm(R_RAX(), 60));
         push[Instr](&out, i_syscall());
+        map.free[i32](&word_inline_decl);
         cg_release_program_indexes(&syms,&rt_used,&dynamic_names);
         free[GlobalSym](&globals);
         free[*Node](&decls);
@@ -12820,6 +13024,7 @@ fn lower_program_mode_cpu_affine(decls0in: ArrayList[*Node], errout: *i32, datao
 
     errout.* = cg.err;
     affine_count.* = cg.affine_count;
+    map.free[i32](&word_inline_decl);
     cg_release_program_indexes(&syms,&rt_used,&dynamic_names);
     free[GlobalSym](&globals);
     free[*Node](&decls);

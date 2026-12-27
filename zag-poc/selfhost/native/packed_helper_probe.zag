@@ -1,0 +1,158 @@
+// Focused source-to-native proof: compile a private scalar byte helper into
+// a new 16-lane ABI. A caller must independently prove lane independence,
+// exactly 16 byte inputs per plane, disjoint output and qualified AVX2.
+@import("../parse.zag")
+@import("../v2_edition.zag")
+@import("packed_byte_emit.zag")
+
+struct PHStep { op:i32, dst:i32, src:i32 }
+fn ph_decimal(s:[]u8)i32{
+    if(s.len<1||s.len>3){return 0-1;}
+    let k:i32=0;let n:i32=0;
+    while(k<s.len){
+        let d:i32=(s[k] as i32)-48;
+        if(d<0||d>9){return 0-1;}
+        n=n*10+d;k=k+1;
+    }
+    if(n>255){return 0-1;}
+    return n;
+}
+
+// Return a conservative upper bound on abs(value), or -1 to reject.
+// No source-level machine integer overflow is possible in admitted trees.
+// The generated i16 operations may wrap; only their low byte is observed.
+fn ph_expr(out:*ArrayList[PHStep],n:*Node,params:ArrayList[Param],slot:i32,fuel:*i32)i64{
+    if(slot>=14||fuel.*<=0){return 0-1;}
+    fuel.*=fuel.*-1;
+    switch(n.*){
+        .id=>|x|{
+            let i:i32=0;
+            while(i<params.len){
+                if(@strEq(get[Param](params,i).name,x.name)){
+                    push[PHStep](out,PHStep{.op=4,.dst=slot,.src=i});
+                    return 255;
+                }
+                i=i+1;
+            }
+        }
+        .ilit=>|x|{
+            let value:i32=ph_decimal(x.text);
+            if(value<0){return 0-1;}
+            push[PHStep](out,PHStep{.op=5,.dst=slot,.src=value});
+            return value as i64;
+        }
+        .bin=>|b|{
+            let op:i32=0;
+            if(@strEq(b.op,"+")){op=1;}
+            if(@strEq(b.op,"-")){op=2;}
+            if(@strEq(b.op,"*")){op=3;}
+            if(op==0){return 0-1;}
+            let l:i64=ph_expr(out,b.l,params,slot,fuel);
+            if(l<0){return 0-1;}
+            let r:i64=ph_expr(out,b.r,params,slot+1,fuel);
+            if(r<0){return 0-1;}
+            let bound:i64=l+r;
+            if(op==3){bound=l*r;}
+            if(bound>2147483647){return 0-1;}
+            push[PHStep](out,PHStep{.op=op,.dst=slot,.src=slot+1});
+            return bound;
+        }
+        else=>{}
+    }
+    return 0-1;
+}
+fn ph_plan(out:*ArrayList[PHStep],f:FnDecl)i32{
+    if(f.is_pub!=0||f.is_extern!=0||f.annots.len!=0||f.caps!=0||
+       f.cap_names.len!=0||f.tparams.len!=0||f.ret_eff.len!=0||
+       f.params.len<1||f.params.len>3||f.body.len!=1||!@strEq(f.ret,"i64")){return 0;}
+    let i:i32=0;
+    while(i<f.params.len){
+        let p:Param=get[Param](f.params,i);
+        if(!@strEq(p.pty,"i64")||p.eff.len!=0||p.contract.len!=0||p.calign!=0){return 0;}
+        let j:i32=0;
+        while(j<i){
+            if(@strEq(p.name,get[Param](f.params,j).name)){return 0;}
+            j=j+1;
+        }
+        i=i+1;
+    }
+    switch(get[*Node](f.body,0).*){
+        .ret=>|ret|{
+            if(ret.has_expr!=1){return 0;}
+            switch(ret.expr.*){
+                .bin=>|mask|{
+                    if(!@strEq(mask.op,"&")){return 0;}
+                    switch(mask.r.*){
+                        .ilit=>|q|{
+                            if(ph_decimal(q.text)!=255){return 0;}
+                            let fuel:i32=31;
+                            if(ph_expr(out,mask.l,f.params,3,&fuel)>=0){return f.params.len;}
+                        }
+                        else=>{}
+                    }
+                }
+                else=>{}
+            }
+        }
+        else=>{}
+    }
+    return 0;
+}
+
+fn ph_emit(out:*ArrayList[u8],plan:ArrayList[PHStep],arity:i32)i32{
+    if(arity<1||arity>3){return 1;}
+    let lab:ArrayList[i32]=make[i32](1);
+    let err:i32=pbyte_load16(out,0,R_RSI(),0);
+    if(arity>=2){err=err+pbyte_load16(out,1,R_RDX(),0);}
+    if(arity>=3){err=err+pbyte_load16(out,2,R_RCX(),0);}
+    let j:i32=0;
+    while(j<=plan.len){
+        let s:PHStep=PHStep{.op=5,.dst=14,.src=255};
+        if(j<plan.len){s=get[PHStep](plan,j);}
+        if(s.op==4){
+            err=err+vec_op3_vex(out,1,1,0,235,VW_256(),s.dst,s.src,s.src);
+        }else if(s.op==5){
+            // Scratch scalar stack slot; the function makes no calls.
+            err=err+encode_one(out,i_mov_imm(R_RAX(),s.src as i64),lab,out.*.len);
+            err=err+encode_one(out,i_push(R_RAX()),lab,out.*.len);
+            err=err+vec_mem(out,1,2,0,121,VW_256(),s.dst,R_RSP(),0);
+            err=err+encode_one(out,i_pop(R_RAX()),lab,out.*.len);
+        }else{
+            err=err+pbyte_binary(out,s.op,s.dst,s.dst,s.src);
+        }
+        j=j+1;
+    }
+    err=err+pbyte_low8_ordered(out,15,3,15,14);
+    err=err+vec_mem(out,2,1,0,127,VW_128(),15,R_RDI(),0);
+    eb(out,197);eb(out,248);eb(out,119);eb(out,195);
+    free[i32](&lab);
+    return err;
+}
+fn main() i32{
+    let file:[]u8=_zag_arg(1);
+    if(!@strEq(v2_project_edition(file),"2026")){return 2;}
+    let src:[]u8=_zag_read_file(file);
+    if(src.len<1||src.len>8192){return 2;}
+    let unit:CompilationUnit=parse_compilation_unit_dir(src,v2_dir_of(file));
+    if(unit.profile!=ModuleProfile.strict||unit.modules.len!=1||unit.imports.len!=0){return 2;}
+    let plan:ArrayList[PHStep]=make[PHStep](32);
+    let arity:i32=0;let found:i32=0;let i:i32=0;
+    while(i<unit.decls.len){
+        switch(get[*Node](unit.decls,i).*){
+            .fn_decl=>|f|{
+                if(@strEq(f.name,_zag_arg(2))){
+                    found=found+1;
+                    arity=ph_plan(&plan,f);
+                }
+            }
+            else=>{}
+        }
+        i=i+1;
+    }
+    if(found!=1||arity==0){return 2;}
+    let code:ArrayList[u8]=make[u8](512);
+    if(ph_emit(&code,plan,arity)!=0){return 3;}
+    let rv:i32=_zag_write_file(_zag_arg(3),code.data[0..code.len]);
+    free[u8](&code);free[PHStep](&plan);
+    return rv;
+}

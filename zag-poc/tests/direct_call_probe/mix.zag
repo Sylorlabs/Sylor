@@ -1,0 +1,20 @@
+fn mix(a:i64,b:i64,c:i64,d:i64,e:i64,f:i64) i64 {
+    return (a*3+b*5+c*7+d*11+e*13+f*17) & 1048575;
+}
+fn run(n:i64, seed:i64) i64 {
+    let i:i64=0;
+    let a:i64=seed;
+    let b:i64=71;
+    let e:i64=109;
+    while(i<n){
+        let y:i64=mix(b,i,a,23,e,b);
+        b=a;
+        a=y;
+        i=i+1;
+    }
+    return a+b*17;
+}
+fn main() i32 {
+    _zag_println(_zag_i64_to_str(run(10000000,_zag_argc() as i64)));
+    return 0;
+}

@@ -1,0 +1,41 @@
+// Focused source to ELF proof; not a rebuilt ordinary compiler CLI.
+@import("ncodegen.zag")
+@import("regalloc.zag")
+@import("optimize.zag")
+@import("peephole.zag")
+@import("x86.zag")
+@import("elf.zag")
+
+fn pc_dir(path: []u8) []u8 {
+    let i:i32=path.len;
+    while(i>0){
+        i=i-1;
+        if(path[i]==47){return path[0..i];}
+    }
+    return ".";
+}
+
+fn main() i32 {
+    let file:[]u8=_zag_arg(1);
+    let src:[]u8=_zag_read_file(file);
+    if(src.len==0){return 1;}
+    let decls:ArrayList[*Node]=parse_program_dir(src,pc_dir(file));
+    let errors:i32=0;
+    let data:ArrayList[u8]=make[u8](16);
+    let raw:ArrayList[Instr]=lower_program(decls,&errors,&data);
+    if(errors!=0||raw.len==0){return 2;}
+    let allocated:ArrayList[Instr]=regalloc(raw);
+    free[Instr](&raw);
+    let derived:i32=0;
+    let optimized:ArrayList[Instr]=optimize_freedom_consume(&allocated,1,&derived);
+    let selected:ArrayList[Instr]=make[Instr](1);
+    free[Instr](&selected);
+    if(@strEq(_zag_arg(3),"owned")) {selected=peephole_consume(&optimized);}
+    else {selected=peephole(optimized);free[Instr](&optimized);}
+    let encoded:ArrayList[u8]=encode(selected);
+    free[Instr](&selected);
+    if(encoded.len==0){return 3;}
+    let out:i32=write_elf_exec_data(_zag_arg(2),encoded,0,data);
+    free[u8](&encoded);free[u8](&data);
+    return out;
+}

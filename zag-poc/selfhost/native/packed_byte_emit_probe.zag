@@ -1,0 +1,31 @@
+@import("packed_byte_emit.zag")
+
+// Emits a leaf with SysV args (dst, lhs, rhs, mask255).
+// High vector registers deliberately exercise all register extensions.
+fn main() i32 {
+    let bytes:ArrayList[u8]=make[u8](64);
+    let op:i32=_zag_str_to_i64(_zag_arg(2)) as i32;
+    if(pbyte_load16(&bytes,16,R_RSI(),0)!=1){return 11;}
+    if(pbyte_binary(&bytes,99,10,11,12)!=1){return 12;}
+    if(pbyte_binary(&bytes,2,10,11,16)!=1){return 13;}
+    if(pbyte_low8_ordered(&bytes,10,11,11,15)!=1){return 14;}
+    if(pbyte_low8_ordered(&bytes,10,11,12,11)!=1){return 15;}
+    if(bytes.len!=0){return 16;}
+    if(pbyte_load16(&bytes,11,R_RSI(),0)!=0){return 17;}
+    if(pbyte_load16(&bytes,13,R_RDX(),0)!=0){return 18;}
+    if(vec_mem(&bytes,2,1,0,111,VW_256(),15,R_RCX(),0)!=0){return 19;}
+    if(op==4){
+        // (a*b + a - b)*b, with no intermediate masks.
+        if(pbyte_binary(&bytes,3,12,11,13)!=0){return 20;}
+        if(pbyte_binary(&bytes,1,12,12,11)!=0){return 20;}
+        if(pbyte_binary(&bytes,2,12,12,13)!=0){return 20;}
+        if(pbyte_binary(&bytes,3,12,12,13)!=0){return 20;}
+    }else if(pbyte_binary(&bytes,op,12,11,13)!=0){return 20;}
+    if(pbyte_low8_ordered(&bytes,14,12,14,15)!=0){return 21;}
+    if(vec_mem(&bytes,2,1,0,127,VW_128(),14,R_RDI(),0)!=0){return 22;}
+    eb(&bytes,197);eb(&bytes,248);eb(&bytes,119); // vzeroupper at ABI boundary
+    eb(&bytes,195); // ret
+    let rc:i32=_zag_write_file(_zag_arg(1),bytes.data[0..bytes.len]);
+    free[u8](&bytes);
+    return rc;
+}

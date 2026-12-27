@@ -1,0 +1,14 @@
+struct Pair { x:i64, y:i64 }
+fn pair(a:i64) Pair { return Pair{.x=a,.y=17}; }
+fn load(p:Pair, t:i64) i64 { return p.x+p.y+t; }
+fn wide(a:i64,b:i64,c:i64,d:i64,e:i64,f:i64,g:i64) i64 {return a+b+c+d+e+f+g;}
+fn word(a:i64,b:i64) i64 {let result:i64=a*7+b; return result;}
+fn small(a:i32) i32 { return a*2; }
+fn main() i32 {
+    let a:i64=19;
+    _zag_println(_zag_i64_to_str(load(pair(a),5)));
+    _zag_println(_zag_i64_to_str(wide(a,a,a,a,a,a,a)));
+    _zag_println(_zag_i64_to_str(word(a+4,3)));
+    _zag_println(_zag_i64_to_str(small(123) as i64));
+    return 0;
+}

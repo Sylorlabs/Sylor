@@ -1,0 +1,124 @@
+@import("peephole.zag")
+@import("x86.zag")
+@import("elf.zag")
+
+fn pc_fill(n: i32) ArrayList[Instr] {
+    let a: ArrayList[Instr] = make[Instr](10*n+22);
+    push[Instr](&a, i_call(1));
+    push[Instr](&a, i_mov_imm(R_RAX(), 60));
+    push[Instr](&a, i_syscall());
+    push[Instr](&a, i_label(1));
+    push[Instr](&a, i_push(R_RBP()));
+    push[Instr](&a, i_mov_rr(R_RBP(),R_RSP()));
+    push[Instr](&a, i_sub_imm(R_RSP(),32));
+    let i: i32 = 0;
+    while (i<n) {
+        // Flag-live conditional with both paths preserving the stack.
+        let label: i32 = i+2;
+        push[Instr](&a, i_label(label));
+        push[Instr](&a, i_mov_imm(R_RCX(), i as i64));
+        push[Instr](&a, i_mov_rr(R_RCX(), R_RCX()));
+        push[Instr](&a, i_push(R_RDX()));
+        push[Instr](&a, i_pop(R_RDX()));
+        push[Instr](&a, i_store(R_RBP(), 0-8, R_RCX()));
+        push[Instr](&a, i_load(R_RDX(), R_RBP(), 0-8));
+        push[Instr](&a, i_cmp(R_RDX(), R_RCX()));
+        push[Instr](&a, i_jne(n+3));
+        push[Instr](&a, i_jmp(label+1));
+        i=i+1;
+    }
+    push[Instr](&a, i_label(n+2));
+    push[Instr](&a, i_mov_imm(R_RDI(), 42));
+    push[Instr](&a, i_mov_rr(R_RSP(), R_RBP()));
+    push[Instr](&a, i_pop(R_RBP()));
+    push[Instr](&a, i_ret());
+    push[Instr](&a, i_label(n+3));
+    push[Instr](&a, i_mov_imm(R_RDI(), 43));
+    push[Instr](&a, i_mov_rr(R_RSP(), R_RBP()));
+    push[Instr](&a, i_pop(R_RBP()));
+    push[Instr](&a, i_ret());
+    return a;
+}
+
+// Repeated small straight-line blocks with no eligible peephole rewrite.
+fn pc_flat() ArrayList[Instr] {
+    let n: i32 = 500000;
+    let a: ArrayList[Instr] = make[Instr](3*n);
+    let i: i32 = 0;
+    while (i<n) {
+        push[Instr](&a, i_label(i));
+        push[Instr](&a, i_mov_imm(R_RAX(),17));
+        push[Instr](&a, i_add(R_RAX(),R_RCX()));
+        i=i+1;
+    }
+    return a;
+}
+
+fn pc_same(a: ArrayList[Instr], b: ArrayList[Instr]) i32 {
+    if (a.len != b.len) { return 0; }
+    let i:i32=0;
+    while(i<a.len) {
+        let x:Instr=get[Instr](a,i);
+        let y:Instr=get[Instr](b,i);
+        if(x.kind!=y.kind || x.dst!=y.dst || x.src!=y.src || x.imm!=y.imm || x.disp!=y.disp || x.lbl!=y.lbl){return 0;}
+        i=i+1;
+    }
+    return 1;
+}
+
+fn pc_trace(a: ArrayList[Instr]) i64 {
+    let i:i32=0;let s:i64=17;
+    while(i<a.len){let x:Instr=get[Instr](a,i);s=s+x.imm+31*(x.lbl as i64)+7*(x.kind as i64)+(x.disp as i64);i=i+1;}
+    return s;
+}
+
+fn pc_gate(n: i32) i32 {
+    let a:ArrayList[Instr]=pc_fill(n);
+    let b:ArrayList[Instr]=pc_fill(n);
+    let original:ArrayList[Instr]=pc_fill(n);
+    let want:ArrayList[Instr]=peephole(a);
+    let got:ArrayList[Instr]=peephole_consume(&b);
+    let ok:i32=1;
+    if(b.len!=0||b.cap!=0||b.data!=null as *Instr){ok=0;}
+    if(pc_same(a,original)==0||pc_same(want,got)==0){ok=0;}
+    if(n>0&&got.len>=a.len){ok=0;}
+    free[Instr](&a);free[Instr](&original);free[Instr](&b);free[Instr](&want);free[Instr](&got);
+    return ok;
+}
+
+fn main() i32 {
+    let mode:[]u8=_zag_arg(1);
+    if(@strEq(mode,"gate")) {
+        let i:i32=0;
+        while(i<64){if(pc_gate(i)==0){return 2;}i=i+1;}
+        let empty:ArrayList[Instr]=make[Instr](8);
+        let fin:ArrayList[Instr]=peephole_consume(&empty);
+        if(fin.len!=0||empty.cap!=0||empty.len!=0||empty.data!=null as *Instr){return 3;}
+        free[Instr](&fin);
+        _zag_println("PASS consuming peephole parity: 65 streams");
+        return 0;
+    }
+    let blocks:i32=37;
+    let dest:[]u8=_zag_arg(2);
+    if(dest.len==0){blocks=150000;}
+    let flat:i32=0;
+    if(@strEq(mode,"borrow-flat")||@strEq(mode,"owned-flat")){flat=1;}
+    let a:ArrayList[Instr]=make[Instr](1);
+    free[Instr](&a);
+    if(flat==1){a=pc_flat();}else{a=pc_fill(blocks);}
+    let selected:ArrayList[Instr]=make[Instr](1);
+    free[Instr](&selected);
+    if(@strEq(mode,"owned")||@strEq(mode,"owned-flat")) {selected=peephole_consume(&a);}
+    else {selected=peephole(a);free[Instr](&a);}
+    if(flat==1&&selected.len!=1500000){return 4;}
+    _zag_println(_zag_i64_to_str(selected.len as i64));
+    _zag_println(_zag_i64_to_str(pc_trace(selected)));
+    if(dest.len>0){
+        let text:ArrayList[u8]=encode(selected);
+        let rc:i32=write_elf_exec(dest,text,0);
+        free[u8](&text);free[Instr](&selected);
+        return rc;
+    }
+    free[Instr](&selected);
+    return 0;
+}

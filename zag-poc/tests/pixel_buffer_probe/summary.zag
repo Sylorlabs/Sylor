@@ -1,0 +1,68 @@
+@import("../../std/list.zag")
+fn main() i32 {
+    let input:[]u8=_zag_read_file(_zag_arg(1));
+    let size:i32=input.len;
+    let n:i32=size/4;
+    let rounds:i64=_zag_str_to_i64(_zag_arg(3));
+    let held:i64=_zag_str_to_i64(_zag_arg(4));
+    if(size<0||size%4!=0||rounds<0||rounds>64||(held!=0&&held!=1)){return 2;}
+    let output:ArrayList[u8]=make[u8](size+1);
+    output.len=size;
+    // Each table key is the original (r,g), not a version or a hash.
+    // A fixed rounds value applies to the entire batch.
+    let table:ArrayList[u8]=make[u8](327681);
+    table.len=327680;
+    let key:i32=0;
+    while(key<65536){
+        let r:i64=(key/256) as i64;
+        let g:i64=(key%256) as i64;
+        let mul:i64=1;
+        let alpha_mul:i64=0;
+        let bias:i64=0;
+        let k:i64=0;
+        while(k<rounds){
+            let factor:i64=g+7;
+            mul=(mul*factor)&255;
+            alpha_mul=(alpha_mul*factor-1)&255;
+            bias=(bias*factor+131)&255;
+            let rr:i64=(r*9+k)&255;
+            g=(g*g+r*3+17)&255;
+            r=rr;
+            k=k+1;
+        }
+        let off:i32=key*5;
+        table.data[off]=r as u8;
+        table.data[off+1]=g as u8;
+        table.data[off+2]=mul as u8;
+        table.data[off+3]=alpha_mul as u8;
+        table.data[off+4]=bias as u8;
+        key=key+1;
+    }
+    let i:i32=0;
+    while(i<n){
+        let r:i64=input[i] as i64;
+        let g:i64=input[n+i] as i64;
+        let b:i64=input[2*n+i] as i64;
+        let alpha:i64=input[3*n+i] as i64;
+        let off:i32=((r*256+g)*5) as i32;
+        r=table.data[off] as i64;
+        g=table.data[off+1] as i64;
+        b=(b*(table.data[off+2] as i64)+alpha*(table.data[off+3] as i64)+(table.data[off+4] as i64))&255;
+        if(held==1){
+            let q:i64=r+2*g;
+            if(q>255){q=255;}
+            r=q;
+            if(b>=128){b=b/2+17;}
+        }
+        output.data[i]=r as u8;
+        output.data[n+i]=g as u8;
+        output.data[2*n+i]=b as u8;
+        output.data[3*n+i]=alpha as u8;
+        i=i+1;
+    }
+    let rc:i32=_zag_write_file(_zag_arg(2),output.data[0..size]);
+    free[u8](&table);
+    free[u8](&output);
+    _zag_str_free(input);
+    return rc;
+}

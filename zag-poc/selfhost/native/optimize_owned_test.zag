@@ -1,0 +1,74 @@
+@import("optimize.zag")
+
+fn dce_test_case(size: i32, mode: i32) i32 {
+    let a: ArrayList[Instr] = make[Instr](size + 9);
+    let i: i32 = 0;
+    while (i < size) {
+        let d: i32 = (i / 5) % 16;
+        let s: i32 = (i * 7 + 1) % 16;
+        let k: i32 = K_MOV_IMM();
+        if (mode == 2) { k = K_LABEL(); }
+        if (mode == 1) {
+            let v: i32 = ((i % 43) * (i % 43)) % 13;
+            if (v == 1) { k = K_MOV_RR(); }
+            if (v == 2) { k = K_CMP_RR(); }
+            if (v == 3) { k = K_LABEL(); }
+            if (v == 4) { k = K_CALL(); }
+            if (v == 5) { k = K_MOVSXD(); }
+            if (v == 6) { k = K_ZEXT32(); }
+            if (v == 7) { k = K_STORE(); }
+            if (v == 8) { k = K_LOAD(); }
+            if (v == 9) { k = K_RET(); }
+            if (v == 10) { k = K_SYSCALL(); }
+        }
+        push[Instr](&a, Instr{.kind=k,.dst=d,.src=s,.imm=(i as i64)*170017,.disp=3-i,.lbl=i+7});
+        i = i + 1;
+    }
+    let ref: ArrayList[Instr] = opt_dce(a);
+    let base: *Instr = a.data;
+    let cap0: i32 = a.cap;
+    opt_dce_owned(&a);
+    let ok: i32 = 1;
+    if (a.data != base || a.cap != cap0 || a.len != ref.len) { ok = 0; }
+    i = 0;
+    while (i < a.len && i < ref.len) {
+        let x: Instr = get[Instr](a, i);
+        let y: Instr = get[Instr](ref, i);
+        if (x.kind != y.kind || x.src != y.src || x.dst != y.dst
+            || x.imm != y.imm || x.disp != y.disp || x.lbl != y.lbl) { ok = 0; }
+        i = i + 1;
+    }
+    free[Instr](&a);
+    free[Instr](&ref);
+    return ok;
+}
+
+fn main() i32 {
+    let a: ArrayList[Instr] = make[Instr](8);
+    push[Instr](&a, i_mov_imm(R_RAX(), 101));
+    push[Instr](&a, i_mov_imm(R_RAX(), 303));
+    push[Instr](&a, i_label(8));
+    push[Instr](&a, i_mov_imm(R_RAX(), 505));
+    push[Instr](&a, i_mov_rr(R_RDX(), R_RAX()));
+    push[Instr](&a, i_mov_imm(R_RAX(), 707));
+    push[Instr](&a, i_ret());
+    opt_dce_owned(&a);
+    if (a.len != 6) { return 1; }
+    if (get[Instr](a,0).imm != 303 || get[Instr](a,1).lbl != 8 || get[Instr](a,2).imm != 505
+        || get[Instr](a,3).dst != R_RDX() || get[Instr](a,4).imm != 707 || get[Instr](a,5).kind != K_RET()) {
+        return 2;
+    }
+    free[Instr](&a);
+    let mode: i32 = 0;
+    while (mode < 3) {
+        let n: i32 = 0;
+        while (n < 96) {
+            if (dce_test_case(n, mode) == 0) { return 3; }
+            n = n + 1;
+        }
+        if (dce_test_case(18497, mode) == 0) { return 4; }
+        mode = mode + 1;
+    }
+    _zag_println("PASS 291 native DCE parity cases and independent golden");
+    return 0;
+}

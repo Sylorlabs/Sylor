@@ -1,0 +1,29 @@
+// Fixed-point packed RGB grade plus held-out custom tonal curve.
+// Both passes retain 8-bit channels and use the same input stream.
+fn tone(v:i64, bias:i64) i64 {return (v*9+bias)&255;}
+fn contrast(v:i64, base:i64) i64 {return (v*v+base*3+17)&255;}
+fn custom(v:i64, r:i64, seed:i64) i64 {return (v*(r+7)-seed+131)&255;}
+fn main() i32 {
+    let seed:i64=_zag_argc() as i64;
+    let i:i64=0;
+    let s:i64=seed;
+    let total:i64=0;
+    while(i<250000){
+        s=(s*25173+13849)&65535;
+        let r:i64=s&255;
+        let g:i64=(s/256)&255;
+        let b:i64=(r*g+seed)&255;
+        let k:i64=0;
+        while(k<12){
+            let rr:i64=tone(r,k);
+            let gg:i64=contrast(g,r);
+            let bb:i64=custom(b,g,seed);
+            r=rr;g=gg;b=bb;
+            k=k+1;
+        }
+        total=total+r*65536+g*256+b;
+        i=i+1;
+    }
+    _zag_println(_zag_i64_to_str(total));
+    return 0;
+}

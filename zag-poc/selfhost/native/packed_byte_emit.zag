@@ -1,0 +1,37 @@
+// Experimental physical-register emitters, not optimizer Instr kinds.
+// Caller must prove AVX2 is enabled and each load/store spans 16 valid bytes.
+// This keeps mixed XMM/YMM width and scratch registers out of generic
+// width promotion/regalloc until a use-def model covers this sequence.
+@import("x86.zag")
+fn pbyte_phys16(r:i32) i32 { return (r>=0&&r<16) as i32; }
+
+fn pbyte_load16(buf:*ArrayList[u8], dst:i32, base:i32, disp:i32) i32 {
+    // VPMOVZXBW ymm,[m128]: single read of 16 bytes, sixteen u16 lanes.
+    if(pbyte_phys16(dst)==0||pbyte_phys16(base)==0){return 1;}
+    return vec_mem(buf,1,2,0,48,VW_256(),dst,base,disp);
+}
+
+fn pbyte_binary(buf:*ArrayList[u8], op:i32, dst:i32, lhs:i32, rhs:i32) i32 {
+    if(pbyte_phys16(dst)==0||pbyte_phys16(lhs)==0||pbyte_phys16(rhs)==0){return 1;}
+    let opcode:i32=0;
+    if(op==1){opcode=253;}       // VPADDW
+    else if(op==2){opcode=249;}  // VPSUBW
+    else if(op==3){opcode=213;}  // VPMULLW
+    else{return 1;}
+    return vec_op3_vex(buf,1,1,0,opcode,VW_256(),dst,lhs,rhs);
+}
+
+// Leaves the ordered low byte of each u16 lane in a 128-bit destination.
+// mask255 is a YMM register containing 0x00ff in every word lane.
+// work is destructively updated. scratch must not alias work (would zero
+// the low half before packing), but can be the final dst.
+fn pbyte_low8_ordered(buf:*ArrayList[u8], dst:i32, work:i32, scratch:i32, mask255:i32) i32 {
+    if(pbyte_phys16(dst)==0||pbyte_phys16(work)==0||pbyte_phys16(scratch)==0||
+       pbyte_phys16(mask255)==0||scratch==work||work==mask255){return 1;}
+    vex3_op3_at(buf,1,1,0,VW_256(),219,work,work,mask255); // VPAND
+    // VEXTRACTI128: ModRM.reg is source YMM, r/m is destination XMM.
+    vex3_op3_ib_at(buf,1,3,0,VW_256(),57,1,work,0,scratch);
+    // VPACKUSWB xmm,xmm,xmm; normalized inputs are already in range.
+    vex3_op3_at(buf,1,1,0,VW_128(),103,dst,work,scratch);
+    return 0;
+}

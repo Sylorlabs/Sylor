@@ -1,0 +1,16 @@
+fn pure(a:i64,b:i64) i64 { return (a*7+b*3)&65535; }
+fn mark(x:i64) i64 { _zag_println("mark"); return x*5; }
+fn nested(a:i64,b:i64,c:i64) i64 {
+    return (a*11+pure(b,c))-(mark(b)+pure(c,a));
+}
+fn with_slots(a:i64,b:i64,c:i64) i64 {
+    let old:i64=a*31-c;
+    let after:i64=pure(b,c)+mark(c);
+    return old*7+after+pure(a,b);
+}
+fn main() i32 {
+    let a:i64=13; let b:i64=0-9; let c:i64=257;
+    _zag_println(_zag_i64_to_str(nested(a,b,c)));
+    _zag_println(_zag_i64_to_str(with_slots(a,b,c)));
+    return 0;
+}

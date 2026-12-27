@@ -821,10 +821,23 @@ fn ph_bb_pass(prog: ArrayList[Instr], changed: *i32) ArrayList[Instr] {
 
 // ── public entry: apply local + basic-block passes to a FIXPOINT ─────────────
 fn peephole(prog: ArrayList[Instr]) ArrayList[Instr] {
+    return ph_fixpoint(prog, 0);
+}
+
+// The caller transfers the instruction storage, not just the descriptor.
+// Detach before the first pass; release the original before the basic-block
+// pass allocates its output. Instr has no per-element ownership.
+fn peephole_consume(prog: *ArrayList[Instr]) ArrayList[Instr] {
+    let owned: ArrayList[Instr] = prog.*;
+    prog.*.data = null as *Instr;
+    prog.*.len = 0;
+    prog.*.cap = 0;
+    return ph_fixpoint(owned, 1);
+}
+
+fn ph_fixpoint(prog: ArrayList[Instr], owns_input: i32) ArrayList[Instr] {
     let cur: ArrayList[Instr] = prog;
-    // `prog` is borrowed (optimizer tests inspect it after this call), while
-    // every later `cur` was allocated by ph_pass/ph_bb_pass and reclaimed.
-    let owns_cur: i32 = 0;
+    let owns_cur: i32 = owns_input;
     let going: i32 = 1;
     while (going == 1) {
         let changed: i32 = 0;

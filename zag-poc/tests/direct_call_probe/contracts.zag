@@ -1,0 +1,21 @@
+struct Pair{ x:i64, y:i64 }
+fn pair(a:i64) Pair { return Pair{.x=a,.y=17}; }
+fn pair_sum(p:Pair) i64 { return p.x+p.y; }
+fn eleven(a:i64,b:i64,c:i64,d:i64,e:i64,f:i64,g:i64) i64 {
+    return a+2*b+3*c+4*d+5*e+6*f+7*g;
+}
+fn order(a:i32,b:i32,c:i32) i32 { return a*13+b*7+c*3; }
+fn word(a:i64,b:i64) i64 {return a*7+b;}
+fn main() i32 {
+    let a:i32=0-2147483647;
+    let b:i32=6;
+    let d:i64=0-41;
+    let e:i64=9;
+    // Exact locals and repeats; compound and nested calls use the existing path.
+    _zag_println(_zag_i64_to_str(order(a,b,a) as i64));
+    _zag_println(_zag_i64_to_str(word(d,e)+word(e,d+4)));
+    _zag_println(_zag_i64_to_str(word(word(d,e),e)));
+    _zag_println(_zag_i64_to_str(eleven(d,e,1,2,3,4,5)));
+    _zag_println(_zag_i64_to_str(pair_sum(pair(d))));
+    return 0;
+}

@@ -100,11 +100,32 @@ echo "   generated planner: $bootstrap_daemon_output"
 bootstrap_tmp=$(mktemp -d "${TMPDIR:-/tmp}/zag-bootstrap.XXXXXX")
 bootstrap_active_pid=""
 bootstrap_active_pgid=""
-bootstrap_cleanup() {
+bootstrap_active_unit=""
+bootstrap_stage_number=0
+bootstrap_stop_stage() {
+    if [ -n "$bootstrap_active_unit" ]; then
+        # The compiler is a systemd child, not a launcher descendant.
+        systemctl --user stop "$bootstrap_active_unit" 2>/dev/null || true
+    fi
     if [ -n "$bootstrap_active_pid" ]; then
-        zag_terminate_process_tree "$bootstrap_active_pid" "$bootstrap_active_pgid"
+        if zag_process_running "$bootstrap_active_pid"; then
+            zag_terminate_process_tree "$bootstrap_active_pid" "$bootstrap_active_pgid"
+        fi
+    fi
+    if [ -n "$bootstrap_active_unit" ]; then
+        # The launcher may have submitted StartTransientUnit just before it died.
+        # RuntimeMaxSec independently bounds any service that starts later.
+        systemctl --user stop "$bootstrap_active_unit" 2>/dev/null || true
+    fi
+}
+bootstrap_cleanup() {
+    bootstrap_stop_stage
+    if [ -n "$bootstrap_active_pid" ]; then
         wait "$bootstrap_active_pid" 2>/dev/null || true
     fi
+    bootstrap_active_pid=""
+    bootstrap_active_pgid=""
+    bootstrap_active_unit=""
     rm -rf "$bootstrap_tmp"
 }
 bootstrap_signal() {
@@ -172,8 +193,12 @@ fi
 bootstrap_compile() {
     echo "   compiler stage: $* (timeout=${bootstrap_stage_timeout}s)"
     if [ "$bootstrap_cgroup" -eq 1 ]; then
+        bootstrap_stage_number=$((bootstrap_stage_number + 1))
+        bootstrap_active_unit="zag-bootstrap-$$-${bootstrap_tmp##*.}-$bootstrap_stage_number.service"
         zag_start_isolated systemd-run --user --wait --collect --pipe \
-            -p Type=exec -p "WorkingDirectory=$PWD" \
+            --unit="$bootstrap_active_unit" \
+            -p "RuntimeMaxSec=${bootstrap_stage_timeout}s" -p TimeoutStopSec=5s \
+            -p KillMode=control-group -p Type=exec -p "WorkingDirectory=$PWD" \
             -p "MemoryMax=$bootstrap_memory_limit" \
             -p "MemorySwapMax=$bootstrap_swap_limit" \
             -p CPUWeight=1 -p IOWeight=1 -p Nice=10 \
@@ -196,14 +221,20 @@ bootstrap_compile() {
         local elapsed=$((SECONDS - started))
         if [ "$elapsed" -ge "$bootstrap_stage_timeout" ]; then
             echo "bootstrap: compiler stage exceeded ${bootstrap_stage_timeout}s; terminating" >&2
-            zag_terminate_process_tree "$bootstrap_active_pid" "$bootstrap_active_pgid"
+            bootstrap_stop_stage
             timed_out=1
             break
         fi
         if [ "$SECONDS" -ge "$next_heartbeat" ] && bootstrap_process_running; then
             local rss="unavailable"
-            local rss_kib
-            rss_kib=$(ps -o rss= -p "$bootstrap_active_pid" 2>/dev/null | awk 'NF { print $1; exit }')
+            local rss_kib="" sample_pid="$bootstrap_active_pid"
+            if [ -n "$bootstrap_active_unit" ]; then
+                sample_pid=$(systemctl --user show "$bootstrap_active_unit" -p MainPID --value 2>/dev/null || true)
+            fi
+            case "$sample_pid" in
+                ''|0|*[!0-9]*) ;;
+                *) rss_kib=$(ps -o rss= -p "$sample_pid" 2>/dev/null | awk 'NF { print $1; exit }' || true) ;;
+            esac
             if [ -n "$rss_kib" ]; then
                 rss="$rss_kib KiB"
             fi
@@ -214,10 +245,14 @@ bootstrap_compile() {
     if wait "$bootstrap_active_pid" && [ "$timed_out" -eq 0 ]; then
         bootstrap_active_pid=""
         bootstrap_active_pgid=""
+        bootstrap_active_unit=""
     else
         local stage_rc=$?
+        # A launcher failure is not evidence that its managed unit stopped.
+        bootstrap_stop_stage
         bootstrap_active_pid=""
         bootstrap_active_pgid=""
+        bootstrap_active_unit=""
         if [ "$timed_out" -eq 1 ]; then
             return 124
         fi
