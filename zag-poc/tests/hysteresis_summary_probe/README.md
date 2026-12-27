@@ -51,11 +51,11 @@ From the repo root on Linux x86-64, run:
 
 Uses the checked-in ordinary CLI to compile hand-authored Zag with strict
 analysis, not a rebuilt compiler or automatic selection by Freedom.
-Optimized C++ uses the same tree and replay control. The independent
+Optimized C++ uses the same tree, event bitset, and replay control. The independent
 Python oracle exercises all 729 six-sample threshold/deadband traces across
 the tree's root split and 384 deterministic edit batches, including signed
-extremes, varying edit density, both starts, and both tree/replay paths.
-Each language matches 4,460 expected outputs. Malformed records are refused;
+extremes, varying edit density, both starts, and all three replay/tree/bitset paths.
+Each language matches 6,798 expected outputs. Malformed records are refused;
 a separately compiled Zag mutation reversing child order fails the concrete
 cross-boundary witness while its replay result remains correct.
 
@@ -68,3 +68,33 @@ its neighboring transitions, and the first/last forced states plus the
 number of changes between forced states answer either initial-state query.
 Compare that specialized candidate to the more general summary before
 treating this tree as the performance winner.
+
+## Specialized candidate: forced-event bitset
+
+Sixteen presence words and sixteen high-state words record only positions
+that force a state. A seventeenth index, the nonempty-word mask, tracks
+which of the presence words have events. The final counter records changes
+between adjacent forced events. The 34 words use 272 bytes, versus 32 KiB
+for the two-row tree array, excluding raw samples and the other candidate's
+storage. This is the representation size, not measured process memory.
+
+Dropping an identity event leaves the state and count unchanged. Between
+forced events the count increments iff their forced states differ. An edit
+affects only the two incident edges or the bridge edge joining its nearest
+forced neighbors. Subtract the old incident contribution and add the new
+one. The query adds the edge from the incoming state to the first forced
+event and returns the last forced event's state. If none remain, it returns
+the incoming state and zero. Same-class edits need no bitset changes.
+
+Predecessor/successor search looks first in the current word and then in
+the nearest occupied word. No mask shifts by 64. Native Zag uses its
+existing 64-bit leading/trailing-zero operations. The boundary suite
+explicitly tests bits 0/63, 63/64 and 1023, and clears nonempty words.
+A compiled mutant that forgets to clear occupancy is rejected.
+
+Only identity and constant transitions qualify. A toggle maps both input
+states differently and forces neither output, so the general two-row
+composition can represent it, but the bitset must not be selected for it.
+The current bitset is hand-authored for this known threshold partition:
+no general admission checker, automatic compiler selection, or speed
+claim is part of this checkpoint.

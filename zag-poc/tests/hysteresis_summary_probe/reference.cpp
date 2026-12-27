@@ -2,6 +2,7 @@
 #include <cerrno>
 #include <cstdint>
 #include <unistd.h>
+#include "event_bits.hpp"
 
 using Word = std::int64_t;
 using Summary = std::array<Word, 2>;
@@ -30,6 +31,7 @@ static bool exact_io(int fd, Word* buf, std::size_t size) {
 int main() {
     std::array<Summary, 2*N> tree;
     std::array<Word, N> samples;
+    EventBits bits;
     samples.fill(50);
     for (Word i=N;i<2*N;++i) tree[i]={0,1};
     for (Word i=N-1;i>0;--i) tree[i]=compose(tree[2*i],tree[2*i+1]);
@@ -40,6 +42,7 @@ int main() {
         if (w[0] == 1) {
             if (w[1] < 0 || w[1] >= N) return 3;
             samples[w[1]]=w[2];
+            bits.edit(static_cast<unsigned>(w[1]),EventBits::class_of(w[2]));
             Word node=N+w[1];
             const Word a=step(w[2],0), b=step(w[2],1);
             tree[node]={a+2*(a!=0),b+2*(b!=1)};
@@ -49,6 +52,7 @@ int main() {
             if (s < 0 || s > 1) return 4;
             Word out;
             if (w[0] == 2) out=tree[1][s];
+            else if (w[0] == 4) out=bits.query(static_cast<int>(s));
             else if (w[0] == 3) {
                 Word count=0;
                 for (Word x : samples) {

@@ -39,7 +39,7 @@ def main():
         samples[i] = x
     def query():
         for s in (0, 1):
-            for k in (2, 3):
+            for k in (2, 3, 4):
                 words.extend(ROW.pack(k, 0, 0, s))
                 expected.extend(RESULT.pack(oracle(samples, s)))
 
@@ -53,6 +53,13 @@ def main():
     for values in itertools.product((30, 50, 70), repeat=6):
         for i, x in enumerate(values, start=509):
             edit(i, x)
+        query()
+    # Explicit word-boundary, last-bit and occupancy-empty transitions.
+    for pos in (0, 62, 63, 64, 65, 127, 128, 1022, 1023):
+        edit(pos, 70 if pos&1 else 30)
+        query()
+    for pos in (1023, 64, 63, 1022, 127, 62, 128, 0, 65):
+        edit(pos, 50)
         query()
     rng = random.Random(71717)
     edges = (-(2**63), -1, 29, 30, 31, 50, 69, 70, 71, 2**63-1)
@@ -90,7 +97,17 @@ def main():
                            (2,0,0,0),(3,0,0,0),(0,0,0,0)))
         assert execute(zag, witness) == struct.pack("<2q", 4, 4)
         assert execute(mutant, witness) == struct.pack("<2q", 3, 4)
-    print(f"{len(expected)//RESULT.size} exact results per language; malformed-input controls passed; reversed composition rejected")
+        stale_src = bin_dir/"stale.zag"
+        stale = bin_dir/"stale"
+        line = "if(bits[w]==0){bits[32]=bits[32]&(word_bit^all);}"
+        assert src.read_text().count(line)==1
+        stale_src.write_text(src.read_text().replace(line, "if(bits[w]==0){}"))
+        zag_build(stale_src, stale)
+        witness = b"".join(ROW.pack(*r) for r in (
+            (1,63,70,0), (1,63,50,0), (4,0,0,1), (3,0,0,1), (0,0,0,0)))
+        assert execute(zag, witness) == struct.pack("<2q", 1, 1)
+        assert execute(stale, witness) != struct.pack("<2q", 1, 1)
+    print(f"{len(expected)//RESULT.size} exact results per language; malformed-input controls passed; reversed composition and stale occupancy rejected")
 
 
 if __name__ == "__main__":

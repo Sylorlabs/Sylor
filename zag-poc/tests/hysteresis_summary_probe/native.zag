@@ -1,3 +1,70 @@
+// Fixed 1024-position candidate. 0..15 presence, 16..31 high class,
+// 32 nonempty-word mask, 33 transition count between forced events.
+fn class_of(x:i64) i64 {
+    if(x>=70){return 1;}
+    if(x<=30){return 0;}
+    return -1;
+}
+fn edge(a:i64,b:i64) i64 {
+    if(a>=0&&b>=0&&a!=b){return 1;}
+    return 0;
+}
+fn low_bit(w:i64) i64 {return trailing_zeros(w) as i64;}
+fn high_bit(w:i64) i64 {return 63-(leading_zeros(w) as i64);}
+fn at_bit(bits:*i64,w:i64,b:i64) i64 {return (bits[16+w]>>b)&1;}
+fn edit_event(bits:*i64,idx:i64,next:i64) void {
+    let w:i64=idx/64;
+    let b:i64=idx%64;
+    let unit:i64=1;
+    let bit:i64=unit<<b;
+    let prior:i64=bits[w];
+    let old:i64=-1;
+    if((prior&bit)!=0){old=at_bit(bits,w,b);}
+    if(old==next){return;}
+    let p:i64=-1;
+    let s:i64=-1;
+    let all:i64=-1;
+    let left:i64=prior&((all<<b)^all);
+    let right:i64=prior&((all<<b)<<1);
+    if(left!=0){p=at_bit(bits,w,high_bit(left));}
+    else{
+        let mask:i64=bits[32]&((unit<<w)-1);
+        if(mask!=0){
+            let word:i64=high_bit(mask);
+            p=at_bit(bits,word,high_bit(bits[word]));
+        }
+    }
+    if(right!=0){s=at_bit(bits,w,low_bit(right));}
+    else{
+        let mask:i64=bits[32]&((all<<w)<<1);
+        if(mask!=0){
+            let word:i64=low_bit(mask);
+            s=at_bit(bits,word,low_bit(bits[word]));
+        }
+    }
+    let before:i64=edge(p,s);
+    let after:i64=before;
+    if(old>=0){before=edge(p,old)+edge(old,s);}
+    if(next>=0){after=edge(p,next)+edge(next,s);}
+    bits[33]=bits[33]+after-before;
+    bits[w]=prior&(bit^all);
+    bits[16+w]=bits[16+w]&(bit^all);
+    if(next>=0){bits[w]=bits[w]|bit;}
+    if(next==1){bits[16+w]=bits[16+w]|bit;}
+    let word_bit:i64=unit<<w;
+    if(bits[w]==0){bits[32]=bits[32]&(word_bit^all);}
+    else{bits[32]=bits[32]|word_bit;}
+}
+fn query_event(bits:*i64,initial:i64) i64 {
+    let occupied:i64=bits[32];
+    if(occupied==0){return initial;}
+    let first:i64=low_bit(occupied);
+    let last:i64=high_bit(occupied);
+    let a:i64=at_bit(bits,first,low_bit(bits[first]));
+    let b:i64=at_bit(bits,last,high_bit(bits[last]));
+    return 2*(bits[33]+edge(initial,a))+b;
+}
+
 // Contract probe: final relay state and number of transitions, not event timing.
 // A summary has two packed results, one for each possible incoming state.
 // Low bit is final state; the remaining bits count transitions.
@@ -34,8 +101,11 @@ fn main() i32 {
     let words:*i64=_zag_malloc(32) as *i64;
     let tree:*i64=_zag_malloc(32768) as *i64;
     let samples:*i64=_zag_malloc(8192) as *i64;
-    if(words==null as *i64||tree==null as *i64||samples==null as *i64){return 7;}
+    let bits:*i64=_zag_malloc(272) as *i64;
+    if(bits==null as *i64||words==null as *i64||tree==null as *i64||samples==null as *i64){return 7;}
     let i:i64=0;
+    while(i<34){bits[i]=0;i=i+1;}
+    i=0;
     while(i<1024){
         samples[i]=50;
         tree[(1024+i)*2]=0;
@@ -53,6 +123,7 @@ fn main() i32 {
             if(idx<0||idx>=1024){rc=3;break;}
             let val:i64=words[2];
             samples[idx]=val;
+            edit_event(bits,idx,class_of(val));
             let node:i64=1024+idx;
             tree[node*2]=transfer(val,0);
             tree[node*2+1]=transfer(val,1);
@@ -63,6 +134,8 @@ fn main() i32 {
             if(state<0||state>1){rc=4;break;}
             if(words[0]==2){
                 words[0]=tree[2+state];
+            }else if(words[0]==4){
+                words[0]=query_event(bits,state);
             }else{
                 if(words[0]!=3){rc=5;break;}
                 let count:i64=0;
@@ -78,6 +151,7 @@ fn main() i32 {
             if(exact_io(1,(&words[0]) as i64,8)==0){rc=6;break;}
         }
     }
+    _zag_free(bits);
     _zag_free(samples);
     _zag_free(tree);
     _zag_free(words);
