@@ -112,7 +112,12 @@ int main(int argc,char** argv){
 #else
     size_t i=0;
 #ifdef ZAG_PACKED
-    if(!held && n>=16 && !std::getenv("ZAG_TEST_SCALAR") && __builtin_cpu_supports("avx2")){
+    const bool qualified=!held && n>=16 && !std::getenv("ZAG_TEST_SCALAR") && __builtin_cpu_supports("avx2");
+#ifdef ZAG_PREFIX_ONLY
+    // Never use the benchmark's old scalar formulas for a changed source.
+    if(!qualified || n%16!=0) return 77;
+#endif
+    if(qualified){
         zag_prefix(data.data(),out.data(),n,rounds);
         i=n-n%16;
     }

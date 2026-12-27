@@ -1,0 +1,46 @@
+@import("../../std/list.zag")
+// Caller supplies planar RGBA bytes. The source is read once; result
+// owns distinct storage. Channels are written in the original order.
+fn tone(v:i64,bias:i64)i64{return <verified-body>;}
+fn contrast(v:i64,base:i64)i64{return <verified-body>;}
+fn custom(v:i64,r:i64,seed:i64)i64{return <verified-body>;}
+fn main() i32 {
+    let input:[]u8=_zag_read_file(_zag_arg(1));
+    let size:i32=input.len;
+    let n:i32=size/4;
+    let rounds:i64=_zag_str_to_i64(_zag_arg(3));
+    let held:i64=_zag_str_to_i64(_zag_arg(4));
+    if(size<0||size%4!=0||rounds<0||rounds>64||(held!=0&&held!=1)){return 2;}
+    let output:ArrayList[u8]=make[u8](size+1);
+    output.len=size;
+    let i:i32=0;
+    while(i<n){
+        let r:i64=input[i] as i64;
+        let g:i64=input[n+i] as i64;
+        let b:i64=input[2*n+i] as i64;
+        let alpha:i64=input[3*n+i] as i64;
+        let k:i64=0;
+        while(k<rounds){
+            let rr:i64=tone(r,k);
+            let gg:i64=contrast(g,r);
+            let bb:i64=custom(b,g,alpha);
+            r=rr;g=gg;b=bb;
+            k=k+1;
+        }
+        if(held==1){
+            let q:i64=r+2*g;
+            if(q>255){q=255;}
+            r=q;
+            if(b>=128){b=b/2+17;}
+        }
+        output.data[i]=r as u8;
+        output.data[n+i]=g as u8;
+        output.data[2*n+i]=b as u8;
+        output.data[3*n+i]=alpha as u8;
+        i=i+1;
+    }
+    let rc:i32=_zag_write_file(_zag_arg(2),output.data[0..size]);
+    free[u8](&output);
+    _zag_str_free(input);
+    return rc;
+}
