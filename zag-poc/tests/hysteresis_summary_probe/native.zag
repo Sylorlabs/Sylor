@@ -1,0 +1,85 @@
+// Contract probe: final relay state and number of transitions, not event timing.
+// A summary has two packed results, one for each possible incoming state.
+// Low bit is final state; the remaining bits count transitions.
+fn step(sample:i64, state:i64) i64 {
+    if(sample>=70){return 1;}
+    if(sample<=30){return 0;}
+    return state;
+}
+fn join(left:i64, right0:i64, right1:i64) i64 {
+    let r:i64=right0;
+    if((left&1)==1){r=right1;}
+    return (left&-2)+r;
+}
+fn rebuild(tree:*i64, n:i64) void {
+    tree[n*2]=join(tree[n*4],tree[n*4+2],tree[n*4+3]);
+    tree[n*2+1]=join(tree[n*4+1],tree[n*4+2],tree[n*4+3]);
+}
+fn transfer(sample:i64, state:i64) i64 {
+    let next:i64=step(sample,state);
+    if(next==state){return next;}
+    return next+2;
+}
+fn exact_io(fd:i64, addr:i64, size:i64) i64 {
+    let off:i64=0;
+    while(off!=size){
+        let n:i64=_zag_raw_syscall(fd,fd,addr+off,size-off,0,0,0);
+        if(n==-4){continue;}
+        if(n<=0){return 0;}
+        off=off+n;
+    }
+    return 1;
+}
+fn main() i32 {
+    let words:*i64=_zag_malloc(32) as *i64;
+    let tree:*i64=_zag_malloc(32768) as *i64;
+    let samples:*i64=_zag_malloc(8192) as *i64;
+    if(words==null as *i64||tree==null as *i64||samples==null as *i64){return 7;}
+    let i:i64=0;
+    while(i<1024){
+        samples[i]=50;
+        tree[(1024+i)*2]=0;
+        tree[(1024+i)*2+1]=1;
+        i=i+1;
+    }
+    i=1023;
+    while(i>0){rebuild(tree,i);i=i-1;}
+    let rc:i32=0;
+    while(1==1){
+        if(exact_io(0,(&words[0]) as i64,32)==0){rc=2;break;}
+        if(words[0]==0){break;}
+        if(words[0]==1){
+            let idx:i64=words[1];
+            if(idx<0||idx>=1024){rc=3;break;}
+            let val:i64=words[2];
+            samples[idx]=val;
+            let node:i64=1024+idx;
+            tree[node*2]=transfer(val,0);
+            tree[node*2+1]=transfer(val,1);
+            node=node/2;
+            while(node>0){rebuild(tree,node);node=node/2;}
+        }else{
+            let state:i64=words[3];
+            if(state<0||state>1){rc=4;break;}
+            if(words[0]==2){
+                words[0]=tree[2+state];
+            }else{
+                if(words[0]!=3){rc=5;break;}
+                let count:i64=0;
+                i=0;
+                while(i<1024){
+                    let next:i64=step(samples[i],state);
+                    if(next!=state){count=count+1;}
+                    state=next;
+                    i=i+1;
+                }
+                words[0]=2*count+state;
+            }
+            if(exact_io(1,(&words[0]) as i64,8)==0){rc=6;break;}
+        }
+    }
+    _zag_free(samples);
+    _zag_free(tree);
+    _zag_free(words);
+    return rc;
+}
