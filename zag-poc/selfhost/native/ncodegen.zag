@@ -477,6 +477,7 @@ struct Cg {
     word_inline_decl: *map.StringMap[i32],
     fn_decl_index_ready:i32,
     word_inline_fuel:i32,
+    float_mul_inline_fuel:i32,
 }
 
 // User globals occupy the unused tail of the writable BSS mapping.  This is
@@ -6636,6 +6637,72 @@ fn cg_direct_int_call(out: *ArrayList[Instr], c: Call, fname: []u8, lbl: i32, en
     return 1;
 }
 
+// A float helper can be substituted only when the body is exactly the two
+// declared parameters multiplied in their original order. Preserve SSE
+// binary64 MULSD and the ordinary expression stack; in particular FSIN is
+// still lowered normally (including its FSTPL rounding before this multiply).
+fn cg_float_mul_signature(f:FnDecl)i32 {
+    if(f.is_extern!=0||f.is_pub!=0||f.caps!=0||f.cap_names.len!=0||f.tparams.len!=0||
+       f.ret_eff.len!=0||cg_is_clos_name(f.name)!=0||f.body.len!=1||f.params.len!=2){return 0;}
+    if(!@strEq(f.ret,"f32")&&!@strEq(f.ret,"f64")){return 0;}
+    if(f.annots.len>1){return 0;}
+    if(f.annots.len==1){
+        let annotation:[]u8=get[[]u8](f.annots,0);
+        if(!@strEq(annotation,"@realtime")&&!@strEq(annotation,"realtime")){return 0;}
+    }
+    let a:Param=get[Param](f.params,0);
+    let b:Param=get[Param](f.params,1);
+    if(!@strEq(a.pty,f.ret)||!@strEq(b.pty,f.ret)||@strEq(a.name,b.name)||
+       a.contract.len!=0||b.contract.len!=0||a.eff.len!=0||b.eff.len!=0||a.calign!=0||b.calign!=0){return 0;}
+    switch(get[*Node](f.body,0).*) {
+        .ret=>|r|{
+            if(r.has_expr!=1){return 0;}
+            switch(r.expr.*) {
+                .bin=>|op|{
+                    if(!@strEq(op.op,"*")){return 0;}
+                    switch(op.l.*){
+                        .id=>|x|{if(!@strEq(x.name,a.name)){return 0;}}
+                        else=>{return 0;}
+                    }
+                    switch(op.r.*){
+                        .id=>|x|{return @strEq(x.name,b.name) as i32;}
+                        else=>{return 0;}
+                    }
+                }
+                else=>{}
+            }
+        }
+        else=>{}
+    }
+    return 0;
+}
+
+fn cg_inline_float_mul(out:*ArrayList[Instr],c:Call,fname:[]u8,env:*Env,syms:ArrayList[FnSym],cg:*Cg)i32 {
+    if(c.args.len!=2||cg.*.float_mul_inline_fuel<=0||cg.*.fn_decl_index_ready==0){return 0;}
+    let hit:i32=map.get[i32](cg.*.word_inline_decl.*,fname) orelse 0;
+    if(hit<=0){return 0;}
+    if(cg_is_float_ty(cg_fn_ret(syms,fname))==0){return 0;}
+    switch(get[*Node](cg.*.decls,hit-1).*) {
+        .fn_decl=>|f|{if(cg_float_mul_signature(f)==0){return 0;}}
+        else=>{return 0;}
+    }
+    let lhs:*Node=get[*Node](c.args,0);
+    let rhs:*Node=get[*Node](c.args,1);
+    if(cg_is_float_ty(cg_expr_type(lhs,env,syms,cg))==0||
+       cg_is_float_ty(cg_expr_type(rhs,env,syms,cg))==0){return 0;}
+    cg.*.float_mul_inline_fuel=cg.*.float_mul_inline_fuel-1;
+    cg_lower_expr(out,lhs,env,syms,cg);
+    cg_lower_expr(out,rhs,env,syms,cg);
+    push[Instr](out,i_pop(R_RCX()));
+    push[Instr](out,i_pop(R_RAX()));
+    push[Instr](out,i_fmovq_gx(R_XMM0(),R_RAX()));
+    push[Instr](out,i_fmovq_gx(R_XMM1(),R_RCX()));
+    push[Instr](out,i_fmul(R_XMM0(),R_XMM1()));
+    push[Instr](out,i_fmovq_xg(R_RAX(),R_XMM0()));
+    push[Instr](out,i_push(R_RAX()));
+    return 1;
+}
+
 fn cg_lower_call(out: *ArrayList[Instr], c: Call, env: *Env, syms: ArrayList[FnSym], cg: *Cg) void {
     let nargs: i32 = len[*Node](c.args);
     // callee must be a plain Ident naming a known function or a print builtin
@@ -7015,6 +7082,7 @@ fn cg_lower_call(out: *ArrayList[Instr], c: Call, env: *Env, syms: ArrayList[FnS
 
     // No writes to the output or frame until every argument is admitted.
     if (cg_direct_int_call(out,c,fname,lbl,env,syms,cg)==1) { return; }
+    if (cg_inline_float_mul(out,c,fname,env,syms,cg)==1) { return; }
 
     // ── argument lowering, with by-value AGGREGATE copy ──────────────────────
     // Evaluate args left→right, each leaving an 8-byte value (the arg-register
@@ -12938,6 +13006,7 @@ fn lower_program_mode_cpu_affine(decls0in: ArrayList[*Node], errout: *i32, datao
         .word_inline_decl=&word_inline_decl,
         .fn_decl_index_ready=inline_enabled,
         .word_inline_fuel=192*inline_enabled,
+        .float_mul_inline_fuel=96*inline_enabled,
     };
     cg_collect_globals(decls, &cg, &globals);
 
