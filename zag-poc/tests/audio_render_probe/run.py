@@ -2,7 +2,7 @@ import array,csv,math,os,random,statistics,subprocess,sys,time
 from pathlib import Path
 os.sched_setaffinity(0,{int(sys.argv[1])})
 root=Path(sys.argv[2]).resolve()
-paths=[root/s for s in ('native','x87','libm')]
+paths=[root/s for s in ('native','x87','libm','x87_call')]
 gold=array.array('d')
 for j in range(33):
     phase=0.
@@ -30,6 +30,6 @@ with open('paired.csv','w',newline='') as f:
     w=csv.writer(f,lineterminator='\n');w.writerow(('round','binary','wall_ns'));w.writerows(rows)
 for p in paths:
     print(f'{p.name}: median {statistics.median(v for _,k,v in rows if k==p.name)/1e6:.3f} ms')
-for control in ('x87','libm'):
+for control in ('x87','x87_call','libm'):
     byround=[{k:v for n,k,v in rows if n==r} for r in range(11)]
     print(f'{control}: paired Zag/C++ median {statistics.median(d["native"]/d[control] for d in byround):.3f}x')

@@ -17,4 +17,5 @@ cd "$work"
 "$compiler" build driver.zag -o native --no-zagd --no-foreground-cache
 g++ -O3 -march=native -fno-fast-math -ffp-contract=off -DMATCH_X87 "$here/reference.cpp" -o x87
 g++ -O3 -march=native -fno-fast-math -ffp-contract=off "$here/reference.cpp" -o libm
+g++ -O3 -march=native -fno-fast-math -ffp-contract=off -DMATCH_X87 -DKEEP_GAIN "$here/reference.cpp" -o x87_call
 python3 -B "$here/run.py" "${2:-2}" "$work"

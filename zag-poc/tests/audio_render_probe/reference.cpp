@@ -10,10 +10,14 @@ static inline double primitive(double x) {
     return std::sin(x);
 #endif
 }
+#ifdef KEEP_GAIN
+__attribute__((noinline,noipa))
+#endif
+static double gain(double x,double g){return x*g;}
 static void render(double* buf, int n, double freq) {
     double phase=0., inc=freq*0.0001;
     for(int i=0;i<n;++i) {
-        buf[i]=primitive(phase)*0.5;
+        buf[i]=gain(primitive(phase),0.5);
         phase+=inc;
     }
 }

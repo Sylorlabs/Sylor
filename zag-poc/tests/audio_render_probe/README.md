@@ -34,3 +34,26 @@ the oracle. This is the repository seed's ordinary CLI, not the
 experimental rebuilt CLI. The x87 match isolates a closer comparison;
 the libm row measures a different sine implementation and is not a
 same-instruction codegen claim.
+
+## Isolate the retained gain call
+
+A second pinned set adds a fourth build: otherwise matching strict
+C++ x87, but keep `gain` out of line and disable interprocedural analysis
+for the helper. Build and run all four with the same script. No
+timed inputs or oracle changed. All four matched all 540,507 samples.
+
+| Build | Median |
+| --- | ---: |
+| Zag seed | 33.40 ms |
+| C++ matched x87, inlined gain | 29.11 ms |
+| C++ matched x87, retained gain call | 30.46 ms |
+| C++ libm | 9.94 ms |
+
+Relative to the Zag seed, paired gaps were 1.157×, 1.089× and
+3.342× respectively. Retaining the gain call explains some of the
+same-instruction gap (and can affect register allocation as well as
+call overhead), but not all of it. Switching the sine implementation
+is the much larger difference for this workload. Neither optimized
+C++ uses fast-math; libm changes the numerical implementation and must
+retain error checks for any proposed replacement. Both runs pinned
+CPU2 and measured process throughput, not a real-time latency claim.
