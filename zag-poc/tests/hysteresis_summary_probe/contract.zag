@@ -9,20 +9,26 @@ fn checked_row(row:i64,input:i64) i64 {
     return 0;
 }
 
-fn checked_plan(table:*i64,n:i64,observer:i64,request:i64) i64 {
-    if(n<1||n>16||observer<0||observer>2||request<0||request>2){return -1;}
+fn checked_plan(table:*i64,n:i64,flags:i64,request:i64) i64 {
+    let observer:i64=flags&3;
+    let explicit:i64=flags&4;
+    if(n<1||n>16||flags<0||flags>6||observer>2||request<0||request>2){return -1;}
     // Unwritten slots are symbol 0; its transfer must be the identity.
     if(table[0]!=0||table[1]!=1){return -1;}
-    let toggle:i64=0;
+    let not_compact:i64=0;
     let i:i64=0;
     while(i<n){
         let a:i64=table[2*i];let b:i64=table[2*i+1];
-        if(checked_row(a,0)==0||checked_row(b,1)==0){return -1;}
-        if((a&1)==1&&(b&1)==0){toggle=1;}
+        if(a<0||a>3||b<0||b>3){return -1;}
+        if(checked_row(a,0)==0||checked_row(b,1)==0){
+            if(explicit==0){return -1;}
+            not_compact=1;
+        }
+        if((a&1)==1&&(b&1)==0){not_compact=1;}
         i=i+1;
     }
     if(request==0){return 0;}
-    if(observer==0&&request==1&&toggle==0){return 1;}
+    if(observer==0&&request==1&&not_compact==0){return 1;}
     return 2;
 }
 
@@ -47,11 +53,11 @@ fn ranked_change(tree:*i64,initial:i64,rank:i64,root:i64) i64 {
 
 fn contract_run(words:*i64,table:*i64) i32 {
     if(exact_io(0,words as i64,32)==0){return 2;}
-    let n:i64=words[0];let observer:i64=words[1];
+    let n:i64=words[0];let flags:i64=words[1];let observer:i64=flags&3;
     let request:i64=words[2];let width:i64=words[3];
     if(n<1||n>16||width<1||width>1024){return 3;}
     if(exact_io(0,table as i64,n*16)==0){return 2;}
-    let plan:i64=checked_plan(table,n,observer,request);
+    let plan:i64=checked_plan(table,n,flags,request);
     if(plan<0){return 3;}
     let bytes:i64=8192;
     if(plan==1){bytes=272;}

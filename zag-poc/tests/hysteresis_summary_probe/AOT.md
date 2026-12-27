@@ -52,3 +52,5 @@ of pre-authored candidates, not automatic algorithm invention, a new
 ordinary CLI feature, or a speed claim. The next performance experiment
 needs matched C++ implementations of the same rank algorithm and fused
 replay, with edit bursts protected rather than scored away.
+
+For events that are independent of state changes, see [explicit event semantics](EXPLICIT-EVENTS.md).

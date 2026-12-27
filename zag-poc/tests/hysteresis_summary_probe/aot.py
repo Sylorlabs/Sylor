@@ -24,8 +24,8 @@ def unique_object(pairs):
 
 
 def normalize(raw):
-    if not isinstance(raw, dict) or set(raw)-{"width", "rows", "observe", "prefer"}:
-        raise ValueError("expected width, rows, observe and optional prefer")
+    if not isinstance(raw, dict) or set(raw)-{"width", "rows", "observe", "prefer", "event"}:
+        raise ValueError("expected width, rows, observe and optional prefer/event")
     width, rows = raw.get("width"), raw.get("rows")
     if type(width) is not int or not 1 <= width <= 1024:
         raise ValueError("width must be an integer in [1,1024]")
@@ -40,7 +40,11 @@ def normalize(raw):
         raise ValueError("unknown observation")
     if not isinstance(prefer,str) or prefer not in PREFERENCES:
         raise ValueError("unknown preference")
-    return (width, tuple(tuple(row) for row in rows), OBSERVERS[observe], PREFERENCES[prefer])
+    mode = raw.get("event", "change")
+    if mode not in ("change", "explicit"):
+        raise ValueError("unknown event semantics")
+    flags = OBSERVERS[observe] | (4 if mode=="explicit" else 0)
+    return (width, tuple(tuple(row) for row in rows), flags, PREFERENCES[prefer])
 
 
 def native_build(znc, path, output):
@@ -131,12 +135,15 @@ def lookup(rows, event=False):
 
 
 def lower(contract, plan):
-    width, rows, observe, _ = contract
+    width, rows, flags, _ = contract
+    observe=flags&3
     kernels, checker = source_parts()
     support = between(kernels,"fn exact_io(","fn main()")
     rank = "1" if observe == 1 else "words[1]"
     if plan == 1:
-        if observe or any((a&1)==1 and (b&1)==0 for a,b in rows):
+        # The existing bitset reconstructs counts from state changes.
+        if observe or any((a&1,b&1)==(1,0) or a not in (0,3) or b not in (1,2)
+                          for a,b in rows):
             raise ValueError("inconsistent bitset admission")
         support += between(kernels,"fn edge(","// Contract probe:") + lookup(rows,event=True)
         storage = 272

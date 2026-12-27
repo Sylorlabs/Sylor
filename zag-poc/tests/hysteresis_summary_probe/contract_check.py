@@ -103,7 +103,7 @@ def main():
         reference=build(src,"contract")
         count=run(reference)
         # Negative control: misadmitting toggle as identity loses two transitions.
-        mutant=build(src.replace("request==1&&toggle==0","request==1&&toggle<=1"),"skip-toggle-proof")
+        mutant=build(src.replace("request==1&&not_compact==0","request==1&&not_compact<=1"),"skip-toggle-proof")
         trace=ROW.pack(4,0,1,2)+packed(MAPS)+b"".join(ROW.pack(*op) for op in (
             (1,0,3,0),(1,1,3,0),(2,0,0,0),(2,0,0,1),(0,0,0,0)))
         assert execute(reference,trace)==struct.pack("<3q",2,4,5)
