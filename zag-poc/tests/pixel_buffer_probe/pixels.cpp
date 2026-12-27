@@ -11,10 +11,11 @@ using Byte=uint8_t;
 extern "C" void zag_packed(Byte*,const Byte*,size_t,size_t,size_t,const uint16_t*);
 static void zag_prefix(const Byte* p,Byte* out,size_t n,int rounds){
     alignas(32) static constexpr auto constants=[] {
-        struct Constants { uint16_t words[7][16]; };
+        struct Constants { uint16_t words[263][16]; };
         Constants c{};
         constexpr uint16_t values[]={1,3,7,9,17,131,255};
         for(int row=0;row<7;row++)for(int lane=0;lane<16;lane++)c.words[row][lane]=values[row];
+        for(int value=0;value<256;value++)for(int lane=0;lane<16;lane++)c.words[value+7][lane]=value;
         return c;
     }();
     zag_packed(out,p,n,static_cast<size_t>(rounds),n/16,&constants.words[0][0]);

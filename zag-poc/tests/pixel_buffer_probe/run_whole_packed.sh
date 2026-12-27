@@ -17,10 +17,14 @@ if ! ./cpu; then
     printf 'Packed C++ comparison requires a usable x86-64-v3 CPU.\n' >&2
     exit 77
 fi
-for variant in round defer; do
+for variant in round defer source source-defer; do
     mode=0
-    if [[ $variant == defer ]]; then mode=1; fi
-    ./emit-pixels "$variant.bin" "$mode"
+    if [[ $variant == *defer ]]; then mode=1; fi
+    if [[ $variant == source* ]]; then
+        ./emit-pixels "$variant.bin" "$mode" "$here/pixels.zag"
+    else
+        ./emit-pixels "$variant.bin" "$mode"
+    fi
     cat > "$variant.s" <<ASM
 .section .note.GNU-stack,"",@progbits
 .text
@@ -54,9 +58,10 @@ cmp witness.in witness-held.out
 head -c 60 /dev/zero > witness-short.in
 ./zag-wrong witness-short.in witness-short.out 0 0
 cmp witness-short.in witness-short.out
+python3 "$here/verify_fusion.py" "$out/emit-pixels" "$here"
 printf 'PASS dispatch witness: packed reached; forced, held, and short fallback untouched\n'
 g++ -O3 -march=x86-64-v3 -static -Wall -Wextra -Werror "${here}/pixels.cpp" -o cpp
 g++ -O3 -march=x86-64-v3 -static -Wall -Wextra -Werror -DPACKED "${here}/pixels.cpp" -o cpp-packed
 g++ -O3 -march=x86-64-v3 -static -Wall -Wextra -Werror -DPACKED -DDEFER_LOW_BYTE "${here}/pixels.cpp" -o cpp-defer
-PIXEL_EXTRA_MODES=zag_packed_round,zag_packed_defer,cpp_packed_defer PIXEL_TIMED_HELD=0 \
-  python3 "$here/run.py" "$zag" cpp cpp-packed timings zag-round zag-defer cpp-defer
+PIXEL_EXTRA_MODES=zag_packed_round,zag_packed_defer,cpp_packed_defer,zag_source,zag_source_defer PIXEL_TIMED_HELD=0 \
+  python3 "$here/run.py" "$zag" cpp cpp-packed timings zag-round zag-defer cpp-defer zag-source zag-source-defer

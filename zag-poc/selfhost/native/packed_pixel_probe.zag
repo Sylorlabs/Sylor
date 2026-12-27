@@ -2,6 +2,73 @@
 // AST recognition. Static physical register assignment intentionally avoids
 // generic vector width and regalloc passes across the mixed-width pack.
 @import("packed_byte_emit.zag")
+@import("packed_helper_plan.zag")
+@import("../v2_edition.zag")
+
+struct PPPlans { tone:ArrayList[PHStep], contrast:ArrayList[PHStep], custom:ArrayList[PHStep], use_source:i32 }
+fn pp_source_plan(out:*ArrayList[PHStep],decls:ArrayList[*Node],name:[]u8,arity:i32)i32{
+    let i:i32=0;let count:i32=0;let admitted:i32=0;
+    while(i<decls.len){
+        switch(get[*Node](decls,i).*){
+            .fn_decl=>|f|{
+                if(@strEq(f.name,name)){
+                    count=count+1;
+                    if(count==1&&@strEq(f.origin,"<root>")){admitted=ph_plan(out,f);}
+                }
+            }
+            else=>{}
+        }
+        i=i+1;
+    }
+    if(count!=1||admitted!=arity){return 0;}
+    // Stage output uses slot 3; temp slots 4..7 fit YMM10..13.
+    i=0;
+    while(i<out.*.len){
+        let e:PHStep=get[PHStep](out.*,i);
+        if(e.dst>7||(e.op<=3&&e.src>7)){return 0;}
+        i=i+1;
+    }
+    return 1;
+}
+
+fn pp_read_plans(file:[]u8,plan:*PPPlans)i32{
+    if(!@strEq(v2_project_edition(file),"2026")){return 0;}
+    let src:[]u8=_zag_read_file(file);
+    if(src.len==0||src.len>8192){return 0;}
+    let unit:CompilationUnit=parse_compilation_unit_dir(src,v2_dir_of(file));
+    if(unit.profile!=ModuleProfile.strict){return 0;}
+    if(pp_source_plan(&plan.*.tone,unit.decls,"tone",2)==0||
+       pp_source_plan(&plan.*.contrast,unit.decls,"contrast",2)==0||
+       pp_source_plan(&plan.*.custom,unit.decls,"custom",3)==0){return 0;}
+    plan.*.use_source=1;
+    return 1;
+}
+
+fn pp_temp(slot:i32,result:i32)i32{
+    if(slot==3){return result;}
+    return slot+6;
+}
+// Param roles are explicit, independent of parameter spelling. This fixture
+// supplies the known loop roles; it does not infer roles from the caller AST.
+fn pp_stage(out:*ArrayList[u8],plan:ArrayList[PHStep],result:i32,a:i32,b:i32,c:i32) i32 {
+    let i:i32=0;let errors:i32=0;
+    while(i<plan.len){
+        let e:PHStep=get[PHStep](plan,i);
+        let d:i32=pp_temp(e.dst,result);
+        if(e.op==4){
+            let r:i32=a;
+            if(e.src==1){r=b;}
+            if(e.src==2){r=c;}
+            errors=errors+pp_vec(out,235,d,r,r);
+        }else if(e.op==5){
+            errors=errors+vec_mem(out,2,1,0,111,VW_256(),d,R_R9(),(e.src+7)*32);
+        }else{
+            errors=errors+pp_op(out,e.op,d,d,pp_temp(e.src,result));
+        }
+        i=i+1;
+    }
+    return errors;
+}
 
 fn pp_scalar(out:*ArrayList[u8], labels:ArrayList[i32], ins:Instr) i32 {
     return encode_one(out,ins,labels,out.*.len);
@@ -16,7 +83,7 @@ fn pp_vec(out:*ArrayList[u8],opc:i32,d:i32,a:i32,b:i32) i32 {
 // SysV args: dst, src, plane_stride, rounds, full_blocks, constants.
 // Caller qualifies AVX2, limits rounds to 0..64, supplies disjoint valid
 // planes and full_blocks <= stride/16. Scalar tail and held effect stay outside.
-fn pp_emit(out:*ArrayList[u8], lab:*ArrayList[i32], defer:i32) i32 {
+fn pp_emit(out:*ArrayList[u8], lab:*ArrayList[i32], defer:i32,plan:PPPlans) i32 {
     let err:i32=0;
     let dst:i32=R_RDI(); let src:i32=R_RSI(); let stride:i32=R_RDX();
     let rounds:i32=R_RCX(); let blocks:i32=R_R8(); let constants:i32=R_R9();
@@ -41,16 +108,23 @@ fn pp_emit(out:*ArrayList[u8], lab:*ArrayList[i32], defer:i32) i32 {
     err=err+pp_scalar(out,lab.*,i_je(2));
     err=err+pp_vec(out,239,7,7,7); // k=0 for word lanes.
     set[i32](lab,1,out.*.len);
-    err=err+pp_op(out,3,4,0,11);
-    err=err+pp_op(out,1,4,4,7); // rr=r*9+k
-    err=err+pp_op(out,3,5,1,1);
-    err=err+pp_op(out,3,15,0,9);
-    err=err+pp_op(out,1,5,5,15);
-    err=err+pp_op(out,1,5,5,12); // gg=g*g+r*3+17
-    err=err+pp_op(out,1,6,1,10);
-    err=err+pp_op(out,3,6,6,2);
-    err=err+pp_op(out,2,6,6,3);
-    err=err+pp_op(out,1,6,6,13); // bb=b*(g+7)-a+131
+    if(plan.use_source==1){
+        // Read old channels for all three helpers before committing any.
+        err=err+pp_stage(out,plan.tone,4,0,7,0);
+        err=err+pp_stage(out,plan.contrast,5,1,0,0);
+        err=err+pp_stage(out,plan.custom,6,2,1,3);
+    }else{
+        err=err+pp_op(out,3,4,0,11);
+        err=err+pp_op(out,1,4,4,7); // rr=r*9+k
+        err=err+pp_op(out,3,5,1,1);
+        err=err+pp_op(out,3,15,0,9);
+        err=err+pp_op(out,1,5,5,15);
+        err=err+pp_op(out,1,5,5,12); // gg=g*g+r*3+17
+        err=err+pp_op(out,1,6,1,10);
+        err=err+pp_op(out,3,6,6,2);
+        err=err+pp_op(out,2,6,6,3);
+        err=err+pp_op(out,1,6,6,13); // bb=b*(g+7)-a+131
+    }
     ch=0;
     while(ch<3){
         if(defer==1){err=err+pp_vec(out,235,ch,ch+4,ch+4);}
@@ -80,16 +154,20 @@ fn pp_emit(out:*ArrayList[u8], lab:*ArrayList[i32], defer:i32) i32 {
 fn main() i32 {
     let defer:i32=_zag_str_to_i64(_zag_arg(2)) as i32;
     if(defer!=0&&defer!=1){return 2;}
+    let plan:PPPlans=PPPlans{.tone=make[PHStep](32),.contrast=make[PHStep](32),.custom=make[PHStep](32),.use_source=0};
+    let src:[]u8=_zag_arg(3);
+    if(src.len>0&&pp_read_plans(src,&plan)==0){return 2;}
     let out:ArrayList[u8]=make[u8](1024);
     let labels:ArrayList[i32]=make[i32](4);
     let j:i32=0;
     while(j<4){push[i32](&labels,0);j=j+1;}
-    if(pp_emit(&out,&labels,defer)!=0){return 3;}
+    if(pp_emit(&out,&labels,defer,plan)!=0){return 3;}
     let byte_count:i32=out.len;
     out.len=0;
-    if(pp_emit(&out,&labels,defer)!=0||out.len!=byte_count){return 4;}
+    if(pp_emit(&out,&labels,defer,plan)!=0||out.len!=byte_count){return 4;}
     let rc:i32=_zag_write_file(_zag_arg(1),out.data[0..out.len]);
     free[u8](&out);
     free[i32](&labels);
+    free[PHStep](&plan.tone);free[PHStep](&plan.contrast);free[PHStep](&plan.custom);
     return rc;
 }
