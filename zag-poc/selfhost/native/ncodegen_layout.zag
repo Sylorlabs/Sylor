@@ -11,6 +11,7 @@
 @import("../parse.zag")   // AST (Node/Param/Bin/Call/FnDecl/...) + ArrayList + @strEq + iface_method_count + iface_method_name + iface_method_ret
 @import("ncodegen_types.zag")   // cg_norm_type, cg_is_posit_ty, cg_is_satfixarb_ty, cg_is_fn_type
 @import("../vsa_type.zag")
+@import("../../std/map.zag") as map
 
 // ── struct / aggregate layout (PROPER variable-size, round-2) ────────────────
 // LAYOUT CONTRACT (corrected from the old "8 bytes per field"):
@@ -466,10 +467,10 @@ fn cg_agg_words(cg: *Cg, ty: []u8) i32 {
 // ── interface helpers ─────────────────────────────────────────────────────────
 // Look up the declared parameter type of fn `fname` at position `idx` in the
 // flat decl list.  Returns "" if not found or idx out of range.
-fn cg_fn_param_type(cg: *Cg, fname: []u8, idx: i32) []u8 {
+fn cg_fn_param_linear(decls:ArrayList[*Node], fname: []u8, idx: i32) []u8 {
     let di: i32 = 0;
-    while (di < len[*Node](cg.*.decls)) {
-        switch (get[*Node](cg.*.decls, di).*) {
+    while (di < len[*Node](decls)) {
+        switch (get[*Node](decls, di).*) {
             .fn_decl => |f| {
                 if (@strEq(f.name, fname) && idx < len[Param](f.params)) {
                     return get[Param](f.params, idx).pty;
@@ -480,6 +481,29 @@ fn cg_fn_param_type(cg: *Cg, fname: []u8, idx: i32) []u8 {
         di = di + 1;
     }
     return "";
+}
+
+// The map already used for word inlining covers the identical frozen
+// declaration list after generic expansion. Absent names cannot have a
+// parameter; duplicate names must still use the original first declaration
+// with a sufficiently long signature, which can differ by parameter index.
+fn cg_fn_param_indexed(decls:ArrayList[*Node],index:map.StringMap[i32],fname:[]u8,idx:i32) []u8 {
+    let hit:i32=map.get[i32](index,fname) orelse (0-1);
+    if(hit<0){return "";}
+    if(hit>0){
+        switch(get[*Node](decls,hit-1).*) {
+            .fn_decl=>|f|{
+                if(idx<len[Param](f.params)){return get[Param](f.params,idx).pty;}
+                return "";
+            }
+            else=>{}
+        }
+    }
+    return cg_fn_param_linear(decls,fname,idx);
+}
+fn cg_fn_param_type(cg:*Cg,fname:[]u8,idx:i32) []u8 {
+    if(cg.*.fn_decl_index_ready==0){return cg_fn_param_linear(cg.*.decls,fname,idx);}
+    return cg_fn_param_indexed(cg.*.decls,cg.*.word_inline_decl.*,fname,idx);
 }
 
 // The C callback slice does not adapt a Zag closure.  It is deliberately just

@@ -475,6 +475,7 @@ struct Cg {
     affine_loops: i32,
     affine_count: i32,
     word_inline_decl: *map.StringMap[i32],
+    fn_decl_index_ready:i32,
     word_inline_fuel:i32,
 }
 
@@ -12935,6 +12936,7 @@ fn lower_program_mode_cpu_affine(decls0in: ArrayList[*Node], errout: *i32, datao
             safety_checked==0&&sanitize_memory==0&&v2_edition==0) as i32,
         .affine_count=0,
         .word_inline_decl=&word_inline_decl,
+        .fn_decl_index_ready=inline_enabled,
         .word_inline_fuel=192*inline_enabled,
     };
     cg_collect_globals(decls, &cg, &globals);

@@ -1,0 +1,24 @@
+@import("ncodegen.zag")
+fn main() i32 {
+    let decls:ArrayList[*Node]=parse_program("extern fn ex(a:i64,b:f32)i32; fn dup(a:i32)i64{return 7;} fn dup(a:f32,b:[]u8)i64{return 9;} fn plain(x:i64)i64{return x;} fn plain2()i32{return 0;}");
+    let m:map.StringMap[i32]=cg_build_inline_decl(decls,1);
+    if(!@strEq(cg_fn_param_indexed(decls,m,"dup",0),"i32")){return 1;}
+    if(!@strEq(cg_fn_param_indexed(decls,m,"dup",1),"[]u8")){return 2;}
+    if(!@strEq(cg_fn_param_indexed(decls,m,"ex",1),"f32")){return 3;}
+    if(!@strEq(cg_fn_param_indexed(decls,m,"plain",0),"i64")){return 4;}
+    let names:ArrayList[[]u8]=make[[]u8](6);
+    push[[]u8](&names,"absent");push[[]u8](&names,"dup");push[[]u8](&names,"ex");
+    push[[]u8](&names,"plain");push[[]u8](&names,"plain2");push[[]u8](&names,"_zag_arg");
+    let i:i32=0;
+    while(i<names.len){
+        let n:[]u8=get[[]u8](names,i);
+        let j:i32=0;
+        while(j<8){
+            if(!@strEq(cg_fn_param_indexed(decls,m,n,j),cg_fn_param_linear(decls,n,j))){return 5;}
+            j=j+1;
+        }
+        i=i+1;
+    }
+    map.free[i32](&m);
+    return 0;
+}
