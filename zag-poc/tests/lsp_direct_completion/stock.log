@@ -1,0 +1,25 @@
+change-and-unknown-uri 3
+staging empty 0 0 0
+empty 31 2107 d957766a4baf124d55a2d277a0b1f7404a6c485bcf31ab7f8de9b258218f9956
+staging no-match 0 0 0
+no-match 31 2107 d957766a4baf124d55a2d277a0b1f7404a6c485bcf31ab7f8de9b258218f9956
+staging tiny 31 1643 744
+tiny 31 2851 1f79d720cb6b053deb3ea7d442eb4175369ba84a1d575d7c73653ed080ae82e0
+staging collision-prefix 56 3352 1472
+collision-prefix 32 3679 0850fe90b1baadcc5df34dee816323345c75e0521ebe25acd03ca40690db749d
+staging long-name 62 38626 13268
+long-name 31 15406 0411dff16daed1e1d07fcbf61fbfc6fb16e0068f8cf2705a830e3acb485e042a
+staging growth 4464 268212 117676
+growth 31 124216 3b564eb4e507a1f75aaed157e2c50d3d0c50ca07ebc27fd5d2e626c96f51d2c2
+staging actual-isa 12865 866636 370357
+actual-isa 31 385298 339e1448a6ee2cf9bf615447742c25f8894924ef1972858d932c6f08d4a1536f
+staging actual-transport 217 19685 7936
+actual-transport 31 10229 a4f82f65007f3c25e16791288e3987397fcc4bc17e5722b5b77e12ac2d9b5165
+empty 28.801ms 31.282ms 0.8655x 2 5 worst=0.7132x
+no-match 34.999ms 44.385ms 0.7446x 1 5 worst=0.5029x
+tiny 29.925ms 38.468ms 0.8054x 0 5 worst=0.6437x
+collision-prefix 27.019ms 32.423ms 0.8412x 2 5 worst=0.5709x
+long-name 32.377ms 37.604ms 0.8414x 0 5 worst=0.5846x
+growth 90.698ms 79.238ms 1.3947x 4 5 worst=0.5291x
+actual-isa 480.120ms 458.439ms 0.9742x 2 5 worst=0.8131x
+actual-transport 68.917ms 81.522ms 0.8259x 0 5 worst=0.6434x
