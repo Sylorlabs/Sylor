@@ -101,3 +101,41 @@ bypassed, no performance uplift was measured, and defaults are unchanged.
 Raw sidecar logs are in `native-shadow-trace.txt.gz`. They are not
 application output. The separate, broader ARM source-driver baseline did
 not finish in its 120-second bound and was excluded from the paired suite.
+
+## Follow-up: fixed the witness channel
+
+The all-refused result above was an instrumentation failure. A minimal
+native probe of the same resolver and observer showed that the legacy
+struct lookup succeeded but the `**Node` out-parameter did not deliver
+the matching winner in this path. The other nine guard checks passed.
+Publishing the winner into the `decl` field of a witness record fixed this
+(one true site agreed); corrupting just that winner was correctly refused.
+This is not a claim about all pointer-to-pointer writes.
+
+The boxed driver reproduced the positive handoff on real compiler source:
+
+| x86-hosted compiler workload | Exact matching sites | Matching type queries | All ordinary type queries |
+| --- | ---: | ---: | ---: |
+| AArch64 encoder smoke | 322 | 669 | 865 |
+| AArch64 memory-offset encoder contract | 322 | 669 | 920 |
+| AArch64 optimizer | 42 | 84 | 336 |
+
+The first two exercise the same encoder sites, not 644 distinct sites.
+All thirteen ELF, compiler-route, and native result comparisons matched
+the baseline. Optional capture refused both queries using the wrong
+binding and accepted the one after scope restoration. Bool normalization
+also refused and continued on legacy. The candidate still does not
+skip any lookup; these are shadow counts, not compiler speed metrics.
+No production change. See `boxed-verified.log`, `boxed-facts.csv.gz` and
+`boxed-build-provenance.json`.
+
+```sh
+# build.sh now defaults to the corrected witness; set MODE=original-shadow
+# to reproduce the earlier all-refused experiment.
+bash build.sh /path/to/pinned/zag-poc \
+  ../compiler_workload_probe/sylor_source_route.syl /tmp/new-boxed-source
+bash verify.sh /path/to/pinned/zag-poc /path/to/base-source-driver \
+  /tmp/new-boxed-source/field-shadow-driver /tmp/new-boxed-verification
+bash diagnostic.sh /path/to/pinned/zag-poc \
+  ../compiler_workload_probe/sylor_source_route.syl /tmp/new-diagnostic-source /tmp/new-diagnostic-result
+```
