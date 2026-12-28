@@ -1,0 +1,74 @@
+struct Six { a:i32, b:i32, c:i32, d:i32, e:i32, f:i64 }
+fn read(p:Six) i64 {
+    let total:i64 = 0;
+    let v0:i64 = p.f;
+    total = total + v0;
+    let v1:i64 = p.f;
+    total = total + v1;
+    let v2:i64 = p.f;
+    total = total + v2;
+    let v3:i64 = p.f;
+    total = total + v3;
+    let v4:i64 = p.f;
+    total = total + v4;
+    let v5:i64 = p.f;
+    total = total + v5;
+    let v6:i64 = p.f;
+    total = total + v6;
+    let v7:i64 = p.f;
+    total = total + v7;
+    let v8:i64 = p.f;
+    total = total + v8;
+    let v9:i64 = p.f;
+    total = total + v9;
+    let v10:i64 = p.f;
+    total = total + v10;
+    let v11:i64 = p.f;
+    total = total + v11;
+    let v12:i64 = p.f;
+    total = total + v12;
+    let v13:i64 = p.f;
+    total = total + v13;
+    let v14:i64 = p.f;
+    total = total + v14;
+    let v15:i64 = p.f;
+    total = total + v15;
+    let v16:i64 = p.f;
+    total = total + v16;
+    let v17:i64 = p.f;
+    total = total + v17;
+    let v18:i64 = p.f;
+    total = total + v18;
+    let v19:i64 = p.f;
+    total = total + v19;
+    let v20:i64 = p.f;
+    total = total + v20;
+    let v21:i64 = p.f;
+    total = total + v21;
+    let v22:i64 = p.f;
+    total = total + v22;
+    let v23:i64 = p.f;
+    total = total + v23;
+    let v24:i64 = p.f;
+    total = total + v24;
+    let v25:i64 = p.f;
+    total = total + v25;
+    let v26:i64 = p.f;
+    total = total + v26;
+    let v27:i64 = p.f;
+    total = total + v27;
+    let v28:i64 = p.f;
+    total = total + v28;
+    let v29:i64 = p.f;
+    total = total + v29;
+    let v30:i64 = p.f;
+    total = total + v30;
+    let v31:i64 = p.f;
+    total = total + v31;
+    return total;
+}
+fn main() i32 {
+    let row:Six = Six{.a=1,.b=2,.c=3,.d=4,.e=5,.f=4294967297};
+    if (read(row) == 137438953504) { return 42; }
+    return 1;
+}

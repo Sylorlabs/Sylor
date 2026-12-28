@@ -1,0 +1,42 @@
+struct Six { a:i32, b:i32, c:i32, d:i32, e:i32, f:i64 }
+fn read(p:Six) i64 {
+    let total:i64 = 0;
+    total = p.f + total;
+    total = p.f + total;
+    total = p.f + total;
+    total = p.f + total;
+    total = p.f + total;
+    total = p.f + total;
+    total = p.f + total;
+    total = p.f + total;
+    total = p.f + total;
+    total = p.f + total;
+    total = p.f + total;
+    total = p.f + total;
+    total = p.f + total;
+    total = p.f + total;
+    total = p.f + total;
+    total = p.f + total;
+    total = p.f + total;
+    total = p.f + total;
+    total = p.f + total;
+    total = p.f + total;
+    total = p.f + total;
+    total = p.f + total;
+    total = p.f + total;
+    total = p.f + total;
+    total = p.f + total;
+    total = p.f + total;
+    total = p.f + total;
+    total = p.f + total;
+    total = p.f + total;
+    total = p.f + total;
+    total = p.f + total;
+    total = p.f + total;
+    return total;
+}
+fn main() i32 {
+    let row:Six = Six{.a=1,.b=2,.c=3,.d=4,.e=5,.f=4294967297};
+    if (read(row) == 137438953504) { return 42; }
+    return 1;
+}

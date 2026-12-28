@@ -1,0 +1,24 @@
+// Proposed ordinary field-query view. Does not change existing optional, enum,
+// dereference, normalization, offset or ABI behavior.
+fn cg_ordinary_field_type_view(cg:*Cg,sname:[]u8,fname:[]u8)[]u8 {
+    let di:i32=0;
+    while(di<len[*Node](cg.*.decls)){
+        let d:*Node=get[*Node](cg.*.decls,di);
+        switch(d.*){
+            .struct_=>|s|{
+                if(@strEq(s.name,sname)){
+                    let i:i32=0;
+                    while(i<len[Param](s.fields)){
+                        let p:Param=get[Param](s.fields,i);
+                        if(@strEq(p.name,fname)){return cg_norm_type(p.pty);}
+                        i=i+1;
+                    }
+                    return "";
+                }
+            }
+            else=>{}
+        }
+        di=di+1;
+    }
+    return "";
+}

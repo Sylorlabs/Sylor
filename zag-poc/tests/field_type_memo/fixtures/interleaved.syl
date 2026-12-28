@@ -1,0 +1,14 @@
+struct Wide { value: i64, pad: i32 }
+struct Narrow { pad: i64, value: i32 }
+fn combine(a: Wide, b: Narrow) i64 {
+    let before: i64 = a.value + (b.value as i64);
+    if (a.value != 4294967347 || b.value != -9) { return 1; }
+    if (b.pad != 9876543210 || a.pad != 17) { return 2; }
+    return before;
+}
+fn main() i32 {
+    let a: Wide = Wide{ .value = 4294967347, .pad = 17 };
+    let b: Narrow = Narrow{ .pad = 9876543210, .value = -9 };
+    if (combine(a,b) == 4294967338) { return 42; }
+    return 1;
+}

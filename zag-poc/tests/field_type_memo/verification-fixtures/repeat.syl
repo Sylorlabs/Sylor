@@ -1,0 +1,10 @@
+struct Wide { pad:i32, value:i64 }
+fn read_twice(x:Wide) i64 {
+    let q:i64=x.value+15;
+    return q-13;
+}
+fn main() i32 {
+    let w:Wide=Wide{.pad=7,.value=4294967338};
+    if(read_twice(w)!=4294967340){return 1;}
+    return 42;
+}
