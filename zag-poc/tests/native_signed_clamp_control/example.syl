@@ -1,0 +1,12 @@
+fn clamp_spec(x:i32,lo:i32,hi:i32)i32 {
+    if(x<hi){ if(x<lo){return lo;}else{return x;} }
+    else{ if(lo<hi){return hi;}else{return lo;} }
+}
+fn main()i32{
+    let mn:i32=0-2147483647-1;
+    let hi:i32=2147483647;
+    if(clamp_spec(mn,0,hi)!=0){return 3;}
+    if(clamp_spec(hi,5,4)!=5){return 5;}
+    if(clamp_spec(mn,mn,hi)!=mn){return 7;}
+    return 42;
+}
