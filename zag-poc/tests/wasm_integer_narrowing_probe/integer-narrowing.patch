@@ -1,0 +1,29 @@
+--- a/zag-poc/selfhost/native/wasm.syl
++++ b/zag-poc/selfhost/native/wasm.syl
+@@ -1365,7 +1365,26 @@
+     }
+ }
+
++// Logical integer aliases only; do not include pointer, aggregate, enum or bool.
++fn wo_is_explicit_cast_integer(t:[]u8)i32 {
++    return (@strEq(t,"i8")||@strEq(t,"u8")||@strEq(t,"i16")||@strEq(t,"u16")||
++        @strEq(t,"i32")||@strEq(t,"u32")||@strEq(t,"i64")||@strEq(t,"u64")) as i32;
++}
+ fn wo_cast_to(buf: *ArrayList[u8], src: []u8, dst: []u8) void {
++    if(wo_is_explicit_cast_integer(src)==1&&(@strEq(dst,"i8")||@strEq(dst,"u8")||@strEq(dst,"i32")||@strEq(dst,"u32"))) {
++        if(is_i64_ty(src)==1){wb_push(buf,167);} // i32.wrap_i64
++        if(@strEq(dst,"i8")){
++            wo_i32_const(buf,24);
++            wb_push(buf,116); // i32.shl
++            wo_i32_const(buf,24);
++            wb_push(buf,117); // i32.shr_s
++        }else if(@strEq(dst,"u8")){
++            wo_i32_const(buf,255);
++            wb_push(buf,113); // i32.and
++        }
++        return;
++    }
++
+     if (is_f64_ty(dst) == 1 && is_f32_ty(src) == 1) { wo_f32_to_f64(buf); return; }
+     if (is_f32_ty(dst) == 1 && is_f64_ty(src) == 1) { wo_f64_to_f32(buf); return; }
+     if (is_f64_ty(dst) == 1 && is_int_ty(src) == 1) {

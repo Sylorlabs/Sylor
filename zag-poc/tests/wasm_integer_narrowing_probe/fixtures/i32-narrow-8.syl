@@ -1,0 +1,7 @@
+fn s8(n:i32)i32 { let v:i8=n as i8; return v as i32; }
+fn u8v(n:i32)i32 { let v:u8=n as u8; return v as i32; }
+fn main()i32 {
+    if(s8(127)!=127||s8(128)!=(0-128)||s8(0-129)!=127||s8(255)!=(0-1)||s8(256)!=0){return 1;}
+    if(u8v(255)!=255||u8v(256)!=0||u8v(0-1)!=255||u8v(298)!=42){return 2;}
+    return 42;
+}

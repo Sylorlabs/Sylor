@@ -1,0 +1,14 @@
+fn narrow32(n:i64)i32 { return n as i32; }
+fn narrow_u32(n:i64)u32 { return n as u32; }
+fn narrow8(n:i64)i8 { return n as i8; }
+fn main()i32 {
+    let hi:i64=65536;
+    let offset:i64=42;
+    let wrap8:i64=255;
+    let wide:i64=hi*hi+offset;
+    if(narrow32(wide)!=42||narrow_u32(wide)!=(42 as u32)){return 3;}
+    if((narrow8(hi*hi+wrap8) as i32)!=(0-1)){return 4;}
+    let zero:i64=0;
+    if(narrow32(zero-wide)!=(0-42)){return 6;}
+    return 42;
+}

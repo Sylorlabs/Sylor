@@ -1,0 +1,12 @@
+Source: b287e04fe118595f577f877fae29f70bb87a8133, native/wasm.syl SHA
+faf94bf0b231f5c96ce6b06f4ef7dffb40e3cb1db46382b5b38a881d8a1cbe30.
+Seed znc SHA 498abcb5ab346f8cb246222a1ca63699d035a4277dedfba4782e1373137e58ef.
+Focused conditional driver SHA 6429fe1fb1a94a8a0a78f32bb73b95622855ec17d700b8bf189c6f342e5dca18.
+Focused exact patch without a selector SHA
+ea413f5e499d209120790255c63768be268559454b9c8279688b897ae14f0878;
+patched wasm.syl SHA 8564c13ee6a87565b461bc6e19945cb206210d872fa6643652a85bf40de38148.
+All 5 unconditional patch Wasm outputs were byte-identical to verified fix mode.
+All 5 checked-in strict native outputs exited 42.
+All 5 ordinary CLI strict Wasm outputs were exact focused base bytes.
+Node v24.24.0 V8 validator/execution; import calls would fail the test.
+Git apply --check passed against pinned pristine main; main was not edited or pushed.
