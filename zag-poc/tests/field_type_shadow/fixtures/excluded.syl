@@ -1,0 +1,15 @@
+struct Inner { value: i64 }
+struct Outer { member: Inner, extra: i32 }
+fn through_pointer(ptr: *Inner) i64 { return ptr.value; }
+fn through_member(obj: Outer) i64 { return obj.member.value; }
+fn through_copy(obj: Inner) i64 {
+    let local: Inner = obj;
+    return local.value;
+}
+fn main() i32 {
+    let a: Inner = Inner{ .value = 4294967299 };
+    let outer: Outer = Outer{ .member = a, .extra = 97 };
+    if (through_pointer(&a) != 4294967299 || through_member(outer) != 4294967299) { return 1; }
+    if (through_copy(a) != 4294967299) { return 2; }
+    return 42;
+}

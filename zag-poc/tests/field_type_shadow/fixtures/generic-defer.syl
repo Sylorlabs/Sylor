@@ -1,0 +1,13 @@
+extern fn _zag_exit(status:i32) void @io;
+struct Wide { value: i64 }
+fn assert_value(v:i64) void {
+    if (v != 4294967338) { _zag_exit(91); }
+}
+fn hold[T](p:Wide,x:T) i32 {
+    defer assert_value(p.value);
+    return 21;
+}
+fn main() i32 {
+    let p:Wide=Wide{.value=4294967338};
+    return hold[i32](p,1)+hold[i64](p,2 as i64);
+}

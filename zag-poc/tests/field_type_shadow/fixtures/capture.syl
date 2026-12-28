@@ -1,0 +1,16 @@
+struct Wide { value: i64, pad: i32 }
+struct Narrow { pad: i64, value: i32 }
+fn opt(x:i32) ?Narrow {
+    if (x == 0) { return null; }
+    return Narrow{ .pad = 17, .value = 9 };
+}
+fn read_that(p:Wide, o:?Narrow) i64 {
+    if(o) |p| { return p.value as i64; }
+    return p.value;
+}
+fn main() i32 {
+    let p:Wide = Wide{ .value = 4294967338, .pad = 5 };
+    if (read_that(p,opt(1)) != 9) { return 1; }
+    if (read_that(p,opt(0)) != 4294967338) { return 2; }
+    return 42;
+}

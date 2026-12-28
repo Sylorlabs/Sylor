@@ -1,0 +1,15 @@
+struct Wide { value: i64 }
+struct Narrow { value: i32 }
+fn choose(x: Wide, toggle: i32) i64 {
+    if (toggle == 1) {
+        let x: Narrow = Narrow{ .value = 5 };
+        if (x.value != 5) { return 1; }
+    }
+    return x.value;
+}
+fn main() i32 {
+    let x: Wide = Wide{ .value = 4294967301 };
+    if (choose(x, 0) != 4294967301) { return 1; }
+    if (choose(x, 1) != 4294967301) { return 2; }
+    return 42;
+}

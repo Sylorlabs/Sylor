@@ -1,0 +1,10 @@
+struct PairA { value: i32, extra: i64 }
+struct PairB { extra: i32, value: i64 }
+fn value_a(x: PairA) i32 { return x.value; }
+fn value_b(x: PairB) i64 { return x.value; }
+fn main() i32 {
+    let a: PairA = PairA{ .value = -7, .extra = 29 };
+    let b: PairB = PairB{ .extra = 88, .value = 4294967297 };
+    if (value_a(a) != -7 || value_b(b) != 4294967297) { return 1; }
+    return 42;
+}

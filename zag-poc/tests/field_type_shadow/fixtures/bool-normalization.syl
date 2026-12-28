@@ -1,0 +1,8 @@
+struct Switch { state: bool, extra: i64 }
+fn state(s: Switch) bool { return s.state; }
+fn main() i32 {
+    let on: Switch = Switch{ .state = true, .extra = 0 };
+    let off: Switch = Switch{ .state = false, .extra = 1 };
+    if (!state(on) || state(off)) { return 1; }
+    return 42;
+}

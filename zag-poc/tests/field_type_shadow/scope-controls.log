@@ -1,0 +1,18 @@
+scope-restore
+// schema=zag-ir-v1 transform=zag-transform-v1 coverage_complete=1 coverage_errors=0 origin_complete=1 origin_exact=1
+      %v8 = zag.field %v7 : i64
+    %v12 = zag.field %v7 : i64
+// native-target=linux-x86_64 cpu=x86-64-v1 lowering=verified-ast-bridge ir-verifier=def-before-use-v1 artifact_ir_consumed=0
+stock ELF exit=42
+scope-narrow
+// schema=zag-ir-v1 transform=zag-transform-v1 coverage_complete=0 coverage_errors=1 origin_complete=1 origin_exact=1
+      %v5 = zag.field %v4 : i32
+    %v9 = zag.field %v4 : i32
+// native-target=linux-x86_64 cpu=x86-64-v1 lowering=verified-ast-bridge ir-verifier=def-before-use-v1 artifact_ir_consumed=0
+stock ELF exit=42
+capture
+// schema=zag-ir-v1 transform=zag-transform-v1 coverage_complete=0 coverage_errors=2 origin_complete=1 origin_exact=1
+      %v7 = zag.field %p : i64
+    %v9 = zag.field %p : i64
+// native-target=linux-x86_64 cpu=x86-64-v1 lowering=verified-ast-bridge ir-verifier=def-before-use-v1 artifact_ir_consumed=0
+stock ELF exit=42

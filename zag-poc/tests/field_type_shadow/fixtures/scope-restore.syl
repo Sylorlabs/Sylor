@@ -1,0 +1,17 @@
+struct Base { pad: i32, item: i32 }
+struct Alternate { item: i64, pad: i32 }
+fn validate_scope(x: Base, use_alt: i32) i32 {
+    let score: i32 = 0;
+    if (use_alt == 1) {
+        let x: Alternate = Alternate{ .item = 4294967298, .pad = 97 };
+        if (x.item == 4294967298) { score = 1; }
+    }
+    if (x.item != 7) { return 21; }
+    return score;
+}
+fn main() i32 {
+    let x: Base = Base{ .pad = 5, .item = 7 };
+    if (validate_scope(x, 0) != 0) { return 1; }
+    if (validate_scope(x, 1) != 1) { return 2; }
+    return 42;
+}

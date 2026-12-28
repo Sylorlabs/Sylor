@@ -1,0 +1,16 @@
+struct Base { pad: i32, item: i32 }
+struct Alternate { item: i64, pad: i32 }
+fn checked(x: Base) i32 {
+    let old: i32 = x.item;
+    if (old == 7) {
+        let x: Alternate = Alternate{ .item = 4294967298, .pad = 9 };
+        let now: i64 = x.item;
+        if (now == 4294967298) { return 42; }
+        return 1;
+    }
+    return 2;
+}
+fn main() i32 {
+    let x: Base = Base{ .pad = 5, .item = 7 };
+    return checked(x);
+}

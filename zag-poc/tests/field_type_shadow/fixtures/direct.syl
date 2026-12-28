@@ -1,0 +1,9 @@
+struct Pair { lo: i32, hi: i64 }
+fn high(x: Pair) i64 { return x.hi; }
+fn low(x: Pair) i32 { return x.lo; }
+fn main() i32 {
+    let x: Pair = Pair{ .lo = 11, .hi = 31 };
+    let y: Pair = Pair{ .lo = -17, .hi = 41 };
+    if (high(y) != 41 || low(y) != -17) { return 1; }
+    return low(x) + high(x) as i32;
+}

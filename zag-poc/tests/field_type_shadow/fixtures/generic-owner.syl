@@ -1,0 +1,8 @@
+struct Box[T] { value: T }
+fn unwrap[T](x: Box[T]) T { return x.value; }
+fn main() i32 {
+    let lo: Box[i32] = Box[i32]{ .value = -9 };
+    let hi: Box[i64] = Box[i64]{ .value = 4294967301 };
+    if (unwrap[i32](lo) != -9 || unwrap[i64](hi) != 4294967301) { return 1; }
+    return 42;
+}
