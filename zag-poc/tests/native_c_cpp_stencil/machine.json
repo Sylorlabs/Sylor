@@ -1,0 +1,27 @@
+{
+  "target_cpu": "INTEL(R) XEON(R) PLATINUM 8573C",
+  "matched_text_sha256": "65a5c9e01d2f8effcda69635fc36ddee8b3d644726628e70d1521f762b3dc3da",
+  "matched_text_bytes": 2779,
+  "shared_hot_loop": {
+    "0x1668": "first YMM input load; loop back-edge at 0x16f6",
+    "0x1683": "vpslld ymm0,ymm0,0x2 (multiply centers by 4)",
+    "0x1688": "vpaddd ymm0,ymm0,ymm2 (first neighbor addition)",
+    "0x16c0": "vpcmpgtd ymm2,ymm6,ymm0 (signed division correction)",
+    "0x16ce": "vpsrad ymm0,ymm0,0x3",
+    "0x16e4": "vmovdqu YMMWORD PTR [rsi+rax*1],ymm2",
+    "0x16e9": "vmovdqu YMMWORD PTR [rsi+rax*1+0x20],ymm0",
+    "0x16ef": "add rax,0x40 (eight signed qword cells)"
+  },
+  "shared_scalar_remainder": {
+    "0x1926": "mov edi,0x8",
+    "0x1930": "cdq",
+    "0x1931": "idiv edi",
+    "0x1935": "mov QWORD PTR [rsi+r9*1+0x8],rax"
+  },
+  "dynamic_import_difference_outside_kernel": {
+    "C17": "strtol@GLIBC_2.2.5",
+    "C++20": "__isoc23_strtol@GLIBC_2.38",
+    "both_DT_NEEDED": ["libc.so.6"]
+  },
+  "method": "objdump -d -Mintel, objcopy --dump-section .text, readelf --string-dump=.dynstr, readelf -d, readelf -V on actual fixed toolchain binaries; untimed"
+}
