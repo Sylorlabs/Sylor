@@ -1,0 +1,1930 @@
+{
+  "sylor_elf_sha256": "b8a7625feed392c3f6a11e22a95682d640724d15d13be263e3514a5f37e0afda",
+  "optimized_gcc_elf_sha256": "c9231490b44236fdc3f97e6914655646d0764446ecb750c9122c02ed7d589da7",
+  "distinct_cases": 80,
+  "exact_program_runs": 320,
+  "cpu_affinity": 2,
+  "work_counts_are_oracle_level_not_native_counters": true,
+  "cases": {
+    "service-first": {
+      "input_sha256": "8a37e798edbfaa8d0e1d31b0b589b4e8b761a3a3d7a2491fdcb128fd502db4b5",
+      "query": "host",
+      "capacity": 8,
+      "exact_output_sha256": "888678c69a465968a4fb92404916dfc9f97512314cab741c608cbf04d62e6d55",
+      "status": [
+        "1",
+        "0",
+        "4",
+        "0",
+        "1",
+        "12"
+      ],
+      "source_structural_counts": {
+        "validated_unique_records_before_return": 4,
+        "stock_value_slice_stores": 4,
+        "stock_line_stores": 4,
+        "projected_published_selected_slices": 1,
+        "projected_speculative_selected_updates": 1,
+        "shared_duplicate_checks": 6,
+        "stock_post_validation_query_checks": 1,
+        "projected_online_query_checks": 1
+      }
+    },
+    "service-tail": {
+      "input_sha256": "8a37e798edbfaa8d0e1d31b0b589b4e8b761a3a3d7a2491fdcb128fd502db4b5",
+      "query": "message",
+      "capacity": 8,
+      "exact_output_sha256": "e1d435ecf53d298ccd673b0dc4e638ff3b83aa703051713823b0020c945dfb4d",
+      "status": [
+        "1",
+        "0",
+        "4",
+        "0",
+        "1",
+        "11"
+      ],
+      "source_structural_counts": {
+        "validated_unique_records_before_return": 4,
+        "stock_value_slice_stores": 4,
+        "stock_line_stores": 4,
+        "projected_published_selected_slices": 1,
+        "projected_speculative_selected_updates": 1,
+        "shared_duplicate_checks": 6,
+        "stock_post_validation_query_checks": 4,
+        "projected_online_query_checks": 4
+      }
+    },
+    "service-miss": {
+      "input_sha256": "8a37e798edbfaa8d0e1d31b0b589b4e8b761a3a3d7a2491fdcb128fd502db4b5",
+      "query": "missing",
+      "capacity": 8,
+      "exact_output_sha256": "32447cbdf49015f22c325736ce5d02ad0f3c9c589581d6e5284f3f160d545dc1",
+      "status": [
+        "1",
+        "0",
+        "4",
+        "0",
+        "0",
+        "0"
+      ],
+      "source_structural_counts": {
+        "validated_unique_records_before_return": 4,
+        "stock_value_slice_stores": 4,
+        "stock_line_stores": 4,
+        "projected_published_selected_slices": 0,
+        "projected_speculative_selected_updates": 0,
+        "shared_duplicate_checks": 6,
+        "stock_post_validation_query_checks": 4,
+        "projected_online_query_checks": 4
+      }
+    },
+    "service-bool": {
+      "input_sha256": "8a37e798edbfaa8d0e1d31b0b589b4e8b761a3a3d7a2491fdcb128fd502db4b5",
+      "query": "enabled",
+      "capacity": 8,
+      "exact_output_sha256": "9d69a178bf117c5a32c920778addcc4d3b0fe6c5dd96515047177c5565cadacf",
+      "status": [
+        "1",
+        "0",
+        "4",
+        "0",
+        "1",
+        "4"
+      ],
+      "source_structural_counts": {
+        "validated_unique_records_before_return": 4,
+        "stock_value_slice_stores": 4,
+        "stock_line_stores": 4,
+        "projected_published_selected_slices": 1,
+        "projected_speculative_selected_updates": 1,
+        "shared_duplicate_checks": 6,
+        "stock_post_validation_query_checks": 3,
+        "projected_online_query_checks": 3
+      }
+    },
+    "many-first": {
+      "input_sha256": "6cc7389d92ab49f187960c898fd59e9993f90cb844b67afb7a017e8634b5057c",
+      "query": "cfg.000",
+      "capacity": 128,
+      "exact_output_sha256": "dd9779c4bb570fe26af368bf0e3786e232c22741c258e9529814d0bed7d467c2",
+      "status": [
+        "1",
+        "0",
+        "128",
+        "0",
+        "1",
+        "1"
+      ],
+      "source_structural_counts": {
+        "validated_unique_records_before_return": 128,
+        "stock_value_slice_stores": 128,
+        "stock_line_stores": 128,
+        "projected_published_selected_slices": 1,
+        "projected_speculative_selected_updates": 1,
+        "shared_duplicate_checks": 8128,
+        "stock_post_validation_query_checks": 1,
+        "projected_online_query_checks": 1
+      }
+    },
+    "many-middle": {
+      "input_sha256": "6cc7389d92ab49f187960c898fd59e9993f90cb844b67afb7a017e8634b5057c",
+      "query": "cfg.064",
+      "capacity": 128,
+      "exact_output_sha256": "531203fc0ee2f570356f5325403e898f570d848fc610e779f60274e123d74816",
+      "status": [
+        "1",
+        "0",
+        "128",
+        "0",
+        "1",
+        "2"
+      ],
+      "source_structural_counts": {
+        "validated_unique_records_before_return": 128,
+        "stock_value_slice_stores": 128,
+        "stock_line_stores": 128,
+        "projected_published_selected_slices": 1,
+        "projected_speculative_selected_updates": 1,
+        "shared_duplicate_checks": 8128,
+        "stock_post_validation_query_checks": 65,
+        "projected_online_query_checks": 65
+      }
+    },
+    "many-last": {
+      "input_sha256": "6cc7389d92ab49f187960c898fd59e9993f90cb844b67afb7a017e8634b5057c",
+      "query": "cfg.127",
+      "capacity": 128,
+      "exact_output_sha256": "9d9253673f5241a9bd64ec2a6d9df66be0ffca105091f9380930ea2bc50cc72b",
+      "status": [
+        "1",
+        "0",
+        "128",
+        "0",
+        "1",
+        "3"
+      ],
+      "source_structural_counts": {
+        "validated_unique_records_before_return": 128,
+        "stock_value_slice_stores": 128,
+        "stock_line_stores": 128,
+        "projected_published_selected_slices": 1,
+        "projected_speculative_selected_updates": 1,
+        "shared_duplicate_checks": 8128,
+        "stock_post_validation_query_checks": 128,
+        "projected_online_query_checks": 128
+      }
+    },
+    "many-miss": {
+      "input_sha256": "6cc7389d92ab49f187960c898fd59e9993f90cb844b67afb7a017e8634b5057c",
+      "query": "missing",
+      "capacity": 128,
+      "exact_output_sha256": "6b0b2f39671d4980bdb79942b6449ab7ab8a7cb0fdc41e383af72656bd75419e",
+      "status": [
+        "1",
+        "0",
+        "128",
+        "0",
+        "0",
+        "0"
+      ],
+      "source_structural_counts": {
+        "validated_unique_records_before_return": 128,
+        "stock_value_slice_stores": 128,
+        "stock_line_stores": 128,
+        "projected_published_selected_slices": 0,
+        "projected_speculative_selected_updates": 0,
+        "shared_duplicate_checks": 8128,
+        "stock_post_validation_query_checks": 128,
+        "projected_online_query_checks": 128
+      }
+    },
+    "many-invalid-request": {
+      "input_sha256": "6cc7389d92ab49f187960c898fd59e9993f90cb844b67afb7a017e8634b5057c",
+      "query": "bad request",
+      "capacity": 128,
+      "exact_output_sha256": "6b0b2f39671d4980bdb79942b6449ab7ab8a7cb0fdc41e383af72656bd75419e",
+      "status": [
+        "1",
+        "0",
+        "128",
+        "0",
+        "0",
+        "0"
+      ],
+      "source_structural_counts": {
+        "validated_unique_records_before_return": 128,
+        "stock_value_slice_stores": 128,
+        "stock_line_stores": 128,
+        "projected_published_selected_slices": 0,
+        "projected_speculative_selected_updates": 0,
+        "shared_duplicate_checks": 8128,
+        "stock_post_validation_query_checks": 0,
+        "projected_online_query_checks": 0
+      }
+    },
+    "one-empty-found": {
+      "input_sha256": "949124d400f5374249fc2893e75cfef01a692cf9fedcf4ca563abff1cfe7ea8e",
+      "query": "n",
+      "capacity": 1,
+      "exact_output_sha256": "9b1214d1d758e2af479ddb29ba37c30c87e024ed59f7d042b93fb1a57bb56770",
+      "status": [
+        "1",
+        "0",
+        "1",
+        "0",
+        "1",
+        "0"
+      ],
+      "source_structural_counts": {
+        "validated_unique_records_before_return": 1,
+        "stock_value_slice_stores": 1,
+        "stock_line_stores": 1,
+        "projected_published_selected_slices": 1,
+        "projected_speculative_selected_updates": 1,
+        "shared_duplicate_checks": 0,
+        "stock_post_validation_query_checks": 1,
+        "projected_online_query_checks": 1
+      }
+    },
+    "empty": {
+      "input_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "query": "n",
+      "capacity": 8,
+      "exact_output_sha256": "03ddf774c76c075d8df3290696428a89bd71d263cca59e4928e8d922708404d1",
+      "status": [
+        "1",
+        "0",
+        "0",
+        "0",
+        "0",
+        "0"
+      ],
+      "source_structural_counts": {
+        "validated_unique_records_before_return": 0,
+        "stock_value_slice_stores": 0,
+        "stock_line_stores": 0,
+        "projected_published_selected_slices": 0,
+        "projected_speculative_selected_updates": 0,
+        "shared_duplicate_checks": 0,
+        "stock_post_validation_query_checks": 0,
+        "projected_online_query_checks": 0
+      }
+    },
+    "no-terminal-newline": {
+      "input_sha256": "84c4b7693c45f9f6e3e5f1435177a8605ad807d8fadb2b0287cbcf5992082a3c",
+      "query": "host",
+      "capacity": 8,
+      "exact_output_sha256": "a23ee2d429f414bede980e6683854c598c4d1632301ff4308b4fca64003c60eb",
+      "status": [
+        "1",
+        "0",
+        "1",
+        "0",
+        "1",
+        "3"
+      ],
+      "source_structural_counts": {
+        "validated_unique_records_before_return": 1,
+        "stock_value_slice_stores": 1,
+        "stock_line_stores": 1,
+        "projected_published_selected_slices": 1,
+        "projected_speculative_selected_updates": 1,
+        "shared_duplicate_checks": 0,
+        "stock_post_validation_query_checks": 1,
+        "projected_online_query_checks": 1
+      }
+    },
+    "spaces-case-separator": {
+      "input_sha256": "1d41e6a02e28fd6c277dd16390f1f5d7d6374bc3b6cce500b5229e11df97a175",
+      "query": "key",
+      "capacity": 8,
+      "exact_output_sha256": "de2d8492bc38c018a1109190ee67942b8ebe20d913d0470ad53c0dfc4592ca7b",
+      "status": [
+        "1",
+        "0",
+        "3",
+        "0",
+        "1",
+        "14"
+      ],
+      "source_structural_counts": {
+        "validated_unique_records_before_return": 3,
+        "stock_value_slice_stores": 3,
+        "stock_line_stores": 3,
+        "projected_published_selected_slices": 1,
+        "projected_speculative_selected_updates": 1,
+        "shared_duplicate_checks": 3,
+        "stock_post_validation_query_checks": 1,
+        "projected_online_query_checks": 1
+      }
+    },
+    "byte-slice": {
+      "input_sha256": "2cec8cb60ac24186847d656f23824f753f6f23e129e79d4dfb8ab4ae78f7bdef",
+      "query": "hi",
+      "capacity": 1,
+      "exact_output_sha256": "52636f7b5fa597f9180fb551b22b62e79d6068e3229e51f6ee4846704e923bf5",
+      "status": [
+        "1",
+        "0",
+        "1",
+        "0",
+        "1",
+        "3"
+      ],
+      "source_structural_counts": {
+        "validated_unique_records_before_return": 1,
+        "stock_value_slice_stores": 1,
+        "stock_line_stores": 1,
+        "projected_published_selected_slices": 1,
+        "projected_speculative_selected_updates": 1,
+        "shared_duplicate_checks": 0,
+        "stock_post_validation_query_checks": 1,
+        "projected_online_query_checks": 1
+      }
+    },
+    "late-malformed-after-hit": {
+      "input_sha256": "3c567d32b004c6aad88f648d8cb1c099423aee996dd8f02d12093bac8143822b",
+      "query": "cfg.000",
+      "capacity": 128,
+      "exact_output_sha256": "f9d91ca5a17a08b3d1e4eb0ef1564da259f605d88ed25774b696965cb646030e",
+      "status": [
+        "0",
+        "-7302",
+        "0",
+        "129",
+        "0",
+        "0"
+      ],
+      "source_structural_counts": {
+        "validated_unique_records_before_return": 128,
+        "stock_value_slice_stores": 128,
+        "stock_line_stores": 128,
+        "projected_published_selected_slices": 0,
+        "projected_speculative_selected_updates": 1,
+        "shared_duplicate_checks": 8128,
+        "stock_post_validation_query_checks": 0,
+        "projected_online_query_checks": 1
+      }
+    },
+    "late-duplicate-other-after-hit": {
+      "input_sha256": "5fc18383627c16088c378da8ab5a47fe0d84a3ad798aa6015ec31685f16a8f62",
+      "query": "cfg.000",
+      "capacity": 128,
+      "exact_output_sha256": "b8018ce9d50ffab388a77ab4abc2624c1c2e6d1e13bab0964bec8b3161293c23",
+      "status": [
+        "0",
+        "-7303",
+        "0",
+        "129",
+        "0",
+        "0"
+      ],
+      "source_structural_counts": {
+        "validated_unique_records_before_return": 128,
+        "stock_value_slice_stores": 128,
+        "stock_line_stores": 128,
+        "projected_published_selected_slices": 0,
+        "projected_speculative_selected_updates": 1,
+        "shared_duplicate_checks": 8246,
+        "stock_post_validation_query_checks": 0,
+        "projected_online_query_checks": 1
+      }
+    },
+    "late-limit-after-hit": {
+      "input_sha256": "7dd8a2a217f7377531394700d9f60b67fe3b8ecf5b2088fceec9d9a2be425020",
+      "query": "cfg.000",
+      "capacity": 128,
+      "exact_output_sha256": "f379f8d4f7961baefe97f1af36919179005280db48d7a1b845705bde1771b0fe",
+      "status": [
+        "0",
+        "-7304",
+        "0",
+        "129",
+        "0",
+        "0"
+      ],
+      "source_structural_counts": {
+        "validated_unique_records_before_return": 128,
+        "stock_value_slice_stores": 128,
+        "stock_line_stores": 128,
+        "projected_published_selected_slices": 0,
+        "projected_speculative_selected_updates": 1,
+        "shared_duplicate_checks": 8256,
+        "stock_post_validation_query_checks": 0,
+        "projected_online_query_checks": 1
+      }
+    },
+    "invalid-before-duplicate": {
+      "input_sha256": "2d2407033595f71e79a44ada9dacf64af9e213c640758aa08ff97de67f3b1cf8",
+      "query": "same",
+      "capacity": 1,
+      "exact_output_sha256": "217c937b870041ffdaf7e9cc30ab3b70495ee1f5bed60be4b30bbdc861e4e134",
+      "status": [
+        "0",
+        "-7302",
+        "0",
+        "2",
+        "0",
+        "0"
+      ],
+      "source_structural_counts": {
+        "validated_unique_records_before_return": 1,
+        "stock_value_slice_stores": 1,
+        "stock_line_stores": 1,
+        "projected_published_selected_slices": 0,
+        "projected_speculative_selected_updates": 1,
+        "shared_duplicate_checks": 0,
+        "stock_post_validation_query_checks": 0,
+        "projected_online_query_checks": 1
+      }
+    },
+    "first-error-interrupts": {
+      "input_sha256": "c84223aa42b4a61ed6116f5a53228d5c45f9b91178f62fccfaef49d7a2f8eedd",
+      "query": "head",
+      "capacity": 1,
+      "exact_output_sha256": "217c937b870041ffdaf7e9cc30ab3b70495ee1f5bed60be4b30bbdc861e4e134",
+      "status": [
+        "0",
+        "-7302",
+        "0",
+        "2",
+        "0",
+        "0"
+      ],
+      "source_structural_counts": {
+        "validated_unique_records_before_return": 1,
+        "stock_value_slice_stores": 1,
+        "stock_line_stores": 1,
+        "projected_published_selected_slices": 0,
+        "projected_speculative_selected_updates": 1,
+        "shared_duplicate_checks": 0,
+        "stock_post_validation_query_checks": 0,
+        "projected_online_query_checks": 1
+      }
+    },
+    "duplicate-before-cap": {
+      "input_sha256": "8e05a5cdeba6e8a928820b814a81e7cb8a494f5cf52893c60821df971702d94c",
+      "query": "head",
+      "capacity": 1,
+      "exact_output_sha256": "847a5e4edb72eba355f990b5a250c62068813ea55d0ca1efd9b44ff003d55515",
+      "status": [
+        "0",
+        "-7303",
+        "0",
+        "2",
+        "0",
+        "0"
+      ],
+      "source_structural_counts": {
+        "validated_unique_records_before_return": 1,
+        "stock_value_slice_stores": 1,
+        "stock_line_stores": 1,
+        "projected_published_selected_slices": 0,
+        "projected_speculative_selected_updates": 1,
+        "shared_duplicate_checks": 1,
+        "stock_post_validation_query_checks": 0,
+        "projected_online_query_checks": 1
+      }
+    },
+    "one-less-cap": {
+      "input_sha256": "6cc7389d92ab49f187960c898fd59e9993f90cb844b67afb7a017e8634b5057c",
+      "query": "cfg.127",
+      "capacity": 127,
+      "exact_output_sha256": "e025513a3084a8d01e9408f8cc1f57cdb7c37cfa176820d76e16f1e28454e083",
+      "status": [
+        "0",
+        "-7304",
+        "0",
+        "128",
+        "0",
+        "0"
+      ],
+      "source_structural_counts": {
+        "validated_unique_records_before_return": 127,
+        "stock_value_slice_stores": 127,
+        "stock_line_stores": 127,
+        "projected_published_selected_slices": 0,
+        "projected_speculative_selected_updates": 0,
+        "shared_duplicate_checks": 8128,
+        "stock_post_validation_query_checks": 0,
+        "projected_online_query_checks": 127
+      }
+    },
+    "empty-key": {
+      "input_sha256": "464827e18a734b132e65eca1e34333fd7d879edf8ae2e4956d8e866e3eaef99b",
+      "query": "",
+      "capacity": 8,
+      "exact_output_sha256": "79cf3ab938a3709e1005b6763c8f5d1a3464681d243276ec4393e2816cc4d5bd",
+      "status": [
+        "0",
+        "-7302",
+        "0",
+        "1",
+        "0",
+        "0"
+      ],
+      "source_structural_counts": {
+        "validated_unique_records_before_return": 0,
+        "stock_value_slice_stores": 0,
+        "stock_line_stores": 0,
+        "projected_published_selected_slices": 0,
+        "projected_speculative_selected_updates": 0,
+        "shared_duplicate_checks": 0,
+        "stock_post_validation_query_checks": 0,
+        "projected_online_query_checks": 0
+      }
+    },
+    "control-value": {
+      "input_sha256": "65ce686f88464af2adf0a81bbadbc1448c68a54fda8c4459ea4483effbb6b31d",
+      "query": "a",
+      "capacity": 8,
+      "exact_output_sha256": "79cf3ab938a3709e1005b6763c8f5d1a3464681d243276ec4393e2816cc4d5bd",
+      "status": [
+        "0",
+        "-7302",
+        "0",
+        "1",
+        "0",
+        "0"
+      ],
+      "source_structural_counts": {
+        "validated_unique_records_before_return": 0,
+        "stock_value_slice_stores": 0,
+        "stock_line_stores": 0,
+        "projected_published_selected_slices": 0,
+        "projected_speculative_selected_updates": 0,
+        "shared_duplicate_checks": 0,
+        "stock_post_validation_query_checks": 0,
+        "projected_online_query_checks": 0
+      }
+    },
+    "min-valid-key": {
+      "input_sha256": "91819307933f198beb393fc94e172c1637094f67fd97f1d2b734f38a6a3ff507",
+      "query": "Z",
+      "capacity": 1,
+      "exact_output_sha256": "0ee202e94dc4a207afa2e8d05e9ac186f5ba445d7c904f8cd1cefbfbf9509ac8",
+      "status": [
+        "1",
+        "0",
+        "1",
+        "0",
+        "1",
+        "2"
+      ],
+      "source_structural_counts": {
+        "validated_unique_records_before_return": 1,
+        "stock_value_slice_stores": 1,
+        "stock_line_stores": 1,
+        "projected_published_selected_slices": 1,
+        "projected_speculative_selected_updates": 1,
+        "shared_duplicate_checks": 0,
+        "stock_post_validation_query_checks": 1,
+        "projected_online_query_checks": 1
+      }
+    },
+    "limit-key": {
+      "input_sha256": "237c35e9b97de4cb043f3021282af91f500b93022b7910cc521c673ce2a9e7bb",
+      "query": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "capacity": 1,
+      "exact_output_sha256": "b7967dfc7823938eee4b43eddf119e640f57c7931fe37d297d66fd99f9c17b9c",
+      "status": [
+        "1",
+        "0",
+        "1",
+        "0",
+        "1",
+        "1"
+      ],
+      "source_structural_counts": {
+        "validated_unique_records_before_return": 1,
+        "stock_value_slice_stores": 1,
+        "stock_line_stores": 1,
+        "projected_published_selected_slices": 1,
+        "projected_speculative_selected_updates": 1,
+        "shared_duplicate_checks": 0,
+        "stock_post_validation_query_checks": 1,
+        "projected_online_query_checks": 1
+      }
+    },
+    "too-long-key": {
+      "input_sha256": "cccbe8346ec290cd79e15d12f3b7c30a35d4b26d7f09f5f4fa9cc22a66c2c61f",
+      "query": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "capacity": 1,
+      "exact_output_sha256": "79cf3ab938a3709e1005b6763c8f5d1a3464681d243276ec4393e2816cc4d5bd",
+      "status": [
+        "0",
+        "-7302",
+        "0",
+        "1",
+        "0",
+        "0"
+      ],
+      "source_structural_counts": {
+        "validated_unique_records_before_return": 0,
+        "stock_value_slice_stores": 0,
+        "stock_line_stores": 0,
+        "projected_published_selected_slices": 0,
+        "projected_speculative_selected_updates": 0,
+        "shared_duplicate_checks": 0,
+        "stock_post_validation_query_checks": 0,
+        "projected_online_query_checks": 0
+      }
+    },
+    "limit-value": {
+      "input_sha256": "8f70f39cd503380be42699cf51628d60cbaea2c367903db7aff173eb769aa1a6",
+      "query": "k",
+      "capacity": 1,
+      "exact_output_sha256": "d17aa3e455c4a51503e0e13d4471aa809b815f73d3dd08253184be8a363c3dae",
+      "status": [
+        "1",
+        "0",
+        "1",
+        "0",
+        "1",
+        "4096"
+      ],
+      "source_structural_counts": {
+        "validated_unique_records_before_return": 1,
+        "stock_value_slice_stores": 1,
+        "stock_line_stores": 1,
+        "projected_published_selected_slices": 1,
+        "projected_speculative_selected_updates": 1,
+        "shared_duplicate_checks": 0,
+        "stock_post_validation_query_checks": 1,
+        "projected_online_query_checks": 1
+      }
+    },
+    "too-long-value": {
+      "input_sha256": "fc02b8fcaf8c14a790808c9d9b44962bbfd25c5f6eec555402550654ea9944a6",
+      "query": "k",
+      "capacity": 1,
+      "exact_output_sha256": "79cf3ab938a3709e1005b6763c8f5d1a3464681d243276ec4393e2816cc4d5bd",
+      "status": [
+        "0",
+        "-7302",
+        "0",
+        "1",
+        "0",
+        "0"
+      ],
+      "source_structural_counts": {
+        "validated_unique_records_before_return": 0,
+        "stock_value_slice_stores": 0,
+        "stock_line_stores": 0,
+        "projected_published_selected_slices": 0,
+        "projected_speculative_selected_updates": 0,
+        "shared_duplicate_checks": 0,
+        "stock_post_validation_query_checks": 0,
+        "projected_online_query_checks": 0
+      }
+    },
+    "limit-input": {
+      "input_sha256": "5b5479c81d7f88057003cbfefda22b2bb94e85b6bf66f2197bde170677b31ace",
+      "query": "k",
+      "capacity": 8,
+      "exact_output_sha256": "03ddf774c76c075d8df3290696428a89bd71d263cca59e4928e8d922708404d1",
+      "status": [
+        "1",
+        "0",
+        "0",
+        "0",
+        "0",
+        "0"
+      ],
+      "source_structural_counts": {
+        "validated_unique_records_before_return": 0,
+        "stock_value_slice_stores": 0,
+        "stock_line_stores": 0,
+        "projected_published_selected_slices": 0,
+        "projected_speculative_selected_updates": 0,
+        "shared_duplicate_checks": 0,
+        "stock_post_validation_query_checks": 0,
+        "projected_online_query_checks": 0
+      }
+    },
+    "too-long-input": {
+      "input_sha256": "25f6f086aa55047842fffedf698b0b6e1118649198f3ab5ead68eb65fa2a05c2",
+      "query": "k",
+      "capacity": 8,
+      "exact_output_sha256": "257f712a5d780ed75c47cae6b3309003a455fc495a8d8a8369afd9355bc76f0e",
+      "status": [
+        "0",
+        "-7304",
+        "0",
+        "0",
+        "0",
+        "0"
+      ],
+      "source_structural_counts": {
+        "validated_unique_records_before_return": 0,
+        "stock_value_slice_stores": 0,
+        "stock_line_stores": 0,
+        "projected_published_selected_slices": 0,
+        "projected_speculative_selected_updates": 0,
+        "shared_duplicate_checks": 0,
+        "stock_post_validation_query_checks": 0,
+        "projected_online_query_checks": 0
+      }
+    },
+    "bad-cap-priority": {
+      "input_sha256": "25f6f086aa55047842fffedf698b0b6e1118649198f3ab5ead68eb65fa2a05c2",
+      "query": "k",
+      "capacity": 0,
+      "exact_output_sha256": "8436d3823ab89bbb7079135b070a44c47849725be8f4e1700c25e79e2bafcc8c",
+      "status": [
+        "0",
+        "-7301",
+        "0",
+        "0",
+        "0",
+        "0"
+      ],
+      "source_structural_counts": {
+        "validated_unique_records_before_return": 0,
+        "stock_value_slice_stores": 0,
+        "stock_line_stores": 0,
+        "projected_published_selected_slices": 0,
+        "projected_speculative_selected_updates": 0,
+        "shared_duplicate_checks": 0,
+        "stock_post_validation_query_checks": 0,
+        "projected_online_query_checks": 0
+      }
+    },
+    "negative-capacity": {
+      "input_sha256": "8a37e798edbfaa8d0e1d31b0b589b4e8b761a3a3d7a2491fdcb128fd502db4b5",
+      "query": "host",
+      "capacity": -3,
+      "exact_output_sha256": "8436d3823ab89bbb7079135b070a44c47849725be8f4e1700c25e79e2bafcc8c",
+      "status": [
+        "0",
+        "-7301",
+        "0",
+        "0",
+        "0",
+        "0"
+      ],
+      "source_structural_counts": {
+        "validated_unique_records_before_return": 0,
+        "stock_value_slice_stores": 0,
+        "stock_line_stores": 0,
+        "projected_published_selected_slices": 0,
+        "projected_speculative_selected_updates": 0,
+        "shared_duplicate_checks": 0,
+        "stock_post_validation_query_checks": 0,
+        "projected_online_query_checks": 0
+      }
+    },
+    "over-max-capacity": {
+      "input_sha256": "8a37e798edbfaa8d0e1d31b0b589b4e8b761a3a3d7a2491fdcb128fd502db4b5",
+      "query": "host",
+      "capacity": 129,
+      "exact_output_sha256": "8436d3823ab89bbb7079135b070a44c47849725be8f4e1700c25e79e2bafcc8c",
+      "status": [
+        "0",
+        "-7301",
+        "0",
+        "0",
+        "0",
+        "0"
+      ],
+      "source_structural_counts": {
+        "validated_unique_records_before_return": 0,
+        "stock_value_slice_stores": 0,
+        "stock_line_stores": 0,
+        "projected_published_selected_slices": 0,
+        "projected_speculative_selected_updates": 0,
+        "shared_duplicate_checks": 0,
+        "stock_post_validation_query_checks": 0,
+        "projected_online_query_checks": 0
+      }
+    },
+    "generated-00": {
+      "input_sha256": "b2c2615ad11a5d66fe445084b178a79603d5697828385c93839210c6f6881d0c",
+      "query": "p_0_0",
+      "capacity": 9,
+      "exact_output_sha256": "c09c60d7552aef1cb8b4c3f72896791c4afdf71b0b07d4402051fe0d07d4c80b",
+      "status": [
+        "0",
+        "-7304",
+        "0",
+        "11",
+        "0",
+        "0"
+      ],
+      "source_structural_counts": {
+        "validated_unique_records_before_return": 9,
+        "stock_value_slice_stores": 9,
+        "stock_line_stores": 9,
+        "projected_published_selected_slices": 0,
+        "projected_speculative_selected_updates": 1,
+        "shared_duplicate_checks": 45,
+        "stock_post_validation_query_checks": 0,
+        "projected_online_query_checks": 1
+      }
+    },
+    "generated-01": {
+      "input_sha256": "9bbc63dd48feaa2fcbc48b66acb871336b32d099819a15644319640a85b855c1",
+      "query": "p_1_14",
+      "capacity": 26,
+      "exact_output_sha256": "b233ab070cc5c5424e6cac8eb6334841b77a364ba62f88966fe29e892616ac7e",
+      "status": [
+        "0",
+        "-7302",
+        "0",
+        "21",
+        "0",
+        "0"
+      ],
+      "source_structural_counts": {
+        "validated_unique_records_before_return": 19,
+        "stock_value_slice_stores": 19,
+        "stock_line_stores": 19,
+        "projected_published_selected_slices": 0,
+        "projected_speculative_selected_updates": 1,
+        "shared_duplicate_checks": 171,
+        "stock_post_validation_query_checks": 0,
+        "projected_online_query_checks": 15
+      }
+    },
+    "generated-02": {
+      "input_sha256": "6c3394faac5bd22f9df8ec2cbb83d6ed64d1d31f7242e4b075edf8878f8e9208",
+      "query": "p_2_3",
+      "capacity": 26,
+      "exact_output_sha256": "e3cc3111bac4968a9e510ca10598e1c8779c323fecfbeea58ca5e506ae9ca3fb",
+      "status": [
+        "1",
+        "0",
+        "7",
+        "0",
+        "1",
+        "21"
+      ],
+      "source_structural_counts": {
+        "validated_unique_records_before_return": 7,
+        "stock_value_slice_stores": 7,
+        "stock_line_stores": 7,
+        "projected_published_selected_slices": 1,
+        "projected_speculative_selected_updates": 1,
+        "shared_duplicate_checks": 21,
+        "stock_post_validation_query_checks": 4,
+        "projected_online_query_checks": 4
+      }
+    },
+    "generated-03": {
+      "input_sha256": "a04ba28cca60a15e4644ffa335203c6bd64897b2567f79e39c47ec1e7687ba24",
+      "query": "p_3_0",
+      "capacity": 11,
+      "exact_output_sha256": "ab91c469871014f6529f28eebc5a852b01a42cdcaf98936f1c54bd23ecb905e8",
+      "status": [
+        "0",
+        "-7304",
+        "0",
+        "13",
+        "0",
+        "0"
+      ],
+      "source_structural_counts": {
+        "validated_unique_records_before_return": 11,
+        "stock_value_slice_stores": 11,
+        "stock_line_stores": 11,
+        "projected_published_selected_slices": 0,
+        "projected_speculative_selected_updates": 1,
+        "shared_duplicate_checks": 66,
+        "stock_post_validation_query_checks": 0,
+        "projected_online_query_checks": 1
+      }
+    },
+    "generated-04": {
+      "input_sha256": "93bca7be64577a55522e6725870168b742bf1f5dcec825ec2695965eed19de15",
+      "query": "p_4_9",
+      "capacity": 10,
+      "exact_output_sha256": "a30b8fb5e8b6cae12e41fbb69ed54140612ce3f42674f8f0dba5097c3e72c674",
+      "status": [
+        "1",
+        "0",
+        "10",
+        "0",
+        "1",
+        "24"
+      ],
+      "source_structural_counts": {
+        "validated_unique_records_before_return": 10,
+        "stock_value_slice_stores": 10,
+        "stock_line_stores": 10,
+        "projected_published_selected_slices": 1,
+        "projected_speculative_selected_updates": 1,
+        "shared_duplicate_checks": 45,
+        "stock_post_validation_query_checks": 10,
+        "projected_online_query_checks": 10
+      }
+    },
+    "generated-05": {
+      "input_sha256": "5ef1266b3fbc90fc294b5f9395d5ab20b95a76c933e19e4737cd8112981fe2e7",
+      "query": "p_5_6",
+      "capacity": 4,
+      "exact_output_sha256": "9357dc2639ad6f7493e334c98242dca60697d12b098b66ededce07a525d3bda4",
+      "status": [
+        "0",
+        "-7304",
+        "0",
+        "6",
+        "0",
+        "0"
+      ],
+      "source_structural_counts": {
+        "validated_unique_records_before_return": 4,
+        "stock_value_slice_stores": 4,
+        "stock_line_stores": 4,
+        "projected_published_selected_slices": 0,
+        "projected_speculative_selected_updates": 0,
+        "shared_duplicate_checks": 10,
+        "stock_post_validation_query_checks": 0,
+        "projected_online_query_checks": 4
+      }
+    },
+    "generated-06": {
+      "input_sha256": "0feacbbb070e5b22ff4e538c8d9d47ae975f5cd9cd2d274c473196c438d696ef",
+      "query": "p_6_26",
+      "capacity": 16,
+      "exact_output_sha256": "f2280f4b4c24c70975e47007b537e8ed885cbddd5d40e543c51b45db7901dac3",
+      "status": [
+        "0",
+        "-7304",
+        "0",
+        "18",
+        "0",
+        "0"
+      ],
+      "source_structural_counts": {
+        "validated_unique_records_before_return": 16,
+        "stock_value_slice_stores": 16,
+        "stock_line_stores": 16,
+        "projected_published_selected_slices": 0,
+        "projected_speculative_selected_updates": 0,
+        "shared_duplicate_checks": 136,
+        "stock_post_validation_query_checks": 0,
+        "projected_online_query_checks": 16
+      }
+    },
+    "generated-07": {
+      "input_sha256": "277909b0e228a761a60a46bdf2b6f9b088ba8f7158caa6d28a69cd9fb8ca5a58",
+      "query": "p_7_18",
+      "capacity": 7,
+      "exact_output_sha256": "5f71eb67b0b3c3159a1fa87db32c9bc361a9f07cb66428fe5783b225439c16eb",
+      "status": [
+        "0",
+        "-7304",
+        "0",
+        "9",
+        "0",
+        "0"
+      ],
+      "source_structural_counts": {
+        "validated_unique_records_before_return": 7,
+        "stock_value_slice_stores": 7,
+        "stock_line_stores": 7,
+        "projected_published_selected_slices": 0,
+        "projected_speculative_selected_updates": 0,
+        "shared_duplicate_checks": 28,
+        "stock_post_validation_query_checks": 0,
+        "projected_online_query_checks": 7
+      }
+    },
+    "generated-08": {
+      "input_sha256": "5e278722814230e2bd0bc2f3dd2ee54d6b6a5a4f7c536fc1ccb149c4dbc48ba2",
+      "query": "invalid!",
+      "capacity": 34,
+      "exact_output_sha256": "265b2167fc34f1e25caeacf8c8c6564711111e5171d52065a10eac4fd95c65f3",
+      "status": [
+        "1",
+        "0",
+        "1",
+        "0",
+        "0",
+        "0"
+      ],
+      "source_structural_counts": {
+        "validated_unique_records_before_return": 1,
+        "stock_value_slice_stores": 1,
+        "stock_line_stores": 1,
+        "projected_published_selected_slices": 0,
+        "projected_speculative_selected_updates": 0,
+        "shared_duplicate_checks": 0,
+        "stock_post_validation_query_checks": 0,
+        "projected_online_query_checks": 0
+      }
+    },
+    "generated-09": {
+      "input_sha256": "5ac5f8dae0019dd6fb39b70d654f082ade80bd32c29c0af0642e8b5e6f7dbf7d",
+      "query": "p_9_0",
+      "capacity": 27,
+      "exact_output_sha256": "9c3a29a9558a423c551d0717832207694156320e74a43dce9ebaed92a597d959",
+      "status": [
+        "0",
+        "-7303",
+        "0",
+        "14",
+        "0",
+        "0"
+      ],
+      "source_structural_counts": {
+        "validated_unique_records_before_return": 12,
+        "stock_value_slice_stores": 12,
+        "stock_line_stores": 12,
+        "projected_published_selected_slices": 0,
+        "projected_speculative_selected_updates": 1,
+        "shared_duplicate_checks": 68,
+        "stock_post_validation_query_checks": 0,
+        "projected_online_query_checks": 1
+      }
+    },
+    "generated-10": {
+      "input_sha256": "7d2ad430e1cd74d4e80f14f2c7911f7479ae9c45a8c01cf84290cc65ca11146d",
+      "query": "invalid!",
+      "capacity": 32,
+      "exact_output_sha256": "03ddf774c76c075d8df3290696428a89bd71d263cca59e4928e8d922708404d1",
+      "status": [
+        "1",
+        "0",
+        "0",
+        "0",
+        "0",
+        "0"
+      ],
+      "source_structural_counts": {
+        "validated_unique_records_before_return": 0,
+        "stock_value_slice_stores": 0,
+        "stock_line_stores": 0,
+        "projected_published_selected_slices": 0,
+        "projected_speculative_selected_updates": 0,
+        "shared_duplicate_checks": 0,
+        "stock_post_validation_query_checks": 0,
+        "projected_online_query_checks": 0
+      }
+    },
+    "generated-11": {
+      "input_sha256": "2eaceef88bc943475b6dc092d1dbefaf6078c693b1cbc76c0ff8270fcd8d5069",
+      "query": "p_11_11",
+      "capacity": 8,
+      "exact_output_sha256": "3e4a498ec156cd40a51b821e205ecc4e60126c95aa8eb9063a03def99b69a69d",
+      "status": [
+        "0",
+        "-7304",
+        "0",
+        "10",
+        "0",
+        "0"
+      ],
+      "source_structural_counts": {
+        "validated_unique_records_before_return": 8,
+        "stock_value_slice_stores": 8,
+        "stock_line_stores": 8,
+        "projected_published_selected_slices": 0,
+        "projected_speculative_selected_updates": 0,
+        "shared_duplicate_checks": 36,
+        "stock_post_validation_query_checks": 0,
+        "projected_online_query_checks": 8
+      }
+    },
+    "generated-12": {
+      "input_sha256": "a64f25918b26118f1e79b1bc659ee02809480dbc08b9618c264958efe363aad7",
+      "query": "invalid!",
+      "capacity": 27,
+      "exact_output_sha256": "ef90f9964f71505bcfb9c5ee7fa68f3b7030499cf0623e1bf20a8c05c7c6e597",
+      "status": [
+        "1",
+        "0",
+        "3",
+        "0",
+        "0",
+        "0"
+      ],
+      "source_structural_counts": {
+        "validated_unique_records_before_return": 3,
+        "stock_value_slice_stores": 3,
+        "stock_line_stores": 3,
+        "projected_published_selected_slices": 0,
+        "projected_speculative_selected_updates": 0,
+        "shared_duplicate_checks": 3,
+        "stock_post_validation_query_checks": 0,
+        "projected_online_query_checks": 0
+      }
+    },
+    "generated-13": {
+      "input_sha256": "e52b1c36c753e3fbeb542aeda685838036c7d2d8f36fc2159099ab0614f5ff60",
+      "query": "p_13_2",
+      "capacity": 24,
+      "exact_output_sha256": "1fbc6d7bc1ae18577ee7883dcf50b9b58250bf80b89b5a310b1073a1c6e90282",
+      "status": [
+        "0",
+        "-7302",
+        "0",
+        "5",
+        "0",
+        "0"
+      ],
+      "source_structural_counts": {
+        "validated_unique_records_before_return": 3,
+        "stock_value_slice_stores": 3,
+        "stock_line_stores": 3,
+        "projected_published_selected_slices": 0,
+        "projected_speculative_selected_updates": 1,
+        "shared_duplicate_checks": 3,
+        "stock_post_validation_query_checks": 0,
+        "projected_online_query_checks": 3
+      }
+    },
+    "generated-14": {
+      "input_sha256": "1fc979eef2f82ea8661efebf77836a75dc9d9b1570c63971b38ad0c631d970d7",
+      "query": "p_14_10",
+      "capacity": 22,
+      "exact_output_sha256": "697ff3899b5c834c3bc79096b67120f54d87b45702a3ce1f4263e53be1f74fe6",
+      "status": [
+        "0",
+        "-7304",
+        "0",
+        "24",
+        "0",
+        "0"
+      ],
+      "source_structural_counts": {
+        "validated_unique_records_before_return": 22,
+        "stock_value_slice_stores": 22,
+        "stock_line_stores": 22,
+        "projected_published_selected_slices": 0,
+        "projected_speculative_selected_updates": 1,
+        "shared_duplicate_checks": 253,
+        "stock_post_validation_query_checks": 0,
+        "projected_online_query_checks": 11
+      }
+    },
+    "generated-15": {
+      "input_sha256": "4e809f005647bac8356f5819cd209ac13f7791a409bd25f50b7d6d7e6dd4d3ef",
+      "query": "p_15_0",
+      "capacity": 15,
+      "exact_output_sha256": "833dfdea58c177c731729715d10234911ca1e12073aa1ddb80b530b7aa35e347",
+      "status": [
+        "0",
+        "-7303",
+        "0",
+        "7",
+        "0",
+        "0"
+      ],
+      "source_structural_counts": {
+        "validated_unique_records_before_return": 5,
+        "stock_value_slice_stores": 5,
+        "stock_line_stores": 5,
+        "projected_published_selected_slices": 0,
+        "projected_speculative_selected_updates": 1,
+        "shared_duplicate_checks": 11,
+        "stock_post_validation_query_checks": 0,
+        "projected_online_query_checks": 1
+      }
+    },
+    "generated-16": {
+      "input_sha256": "212cddeeaf470d1e67abc1df082cfc1a927dc5121c97e5cbad686fcea6e8c9b4",
+      "query": "missing",
+      "capacity": 23,
+      "exact_output_sha256": "e86179ebae95d96522e5d67b0623fba886d7d75737b4f05db2222dcb06683888",
+      "status": [
+        "0",
+        "-7304",
+        "0",
+        "25",
+        "0",
+        "0"
+      ],
+      "source_structural_counts": {
+        "validated_unique_records_before_return": 23,
+        "stock_value_slice_stores": 23,
+        "stock_line_stores": 23,
+        "projected_published_selected_slices": 0,
+        "projected_speculative_selected_updates": 0,
+        "shared_duplicate_checks": 276,
+        "stock_post_validation_query_checks": 0,
+        "projected_online_query_checks": 23
+      }
+    },
+    "generated-17": {
+      "input_sha256": "f5cae3861b6de2b3cffde1afbfedd87a5dbc10c2e071cd9730c62706cc34e8b6",
+      "query": "p_17_6",
+      "capacity": 22,
+      "exact_output_sha256": "d9fba341d8e8e9a001a41f3fc2ad294b022965e2f2c01293312e3e7a330a4e1a",
+      "status": [
+        "1",
+        "0",
+        "8",
+        "0",
+        "1",
+        "2"
+      ],
+      "source_structural_counts": {
+        "validated_unique_records_before_return": 8,
+        "stock_value_slice_stores": 8,
+        "stock_line_stores": 8,
+        "projected_published_selected_slices": 1,
+        "projected_speculative_selected_updates": 1,
+        "shared_duplicate_checks": 28,
+        "stock_post_validation_query_checks": 7,
+        "projected_online_query_checks": 7
+      }
+    },
+    "generated-18": {
+      "input_sha256": "ca9a1634a2b470b21b90143b51589ef42430c7011fe2b8be0a4295ad9f0ce1cd",
+      "query": "p_18_8",
+      "capacity": 32,
+      "exact_output_sha256": "60c3cbbb3e4a1d28319f2475f124db346f858eb83f5cc549fa841724615ed2cd",
+      "status": [
+        "1",
+        "0",
+        "18",
+        "0",
+        "1",
+        "33"
+      ],
+      "source_structural_counts": {
+        "validated_unique_records_before_return": 18,
+        "stock_value_slice_stores": 18,
+        "stock_line_stores": 18,
+        "projected_published_selected_slices": 1,
+        "projected_speculative_selected_updates": 1,
+        "shared_duplicate_checks": 153,
+        "stock_post_validation_query_checks": 9,
+        "projected_online_query_checks": 9
+      }
+    },
+    "generated-19": {
+      "input_sha256": "ebd8f4da885f17a5c93c17468434eea7aeef080e33f9e06621fdfb80ec170dfe",
+      "query": "p_19_11",
+      "capacity": 11,
+      "exact_output_sha256": "ab91c469871014f6529f28eebc5a852b01a42cdcaf98936f1c54bd23ecb905e8",
+      "status": [
+        "0",
+        "-7304",
+        "0",
+        "13",
+        "0",
+        "0"
+      ],
+      "source_structural_counts": {
+        "validated_unique_records_before_return": 11,
+        "stock_value_slice_stores": 11,
+        "stock_line_stores": 11,
+        "projected_published_selected_slices": 0,
+        "projected_speculative_selected_updates": 0,
+        "shared_duplicate_checks": 66,
+        "stock_post_validation_query_checks": 0,
+        "projected_online_query_checks": 11
+      }
+    },
+    "generated-20": {
+      "input_sha256": "a345bdfde5fc2f5de9d04d62e85d3dce6a0104a38520f36ffd7a59921d82ad41",
+      "query": "p_20_6",
+      "capacity": 23,
+      "exact_output_sha256": "e86179ebae95d96522e5d67b0623fba886d7d75737b4f05db2222dcb06683888",
+      "status": [
+        "0",
+        "-7304",
+        "0",
+        "25",
+        "0",
+        "0"
+      ],
+      "source_structural_counts": {
+        "validated_unique_records_before_return": 23,
+        "stock_value_slice_stores": 23,
+        "stock_line_stores": 23,
+        "projected_published_selected_slices": 0,
+        "projected_speculative_selected_updates": 1,
+        "shared_duplicate_checks": 276,
+        "stock_post_validation_query_checks": 0,
+        "projected_online_query_checks": 7
+      }
+    },
+    "generated-21": {
+      "input_sha256": "5e4b6a7678bed5b9ad7116363ec5ce8eaeb6217e407907c686c2382913a59d1d",
+      "query": "invalid!",
+      "capacity": 22,
+      "exact_output_sha256": "aa3fe13e1704d656ff6723f364e5515f612150aef90101d9a09d07bd2d0d9cee",
+      "status": [
+        "0",
+        "-7303",
+        "0",
+        "9",
+        "0",
+        "0"
+      ],
+      "source_structural_counts": {
+        "validated_unique_records_before_return": 7,
+        "stock_value_slice_stores": 7,
+        "stock_line_stores": 7,
+        "projected_published_selected_slices": 0,
+        "projected_speculative_selected_updates": 0,
+        "shared_duplicate_checks": 24,
+        "stock_post_validation_query_checks": 0,
+        "projected_online_query_checks": 0
+      }
+    },
+    "generated-22": {
+      "input_sha256": "6107f1b4da718b9c099549815d917c21585fabad29f1bd919b7584391543a572",
+      "query": "p_22_3",
+      "capacity": 13,
+      "exact_output_sha256": "09a4c39dbea3dd9fac2d2d3fe6919fcda822e572e9e3586ed0a24e0ae95dfdd0",
+      "status": [
+        "0",
+        "-7304",
+        "0",
+        "15",
+        "0",
+        "0"
+      ],
+      "source_structural_counts": {
+        "validated_unique_records_before_return": 13,
+        "stock_value_slice_stores": 13,
+        "stock_line_stores": 13,
+        "projected_published_selected_slices": 0,
+        "projected_speculative_selected_updates": 1,
+        "shared_duplicate_checks": 91,
+        "stock_post_validation_query_checks": 0,
+        "projected_online_query_checks": 4
+      }
+    },
+    "generated-23": {
+      "input_sha256": "2e70d212af11b2204a714cc40e498437210a6f04ec010482b71b7e576abfdec8",
+      "query": "p_23_0",
+      "capacity": 23,
+      "exact_output_sha256": "e5e62be5c88e248f543643e156b6e47fd585e16e1e90d874fd5b5739ade0421d",
+      "status": [
+        "1",
+        "0",
+        "4",
+        "0",
+        "1",
+        "17"
+      ],
+      "source_structural_counts": {
+        "validated_unique_records_before_return": 4,
+        "stock_value_slice_stores": 4,
+        "stock_line_stores": 4,
+        "projected_published_selected_slices": 1,
+        "projected_speculative_selected_updates": 1,
+        "shared_duplicate_checks": 6,
+        "stock_post_validation_query_checks": 1,
+        "projected_online_query_checks": 1
+      }
+    },
+    "generated-24": {
+      "input_sha256": "5e4bbd976d5230be9feacafaece7b67513d7252dd48b8fec671284195658ec1c",
+      "query": "p_24_10",
+      "capacity": 16,
+      "exact_output_sha256": "f2280f4b4c24c70975e47007b537e8ed885cbddd5d40e543c51b45db7901dac3",
+      "status": [
+        "0",
+        "-7304",
+        "0",
+        "18",
+        "0",
+        "0"
+      ],
+      "source_structural_counts": {
+        "validated_unique_records_before_return": 16,
+        "stock_value_slice_stores": 16,
+        "stock_line_stores": 16,
+        "projected_published_selected_slices": 0,
+        "projected_speculative_selected_updates": 1,
+        "shared_duplicate_checks": 136,
+        "stock_post_validation_query_checks": 0,
+        "projected_online_query_checks": 11
+      }
+    },
+    "generated-25": {
+      "input_sha256": "0a3a0c48435764b4d7ea973019dd9f6813526443ae5fd97ffdc2034692eabc97",
+      "query": "p_25_11",
+      "capacity": 8,
+      "exact_output_sha256": "3e4a498ec156cd40a51b821e205ecc4e60126c95aa8eb9063a03def99b69a69d",
+      "status": [
+        "0",
+        "-7304",
+        "0",
+        "10",
+        "0",
+        "0"
+      ],
+      "source_structural_counts": {
+        "validated_unique_records_before_return": 8,
+        "stock_value_slice_stores": 8,
+        "stock_line_stores": 8,
+        "projected_published_selected_slices": 0,
+        "projected_speculative_selected_updates": 0,
+        "shared_duplicate_checks": 36,
+        "stock_post_validation_query_checks": 0,
+        "projected_online_query_checks": 8
+      }
+    },
+    "generated-26": {
+      "input_sha256": "f9bf7a0e37e7cc1e637bd73b6d0a815e31b0d7493196cc012f063a5f5fae1295",
+      "query": "p_26_15",
+      "capacity": 6,
+      "exact_output_sha256": "3db7a01c6427144edc3b8cfdc3b34ffc516edae21f86715f3966c72ad9e902e7",
+      "status": [
+        "0",
+        "-7304",
+        "0",
+        "8",
+        "0",
+        "0"
+      ],
+      "source_structural_counts": {
+        "validated_unique_records_before_return": 6,
+        "stock_value_slice_stores": 6,
+        "stock_line_stores": 6,
+        "projected_published_selected_slices": 0,
+        "projected_speculative_selected_updates": 0,
+        "shared_duplicate_checks": 21,
+        "stock_post_validation_query_checks": 0,
+        "projected_online_query_checks": 6
+      }
+    },
+    "generated-27": {
+      "input_sha256": "29448c02eea63ee64df6842a0ac77a557979ba2e1d37d3460a08d82253d7c4a2",
+      "query": "p_27_11",
+      "capacity": 3,
+      "exact_output_sha256": "2cac8f21ef77874ef8a9f3bab9ba82002150dd07f047d48caa882fadc0f2a159",
+      "status": [
+        "0",
+        "-7304",
+        "0",
+        "5",
+        "0",
+        "0"
+      ],
+      "source_structural_counts": {
+        "validated_unique_records_before_return": 3,
+        "stock_value_slice_stores": 3,
+        "stock_line_stores": 3,
+        "projected_published_selected_slices": 0,
+        "projected_speculative_selected_updates": 0,
+        "shared_duplicate_checks": 6,
+        "stock_post_validation_query_checks": 0,
+        "projected_online_query_checks": 3
+      }
+    },
+    "generated-28": {
+      "input_sha256": "6e6c11f18b8fc11fe14481cd914d30f8200ee10fdb7a825a9fc12f9ce92bbf70",
+      "query": "p_28_1",
+      "capacity": 3,
+      "exact_output_sha256": "2cac8f21ef77874ef8a9f3bab9ba82002150dd07f047d48caa882fadc0f2a159",
+      "status": [
+        "0",
+        "-7304",
+        "0",
+        "5",
+        "0",
+        "0"
+      ],
+      "source_structural_counts": {
+        "validated_unique_records_before_return": 3,
+        "stock_value_slice_stores": 3,
+        "stock_line_stores": 3,
+        "projected_published_selected_slices": 0,
+        "projected_speculative_selected_updates": 1,
+        "shared_duplicate_checks": 6,
+        "stock_post_validation_query_checks": 0,
+        "projected_online_query_checks": 2
+      }
+    },
+    "generated-29": {
+      "input_sha256": "796c7b9f99a608a78c78f527c43af7540711d26aab8c2b806327e787c8e4de3a",
+      "query": "p_29_2",
+      "capacity": 23,
+      "exact_output_sha256": "e86179ebae95d96522e5d67b0623fba886d7d75737b4f05db2222dcb06683888",
+      "status": [
+        "0",
+        "-7304",
+        "0",
+        "25",
+        "0",
+        "0"
+      ],
+      "source_structural_counts": {
+        "validated_unique_records_before_return": 23,
+        "stock_value_slice_stores": 23,
+        "stock_line_stores": 23,
+        "projected_published_selected_slices": 0,
+        "projected_speculative_selected_updates": 1,
+        "shared_duplicate_checks": 276,
+        "stock_post_validation_query_checks": 0,
+        "projected_online_query_checks": 3
+      }
+    },
+    "generated-30": {
+      "input_sha256": "df73082160fc84e42943db66d659cb05f9fbba4905726af8b1f48da2e1ccb792",
+      "query": "p_30_1",
+      "capacity": 3,
+      "exact_output_sha256": "2cac8f21ef77874ef8a9f3bab9ba82002150dd07f047d48caa882fadc0f2a159",
+      "status": [
+        "0",
+        "-7304",
+        "0",
+        "5",
+        "0",
+        "0"
+      ],
+      "source_structural_counts": {
+        "validated_unique_records_before_return": 3,
+        "stock_value_slice_stores": 3,
+        "stock_line_stores": 3,
+        "projected_published_selected_slices": 0,
+        "projected_speculative_selected_updates": 1,
+        "shared_duplicate_checks": 6,
+        "stock_post_validation_query_checks": 0,
+        "projected_online_query_checks": 2
+      }
+    },
+    "generated-31": {
+      "input_sha256": "a9d911f198b6ebba1c16b8a6f1c283d719e4e8dff4b520400fd3679825177627",
+      "query": "missing",
+      "capacity": 10,
+      "exact_output_sha256": "78165354b8d8c4d2d4c1249c8531a3d25e6b4f98b5e0b0a9570bf615cd4c81f3",
+      "status": [
+        "0",
+        "-7302",
+        "0",
+        "3",
+        "0",
+        "0"
+      ],
+      "source_structural_counts": {
+        "validated_unique_records_before_return": 1,
+        "stock_value_slice_stores": 1,
+        "stock_line_stores": 1,
+        "projected_published_selected_slices": 0,
+        "projected_speculative_selected_updates": 0,
+        "shared_duplicate_checks": 0,
+        "stock_post_validation_query_checks": 0,
+        "projected_online_query_checks": 1
+      }
+    },
+    "generated-32": {
+      "input_sha256": "43de5579591c1bb3a9c9efebfd764da8b54412192c8207830eede635216ee881",
+      "query": "p_32_0",
+      "capacity": 6,
+      "exact_output_sha256": "3db7a01c6427144edc3b8cfdc3b34ffc516edae21f86715f3966c72ad9e902e7",
+      "status": [
+        "0",
+        "-7304",
+        "0",
+        "8",
+        "0",
+        "0"
+      ],
+      "source_structural_counts": {
+        "validated_unique_records_before_return": 6,
+        "stock_value_slice_stores": 6,
+        "stock_line_stores": 6,
+        "projected_published_selected_slices": 0,
+        "projected_speculative_selected_updates": 1,
+        "shared_duplicate_checks": 21,
+        "stock_post_validation_query_checks": 0,
+        "projected_online_query_checks": 1
+      }
+    },
+    "generated-33": {
+      "input_sha256": "6094436a40ece95ce356dd75429baafe0b9bb20d40491d0aec4e76624b68c4a0",
+      "query": "p_33_16",
+      "capacity": 8,
+      "exact_output_sha256": "3e4a498ec156cd40a51b821e205ecc4e60126c95aa8eb9063a03def99b69a69d",
+      "status": [
+        "0",
+        "-7304",
+        "0",
+        "10",
+        "0",
+        "0"
+      ],
+      "source_structural_counts": {
+        "validated_unique_records_before_return": 8,
+        "stock_value_slice_stores": 8,
+        "stock_line_stores": 8,
+        "projected_published_selected_slices": 0,
+        "projected_speculative_selected_updates": 0,
+        "shared_duplicate_checks": 36,
+        "stock_post_validation_query_checks": 0,
+        "projected_online_query_checks": 8
+      }
+    },
+    "generated-34": {
+      "input_sha256": "0259c786bfc2c536a361f32f1948027dda5923ca1ff8452c325227b4d2f12e1a",
+      "query": "missing",
+      "capacity": 22,
+      "exact_output_sha256": "093cb7a4e35c9422fb8f0e667fade524549cd6cd3b4847a3fca0c910839a85df",
+      "status": [
+        "1",
+        "0",
+        "2",
+        "0",
+        "0",
+        "0"
+      ],
+      "source_structural_counts": {
+        "validated_unique_records_before_return": 2,
+        "stock_value_slice_stores": 2,
+        "stock_line_stores": 2,
+        "projected_published_selected_slices": 0,
+        "projected_speculative_selected_updates": 0,
+        "shared_duplicate_checks": 1,
+        "stock_post_validation_query_checks": 2,
+        "projected_online_query_checks": 2
+      }
+    },
+    "generated-35": {
+      "input_sha256": "4da6f91deab66fa1d64d91d923dbf1d3628fdd4ec73e3590ca57d1a5b838d7c3",
+      "query": "p_35_9",
+      "capacity": 11,
+      "exact_output_sha256": "ab91c469871014f6529f28eebc5a852b01a42cdcaf98936f1c54bd23ecb905e8",
+      "status": [
+        "0",
+        "-7304",
+        "0",
+        "13",
+        "0",
+        "0"
+      ],
+      "source_structural_counts": {
+        "validated_unique_records_before_return": 11,
+        "stock_value_slice_stores": 11,
+        "stock_line_stores": 11,
+        "projected_published_selected_slices": 0,
+        "projected_speculative_selected_updates": 1,
+        "shared_duplicate_checks": 66,
+        "stock_post_validation_query_checks": 0,
+        "projected_online_query_checks": 10
+      }
+    },
+    "generated-36": {
+      "input_sha256": "2bd55e573dbd9f9088dc7647b5675e11a54a0f96b8178fd07631991866fd1bbe",
+      "query": "invalid!",
+      "capacity": 34,
+      "exact_output_sha256": "9927e703071fe8f53fb41b98c0d756d8685f32e8bca73dae77192e6f317dbd6f",
+      "status": [
+        "1",
+        "0",
+        "7",
+        "0",
+        "0",
+        "0"
+      ],
+      "source_structural_counts": {
+        "validated_unique_records_before_return": 7,
+        "stock_value_slice_stores": 7,
+        "stock_line_stores": 7,
+        "projected_published_selected_slices": 0,
+        "projected_speculative_selected_updates": 0,
+        "shared_duplicate_checks": 21,
+        "stock_post_validation_query_checks": 0,
+        "projected_online_query_checks": 0
+      }
+    },
+    "generated-37": {
+      "input_sha256": "b4488938270cae5f254c7eae15ab94ef5c61143e33c241bb27b790398904f3a8",
+      "query": "invalid!",
+      "capacity": 24,
+      "exact_output_sha256": "f066fc574734e831d027d0ccf271a4e586722afde482beb2156c0f3042c70f42",
+      "status": [
+        "0",
+        "-7304",
+        "0",
+        "26",
+        "0",
+        "0"
+      ],
+      "source_structural_counts": {
+        "validated_unique_records_before_return": 24,
+        "stock_value_slice_stores": 24,
+        "stock_line_stores": 24,
+        "projected_published_selected_slices": 0,
+        "projected_speculative_selected_updates": 0,
+        "shared_duplicate_checks": 300,
+        "stock_post_validation_query_checks": 0,
+        "projected_online_query_checks": 0
+      }
+    },
+    "generated-38": {
+      "input_sha256": "4b35b147c644e84594ba7f21117de224f76b2791273de11f91157660a44d0dbb",
+      "query": "p_38_4",
+      "capacity": 17,
+      "exact_output_sha256": "6b0595a64977a6d8fe543c16424b9eb5f3571d524cb5541e7730c77a2ff73ee7",
+      "status": [
+        "0",
+        "-7304",
+        "0",
+        "19",
+        "0",
+        "0"
+      ],
+      "source_structural_counts": {
+        "validated_unique_records_before_return": 17,
+        "stock_value_slice_stores": 17,
+        "stock_line_stores": 17,
+        "projected_published_selected_slices": 0,
+        "projected_speculative_selected_updates": 1,
+        "shared_duplicate_checks": 153,
+        "stock_post_validation_query_checks": 0,
+        "projected_online_query_checks": 5
+      }
+    },
+    "generated-39": {
+      "input_sha256": "76818e2bfb55908c039317a406fb97f63e948f0adeee1ee5851bf65910e2f90a",
+      "query": "p_39_3",
+      "capacity": 4,
+      "exact_output_sha256": "9357dc2639ad6f7493e334c98242dca60697d12b098b66ededce07a525d3bda4",
+      "status": [
+        "0",
+        "-7304",
+        "0",
+        "6",
+        "0",
+        "0"
+      ],
+      "source_structural_counts": {
+        "validated_unique_records_before_return": 4,
+        "stock_value_slice_stores": 4,
+        "stock_line_stores": 4,
+        "projected_published_selected_slices": 0,
+        "projected_speculative_selected_updates": 1,
+        "shared_duplicate_checks": 10,
+        "stock_post_validation_query_checks": 0,
+        "projected_online_query_checks": 4
+      }
+    },
+    "generated-40": {
+      "input_sha256": "cd1bfab9aa715cc14e7f9e858fe81b424b3aaad131434b5bf5a371ae6f660794",
+      "query": "p_40_12",
+      "capacity": 33,
+      "exact_output_sha256": "1dac3f7cd96aa27b05c31b2d308fb391774b14fff775a99446cc7f4b313fdc01",
+      "status": [
+        "1",
+        "0",
+        "17",
+        "0",
+        "1",
+        "24"
+      ],
+      "source_structural_counts": {
+        "validated_unique_records_before_return": 17,
+        "stock_value_slice_stores": 17,
+        "stock_line_stores": 17,
+        "projected_published_selected_slices": 1,
+        "projected_speculative_selected_updates": 1,
+        "shared_duplicate_checks": 136,
+        "stock_post_validation_query_checks": 13,
+        "projected_online_query_checks": 13
+      }
+    },
+    "generated-41": {
+      "input_sha256": "3ec35c64c16c7ab19e4b094554438851d8dfd44b82997c64bed840d93caa3410",
+      "query": "p_41_0",
+      "capacity": 18,
+      "exact_output_sha256": "e43326b0ccedec3a989a1903690b4eac33b96224e91b9d6b424b80b062ba053e",
+      "status": [
+        "1",
+        "0",
+        "2",
+        "0",
+        "1",
+        "19"
+      ],
+      "source_structural_counts": {
+        "validated_unique_records_before_return": 2,
+        "stock_value_slice_stores": 2,
+        "stock_line_stores": 2,
+        "projected_published_selected_slices": 1,
+        "projected_speculative_selected_updates": 1,
+        "shared_duplicate_checks": 1,
+        "stock_post_validation_query_checks": 1,
+        "projected_online_query_checks": 1
+      }
+    },
+    "generated-42": {
+      "input_sha256": "e84a3d7f65056a3aa75b0691a188f2d6d952b348601829c6823ee9a2bd284764",
+      "query": "p_42_20",
+      "capacity": 15,
+      "exact_output_sha256": "2592509a52a1becd41d126551e09e1506562583ec25cddcaba0b510d9bc528d3",
+      "status": [
+        "0",
+        "-7304",
+        "0",
+        "17",
+        "0",
+        "0"
+      ],
+      "source_structural_counts": {
+        "validated_unique_records_before_return": 15,
+        "stock_value_slice_stores": 15,
+        "stock_line_stores": 15,
+        "projected_published_selected_slices": 0,
+        "projected_speculative_selected_updates": 0,
+        "shared_duplicate_checks": 120,
+        "stock_post_validation_query_checks": 0,
+        "projected_online_query_checks": 15
+      }
+    },
+    "generated-43": {
+      "input_sha256": "0c58996278f6976a933ed7cb1c111b39ca5929e15a1eb0b62be43719b58e0930",
+      "query": "missing",
+      "capacity": 7,
+      "exact_output_sha256": "a4a8e6589749afceec6802bd14aef35f9aaf6e235ef4052f43cd8e48d66ee9fd",
+      "status": [
+        "0",
+        "-7302",
+        "0",
+        "4",
+        "0",
+        "0"
+      ],
+      "source_structural_counts": {
+        "validated_unique_records_before_return": 2,
+        "stock_value_slice_stores": 2,
+        "stock_line_stores": 2,
+        "projected_published_selected_slices": 0,
+        "projected_speculative_selected_updates": 0,
+        "shared_duplicate_checks": 1,
+        "stock_post_validation_query_checks": 0,
+        "projected_online_query_checks": 2
+      }
+    },
+    "generated-44": {
+      "input_sha256": "dbbc161bc0ffcdd7deb7f9490f3c30643f1c6e87f7feb44352c2803f320f86c9",
+      "query": "p_44_1",
+      "capacity": 32,
+      "exact_output_sha256": "920ce58da43197d8fb1d0269b63c51764f09f0c4be049f660d6dc8e1feba4609",
+      "status": [
+        "1",
+        "0",
+        "9",
+        "0",
+        "1",
+        "23"
+      ],
+      "source_structural_counts": {
+        "validated_unique_records_before_return": 9,
+        "stock_value_slice_stores": 9,
+        "stock_line_stores": 9,
+        "projected_published_selected_slices": 1,
+        "projected_speculative_selected_updates": 1,
+        "shared_duplicate_checks": 36,
+        "stock_post_validation_query_checks": 2,
+        "projected_online_query_checks": 2
+      }
+    },
+    "generated-45": {
+      "input_sha256": "70108c3c43d3455b1bd9f566c4755fb3bcd221ec2cf992cb0ef25e7b2a16995c",
+      "query": "missing",
+      "capacity": 34,
+      "exact_output_sha256": "e1b3648b37b5b421bb037fc9720b6c0df65ae1a2fb758ea029ed98a6361a054e",
+      "status": [
+        "0",
+        "-7303",
+        "0",
+        "3",
+        "0",
+        "0"
+      ],
+      "source_structural_counts": {
+        "validated_unique_records_before_return": 1,
+        "stock_value_slice_stores": 1,
+        "stock_line_stores": 1,
+        "projected_published_selected_slices": 0,
+        "projected_speculative_selected_updates": 0,
+        "shared_duplicate_checks": 1,
+        "stock_post_validation_query_checks": 0,
+        "projected_online_query_checks": 1
+      }
+    },
+    "generated-46": {
+      "input_sha256": "293a521ee670c28d3d3731c1afe08487b40efeda8f31cdb4307e83b1a812869a",
+      "query": "p_46_5",
+      "capacity": 14,
+      "exact_output_sha256": "9a33f75f2b24980682b42efb8d03a2bbed606eea6bee3933d99a3e00a6e8ce19",
+      "status": [
+        "0",
+        "-7304",
+        "0",
+        "16",
+        "0",
+        "0"
+      ],
+      "source_structural_counts": {
+        "validated_unique_records_before_return": 14,
+        "stock_value_slice_stores": 14,
+        "stock_line_stores": 14,
+        "projected_published_selected_slices": 0,
+        "projected_speculative_selected_updates": 1,
+        "shared_duplicate_checks": 105,
+        "stock_post_validation_query_checks": 0,
+        "projected_online_query_checks": 6
+      }
+    }
+  }
+}

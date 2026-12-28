@@ -1,0 +1,48 @@
+{
+  "scope": "static native machine/optimized-IR evidence; not runtime timing/counters",
+  "sylor_elf_sha256": "b8a7625feed392c3f6a11e22a95682d640724d15d13be263e3514a5f37e0afda",
+  "gcc_elf_sha256": "c9231490b44236fdc3f97e6914655646d0764446ecb750c9122c02ed7d589da7",
+  "sylor_stock_parse_and_find_calls": {
+    "0x40466b": "call 0x4011a8",
+    "0x40485b": "call 0x402372"
+  },
+  "sylor_selected_call": {
+    "0x4052ad": "call 0x403122"
+  },
+  "sylor_stock_commit": {
+    "0x4020dd": "mov rdx,0x28",
+    "0x4020fe": "mov QWORD PTR [rcx+0x0],rax",
+    "0x40210c": "mov QWORD PTR [rcx+0x8],rax",
+    "0x402134": "add rax,0x10",
+    "0x40214e": "mov QWORD PTR [rcx+0x0],rax",
+    "0x40215c": "mov QWORD PTR [rcx+0x8],rax",
+    "0x402187": "add rax,0x20",
+    "0x4021b4": "mov QWORD PTR [rcx+0x0],rax"
+  },
+  "sylor_selected_commit": {
+    "0x404282": "mov rdx,0x10",
+    "0x4042a3": "mov QWORD PTR [rcx+0x0],rax",
+    "0x4042b1": "mov QWORD PTR [rcx+0x8],rax",
+    "0x40433b": "call 0x4057b4"
+  },
+  "gcc_driver_routes": {
+    "0x11a7": "call 17b0 <Result read_config<true>(View, int, View) [clone .constprop.0] [clone .isra.0]>",
+    "0x1209": "call 1420 <Result read_config<false>(View, int, View) [clone .constprop.0] [clone .isra.0]>"
+  },
+  "gcc_fixed_stack_reservation_bytes": [
+    5192,
+    2152
+  ],
+  "gcc_stock_post_lto_metadata_stores": [
+    "entries[count_1].value.ptr = v$ptr_32;",
+    "entries[count_1].value.len = v$len_33;",
+    "entries[count_1].line = line_number_48;"
+  ],
+  "gcc_stock_post_lto_query_metadata_reads": [
+    "chosen$ptr_72 = entries[i_65].value.ptr;",
+    "chosen$len_73 = entries[i_65].value.len;"
+  ],
+  "gcc_selected_post_lto_key_store": [
+    "entries[count_177] = key;"
+  ]
+}

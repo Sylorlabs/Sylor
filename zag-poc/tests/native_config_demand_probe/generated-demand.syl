@@ -1,0 +1,111 @@
+@import("../std/config_flat.syl")
+@import("../std/list.syl")
+struct DemandKey { key:[]u8 }
+struct DemandObservation { ok:i32, code:i64, count:i32, error_line:i32, found:i32, value:[]u8 }
+fn demand_failure(code:i64,line:i32)DemandObservation {
+    return DemandObservation{.ok=0,.code=code,.count=0,.error_line=line,.found=0,.value=""};
+}
+fn demand_selected(input: []u8, keys: *DemandKey,
+                   entry_capacity: i32, request: []u8) DemandObservation {
+    if (keys == null as *DemandKey || entry_capacity <= 0 ||
+        entry_capacity > config_flat_max_entries()) {
+        return demand_failure(config_flat_status_invalid_argument(), 0);
+    }
+    if (input.len < 0 || input.len > config_flat_max_input_bytes()) {
+        return demand_failure(config_flat_status_limit(), 0);
+    }
+
+    let want: i32 = config_flat_key_valid(request);
+    let found: i32 = 0;
+    let chosen: []u8 = "";
+    let count: i32 = 0;
+    let line_start: i32 = 0;
+    let line_number: i32 = 1;
+    while (line_start <= input.len) {
+        let line_end: i32 = line_start;
+        while (line_end < input.len && input[line_end] != '\n') {
+            line_end = line_end + 1;
+        }
+        let line: []u8 = config_flat_trim(input[line_start..line_end]);
+        if (line.len > 0 && line[0] != '#') {
+            let equals: i32 = 0 - 1;
+            let i: i32 = 0;
+            while (i < line.len && equals < 0) {
+                if (line[i] == '=') { equals = i; }
+                i = i + 1;
+            }
+            if (equals < 0) {
+                return demand_failure(
+                    config_flat_status_malformed(), line_number
+                );
+            }
+            let key: []u8 = config_flat_trim(line[0..equals]);
+            let value: []u8 = config_flat_trim(line[equals + 1..line.len]);
+            if (config_flat_key_valid(key) == 0 ||
+                config_flat_value_valid(value) == 0) {
+                return demand_failure(
+                    config_flat_status_malformed(), line_number
+                );
+            }
+            let previous: i32 = 0;
+            while (previous < count) {
+                if (@strEq(keys[previous].key, key)) {
+                    return demand_failure(
+                        config_flat_status_duplicate(), line_number
+                    );
+                }
+                previous = previous + 1;
+            }
+            if (count >= entry_capacity) {
+                return demand_failure(
+                    config_flat_status_limit(), line_number
+                );
+            }
+            keys[count].key = key;
+            if (want == 1 && found == 0 && @strEq(key,request)) {
+                found = 1;
+                chosen = value;
+            }
+            count = count + 1;
+        }
+        if (line_end == input.len) { break; }
+        line_start = line_end + 1;
+        line_number = line_number + 1;
+    }
+    return DemandObservation{
+        .ok = 1, .code = config_flat_status_ok(), .count = count, .error_line = 0,
+        .found = found, .value = chosen,
+    };
+}
+
+fn demand_ordinary(input:[]u8, entries:*ConfigFlatEntry, cap:i32, key:[]u8)DemandObservation{
+    let r:ConfigFlatParseResult=config_flat_parse_bounded(input,entries,cap);
+    if(r.ok==0){return demand_failure(r.code,r.error_line);}
+    let v:ConfigFlatValue=config_flat_find(entries,r.count,key);
+    return DemandObservation{.ok=1,.code=r.code,.count=r.count,.error_line=r.error_line,.found=v.found,.value=v.value};
+}
+fn demand_emit(n:i64)void{
+    let s:[]u8=_zag_i64_to_str(n);_zag_print(s);_zag_print("|");_zag_str_free(s);
+}
+fn demand_report(r:DemandObservation)void{
+    demand_emit(r.ok as i64);demand_emit(r.code);demand_emit(r.count as i64);
+    demand_emit(r.error_line as i64);demand_emit(r.found as i64);demand_emit(r.value.len as i64);
+    _zag_print(r.value);_zag_println("");
+}
+fn main()i32{
+    if(_zag_argc()!=5){return 2;}
+    let mode:[]u8=_zag_arg(1);
+    if(!@strEq(mode,"0")&&!@strEq(mode,"1")){return 2;}
+    let input:[]u8=_zag_read_file(_zag_arg(2)); if(input.len<0){return 2;}
+    let key:[]u8=_zag_arg(3);let cap:i32=_zag_str_to_i64(_zag_arg(4)) as i32;
+    if(@strEq(mode,"0")){
+        let entries:ArrayList[ConfigFlatEntry]=make[ConfigFlatEntry](128);
+        let result:DemandObservation=demand_ordinary(input,entries.data,cap,key);
+        demand_report(result);free[ConfigFlatEntry](&entries);
+    }else{
+        let keys:ArrayList[DemandKey]=make[DemandKey](128);
+        let result:DemandObservation=demand_selected(input,keys.data,cap,key);
+        demand_report(result);free[DemandKey](&keys);
+    }
+    return 0;
+}

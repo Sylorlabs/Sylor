@@ -1,0 +1,22 @@
+{
+  "config_flat_sha256": "b9a34094bc0c376695ba0786ce7f84effcc74594009fd984f586a4cae2ad0979",
+  "seed_sha256": "498abcb5ab346f8cb246222a1ca63699d035a4277dedfba4782e1373137e58ef",
+  "source_sha256": "da584e7b7841133251d00e356ed05be490dca58859fd100cc8acd7363a28c674",
+  "returncode": 0,
+  "argv": [
+    "timeout",
+    "45",
+    "taskset",
+    "-c",
+    "2",
+    "<PIN>/znc",
+    "tests/research_config_demand.syl",
+    "--strict",
+    "--no-cache",
+    "--no-zagd",
+    "--no-analyze",
+    "-o",
+    "<NATIVE>/config-demand"
+  ],
+  "elf_sha256": "b8a7625feed392c3f6a11e22a95682d640724d15d13be263e3514a5f37e0afda"
+}
