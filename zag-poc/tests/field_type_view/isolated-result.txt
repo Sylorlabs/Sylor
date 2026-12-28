@@ -1,0 +1,15 @@
+Focused exact legacy/candidate comparison, actual expand-generics.
+Pinned source 020445cb50668d954c6cd3899a007348441a7a27732a718791a27936909a426e
+Native ELF b40bd04ab2169bec68ad1dfd248950060b79573071c8b5b4698fbf3695855078
+19 independent expected type queries, 2 structural fixture checks, exit 42.
+Covers early/middle/late pointer strides, growth beyond capacity four, raw
+name, first matching declaration/member, bool normalization, replacement of
+the whole decl list, and generated duplicate names.
+znc: wrote native binary view_probe_fall-through (1016587 bytes main, 0 external tools)
+0770619fa47cb0f85ae113ce7474c11ccbedb1e4e9010c752d62b95219d932be  view_probe_fall-through.syl
+6babb63133a7744285ca90f0c3248d25fd224e714cad85d11dd137e13c39f272  view_probe_fall-through
+fall-through exit 4
+znc: wrote native binary view_probe_wrong-stride (1016646 bytes main, 0 external tools)
+2bbd84a24c033d780561c020f16d7f689f9c69b59761019836fa5bef1c45990f  view_probe_wrong-stride.syl
+b395a97c546eaf4f3cd700cf5f630916ae8ae4cbfceb50f8f95e2e2d97ba0ebc  view_probe_wrong-stride
+wrong-stride exit 3

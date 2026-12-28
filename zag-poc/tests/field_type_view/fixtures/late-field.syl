@@ -1,0 +1,14 @@
+struct WideFields {
+    f01:i32, f02:i64, f03:i32, f04:i64, f05:i32, f06:i64, f07:i32, f08:i64,
+    f09:i32, f10:i64, f11:i32, f12:i64, f13:i32, f14:i64, f15:i32, f16:i64,
+    late_i64:i64, late_text:[]u8, late_u32:u32
+}
+fn main() i32 {
+    let x:WideFields=WideFields{.f01=1,.f02=2,.f03=3,.f04=4,.f05=5,.f06=6,.f07=7,.f08=8,
+        .f09=9,.f10=10,.f11=11,.f12=12,.f13=13,.f14=14,.f15=15,.f16=16,
+        .late_i64=4294967338,.late_text="end of grown fields",.late_u32=41};
+    if(x.f01!=1 || x.f16!=16){return 1;}
+    if(x.late_i64!=4294967338){return 2;}
+    if(!@strEq(x.late_text,"end of grown fields")||x.late_u32!=41){return 3;}
+    return 42;
+}

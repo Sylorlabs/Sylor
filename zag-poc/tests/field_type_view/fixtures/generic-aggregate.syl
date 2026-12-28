@@ -1,0 +1,10 @@
+struct ViewPayload { word:i64, bytes:[]u8 }
+struct ViewBox[T] { arm:T, guard:i64 }
+fn unbox[T](x:ViewBox[T]) T { return x.arm; }
+fn main() i32 {
+    let p:ViewPayload=ViewPayload{.word=4294967381,.bytes="wider"};
+    let x:ViewBox[ViewPayload]=ViewBox[ViewPayload]{.arm=p,.guard=912};
+    let y:ViewPayload=unbox[ViewPayload](x);
+    if (y.word != 4294967381 || y.bytes.len != 5 || y.bytes[4] != 114 || x.guard != 912) { return 1; }
+    return 42;
+}

@@ -1,0 +1,50 @@
+struct Tiny { lo:i64, hi:i64 }
+struct Wide { w0:i64, w1:i64, w2:i64, w3:i64, w4:i64, w5:i64, w6:i64, w7:i64, w8:i64, w9:i64, w10:i64, w11:i64, w12:i64, w13:i64, w14:i64, w15:i64, w16:i64, w17:i64, w18:i64, w19:i64, w20:i64, w21:i64, w22:i64, w23:i64, w24:i64, w25:i64, w26:i64, w27:i64 }
+union Choice { tiny:Tiny, wide:Wide, plain:i64, alternate:i64 }
+
+fn touch(p:*Choice,calls:*i64)*Choice {
+    calls.*=calls.*+1;
+    return p;
+}
+
+fn copied(p:*Choice,calls:*i64)i32 {
+    switch (touch(p,calls).*) {
+        .tiny => |saved| {
+            p.*=Choice{.tiny=Tiny{.lo=77,.hi=88}};
+            if(saved.*.lo!=7||saved.*.hi!=4294967297){return 1;}
+            return 42;
+        }
+        .wide => { return 43; }
+        .plain => |n| { return n as i32; }
+        else => { return 44; }
+    }
+}
+
+fn copied_expression(p:*Choice,calls:*i64)i32 {
+    let v:i32=switch(touch(p,calls).*){
+        .tiny => |saved| { p.*=Choice{.tiny=Tiny{.lo=77,.hi=88}};
+            if(saved.*.hi!=4294967297){return 2;} saved.*.lo as i32; }
+        .wide => 43,
+        else => 44
+    };
+    return v;
+}
+
+fn grouped(p:*Choice)i32 {
+    return switch(p.*){ .plain,.alternate => |n| n as i32, else => 0 };
+}
+
+fn main()i32 {
+    let count:i64=0;
+    let a:Choice=Choice{.tiny=Tiny{.lo=7,.hi=4294967297}};
+    if(copied(&a,&count)!=42||count!=1){return 3;}
+    a=Choice{.tiny=Tiny{.lo=7,.hi=4294967297}};
+    if(copied_expression(&a,&count)!=7||count!=2){return 4;}
+    a=Choice{.wide=Wide{.w0=90, .w1=91, .w2=92, .w3=93, .w4=94, .w5=95, .w6=96, .w7=97, .w8=98, .w9=99, .w10=100, .w11=101, .w12=102, .w13=103, .w14=104, .w15=105, .w16=106, .w17=107, .w18=108, .w19=109, .w20=110, .w21=111, .w22=112, .w23=113, .w24=114, .w25=115, .w26=116, .w27=117}};
+    if(copied(&a,&count)!=43||count!=3){return 5;}
+    a=Choice{.plain=87};
+    if(copied(&a,&count)!=87||count!=4||grouped(&a)!=87){return 6;}
+    a=Choice{.alternate=91};
+    if(copied(&a,&count)!=44||count!=5||grouped(&a)!=91){return 7;}
+    return 42;
+}

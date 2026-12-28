@@ -1,0 +1,14 @@
+struct Box[T] { value:T, text:[]u8 }
+struct Outer { pad:i32, box:Box[i64], tail:i32 }
+fn carry(x:Outer) Outer { return x; }
+fn produce(n:i64) Outer {
+    let b:Box[i64]=Box[i64]{.value=n,.text="long preserved witness"};
+    return Outer{.pad=-11,.box=b,.tail=77};
+}
+fn main() i32 {
+    let q:Outer=carry(produce(4294967338));
+    if(q.pad!=(-11)||q.tail!=77){return 1;}
+    if(q.box.value!=4294967338){return 2;}
+    if(!@strEq(q.box.text,"long preserved witness")){return 3;}
+    return 42;
+}

@@ -1,0 +1,55 @@
+fn parity(cg:*Cg,s:[]u8,f:[]u8,want:[]u8) i32 {
+    let old:[]u8=legacy_ordinary(cg,s,f);
+    let view:[]u8=cg_ordinary_field_type_view(cg,s,f);
+    return (@strEq(old,want)&&@strEq(view,want)) as i32;
+}
+fn main() i32 {
+    let first: ArrayList[*Node] = parse_program("struct A { a:bool, key:i64, key:i32 } struct A { miss:i32, key:f32 } union U { key:i32 } struct U { key:f64 } struct a { key:u32 }");
+    let second: ArrayList[*Node] = parse_program("struct A { z:i32, key:u16 } struct A { miss:i32, key:u8 }");
+    let cg: Cg = Cg{.decls=first};
+    if (first.len!=5 || second.len!=2) { return 1; }
+    if (!parity(&cg,"A","a","i32")) { return 2; }
+    if (!parity(&cg,"A","key","i64")) { return 3; }
+    if (!parity(&cg,"A","miss","")) { return 4; }
+    if (!parity(&cg,"U","key","f64")) { return 5; }
+    if (!parity(&cg,"a","key","u32")) { return 6; }
+    if (!parity(&cg,"?A","key","")) { return 7; }
+    if (!parity(&cg,"absent","key","")) { return 8; }
+    cg.decls=second;
+    if (!parity(&cg,"A","key","u16")) { return 9; }
+    if (!parity(&cg,"A","miss","")) { return 10; }
+    if (!parity(&cg,"A","a","")) { return 11; }
+    cg.decls=first;
+    if (!parity(&cg,"A","key","i64")) { return 12; }
+    if (!parity(&cg,"A","miss","")) { return 13; }
+    let generic: ArrayList[*Node] = parse_program("struct Box_i64 { first:i32 } struct Box[T] { wanted:T } struct Instantiate { child:Box[i64] }");
+    let expanded: ArrayList[*Node] = cg_expand_generics(generic);
+    let key: []u8 = cg_norm_type("Box[i64]");
+    let hits:i32=0;
+    let found_wanted:i32=0;
+    let i:i32=0;
+    while(i<expanded.len) {
+        switch (get[*Node](expanded,i).*) {
+            .struct_=>|s|{
+                if(@strEq(s.name,key)) {
+                    hits=hits+1;
+                    if(s.fields.len==1 && @strEq(get[Param](s.fields,0).name,"wanted") &&
+                       @strEq(get[Param](s.fields,0).pty,"i64")){found_wanted=found_wanted+1;}
+                }
+            }
+            else=>{}
+        }
+        i=i+1;
+    }
+    if(hits!=2 || found_wanted!=1) {return 14;}
+    cg.decls=expanded;
+    if(!parity(&cg,key,"first","i32")){return 15;}
+    if(!parity(&cg,key,"wanted","")){return 16;}
+    if(!parity(&cg,"Box[i64]","wanted","")){return 17;}
+    cg.decls=parse_program("struct Width { head:u8, pad1:i16, pad2:i32, middle:f64, pad3:*u8, pad4:i64, tail:[]u8 }");
+    if(!parity(&cg,"Width","head","u8")){return 18;}
+    if(!parity(&cg,"Width","middle","f64")){return 19;}
+    if(!parity(&cg,"Width","tail","[]u8")){return 20;}
+    if(!parity(&cg,"Width","missing","")){return 21;}
+    return 42;
+}
