@@ -120,9 +120,16 @@ def main():
     parser.add_argument("--cpp-arch",default="native")
     parser.add_argument("--with-zag-native",action="store_true")
     parser.add_argument("--keep-build",type=Path)
+    parser.add_argument("--focused-baseline",type=Path)
+    parser.add_argument("--focused-candidate",type=Path)
     arg=parser.parse_args()
     if arg.size<2048 or arg.size%1024 or arg.pairs<3:
         parser.error("size must be a multiple of 1024 and >=2048; pairs >=3")
+    focused={}
+    if arg.focused_baseline or arg.focused_candidate:
+        if not (arg.focused_baseline and arg.focused_candidate) or arg.with_zag_native:
+            parser.error("supply both focused drivers without --with-zag-native")
+        focused={"focus-base":arg.focused_baseline.resolve(),"focus-new":arg.focused_candidate.resolve()}
     os.sched_setaffinity(0,{arg.cpu})
     rng=random.Random(6237)
     with tempfile.TemporaryDirectory() as tmp, arg.csv.open("w",newline="") as csvfile:
@@ -132,6 +139,8 @@ def main():
             root=Path(tmp) if arg.keep_build is None else arg.keep_build
             root.mkdir(parents=True,exist_ok=True)
             variants=("zag","cpp","zag-native") if arg.with_zag_native else ("zag","cpp")
+            if focused:
+                variants=(*focused,"cpp")
             builds={}
             for method,lang in itertools.product(METHODS,variants):
                 path=root/f"{label}-{method}-{lang}"
@@ -140,11 +149,18 @@ def main():
                 if lang=="cpp":
                     cmd=["g++","-std=c++20","-O3",f"-march={arg.cpp_arch}",
                          "-Wall","-Wextra","-Werror","-Wno-unused-function","-I",aot.HERE,src,"-o",path]
+                elif lang in focused:
+                    cmd=[focused[lang],src,path,"owned"]
                 else:
                     cmd=["./znc","--analyze-strict","--no-foreground-cache","--no-zagd",
                          *(["--cpu=native"] if lang=="zag-native" else []),src,"-o",path]
                 subprocess.run(cmd,check=True)
                 builds[lang,method]=path
+            if focused:
+                for method in METHODS:
+                    old=builds["focus-base",method].read_bytes()
+                    new=builds["focus-new",method].read_bytes()
+                    assert (old!=new)==(method=="blocks"), (label,method)
             for case in CASES:
                 data,expected=trace(case,label,arg.size)
                 all_times={k:[] for k in builds}

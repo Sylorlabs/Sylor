@@ -1,0 +1,39 @@
+diff --git a/zag-poc/selfhost/native/ncodegen.zag b/zag-poc/selfhost/native/ncodegen.zag
+index b81d175..7158e44 100644
+--- a/zag-poc/selfhost/native/ncodegen.zag
++++ b/zag-poc/selfhost/native/ncodegen.zag
+@@ -6705,0 +6706,28 @@ fn cg_inline_float_mul(out:*ArrayList[Instr],c:Call,fname:[]u8,env:*Env,syms:Arr
++// Portable 64-bit popcount. Pairwise lane totals stay within 2, 4 and 8;
++// multiplying the byte counts by 0x0101010101010101 sums them into the
++// top byte without carry (the entire word contributes at most 64).
++// Input/output RAX; clobbers caller-saved RCX/RDX and flags.
++fn cg_popcount_baseline(out:*ArrayList[Instr]) void {
++    push[Instr](out,i_mov_rr(R_RCX(),R_RAX()));
++    push[Instr](out,i_shr_imm(R_RCX(),1));
++    push[Instr](out,i_mov_imm(R_RDX(),6148914691236517205));
++    push[Instr](out,i_and(R_RCX(),R_RDX()));
++    push[Instr](out,i_sub(R_RAX(),R_RCX()));
++
++    push[Instr](out,i_mov_rr(R_RCX(),R_RAX()));
++    push[Instr](out,i_shr_imm(R_RCX(),2));
++    push[Instr](out,i_mov_imm(R_RDX(),3689348814741910323));
++    push[Instr](out,i_and(R_RAX(),R_RDX()));
++    push[Instr](out,i_and(R_RCX(),R_RDX()));
++    push[Instr](out,i_add(R_RAX(),R_RCX()));
++
++    push[Instr](out,i_mov_rr(R_RCX(),R_RAX()));
++    push[Instr](out,i_shr_imm(R_RCX(),4));
++    push[Instr](out,i_add(R_RAX(),R_RCX()));
++    push[Instr](out,i_mov_imm(R_RDX(),1085102592571150095));
++    push[Instr](out,i_and(R_RAX(),R_RDX()));
++    push[Instr](out,i_mov_imm(R_RDX(),72340172838076673));
++    push[Instr](out,i_imul(R_RAX(),R_RDX()));
++    push[Instr](out,i_shr_imm(R_RAX(),56));
++}
++
+@@ -6871 +6899 @@ fn cg_lower_call(out: *ArrayList[Instr], c: Call, env: *Env, syms: ArrayList[FnS
+-            let rloop:i32=cg_fresh(cg);let rdone:i32=cg_fresh(cg);push[Instr](out,i_mov_imm(R_RDX(),0));push[Instr](out,i_label(rloop));push[Instr](out,i_cmp_imm(R_RAX(),0));push[Instr](out,i_je(rdone));push[Instr](out,i_mov_rr(R_RSI(),R_RAX()));push[Instr](out,i_mov_imm(R_RCX(),1));push[Instr](out,i_and(R_RSI(),R_RCX()));push[Instr](out,i_add(R_RDX(),R_RSI()));push[Instr](out,i_shr_cl(R_RAX()));push[Instr](out,i_jmp(rloop));push[Instr](out,i_label(rdone));push[Instr](out,i_mov_rr(R_RAX(),R_RDX()));
++            cg_popcount_baseline(out);
+@@ -6874 +6902 @@ fn cg_lower_call(out: *ArrayList[Instr], c: Call, env: *Env, syms: ArrayList[FnS
+-        let loop:i32=cg_fresh(cg);let done:i32=cg_fresh(cg);push[Instr](out,i_mov_imm(R_RDX(),0));push[Instr](out,i_label(loop));push[Instr](out,i_cmp_imm(R_RAX(),0));push[Instr](out,i_je(done));push[Instr](out,i_mov_rr(R_RSI(),R_RAX()));push[Instr](out,i_mov_imm(R_RCX(),1));push[Instr](out,i_and(R_RSI(),R_RCX()));push[Instr](out,i_add(R_RDX(),R_RSI()));push[Instr](out,i_shr_cl(R_RAX()));push[Instr](out,i_jmp(loop));push[Instr](out,i_label(done));push[Instr](out,i_push(R_RDX()));return;
++        cg_popcount_baseline(out);push[Instr](out,i_push(R_RAX()));return;
