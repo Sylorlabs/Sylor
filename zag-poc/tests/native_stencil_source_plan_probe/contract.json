@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "logical_input": "u16le_square_file",
+  "workspace": "two_private_i64_allocations",
+  "extent": {"width": "n", "height": "n", "min": 3, "max": 512},
+  "steps": {"name": "steps", "min": 0, "max": 24},
+  "boundary": "immutable_zero",
+  "observation": {"schedule": "after_final_swap", "points": [["xq", "yq"]]}
+}
