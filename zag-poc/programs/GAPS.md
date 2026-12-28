@@ -1,4 +1,4 @@
-# Zag Native Backend (znc) — Gap Report
+# Sylor Native Backend (znc) — Gap Report
 
 **Compiler under test:** `./znc` (native x86-64 ELF backend, `selfhost/native/`)
 **Original report date:** 2026-06-29
@@ -54,7 +54,7 @@ fn main() i32 {
 
 Compile and run:
 ```
-$ znc /tmp/repro_union.zag -o /tmp/repro_union.out && /tmp/repro_union.out
+$ znc /tmp/repro_union.syl -o /tmp/repro_union.out && /tmp/repro_union.out
 znc: wrote native binary /tmp/repro_union.out (861 bytes main, 0 external tools)
 -1423573136      # wrong — expected 42
 ```
@@ -63,7 +63,7 @@ Same failure with `union { i: i32, s: []u8 }` mixed-type unions.
 
 ### Root cause
 
-`ncodegen.zag:5783–5788` (`cg_bind_capture`):
+`ncodegen.syl:5783–5788` (`cg_bind_capture`):
 ```zag
 let capty: []u8 = _zag_str_concat("*", cg_norm_type(payty)); // "*i32", not "i32"
 let cdisp: i32 = cg_slot_alloc_typed(env, cap, capty, 1);
@@ -88,8 +88,8 @@ Output: `42` and `-5` as expected.
 
 ### Impact
 
-Every existing Zag program or example using `|v| v` in union switches (e.g.,
-`examples/patterns.zag`) produces wrong results when compiled with znc.
+Every existing Sylor program or example using `|v| v` in union switches (e.g.,
+`examples/patterns.syl`) produces wrong results when compiled with znc.
 This is a **semantic incompatibility** between the two backends.
 
 ---
@@ -106,13 +106,13 @@ reference) causes the znc compiler process itself to segfault.
 ### Repro
 
 ```zag
-// repro: programs/repro_fwddecl.zag
+// repro: programs/repro_fwddecl.syl
 fn foo() i32;
 fn main() i32 { return 0; }
 ```
 
 ```
-$ znc programs/repro_fwddecl.zag -o /tmp/out 2>&1
+$ znc programs/repro_fwddecl.syl -o /tmp/out 2>&1
 Segmentation fault (core dumped)
 $ echo $?
 139
@@ -142,7 +142,7 @@ define callees before callers (dependency-first ordering).
 
 ### Symptom
 
-The effect checker in `sema.zag` rejects obvious violations for names it knows
+The effect checker in `sema.syl` rejects obvious violations for names it knows
 about (`zalloc`, `print_i32`, and similar). Call-graph proofs for `@realtime`
 with `zalloc` work correctly on `znc`.
 
@@ -165,7 +165,7 @@ fn main() i32 { bad_alloc(); bad_io(); return 0; }
 ```
 
 ```
-$ znc /tmp/test_effects.zag -o /tmp/test_effects.out
+$ znc /tmp/test_effects.syl -o /tmp/test_effects.out
 znc: wrote native binary /tmp/test_effects.out (247 bytes main, 0 external tools)
 $ /tmp/test_effects.out
 hello from @pure        # violation ran unchecked
@@ -175,16 +175,16 @@ No error from the checker, no capability violations reported.
 
 ### Additional note
 
-The `quicksort` function in `programs/sort_bench.zag` is annotated `@pure`
+The `quicksort` function in `programs/sort_bench.syl` is annotated `@pure`
 and calls `_zag_malloc` for its explicit stack — znc compiled it without
 complaint.  The `@pure` annotation currently has NO enforcement in znc.
 
 ### Root cause (hypothesis)
 
-`sema.zag:analyze()` returns an effect map, and `report_violations()` checks
-it.  The znc driver (`selfhost/native/znc.zag`) calls both and aborts if
+`sema.syl:analyze()` returns an effect map, and `report_violations()` checks
+it.  The znc driver (`selfhost/native/znc.syl`) calls both and aborts if
 `viols > 0`.  A likely cause is that `_zag_malloc` and `_zag_println` are
-not in the intrinsic-effect table consulted by `sema.zag`'s effect source
+not in the intrinsic-effect table consulted by `sema.syl`'s effect source
 function for the native-backend runtime names, or the effect bits for those
 names evaluate to 0.
 
@@ -213,7 +213,7 @@ fn main() i32 {
 ```
 
 ```
-$ znc /tmp/test_nested_generic.zag -o /tmp/out 2>&1
+$ znc /tmp/test_nested_generic.syl -o /tmp/out 2>&1
 znc: error in main (line 1): native: call to unknown function
 znc: error in main (line 1): native: call to unknown function
 ... (8 errors)
@@ -225,7 +225,7 @@ znc: build aborted — unsupported constructs (see messages above)
 2D data structures using `ArrayList[ArrayList[T]]` (e.g., a CSV grid, a
 matrix of rows, an adjacency list) cannot be expressed via the generic
 container builtins.  The workaround is to use a flat array with manual
-row-stride indexing (as done in `programs/csv_parser.zag`).
+row-stride indexing (as done in `programs/csv_parser.syl`).
 
 ---
 
@@ -255,7 +255,7 @@ fn main() i32 {
 ```
 
 ```
-$ znc /tmp/repro_print_str_union.zag -o /tmp/out 2>&1
+$ znc /tmp/repro_print_str_union.syl -o /tmp/out 2>&1
 znc: error in main (line 5): native: print_str/println argument must be a string literal or []u8 slice
 znc: build aborted — unsupported constructs (see messages above)
 ```
@@ -295,7 +295,7 @@ fn main() i32 {
 ```
 
 ```
-$ znc /tmp/test_lcg.zag -o /tmp/t && /tmp/t
+$ znc /tmp/test_lcg.syl -o /tmp/t && /tmp/t
 920370032
 205497925614448
 ```
@@ -306,7 +306,7 @@ Storing an overflowed i32 to a `*i32` heap array (`arr[i] = x`) does NOT
 truncate either — the full 64-bit value is written to the 8-byte slot.
 Reading back via `arr[i] as i64` returns the same 64-bit value.
 
-This caused `programs/sort_bench.zag` to sort 64-bit values (the LCG
+This caused `programs/sort_bench.syl` to sort 64-bit values (the LCG
 produced 64-bit quantities) rather than 32-bit ones.  The sort still
 produced correct and consistent results (both QS and MS agreed), but the
 semantics differ from the expected 32-bit modular arithmetic.
@@ -331,8 +331,8 @@ inferred by the compiler from the call graph.
 
 ### Impact
 
-The `programs/arena.zag` task called for using "the `Alloc` effect annotation
-to mark `arena_alloc`".  No such annotation exists in Zag's surface syntax.
+The `programs/arena.syl` task called for using "the `Alloc` effect annotation
+to mark `arena_alloc`".  No such annotation exists in Sylor's surface syntax.
 Users can only CONSTRAIN effects (e.g., `@noalloc` says "must not allocate");
 they cannot DECLARE them ("this function allocates").
 
@@ -363,57 +363,57 @@ as a type argument to another generic).
 
 | Program | File | Lines | Compiled | Correct Output |
 |---------|------|-------|----------|----------------|
-| JSON Parser | programs/json_parser.zag | 175 | yes | yes |
-| Hash Map | programs/hash_map.zag | 197 | yes | yes |
-| Arena Allocator | programs/arena.zag | 130 | yes | yes |
-| CSV Parser | programs/csv_parser.zag | 185 | yes | yes |
-| Sort Bench | programs/sort_bench.zag | 150 | yes | yes (64-bit semantics noted) |
-| State Machine | programs/state_machine.zag | 185 | yes | yes |
+| JSON Parser | programs/json_parser.syl | 175 | yes | yes |
+| Hash Map | programs/hash_map.syl | 197 | yes | yes |
+| Arena Allocator | programs/arena.syl | 130 | yes | yes |
+| CSV Parser | programs/csv_parser.syl | 185 | yes | yes |
+| Sort Bench | programs/sort_bench.syl | 150 | yes | yes (64-bit semantics noted) |
+| State Machine | programs/state_machine.syl | 185 | yes | yes |
 
 ### Key workarounds applied (original report; several gaps now fixed)
 
-- **json_parser.zag**: Used `struct JsonValue` with kind discriminant instead of `union JsonValue` with slice variants (Gaps 1/5 now fixed — union form would work today).
-- **hash_map.zag**: Concrete `HashMap_i32` rather than `HashMap[V]` generic struct (Gap 8 confirms simple generics work).
-- **arena.zag**: `arena_new` uses `@alloc`; bump-only `arena_alloc` documents no latent alloc.
-- **csv_parser.zag**: Flat `*[]u8` grid indexing instead of `ArrayList[ArrayList[[]u8]]` (Gap 4 fixed for `ArrayList[ArrayList[T]]`; nested slices untested).
-- **sort_bench.zag**: `quicksort` no longer carries incorrect `@pure` after Gap 3 fix; i32 LCG now wraps correctly after Gap 6 fix.
-- **state_machine.zag**: Concrete `struct FSM` (not `struct FSM[S, I]`); `i32` for states/inputs for array indexing.
+- **json_parser.syl**: Used `struct JsonValue` with kind discriminant instead of `union JsonValue` with slice variants (Gaps 1/5 now fixed — union form would work today).
+- **hash_map.syl**: Concrete `HashMap_i32` rather than `HashMap[V]` generic struct (Gap 8 confirms simple generics work).
+- **arena.syl**: `arena_new` uses `@alloc`; bump-only `arena_alloc` documents no latent alloc.
+- **csv_parser.syl**: Flat `*[]u8` grid indexing instead of `ArrayList[ArrayList[[]u8]]` (Gap 4 fixed for `ArrayList[ArrayList[T]]`; nested slices untested).
+- **sort_bench.syl**: `quicksort` no longer carries incorrect `@pure` after Gap 3 fix; i32 LCG now wraps correctly after Gap 6 fix.
+- **state_machine.syl**: Concrete `struct FSM` (not `struct FSM[S, I]`); `i32` for states/inputs for array indexing.
 
 ### Actual compiler output for each program
 
-**json_parser.zag** (`znc programs/json_parser.zag -o programs/json_parser.out`):
+**json_parser.syl** (`znc programs/json_parser.syl -o programs/json_parser.out`):
 ```
 znc: wrote native binary programs/json_parser.out (10224 bytes main, 0 external tools)
 ```
 Output: all 4 test cases pass, key/value pairs printed correctly.
 
-**hash_map.zag** (`znc programs/hash_map.zag -o programs/hash_map.out`):
+**hash_map.syl** (`znc programs/hash_map.syl -o programs/hash_map.out`):
 ```
 znc: wrote native binary programs/hash_map.out (12111 bytes main, 0 external tools)
 ```
 Output: 20 inserts, all lookups pass, 5 deletes confirmed, tombstone reuse pass,
 post-resize lookup of 20 more pass.
 
-**arena.zag** (`znc programs/arena.zag -o programs/arena.out`):
+**arena.syl** (`znc programs/arena.syl -o programs/arena.out`):
 ```
 znc: wrote native binary programs/arena.out (3680 bytes main, 0 external tools)
 ```
 Output: 1000 objects in-range, read-back correct, reset works, second-pass works.
 
-**csv_parser.zag** (`znc programs/csv_parser.zag -o programs/csv_parser.out`):
+**csv_parser.syl** (`znc programs/csv_parser.syl -o programs/csv_parser.out`):
 ```
 znc: wrote native binary programs/csv_parser.out (7641 bytes main, 0 external tools)
 ```
 Output: 6×4 grid parsed, quoted field "Los Angeles, CA" handled, all spot-checks pass.
 
-**sort_bench.zag** (`znc programs/sort_bench.zag -o programs/sort_bench.out`):
+**sort_bench.syl** (`znc programs/sort_bench.syl -o programs/sort_bench.out`):
 ```
 znc: wrote native binary programs/sort_bench.out (6279 bytes main, 0 external tools)
 ```
 Output: QS comparisons=10744, MS comparisons=8743; both sorted correctly; QS==MS pass.
 Note: values are 64-bit due to i32 overflow semantics (Gap 6).
 
-**state_machine.zag** (`znc programs/state_machine.zag -o programs/state_machine.out`):
+**state_machine.syl** (`znc programs/state_machine.syl -o programs/state_machine.out`):
 ```
 znc: wrote native binary programs/state_machine.out (7528 bytes main, 0 external tools)
 ```

@@ -8,7 +8,7 @@ pass=0; fail=0
 check() { # name  expected-output(space-joined)
     local name="$1"; shift
     local want="$*"
-    $ZAGC build "tests/stdlib/$name.zag" --run >/tmp/zst 2>/dev/null
+    $ZAGC build "tests/stdlib/$name.syl" --run >/tmp/zst 2>/dev/null
     local got
     got=$(grep -A100 -- '-- running' /tmp/zst | grep -vE 'running|exit|--' | tr '\n' ' ' | sed 's/ *$//')
     want=$(echo "$want" | sed 's/ *$//')

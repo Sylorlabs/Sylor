@@ -1,15 +1,15 @@
-# Zag ABI and Language Stability Guarantees
+# Sylor ABI and Language Stability Guarantees
 
 This document is an engineering contract. It specifies the binary interface and
-language guarantees Zag programs can rely on, and what remains explicitly
+language guarantees Sylor programs can rely on, and what remains explicitly
 unstable. See `VERSIONING.md` for the versioning scheme and tier overview.
 
 ---
 
 ## Supported Compiler
 
-The only **supported** Zag compiler is `./znc` (the native backend,
-`selfhost/native/znc.zag`). It emits x86-64 ELF executables with no `cc`, `as`,
+The only **supported** Sylor compiler is `./znc` (the native backend,
+`selfhost/native/znc.syl`). It emits x86-64 ELF executables with no `cc`, `as`,
 `ld`, `libc`, `Zig`, or `LLVM` involvement.
 
 The retired C-emitting compiler is available only through Git history. It is
@@ -20,7 +20,7 @@ absent from the supported tree and cannot be used as a bootstrap fallback.
 ## Struct Layout
 
 Rules apply to structs compiled by `znc`. The layout rules below are implemented
-in `selfhost/native/ncodegen.zag` (`size_of` / field-offset computation).
+in `selfhost/native/ncodegen.syl` (`size_of` / field-offset computation).
 
 | Rule | Specification |
 |------|---------------|
@@ -46,7 +46,7 @@ in `selfhost/native/ncodegen.zag` (`size_of` / field-offset computation).
 ## Calling Convention
 
 `znc` follows **System V AMD64** with the extensions below. This is documented
-in `selfhost/native/ncodegen.zag` (line 13).
+in `selfhost/native/ncodegen.syl` (line 13).
 
 ### Integer / pointer arguments
 
@@ -77,7 +77,7 @@ Follows SysV AMD64: `rbx`, `rbp`, `r12`–`r15` are callee-saved. `rax`, `rcx`,
 `rdx`, `rsi`, `rdi`, `r8`–`r11`, `xmm0`–`xmm15` are caller-saved.
 
 `znc` currently uses `r10`–`r15` for register-promoted temporaries (see
-`regalloc.zag`); these are callee-saved per SysV so they are saved/restored in
+`regalloc.syl`); these are callee-saved per SysV so they are saved/restored in
 prologues when used.
 
 ### Stack alignment
@@ -88,7 +88,7 @@ Frame sizes are always rounded up to a multiple of 16.
 ### Deviations from SysV AMD64
 
 1. **Struct return is always by pointer** (rdi out-pointer), even for structs
-   ≤ 16 bytes. SysV returns small structs in `rax`:`rdx`; Zag does not.
+   ≤ 16 bytes. SysV returns small structs in `rax`:`rdx`; Sylor does not.
 2. **`f32` is promoted to `f64`** internally; there is no distinct `f32`
    register protocol (no `xmm0`-with-single-precision semantics).
 
@@ -100,7 +100,7 @@ Frame sizes are always rounded up to a multiple of 16.
 
 **Current status: unmangled and ABI-unstable.**
 
-`znc` emits the raw Zag function name as the ELF symbol, with one runtime
+`znc` emits the raw Sylor function name as the ELF symbol, with one runtime
 prefix:
 
 | Symbol kind | Current edition 2026 | Reserved future form |
@@ -114,7 +114,7 @@ The `_zag_*` prefix on runtime helpers (`_zag_println`, `_zag_read_file`, etc.)
 is **stable from the first release** — these names are already baked into the
 runtime object and will not change.
 
-**Module mangling rule** (edition 2026): `import("foo/bar.zag")` → functions in
+**Module mangling rule** (edition 2026): `import("foo/bar.syl")` → functions in
 that module are prefixed `foo__bar__` in the symbol table. `_zag_M_` is reserved
 as a possible future ABI-edition form; no transition date is promised.
 
@@ -148,11 +148,11 @@ release without notice.
 
 | Artifact | Status |
 |----------|--------|
-| ZIR format (`selfhost/zir.zag` output) | Internal; no compatibility guarantee |
+| ZIR format (`selfhost/zir.syl` output) | Internal; no compatibility guarantee |
 | AST JSON format (`zag ast`) | Unstable; fields may be renamed or added |
-| `selfhost/native/isa.zag` `Instr` enum variants | Compiler-internal |
-| `ncodegen.zag` internal helpers (`cg_*`) | Compiler-internal |
-| `zir.zag` IR node variants | Compiler-internal |
+| `selfhost/native/isa.syl` `Instr` enum variants | Compiler-internal |
+| `ncodegen.syl` internal helpers (`cg_*`) | Compiler-internal |
+| `zir.syl` IR node variants | Compiler-internal |
 | ELF relocation format in `.o` output | Under development |
 
 ---
@@ -164,7 +164,7 @@ itself:
 
 ```sh
 ./bootstrap.sh                                   # rebuild znc from source
-./znc selfhost/native/znc.zag -o znc.new         # znc compiles znc
+./znc selfhost/native/znc.syl -o znc.new         # znc compiles znc
 diff znc znc.new && echo "fixpoint OK"
 ```
 

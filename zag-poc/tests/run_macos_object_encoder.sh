@@ -7,7 +7,7 @@ if [ "$(uname -s):$(uname -m)" != Darwin:arm64 ]; then exit 2; fi
 compiler=${ZNC:-$(zag_native_compiler "$PWD")}
 work=$(mktemp -d "${TMPDIR:-/tmp}/zag-macos-object-encoder.XXXXXX")
 trap 'rm -rf "$work"' EXIT HUP INT TERM
-zag_run_bounded 240 "$compiler" tests/macos_object_encoder.zag --target macos-arm64 \
+zag_run_bounded 240 "$compiler" tests/macos_object_encoder.syl --target macos-arm64 \
     --no-zagd --no-analyze --no-foreground-cache -o "$work/emitter"
 cat >"$work/caller.c" <<'C'
 #include <stdint.h>

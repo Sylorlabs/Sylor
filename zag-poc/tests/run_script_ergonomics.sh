@@ -5,13 +5,13 @@ compiler=${ZNC:-./znc}
 tmp=$(mktemp -d /tmp/zag-script-ergonomics.XXXXXX)
 trap 'rm -rf "$tmp"' EXIT
 
-"$compiler" selfhost/script_ergonomics_test.zag -o "$tmp/normalizer" \
+"$compiler" selfhost/script_ergonomics_test.syl -o "$tmp/normalizer" \
     --no-zagd --no-analyze --no-foreground-cache >"$tmp/build.log" 2>&1 || {
     cat "$tmp/build.log" >&2; exit 1;
 }
 "$tmp/normalizer"
 
-cat >"$tmp/runtime.zs" <<'ZAG'
+cat >"$tmp/runtime.syls" <<'ZAG'
 script;
 # { must not disable normalization
 // } must not disable normalization
@@ -42,16 +42,16 @@ if ch != 35:
     return 7
 return 0
 ZAG
-"$tmp/normalizer" "$tmp/runtime.zs" >"$tmp/runtime.zag"
-"$compiler" "$tmp/runtime.zag" -o "$tmp/runtime" \
+"$tmp/normalizer" "$tmp/runtime.syls" >"$tmp/runtime.syl"
+"$compiler" "$tmp/runtime.syl" -o "$tmp/runtime" \
     --no-zagd --no-analyze --no-foreground-cache >"$tmp/runtime.log" 2>&1 || {
-    cat "$tmp/runtime.zag" "$tmp/runtime.log" >&2; exit 1;
+    cat "$tmp/runtime.syl" "$tmp/runtime.log" >&2; exit 1;
 }
 "$tmp/runtime"
 
 for expr in 'a is b' 'a is not b' 'a is None' 'a is not None'; do
-    printf 'script;\nif %s:\n    return 0\n' "$expr" >"$tmp/identity.zs"
-    if "$tmp/normalizer" "$tmp/identity.zs" >"$tmp/identity.log" 2>&1; then
+    printf 'script;\nif %s:\n    return 0\n' "$expr" >"$tmp/identity.syls"
+    if "$tmp/normalizer" "$tmp/identity.syls" >"$tmp/identity.log" 2>&1; then
         echo "identity unexpectedly accepted: $expr" >&2; exit 1
     fi
     grep -q 'identity operator is unsupported' "$tmp/identity.log"

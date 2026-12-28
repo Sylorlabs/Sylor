@@ -1,4 +1,4 @@
-# Zag v2 allocator guide (draft)
+# Sylor v2 allocator guide (draft)
 
 The native x86-64 checked-mode `SystemAllocator` is implemented as the first
 v2 allocator surface. Allocation is fallible, explicit, and effectful;
@@ -9,7 +9,7 @@ exact reserved capacity, and alignment.
 The planned source surface is deliberately explicit:
 
 ```zag
-@import("std/allocator.zag")
+@import("std/allocator.syl")
 let allocator: SystemAllocator = system_allocator();
 let block: Allocation = try allocator.allocate(bytes, 8);
 try allocator.deallocate(block);

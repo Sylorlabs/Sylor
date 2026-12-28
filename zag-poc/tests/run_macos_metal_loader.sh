@@ -19,7 +19,7 @@ fi
 tmpdir=$(mktemp -d "${TMPDIR:-/tmp}/zag-metal-loader.XXXXXX")
 trap 'rm -rf "$tmpdir"' EXIT
 
-"$compiler" tests/macos_metal_loader_public.zag --target macos-arm64 \
+"$compiler" tests/macos_metal_loader_public.syl --target macos-arm64 \
     --dynamic --no-zagd --no-analyze -o "$tmpdir/metal-loader"
 
 file "$tmpdir/metal-loader" | grep -q 'Mach-O 64-bit executable arm64'
@@ -30,7 +30,7 @@ otool -L "$tmpdir/metal-loader" | grep -q '/usr/lib/libobjc.A.dylib'
 # Importing the public adapter must not make a Linux target silently select a
 # substitute runtime.  Its platform externs remain unresolved and no artifact
 # is allowed to survive that rejection.
-if "$compiler" tests/macos_metal_loader_public.zag --target arm64 \
+if "$compiler" tests/macos_metal_loader_public.syl --target arm64 \
     --no-zagd --no-analyze -o "$tmpdir/not-metal" >"$tmpdir/nonmac.log" 2>&1; then
     echo "XX  Linux arm64 accepted the native Metal adapter" >&2
     exit 1

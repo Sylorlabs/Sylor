@@ -15,7 +15,7 @@ bash "$script_dir/run_script_json_root.sh"
 bash "$script_dir/run_script_json_document.sh"
 bash "$script_dir/run_script_json_installed.sh"
 
-"$znc_bin" tests/script_json_csv_profile.zag \
+"$znc_bin" tests/script_json_csv_profile.syl \
     -o "$tmp_dir/profile" --no-zagd --no-analyze >/dev/null
 "$tmp_dir/profile"
 

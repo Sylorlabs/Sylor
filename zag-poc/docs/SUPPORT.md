@@ -1,17 +1,17 @@
-# Zag support contract
+# Sylor support contract
 
-This is the user-facing authority for what Zag supports. A feature is not
+This is the user-facing authority for what Sylor supports. A feature is not
 general support merely because a parser accepts it, a backend contains code for
 it, or a focused development test passes. General support requires a documented
 scope, executable evidence, and release packaging for that scope.
 
 ## Release channels
 
-- **Zag v1, edition 2026:** the stable language core. It is intentionally small.
-- **Zag v2, edition 2027:** a fail-closed development edition. Its implemented
+- **Sylor v1, edition 2026:** the stable language core. It is intentionally small.
+- **Sylor v2, edition 2027:** a fail-closed development edition. Its implemented
   slices are useful for testing, but v2 is not a production release.
-- **Zag Script:** a low-friction profile of the same compiler. Its bounded
-  defaults do not turn Zag into a garbage-collected or memory-safe language.
+- **Sylor Script:** a low-friction profile of the same compiler. Its bounded
+  defaults do not turn Sylor into a garbage-collected or memory-safe language.
 
 ## Host and output targets
 
@@ -21,7 +21,7 @@ scope, executable evidence, and release packaging for that scope.
 | Linux AArch64 | supported scoped target | cross compilation plus qemu-user and native-ARM CI; static v1 programs and the documented edition-2027 object/dynamic slices are gated, but not every x86-64 v2 feature has ARM parity |
 | Apple Silicon macOS (`macos-arm64`) | scoped native development target | signed PIE ARM64 Mach-O executables, edition-2027 scalar/bounded-`f32`/`f64` plus bounded flat/nested 64-bit-leaf and flat small integer/bool/pointer struct import/export and direct-callback C-ABI objects, static archives, dylibs and custom dynamically linked executables, bounded ARM64 Mach-O object/archive input linking, Darwin runtime and project services, DWARF with closed dyld imports, native live text replacement, machine caching, bounded global/safety slices, integer/boolean/raw-pointer `@repr(C)` pointer-layout execution, and native parity for the compiler-owned `popcount`/`andn`/leading-zero/trailing-zero/byte-swap scalar CPU controls, plus native equivalents for the supported portable clock/entropy, filesystem, networking/TLS HTTP, concurrency-worker, and dynamic-plugin service slices; macOS-native `mach_continuous_time`, APFS `clonefile`, Network.framework/Security.framework TLS, Metal, Mach-O/dyld, and kqueue facilities are documented separately; a seed needs the complete native gate, while Linux-specific kernel, ELF, `/proc`, systemd, and driver interfaces retain target-specific behavior |
 | Linux i686 | limited milestone | bounded integer/object/archive paths only; not complete v1 or public-ABI parity |
-| WebAssembly | artifact-only | `.wasm` emission exists; Zag has no supported pure-Zag WASM execution runtime |
+| WebAssembly | artifact-only | `.wasm` emission exists; Sylor has no supported pure-Sylor WASM execution runtime |
 | GPU targets | bounded native/compatibility development targets | Vulkan, OpenGL, and OpenCL are runtime-gated on their verified Linux stacks; Apple Silicon has a first-class `gpu-metal` target for the reviewed fill, depth-write, and depth-tested packed-RGB blend profiles plus physical execution through the native `std:metal_loader` device/queue/capability/memory/dispatch/readback path; `metal-compat` remains a source-compatible legacy spelling; frontend artifacts and local probes alone are not general GPU support |
 | Windows, BSD, RISC-V | unsupported | no supported compiler host and native release contract |
 
@@ -41,17 +41,17 @@ ordinary non-generic structs within the bounded recursive classifier. One- and t
 INTEGER aggregate class (`X` registers when the complete value fits, otherwise
 the whole value on the stack; `X0`/`X1` for results). Larger values use the
 indirect-composite convention (caller-owned argument copy and `X8` indirect
-result). Both paths are exercised in both C/Zag directions, including forced
+result). Both paths are exercised in both C/Sylor directions, including forced
 register exhaustion and flat/nested small and large witnesses. A second bounded
 small-aggregate slice admits flat ordinary structs made only from naturally
 aligned integer/`bool`/raw-pointer leaves when their Darwin C layout is at most
-16 bytes. Because ordinary Zag fields occupy eight-byte internal slots, this
+16 bytes. Because ordinary Sylor fields occupy eight-byte internal slots, this
 path explicitly packs/unpacks the C byte layout; native witnesses cover signed
 and unsigned subword fields, padding, `bool`, raw pointers, one/two-register
 transport, returns, and whole-value stack spill. Nested narrow/mixed-width
 structs, mixed-layout structs larger than 16 bytes, HFA/HVA aggregates, unions,
 and `@repr(C)` by-value aggregates remain unsupported. A callback parameter may be a direct, non-generic,
-captureless named Zag function and is passed as one raw code pointer. The ordinary
+captureless named Sylor function and is passed as one raw code pointer. The ordinary
 callback form has an exact scalar/pointer signature; Apple Silicon additionally admits
 fixed `f32`/`f64` callback signatures when
 the direct callback target is `pub @cabi_export`, which supplies the proven C FP
@@ -109,7 +109,7 @@ checks. Without custom link inputs, `--dynamic` retains the existing closed
 import-bearing executable path. It never means shared-library output; use
 `--emit-dylib` for that.
 
-Zag source-level `_zag_raw_syscall` uses the Linux x86-64 syscall-number
+Sylor source-level `_zag_raw_syscall` uses the Linux x86-64 syscall-number
 namespace. The macOS backend translates only an audited literal subset needed
 by its process/runtime adapters. Unknown or computed raw syscall numbers return
 `ENOSYS`; they are never passed through as Darwin numbers. Native platform code
@@ -136,13 +136,13 @@ beyond its stated target and negative cases.
 
 ## Modules and dependencies
 
-Zag supports source modules through `@import`, compiler-owned `std:` modules,
+Sylor supports source modules through `@import`, compiler-owned `std:` modules,
 explicit local paths, and bounded `pkg:` aliases declared in the importing
-module's nearest `zag.mod`. An ordinary alias resolves an explicit `.zag`
+module's nearest `sylor.mod`. An ordinary alias resolves an explicit `.syl`
 module from a reviewed relative sibling or vendored root and remains unlocked.
 
 A dependency stored under the consuming project may instead select
-`mode = "vendor"`. This mode requires a canonical `zag.lock` beside `zag.mod`.
+`mode = "vendor"`. This mode requires a canonical `sylor.lock` beside `sylor.mod`.
 Each lock entry binds one declared alias, vendor root, explicit module path, and
 deterministic checksum of that module's raw bytes. Resolution is offline,
 rechecks the selected bytes before compilation, validates package inputs before
@@ -150,10 +150,10 @@ machine-cache reuse, and includes exact manifest and lock snapshots in semantic
 and cache provenance. These checks provide reproducibility, not authenticity:
 the raw checksum is not a package signature.
 
-Zag does **not** currently provide a public package registry, network resolver
+Sylor does **not** currently provide a public package registry, network resolver
 or fetch path, semantic-version or revision solver, lock/update generator,
 package-signature authority, automatic download command, complete transitive
-locking, non-Zag asset snapshots, or filesystem/symlink containment. `zag.mod`
+locking, non-Sylor asset snapshots, or filesystem/symlink containment. `sylor.mod`
 is not evidence of a public package ecosystem.
 
 For reproducible projects today:
@@ -176,7 +176,7 @@ contract.
 - `zag-lsp`: language server built and installed by `make install` and included
   in release archives.
 - VS Code client source: `editors/vscode/`. Native release archives include a
-  ready-to-install `zag-lang.vsix`. Rebuilding that VSIX uses the committed npm
+  ready-to-install `sylor-lang.vsix`. Rebuilding that VSIX uses the committed npm
   lockfile and a fixed archive timestamp; Node.js is an editor/release-packaging
   dependency, not a compiler dependency.
 - A clean Apple-Silicon checkout can ingest an explicitly selected,

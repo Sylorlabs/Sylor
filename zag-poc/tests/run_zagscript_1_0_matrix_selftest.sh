@@ -126,6 +126,6 @@ if (cd "$fixture" && ZAGSCRIPT_MATRIX_SELFTEST_LOG="$evidence_log" \
     exit 1
 fi
 test ! -s "$evidence_log"
-grep -q 'ZagScript 1.0 release refused' "$tmp/release.log"
+grep -q 'SylorScript 1.0 release refused' "$tmp/release.log"
 
 echo 'zagscript-1.0-matrix-selftest pass=6 fail=0'

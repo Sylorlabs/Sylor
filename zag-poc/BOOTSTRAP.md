@@ -1,14 +1,14 @@
-# Zag — the bootstrap, and how to walk its history
+# Sylor — the bootstrap, and how to walk its history
 
-Zag is a from-scratch, self-hosting systems language. The compiler that builds
-Zag is **written in Zag**, and the native backend emits Linux ELF or Apple
+Sylor is a from-scratch, self-hosting systems language. The compiler that builds
+Sylor is **written in Sylor**, and the native backend emits Linux ELF or Apple
 Silicon Mach-O executables **with no `cc`, `as`, `ld`, `libc`, `Zig`, or
 `LLVM`** — only the CPU instruction set and the target object/runtime ABI sit
 beneath it.
 
 Like every self-hosted language (Rust started in OCaml, Go in C, Zig in C++),
-Zag was bootstrapped from a compiler written in another language, then that
-bootstrap was retired once Zag could compile itself. This file records that
+Sylor was bootstrapped from a compiler written in another language, then that
+bootstrap was retired once Sylor could compile itself. This file records that
 journey so anyone can walk it — **including recovering the original bootstrap.**
 
 ## The chain, in one line
@@ -16,8 +16,8 @@ journey so anyone can walk it — **including recovering the original bootstrap.
 ```
 Python prototype (removed) → Zig bootstrap (removed at v0.1)
                            → self-hosted C emitter (removed)
-                          →  native backend (selfhost/native/*.zag)
-                          →  pure Zag self-hosting toolchain
+                          →  native backend (selfhost/native/*.syl)
+                          →  pure Sylor self-hosting toolchain
 ```
 
 The Python prototype, Zig bootstrap, C emitter, C runtime, and generated C files
@@ -33,7 +33,7 @@ git tag -n1 -l 'v0.*'
 | Tag | What it marks |
 |-----|----------------|
 | `v0.0-zig-bootstrap`   | **The last state WITH the Zig bootstrap** (`src/*.zig`, `build.zig`). The seed compiler. |
-| `v0.1-native-selfhost` | Zag builds Zag — the Zig bootstrap is **deleted**; the toolchain now bootstraps from a committed seed binary. |
+| `v0.1-native-selfhost` | Sylor builds Sylor — the Zig bootstrap is **deleted**; the toolchain now bootstraps from a committed seed binary. |
 | `v0.2-phase-d-optim`   | Phase D: the native optimizer (register promotion + constant folding + stack-temp elimination + immediate selection). |
 | `v0.3-cc-free`         | The **whole toolchain** builds via `znc` with **zero external tools**; the native `zagc` is fully equivalent (46/46 + 28/28). |
 | `v0.4-numerics-native` | The heterogeneous numeric system (posits / 512-bit quire / saturating / RNS / bignum / fixed-point / arbitrary-width) ported into the **native machine-code** backend — numeric programs compile straight to ELF, no `cc`. |
@@ -48,20 +48,20 @@ historical inspection:
 git show v0.0-zig-bootstrap:zag-poc/src/main.zig
 
 # inspect the retired C emitter without restoring it:
-git log --all -- zag-poc/selfhost/zagc.zag zag-poc/selfhost/codegen.zag
-git show <commit>:zag-poc/selfhost/codegen.zag
+git log --all -- zag-poc/selfhost/zagc.syl zag-poc/selfhost/codegen.syl
+git show <commit>:zag-poc/selfhost/codegen.syl
 ```
 
 ## Supported v1 bootstrap — native only
 
 The committed `./znc` binary is the trusted Linux x86-64 bootstrap seed.
 `bootstrap.sh` selects a trusted seed matching the native host and rebuilds it
-directly from Zag source. Apple Silicon therefore needs a separately verified
+directly from Sylor source. Apple Silicon therefore needs a separately verified
 `macos-arm64` seed; the Linux ELF seed is never treated as executable on macOS:
 
 ```sh
 ./bootstrap.sh
-#   ./znc selfhost/native/znc.zag -o znc.new
+#   ./znc selfhost/native/znc.syl -o znc.new
 #   znc.new -> ./znc
 ```
 
@@ -90,13 +90,13 @@ development evidence and is not a trusted native-gate seed.
 
 | Binary | Source | Role |
 |--------|--------|------|
-| `./znc` (Linux x86-64) or `./znc-<platform>` (ARM hosts) | `selfhost/native/znc.zag` | Native compiler for the selected supported host/target **plus** GPU MLIR and WASM backends. GPU: `--target gpu-nvidia|gpu-amd|gpu-vulkan`. WASM: `--target wasm -o out.wasm`. |
+| `./znc` (Linux x86-64) or `./znc-<platform>` (ARM hosts) | `selfhost/native/znc.syl` | Native compiler for the selected supported host/target **plus** GPU MLIR and WASM backends. GPU: `--target gpu-nvidia|gpu-amd|gpu-vulkan`. WASM: `--target wasm -o out.wasm`. |
 
-`selfhost/mlir.zag` is a native Zag implementation and does not depend on a
+`selfhost/mlir.syl` is a native Sylor implementation and does not depend on a
 Python, C, or Zig emitter.
 
-`selfhost/native/znc_target.zag` remains as an optional legacy helper (build
-with `./znc selfhost/native/znc_target.zag -o znc-target`) for differential
+`selfhost/native/znc_target.syl` remains as an optional legacy helper (build
+with `./znc selfhost/native/znc_target.syl -o znc-target`) for differential
 checks; it is not required for normal use.
 
 Generated Linux programs use Linux syscalls and have no dynamic loader or libc

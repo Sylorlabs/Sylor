@@ -5,7 +5,7 @@
 # emitted, that they decode, that the epilogue survived. None of it proves the
 # emitted code computes anything. This does.
 #
-# It builds tests/vectorize_equiv.zag twice for x86-64 -- once with
+# It builds tests/vectorize_equiv.syl twice for x86-64 -- once with
 # --vectorize=on, once with it off -- and runs BOTH. Each build compares its own
 # vectorized sum against its own scalar reference over the same memory, so the
 # two binaries need not agree with each other, only each with itself.
@@ -65,7 +65,7 @@ for rung in $RUNGS; do
     # The vectorized build MUST vectorize, and it MUST be the rung we asked for.
     # A silent fall back to the scalar path would make every exit code 0 and
     # prove nothing; landing on the wrong rung would prove the wrong thing.
-    if ! "$ZNC" view tests/vectorize_equiv.zag --level native --no-zagd \
+    if ! "$ZNC" view tests/vectorize_equiv.syl --level native --no-zagd \
             --vectorize=on --cpu="$level" > "$tmp/view.txt" 2>"$tmp/view.err"; then
         echo "could not view the $level vectorization" >&2; cat "$tmp/view.err" >&2; exit 1
     fi
@@ -78,7 +78,7 @@ for rung in $RUNGS; do
              grep -i 'vectorize-requested' "$tmp/view.txt" >&2 || true; exit 1; }
 
     for mode in on off; do
-        if ! "$ZNC" tests/vectorize_equiv.zag --target x86_64 -o "$tmp/eq_${level}_$mode" \
+        if ! "$ZNC" tests/vectorize_equiv.syl --target x86_64 -o "$tmp/eq_${level}_$mode" \
             --vectorize=$mode --cpu="$level" --no-zagd --no-analyze >/dev/null 2>"$tmp/build.err"; then
             echo "could not build the $mode binary for $level" >&2; cat "$tmp/build.err" >&2; exit 1
         fi

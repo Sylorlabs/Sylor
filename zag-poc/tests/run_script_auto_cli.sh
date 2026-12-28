@@ -6,12 +6,12 @@ compiler=${ZNC:-$(zag_native_compiler .)}
 tmp=$(mktemp -d /tmp/zag-script-auto-cli.XXXXXX)
 trap 'rm -rf "$tmp"' EXIT
 printf 'x 0 +\n' >"$tmp/reference"
-"$compiler" auto "$tmp/reference" --bits 4 --variables 1 >"$tmp/generated.zag"
+"$compiler" auto "$tmp/reference" --bits 4 --variables 1 >"$tmp/generated.syl"
 "$compiler" auto "$tmp/reference" --bits 4 --variables 1 --record >"$tmp/record"
 "$compiler" auto "$tmp/reference" --bits 4 --variables 1 --record >"$tmp/repeat"
 cmp "$tmp/record" "$tmp/repeat"
 "$compiler" auto "$tmp/reference" --bits 4 --variables 1 --verify "$tmp/record"
-cat >>"$tmp/generated.zag" <<'ZAG'
+cat >>"$tmp/generated.syl" <<'ZAG'
 fn main() i32 {
     let x:i64=0;
     while(x<16){if(script_auto_selected(x)!=x){return 1;}x=x+1;}
@@ -19,7 +19,7 @@ fn main() i32 {
     return 0;
 }
 ZAG
-"$compiler" "$tmp/generated.zag" -o "$tmp/run" --no-zagd --no-analyze --no-foreground-cache >"$tmp/compile.log" 2>&1 || { cat "$tmp/compile.log"; exit 1; }
+"$compiler" "$tmp/generated.syl" -o "$tmp/run" --no-zagd --no-analyze --no-foreground-cache >"$tmp/compile.log" 2>&1 || { cat "$tmp/compile.log"; exit 1; }
 "$tmp/run"
 printf 'tampered\n' >>"$tmp/record"
 if "$compiler" auto "$tmp/reference" --bits 4 --variables 1 --verify "$tmp/record" >"$tmp/out" 2>"$tmp/err"; then exit 1; fi

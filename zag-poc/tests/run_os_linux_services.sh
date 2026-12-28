@@ -35,10 +35,10 @@ static_elf() {
 }
 
 record "public clock/random module type-checks" \
-    timeout 120 "$znc_bin" check std/os_linux.zag \
+    timeout 120 "$znc_bin" check std/os_linux.syl \
         --no-zagd --no-analyze --no-foreground-cache
 
-if timeout 180 "$znc_bin" tests/os_linux_services.zag \
+if timeout 180 "$znc_bin" tests/os_linux_services.syl \
         -o "$work_dir/os-linux-services" \
         --no-zagd --no-analyze --no-foreground-cache >/dev/null; then
     record "clock and secure-randomness corpus executes" \

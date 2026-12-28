@@ -9,7 +9,7 @@ trap 'rc=$?; if [ "$rc" -eq 0 ]; then rm -rf "$tmp_dir"; else echo "process boun
 compile_fixture() {
     local name=$1
     echo "process boundary: compile $name"
-    "$znc_bin" "$tmp_dir/$name.zag" -o "$tmp_dir/$name" \
+    "$znc_bin" "$tmp_dir/$name.syl" -o "$tmp_dir/$name" \
         --no-analyze --no-zagd --no-foreground-cache >"$tmp_dir/$name.compile.out" 2>"$tmp_dir/$name.compile.err" || {
         local rc=$?
         echo "process boundary: compiler failed for $name (exit=$rc; see $tmp_dir/$name.compile.err)" >&2
@@ -27,11 +27,11 @@ run_fixture() {
     }
 }
 
-"$znc_bin" tests/process_timeout_blocker.zag -o "$tmp_dir/blocker" --no-analyze --no-zagd >/dev/null
+"$znc_bin" tests/process_timeout_blocker.syl -o "$tmp_dir/blocker" --no-analyze --no-zagd >/dev/null
 "$tmp_dir/blocker"
 
 long_command=$(printf '%02048d' 0 | tr '0' 'x')
-cat >"$tmp_dir/command_allocation_failure_fds.zag" <<ZAG
+cat >"$tmp_dir/command_allocation_failure_fds.syl" <<ZAG
 script;
 let fill = script_alloc(1046733);
 if (script_alloc_used() != 1046733) { return 10; }
@@ -57,7 +57,7 @@ printf '%s\n' 'script_memory_bytes=1048576' 'mode=off' >"$tmp_dir/.zagd.conf"
 compile_fixture command_allocation_failure_fds
 run_fixture command_allocation_failure_fds
 
-cat >"$tmp_dir/capture_allocation_failure_fds.zag" <<'ZAG'
+cat >"$tmp_dir/capture_allocation_failure_fds.syl" <<'ZAG'
 script;
 let fill = script_alloc(1044691);
 if (script_alloc_used() != 1044691) { return 10; }
@@ -85,7 +85,7 @@ run_fixture capture_allocation_failure_fds
 
 # Even with no budget left for setup or a result header, the public getters
 # must report a runtime error rather than dereference a null handle.
-cat >"$tmp_dir/exhausted_process.zag" <<'ZAG'
+cat >"$tmp_dir/exhausted_process.syl" <<'ZAG'
 script;
 let fill = script_alloc(1048576);
 let result = process_run_timeout("printf must-not-run", 1000, 16);
@@ -99,7 +99,7 @@ run_fixture exhausted_process
 
 # Let command execution succeed but leave only 31 bytes for the 32-byte result
 # header. This exercises the backend constructor's allocation-failure path.
-cat >"$tmp_dir/exhausted_result_header.zag" <<'ZAG'
+cat >"$tmp_dir/exhausted_result_header.syl" <<'ZAG'
 script;
 let fill = script_alloc(1048470);
 let result = process_run_timeout(":", 1000, 16);

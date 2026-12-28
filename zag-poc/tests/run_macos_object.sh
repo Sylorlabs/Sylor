@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Full validating CLI -> Zag-lowered MH_OBJECT/BSD archive -> Apple linker ->
-# native C/Zag/C ABI execution. Clang is an interoperability oracle only.
+# Full validating CLI -> Sylor-lowered MH_OBJECT/BSD archive -> Apple linker ->
+# native C/Sylor/C ABI execution. Clang is an interoperability oracle only.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 . ./tests/portable.sh
@@ -14,8 +14,8 @@ command -v xcrun >/dev/null
 work=$(mktemp -d "${TMPDIR:-/tmp}/zag-macos-object.XXXXXX")
 trap 'rm -rf "$work"' EXIT HUP INT TERM
 mkdir "$work/project"
-printf 'name = "macos-object"\nversion = "0"\nedition = "2027"\n' >"$work/project/zag.mod"
-cp tests/fixtures/macos_object_library.zag "$work/project/library.zag"
+printf 'name = "macos-object"\nversion = "0"\nedition = "2027"\n' >"$work/project/sylor.mod"
+cp tests/fixtures/macos_object_library.syl "$work/project/library.syl"
 build() {
     zag_run_bounded 240 "$compiler" "$@" --target macos-arm64 \
         --no-zagd --no-analyze --no-foreground-cache
@@ -26,8 +26,8 @@ for mode in object archive checked; do
         archive) args=(--emit-static); suffix=a ;;
         checked) args=(--emit-obj --safety=checked); suffix=o ;;
     esac
-    build "$work/project/library.zag" "${args[@]}" -o "$work/$mode.$suffix"
-    build "$work/project/library.zag" "${args[@]}" -o "$work/$mode-repeat.$suffix"
+    build "$work/project/library.syl" "${args[@]}" -o "$work/$mode.$suffix"
+    build "$work/project/library.syl" "${args[@]}" -o "$work/$mode-repeat.$suffix"
     cmp "$work/$mode.$suffix" "$work/$mode-repeat.$suffix"
 done
 file "$work/object.o" | grep -q 'Mach-O 64-bit object arm64'
@@ -95,16 +95,16 @@ reject() {
     test ! -e "$work/rejected-$label"
     grep -Eq 'znc|error|arm64' "$work/$label.log"
 }
-reject competing "$work/project/library.zag" --emit-obj --emit-static
-reject executable "$work/project/library.zag" --emit-obj --dynamic
-reject hot "$work/project/library.zag" --emit-obj --hot
-reject run "$work/project/library.zag" --emit-obj --run
-reject exit-sanitizer "$work/project/library.zag" --emit-obj --sanitize=memory
-reject debug "$work/project/library.zag" --emit-obj --debug
-reject legacy tests/fixtures/cabi_object_add.zag --emit-obj
-printf 'fn main() i32 { return 0; }\n' >"$work/project/no-export.zag"
-reject no-export "$work/project/no-export.zag" --emit-obj
-cat >"$work/project/float-import.zag" <<'ZAG'
+reject competing "$work/project/library.syl" --emit-obj --emit-static
+reject executable "$work/project/library.syl" --emit-obj --dynamic
+reject hot "$work/project/library.syl" --emit-obj --hot
+reject run "$work/project/library.syl" --emit-obj --run
+reject exit-sanitizer "$work/project/library.syl" --emit-obj --sanitize=memory
+reject debug "$work/project/library.syl" --emit-obj --debug
+reject legacy tests/fixtures/cabi_object_add.syl --emit-obj
+printf 'fn main() i32 { return 0; }\n' >"$work/project/no-export.syl"
+reject no-export "$work/project/no-export.syl" --emit-obj
+cat >"$work/project/float-import.syl" <<'ZAG'
 extern fn cabi_scale(value: f64) f64 @cabi;
 extern fn cabi_mix(left: f64, bias: i64, right: f64) f64 @cabi;
 extern fn cabi_scale32(value: f32) f32 @cabi;
@@ -126,7 +126,7 @@ pub fn zag_float_import() i64 @cabi_export {
     return 1;
 }
 ZAG
-build "$work/project/float-import.zag" --emit-obj -o "$work/float-import.o"
+build "$work/project/float-import.syl" --emit-obj -o "$work/float-import.o"
 nm "$work/float-import.o" >"$work/float-symbols"
 grep -Eq '[[:space:]]U[[:space:]]+_cabi_scale$' "$work/float-symbols"
 grep -Eq '[[:space:]]U[[:space:]]+_cabi_mix$' "$work/float-symbols"
@@ -151,7 +151,7 @@ xcrun clang -Wall -Wextra -Werror "$work/float-caller.c" "$work/float-import.o" 
 codesign --verify --deep --strict "$work/float-app"
 zag_run_bounded 30 "$work/float-app"
 
-cat >"$work/project/float-export.zag" <<'ZAG'
+cat >"$work/project/float-export.syl" <<'ZAG'
 pub fn zag_float_export(left: f64, bias: i64, right: f64) f64 @cabi_export {
     return left + (bias as f64) + right;
 }
@@ -165,7 +165,7 @@ pub fn zag_sum10f32(a0:f32,a1:f32,a2:f32,a3:f32,a4:f32,a5:f32,a6:f32,a7:f32,a8:f
     return a0+a1+a2+a3+a4+a5+a6+a7+a8+a9;
 }
 ZAG
-build "$work/project/float-export.zag" --emit-obj -o "$work/float-export.o"
+build "$work/project/float-export.syl" --emit-obj -o "$work/float-export.o"
 cat >"$work/float-export-caller.c" <<'C'
 #include <stdint.h>
 extern double zag_float_export(double left, int64_t bias, double right);
@@ -185,7 +185,7 @@ xcrun clang -Wall -Wextra -Werror "$work/float-export-caller.c" "$work/float-exp
 codesign --verify --deep --strict "$work/float-export-app"
 zag_run_bounded 30 "$work/float-export-app"
 
-cat >"$work/project/aggregate-indirect.zag" <<'ZAG'
+cat >"$work/project/aggregate-indirect.syl" <<'ZAG'
 struct Pair2 { x:i64, y:i64 }
 struct Pair3 { x:i64, y:i64, z:i64 }
 struct Word { value:i64 }
@@ -286,7 +286,7 @@ pub fn zag_flagptr_export(value:FlagPtr) FlagPtr @cabi_export {
     return FlagPtr{.flag=value.flag,.code=value.code+1,.ptr=value.ptr};
 }
 ZAG
-build "$work/project/aggregate-indirect.zag" --emit-obj -o "$work/aggregate-indirect.o"
+build "$work/project/aggregate-indirect.syl" --emit-obj -o "$work/aggregate-indirect.o"
 cat >"$work/aggregate-indirect-caller.c" <<'C'
 #include <stdbool.h>
 #include <stdint.h>
@@ -394,14 +394,14 @@ xcrun clang -Wall -Wextra -Werror "$work/aggregate-indirect-caller.c" "$work/agg
 codesign --verify --deep --strict "$work/aggregate-indirect-app"
 zag_run_bounded 30 "$work/aggregate-indirect-app"
 
-cat >"$work/project/callback-import.zag" <<'ZAG'
+cat >"$work/project/callback-import.syl" <<'ZAG'
 extern fn cabi_apply(value: i64, callback: fn(i64)i64) i64 @cabi;
 fn add_nine(value: i64) i64 { return value + 9; }
 pub fn zag_callback_import() i64 @cabi_export {
     unsafe { return cabi_apply(33, add_nine); }
 }
 ZAG
-build "$work/project/callback-import.zag" --emit-obj -o "$work/callback-import.o"
+build "$work/project/callback-import.syl" --emit-obj -o "$work/callback-import.o"
 cat >"$work/callback-caller.c" <<'C'
 #include <stdint.h>
 int64_t cabi_apply(int64_t value, int64_t (*callback)(int64_t)) { return callback(value); }
@@ -412,7 +412,7 @@ xcrun clang -Wall -Wextra -Werror "$work/callback-caller.c" "$work/callback-impo
 codesign --verify --deep --strict "$work/callback-app"
 zag_run_bounded 30 "$work/callback-app"
 
-cat >"$work/project/float-callback-import.zag" <<'ZAG'
+cat >"$work/project/float-callback-import.syl" <<'ZAG'
 extern fn cabi_apply_float32(value: f32, callback: fn(f32)f32) f32 @cabi;
 extern fn cabi_apply_float64(value: f64, callback: fn(f64)f64) f64 @cabi;
 extern fn cabi_apply_float_mixed(value: f64, callback: fn(f32,i64,f64)f64) f64 @cabi;
@@ -437,7 +437,7 @@ pub fn zag_float_callback_import() i64 @cabi_export {
     return 1;
 }
 ZAG
-build "$work/project/float-callback-import.zag" --emit-obj -o "$work/float-callback-import.o"
+build "$work/project/float-callback-import.syl" --emit-obj -o "$work/float-callback-import.o"
 cat >"$work/float-callback-caller.c" <<'C'
 #include <stdint.h>
 float cabi_apply_float32(float value, float (*callback)(float)) { return callback(value); }
@@ -455,19 +455,19 @@ xcrun clang -Wall -Wextra -Werror "$work/float-callback-caller.c" "$work/float-c
 codesign --verify --deep --strict "$work/float-callback-app"
 zag_run_bounded 30 "$work/float-callback-app"
 
-cat >"$work/project/f32-callback.zag" <<'ZAG'
+cat >"$work/project/f32-callback.syl" <<'ZAG'
 extern fn cabi_apply_float(value: f32, callback: fn(f32)f32) f32 @cabi;
 fn identity(value: f32) f32 { return value; }
 pub fn answer(value: f32) f32 @cabi_export { unsafe { return cabi_apply_float(value, identity); } }
 ZAG
-reject f32-callback "$work/project/f32-callback.zag" --emit-obj
-cat >"$work/project/aggregate-export.zag" <<'ZAG'
+reject f32-callback "$work/project/f32-callback.syl" --emit-obj
+cat >"$work/project/aggregate-export.syl" <<'ZAG'
 struct MixedLarge { first:i32, second:i64, third:i32 }
 pub fn answer(value:MixedLarge) MixedLarge @cabi_export { return value; }
 ZAG
-reject aggregate-export "$work/project/aggregate-export.zag" --emit-obj
-cat >"$work/project/invalid-type.zag" <<'ZAG'
+reject aggregate-export "$work/project/aggregate-export.syl" --emit-obj
+cat >"$work/project/invalid-type.syl" <<'ZAG'
 pub fn answer() i64 @cabi_export { let x: NoSuchType = 42; return x; }
 ZAG
-reject invalid-type "$work/project/invalid-type.zag" --emit-obj
-printf 'macOS object: PASS deterministic object/archive, native C/Zag/C packed-stack, bounded-f32/f64 import/export, flat/nested 64-bit-leaf plus flat mixed-width small register/stack and large indirect aggregate import/export, direct scalar callbacks, and explicit-export f32/f64 callbacks, globals, literals, allocator, checked access, index extraction, negative modes\n'
+reject invalid-type "$work/project/invalid-type.syl" --emit-obj
+printf 'macOS object: PASS deterministic object/archive, native C/Sylor/C packed-stack, bounded-f32/f64 import/export, flat/nested 64-bit-leaf plus flat mixed-width small register/stack and large indirect aggregate import/export, direct scalar callbacks, and explicit-export f32/f64 callbacks, globals, literals, allocator, checked access, index extraction, negative modes\n'

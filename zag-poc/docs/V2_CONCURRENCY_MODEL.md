@@ -1,4 +1,4 @@
-# Zag v2 concurrency model (draft)
+# Sylor v2 concurrency model (draft)
 
 The complete model below is not implemented. The current executable slice is
 limited to edition-2027 native x86-64 `@atomicLoad64`, `@atomicStore64`,
@@ -98,11 +98,11 @@ unsafe `@threadSpawn(worker)` / `@threadJoin(handle)` pair. Spawn accepts a
 direct captureless `fn() void` or `fn(i64) void` worker; the sole scalar
 argument is copied into the affine handle before launch. Linux lowers through
 `clone`/clear-TID/futex; macOS lowers through compiler-owned pthread imports and
-an ARM64 callback trampoline that restores Zag runtime context. Join consumes
+an ARM64 callback trampoline that restores Sylor runtime context. Join consumes
 the handle only after native thread completion. This establishes a real native
 completion boundary for the worker and join result, but does not yet model
 pointer/aggregate worker arguments, returns, detach, mutexes, condition variables, TLS, general atomic storage,
-or general source-level happens-before/race freedom. `selfhost/native/thread_rt.zag`
+or general source-level happens-before/race freedom. `selfhost/native/thread_rt.syl`
 remains an unintegrated historical sketch and is not evidence of support.
 Every future stress test must have a timeout and report timeout separately from
 an incorrect result.

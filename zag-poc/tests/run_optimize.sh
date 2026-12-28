@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Optimizer suite for the native x86-64 backend (selfhost/native/optimize.zag):
+# Optimizer suite for the native x86-64 backend (selfhost/native/optimize.syl):
 # constant-stack elimination + constant folding + gated immediate-form + dead
 # pure-write removal. Two things are checked:
 #   (1) CORRECTNESS — every program returns the SAME value it does with the
@@ -7,41 +7,41 @@
 #       catastrophic bug, so this is the bar that matters most.
 #   (2) THE WIN ACTUALLY FIRES — folded constants appear as immediates in the
 #       machine code and the push/pop temporary traffic drops vs the baseline.
-# The whole pipeline is Zag — no cc/as/ld/libc.
+# The whole pipeline is Sylor — no cc/as/ld/libc.
 cd "$(dirname "$0")/.."    # zag-poc root
 pass=0; fail=0
 
 # Build the optimizing driver (znc).
-if ! ./zagc build selfhost/native/znc.zag >/tmp/zo_build 2>&1; then
+if ! ./zagc build selfhost/native/znc.syl >/tmp/zo_build 2>&1; then
     echo "  XX  znc driver build"; sed -n '1,20p' /tmp/zo_build
     echo "════ optimize pass=0 fail=1 ════"; exit 1
 fi
-cp selfhost/native/znc.zag.out /tmp/zo_opt
+cp selfhost/native/znc.syl.out /tmp/zo_opt
 OPT=/tmp/zo_opt
 
 # Build a BASELINE driver with the optimize() call neutered (regalloc→peephole),
 # to differentially compare behaviour and measure the reduction.
 sed 's/let prog3: ArrayList\[Instr\] = optimize(prog2);/let prog3: ArrayList[Instr] = prog2;/' \
-    selfhost/native/znc.zag > selfhost/native/znc_optbase.zag
-if ! ./zagc build selfhost/native/znc_optbase.zag >/tmp/zo_bbuild 2>&1; then
+    selfhost/native/znc.syl > selfhost/native/znc_optbase.syl
+if ! ./zagc build selfhost/native/znc_optbase.syl >/tmp/zo_bbuild 2>&1; then
     echo "  XX  baseline driver build"; sed -n '1,20p' /tmp/zo_bbuild
-    rm -f selfhost/native/znc_optbase.zag*; echo "════ optimize pass=0 fail=1 ════"; exit 1
+    rm -f selfhost/native/znc_optbase.syl*; echo "════ optimize pass=0 fail=1 ════"; exit 1
 fi
-cp selfhost/native/znc_optbase.zag.out /tmp/zo_base
+cp selfhost/native/znc_optbase.syl.out /tmp/zo_base
 BASE=/tmp/zo_base
-rm -f selfhost/native/znc_optbase.zag selfhost/native/znc_optbase.zag.out selfhost/native/znc_optbase.zag.c
+rm -f selfhost/native/znc_optbase.syl selfhost/native/znc_optbase.syl.out selfhost/native/znc_optbase.syl.c
 
 # eq <name> <source>: optimized output/exit MUST equal baseline output/exit.
 eq(){
-    printf '%s' "$2" > zo_src.zag
-    "$BASE" zo_src.zag -o /tmp/zo_b >/dev/null 2>&1; bo=$(/tmp/zo_b 2>/dev/null); be=$?
-    "$OPT"  zo_src.zag -o /tmp/zo_o >/dev/null 2>&1; oo=$(/tmp/zo_o 2>/dev/null); oe=$?
+    printf '%s' "$2" > zo_src.syl
+    "$BASE" zo_src.syl -o /tmp/zo_b >/dev/null 2>&1; bo=$(/tmp/zo_b 2>/dev/null); be=$?
+    "$OPT"  zo_src.syl -o /tmp/zo_o >/dev/null 2>&1; oo=$(/tmp/zo_o 2>/dev/null); oe=$?
     if [ "$bo" = "$oo" ] && [ "$be" = "$oe" ]; then
         echo "  ok  $1 (out='$oo' exit=$oe == baseline)"; pass=$((pass+1))
     else
         echo "  XX  $1 (baseline out='$bo' exit=$be ; optimized out='$oo' exit=$oe)"; fail=$((fail+1))
     fi
-    rm -f /tmp/zo_b /tmp/zo_o zo_src.zag
+    rm -f /tmp/zo_b /tmp/zo_o zo_src.syl
 }
 
 echo "── correctness: optimized ≡ baseline (semantics preserved) ──"
@@ -63,9 +63,9 @@ eq "float unaffected"         'fn main() i32 { let x: f64 = 1.5; let y: f64 = 2.
 # and (b) FOLDS — the result constant appears as an immediate and the temporary
 # push/pop traffic collapses relative to the baseline.
 echo "── the win actually fires (objdump evidence) ──"
-printf 'fn main() i32 { return (2+3*4) + (10-2)*(3+1) + (100/7) + (2*2*2*2); }' > zo_src.zag
-"$BASE" zo_src.zag -o /tmp/zo_b >/dev/null 2>&1
-"$OPT"  zo_src.zag -o /tmp/zo_o >/dev/null 2>&1
+printf 'fn main() i32 { return (2+3*4) + (10-2)*(3+1) + (100/7) + (2*2*2*2); }' > zo_src.syl
+"$BASE" zo_src.syl -o /tmp/zo_b >/dev/null 2>&1
+"$OPT"  zo_src.syl -o /tmp/zo_o >/dev/null 2>&1
 /tmp/zo_b >/dev/null 2>&1; be=$?
 /tmp/zo_o >/dev/null 2>&1; oe=$?
 seg(){ readelf -l "$1" 2>/dev/null | awk '/LOAD/{getline; print strtonum($1); exit}'; }
@@ -83,7 +83,7 @@ if objdump -b binary -m i386:x86-64 -D --adjust-vma=0x400000 /tmp/zo_bin 2>/dev/
 else
     echo "  XX  no folded immediate found"; fail=$((fail+1))
 fi
-rm -f /tmp/zo_b /tmp/zo_o /tmp/zo_bin zo_src.zag
+rm -f /tmp/zo_b /tmp/zo_o /tmp/zo_bin zo_src.syl
 
 echo "════ optimize pass=$pass fail=$fail ════"
 [ "$fail" -eq 0 ]

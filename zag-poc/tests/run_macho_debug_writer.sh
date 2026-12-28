@@ -16,9 +16,9 @@ test -x "$compiler"
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/zag-macho-debug.XXXXXX")
 trap 'rm -rf "$tmp"' EXIT
 
-cat >"$tmp/probe.zag" <<ZAG
-@import("$PWD/selfhost/native/macho_arm64.zag")
-@import("$PWD/selfhost/native/dwarf.zag")
+cat >"$tmp/probe.syl" <<ZAG
+@import("$PWD/selfhost/native/macho_arm64.syl")
+@import("$PWD/selfhost/native/dwarf.syl")
 fn main() i32 {
     if (_zag_argc() != 2) { return 2; }
     let text: ArrayList[u8] = make[u8](12);
@@ -27,14 +27,14 @@ fn main() i32 {
     let data: ArrayList[u8] = make[u8](1);
     // An empty data segment accidentally concealed mid-page debug mappings.
     push[u8](&data,7);
-    let db: DwarfBuilder = dwarf_new("probe.zag");
+    let db: DwarfBuilder = dwarf_new("probe.syl");
     dwarf_build_abbrev(&db);dwarf_emit_compile_unit(&db);dwarf_emit_function(&db,"main",3);dwarf_finish(&db);dwarf_emit_line_program(&db);
     let ds: DwarfSections = dwarf_build(&db);
     return write_macho_arm64_data_debug(_zag_arg(1),text,0,data,ds.abbrev,ds.info,ds.line_);
 }
 ZAG
 
-"$compiler" "$tmp/probe.zag" --target macos-arm64 --no-zagd --no-analyze -o "$tmp/driver" >/dev/null
+"$compiler" "$tmp/probe.syl" --target macos-arm64 --no-zagd --no-analyze -o "$tmp/driver" >/dev/null
 output="$tmp/output"
 "$tmp/driver" "$output"
 file "$output" | grep -q 'Mach-O 64-bit executable arm64'

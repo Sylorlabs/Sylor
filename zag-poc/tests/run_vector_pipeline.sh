@@ -23,14 +23,14 @@ tmp=$(mktemp -d /tmp/zag-vector.XXXXXX)
 trap 'rm -rf "$tmp"' EXIT
 
 # ── 1. the vector IR, executed ──────────────────────────────────────────────
-"$ZNC" tests/vector_ir_test.zag -o "$tmp/vector_ir_test" "${TARGET[@]}" --no-analyze >/dev/null
+"$ZNC" tests/vector_ir_test.syl -o "$tmp/vector_ir_test" "${TARGET[@]}" --no-analyze >/dev/null
 "$tmp/vector_ir_test"
 
 # ── 2. the auto-vectorizer, end to end ──────────────────────────────────────
 # The fixture has one loop the pass must vectorize and two it must refuse.
-"$ZNC" view tests/vectorize_loop.zag --level native --no-zagd --vectorize=on \
+"$ZNC" view tests/vectorize_loop.syl --level native --no-zagd --vectorize=on \
     > "$tmp/on.txt" 2>"$tmp/on.err" || { echo "vectorized view failed" >&2; cat "$tmp/on.err" >&2; exit 1; }
-"$ZNC" view tests/vectorize_loop.zag --level native --no-zagd \
+"$ZNC" view tests/vectorize_loop.syl --level native --no-zagd \
     > "$tmp/off.txt" 2>"$tmp/off.err" || { echo "baseline view failed" >&2; cat "$tmp/off.err" >&2; exit 1; }
 
 # The integer accumulate loop is vectorized; the float one and the one with a
@@ -101,11 +101,11 @@ grep -q 'lanes=2' "$tmp/on.txt" || { echo "the generic profile is not reported a
 grep -q 'vector-ops=3' "$tmp/on.txt" || { echo "the vector op count is not reported" >&2; exit 1; }
 
 # ── 3. the vector ops reach a real ENCODER ──────────────────────────────────
-# `vectorize_loop.zag` is deliberately too large for the ZIR-direct route (it has
+# `vectorize_loop.syl` is deliberately too large for the ZIR-direct route (it has
 # an ArrayList in it), so it proves the IR but not the machine code. This fixture
 # is the smallest program the direct route accepts that still has a vectorizable
 # loop, so it is where the lowering is checked against emitted instructions.
-"$ZNC" view tests/vectorize_machine.zag --level native --no-zagd --vectorize=on \
+"$ZNC" view tests/vectorize_machine.syl --level native --no-zagd --vectorize=on \
     > "$tmp/mach.txt" 2>"$tmp/mach.err" || { echo "machine-code view failed" >&2; cat "$tmp/mach.err" >&2; exit 1; }
 
 grep -q 'lowering=zir-direct' "$tmp/mach.txt" \
@@ -212,7 +212,7 @@ if grep -q 'vector\.add' "$tmp/off.txt"; then
     exit 1
 fi
 # An unknown request is an error, not a silent downgrade to the baseline.
-if "$ZNC" view tests/vectorize_loop.zag --level native --no-zagd --vectorize=maybe \
+if "$ZNC" view tests/vectorize_loop.syl --level native --no-zagd --vectorize=maybe \
         >"$tmp/bogus.txt" 2>&1; then
     echo "--vectorize=maybe was accepted" >&2
     exit 1

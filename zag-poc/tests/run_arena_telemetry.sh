@@ -10,9 +10,9 @@ case "$ZNC" in /*) ;; *) ZNC="$PWD/${ZNC#./}" ;; esac
 tmp=$(mktemp -d /tmp/zag-arena-telemetry.XXXXXX)
 trap 'rm -rf "$tmp"' EXIT HUP INT TERM
 mkdir -p "$tmp/project"
-cp tests/arena_telemetry.zag "$tmp/project/main.zag"
+cp tests/arena_telemetry.syl "$tmp/project/main.syl"
 ln -s "$PWD/selfhost/std" "$tmp/project/std"
-printf 'name = "arena_telemetry"\nversion = "0"\nedition = "2027"\n' >"$tmp/project/zag.mod"
+printf 'name = "arena_telemetry"\nversion = "0"\nedition = "2027"\n' >"$tmp/project/sylor.mod"
 
 pass=0
 fail=0
@@ -20,7 +20,7 @@ ok() { echo "  ok  $1"; pass=$((pass + 1)); }
 bad() { echo "  XX  $1"; fail=$((fail + 1)); }
 
 echo '── TNN 250 MiB retained-arena authority ──'
-if (cd "$tmp/project" && "$ZNC" main.zag -o arena-test --safety=checked --no-zagd) >"$tmp/positive.log" 2>&1 &&
+if (cd "$tmp/project" && "$ZNC" main.syl -o arena-test --safety=checked --no-zagd) >"$tmp/positive.log" 2>&1 &&
    [ -x "$tmp/project/arena-test" ]; then
     set +e
     "$tmp/project/arena-test"
@@ -41,9 +41,9 @@ reject_case() {
     fixture=$1
     needle=$2
     label=$3
-    cp "tests/$fixture.zag" "$tmp/project/main.zag"
+    cp "tests/$fixture.syl" "$tmp/project/main.syl"
     rm -f "$tmp/project/rejected"
-    if (cd "$tmp/project" && "$ZNC" main.zag -o rejected --safety=checked --no-zagd) >"$tmp/$fixture.log" 2>&1 ||
+    if (cd "$tmp/project" && "$ZNC" main.syl -o rejected --safety=checked --no-zagd) >"$tmp/$fixture.log" 2>&1 ||
        [ -e "$tmp/project/rejected" ]; then
         bad "$label compiled or left an artifact"
         sed -n '1,18p' "$tmp/$fixture.log"

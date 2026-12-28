@@ -1,4 +1,4 @@
-# ZagScript remaining implementation audit
+# SylorScript remaining implementation audit
 
 Status refresh: interpolation, map literals, lightweight records, bounded
 function inference, root JSON conveniences, and the first checked `auto` domain
@@ -34,23 +34,23 @@ Priorities here order this remaining work; they are not release status claims.
 
 ## Interpolation: expression semantics before text substitution
 
-**Observed.** `selfhost/script_syntax.zag::zs_emit_expr` preserves double-quoted
-text and rewrites tokens outside it. `selfhost/lex.zag::lex`,
-`selfhost/parse.zag::parse_primary`, and `selfhost/ast.zag::StrLit` provide ordinary
+**Observed.** `selfhost/script_syntax.syl::zs_emit_expr` preserves double-quoted
+text and rewrites tokens outside it. `selfhost/lex.syl::lex`,
+`selfhost/parse.syl::parse_primary`, and `selfhost/ast.syl::StrLit` provide ordinary
 string handling, not an interpolation expression model. Existing bounded helpers
-are `selfhost/std/script_string.zag::script_string_concat` and
-`selfhost/std/script_string_builder.zag::{script_string_builder_new,
+are `selfhost/std/script_string.syl::script_string_concat` and
+`selfhost/std/script_string_builder.syl::{script_string_builder_new,
 string_builder_append,string_builder_output}`. These do not establish formatting
 semantics or account for arbitrary conversion temporaries by themselves.
 
 **Integration.** Specify delimiter/escape grammar, supported scalar formatting,
 evaluation order, and errors. Extend lexical/CST handling and `parse_primary`
 with expression parts and origins, then lower to ordinary typed helper calls.
-Use `selfhost/typed.zag::zt_expr_type` / `zt_check_expressions` to choose supported
+Use `selfhost/typed.syl::zt_expr_type` / `zt_check_expressions` to choose supported
 conversions; reject unknown types instead of adding dynamic stringification.
-Connect context injection through `parse.zag::script_bind_expr` and the module
+Connect context injection through `parse.syl::script_bind_expr` and the module
 loading in `parse_compilation_unit_dir_with_script_limit`. Account for conversions,
-intermediate buffers and output through `selfhost/script_runtime.zag::script_alloc`
+intermediate buffers and output through `selfhost/script_runtime.syl::script_alloc`
 and the native `_zag_script_alloc` path. Do not repeatedly concatenate a growing
 prefix without specifying the resulting memory cost.
 
@@ -64,19 +64,19 @@ the original expression; synthetic origins must not be labeled byte-exact.
 
 ## Maps: library availability is not Script literal support
 
-**Observed.** `std/map.zag::{make,put,get,grow,free}` implement string-keyed maps;
+**Observed.** `std/map.syl::{make,put,get,grow,free}` implement string-keyed maps;
 `get` returns an optional, `put` replaces an existing value, keys are borrowed
-slices, and table allocation uses `_zag_malloc`. `std/hashmap.zag` additionally
+slices, and table allocation uses `_zag_malloc`. `std/hashmap.syl` additionally
 accepts typed hash/equality functions. Neither fact establishes Script-context
 ownership. `zs_emit_expr` rewrites identifier indexing to `item_at`, and
-`parse.zag::script_bind_expr` binds `item_at`/`len` to list-specific helpers.
+`parse.syl::script_bind_expr` binds `item_at`/`len` to list-specific helpers.
 
 **Integration.** Add literal parsing at `parse_primary` with an unambiguous map
 versus block/record grammar. Resolve homogeneous key/value types in `zt_expr_type`;
 start with string keys if broader hashing has no stable contract. Type-directed
 index/length lowering must replace the unconditional list choice, including
 compound expressions such as a map returned from a call. Extend
-`parse.zag::parse_for` only after specifying keys/values/entries, iteration order,
+`parse.syl::parse_for` only after specifying keys/values/entries, iteration order,
 and mutation during iteration. Reuse the ordinary map implementation through a
 context-aware allocation/ownership adapter; direct calls to `map.make` do not
 automatically charge the Script limit. Specify key copying or borrowing and
@@ -92,9 +92,9 @@ does not regress lists, strict generic calls, or user-defined helper shadowing.
 
 ## Records: choose identity and layout explicitly
 
-**Observed.** `ast.zag::{StructDecl,StructLit,FieldInit}` and
-`parse.zag::parse_struct_lit` already represent named typed aggregates.
-`typed.zag::zt_expr_type` resolves field access through `zt_aggregate_field_type`.
+**Observed.** `ast.syl::{StructDecl,StructLit,FieldInit}` and
+`parse.syl::parse_struct_lit` already represent named typed aggregates.
+`typed.syl::zt_expr_type` resolves field access through `zt_aggregate_field_type`.
 There is no separate anonymous record variant in the inspected `Node` union.
 
 **Integration.** Prefer an initial shorthand for a known named struct; anonymous
@@ -115,12 +115,12 @@ with the same semantics on each claimed target.
 
 ## Function inference: remove defaults only with a replacement authority
 
-**Observed.** `script_syntax.zag::zs_emit_def` emits `:i64` for each unannotated
+**Observed.** `script_syntax.syl::zs_emit_def` emits `:i64` for each unannotated
 parameter and initializes the omitted return type to `i64`. The regression in
 `tests/run_script_python_shape.sh` even expects that signature in formatted output.
 This loses the distinction between an omitted annotation and an explicit `i64`.
-`parse.zag::parse_fn` stores concrete `Param.pty` / `FnDecl.ret`; local expression
-typing in `typed.zag::zt_expr_type` is not a whole-function constraint solver.
+`parse.syl::parse_fn` stores concrete `Param.pty` / `FnDecl.ret`; local expression
+typing in `typed.syl::zt_expr_type` is not a whole-function constraint solver.
 
 **Integration.** Preserve missing-annotation metadata through normalization and
 parsing. Add a bounded signature-resolution pass before consumers of concrete
@@ -142,7 +142,7 @@ diagnostics and explicit views must show the same resolved signature.
 
 ## JSON: build on the existing bounded document API
 
-**Observed.** `std/json.zag::{json_parse_value_bounded,json_value_at,
+**Observed.** `std/json.syl::{json_parse_value_bounded,json_value_at,
 json_value_child,json_object_find,json_stringify_value_bounded}` already handle
 typed document traversal and encoding. `json_document_free` frees owned decoded
 text and document storage; `json_encode_result_free` frees encoded output.
@@ -152,7 +152,7 @@ and the lack of implicit bindings. Input/value/depth limits are not equivalent
 to charging all heap storage against the Script context.
 
 **Integration.** Add a thin ordinary-module facade and optional root bindings via
-`parse.zag::script_bind_expr`, preserving user declaration precedence. Specify
+`parse.syl::script_bind_expr`, preserving user declaration precedence. Specify
 Result/optional behavior, missing versus null versus wrong-type access, numeric
 conversion/range rules, duplicate-key policy, and document/view lifetime. Reuse
 the existing parser and encoder; avoid a second JSON implementation. For typed
@@ -183,19 +183,19 @@ from a blank body or a suggestive name.
 
 **Observed integration footholds, not an auto engine.**
 
-- `ast.zag::Node` / `FnDecl` and `parse.zag::{parse_fn,parse_stmt}` need explicit
+- `ast.syl::Node` / `FnDecl` and `parse.syl::{parse_fn,parse_stmt}` need explicit
   region ownership and contract representation, or a comparably authoritative
   side table; a magic function name is insufficient.
-- `typed.zag::zt_check_expressions`, ownership/resource checks, and
-  `sema.zag::report_violations` must check both the contract and selected candidate.
+- `typed.syl::zt_check_expressions`, ownership/resource checks, and
+  `sema.syl::report_violations` must check both the contract and selected candidate.
   Candidate search must not acquire undeclared effects or weaken lifetime rules.
-- `zir.zag::{build_module,verify_module,zir_select_foreground_transform_source_policy}`
-  and `zir_contract.zag` provide lowering, structural verification and a scoped
+- `zir.syl::{build_module,verify_module,zir_select_foreground_transform_source_policy}`
+  and `zir_contract.syl` provide lowering, structural verification and a scoped
   constant-i32-add transform/certificate vocabulary. Structural IR validity and
   an existing transform certificate are not general semantic equivalence proofs.
-- `semantic_manifest_publish.zag::semantic_manifest_publish` is a reporting
-  integration point; `native/znc.zag::{znc_view,znc_explicit_symbol}` and
-  `script_projection.zag::script_projection` are exposure/projection integration
+- `semantic_manifest_publish.syl::semantic_manifest_publish` is a reporting
+  integration point; `native/znc.syl::{znc_view,znc_explicit_symbol}` and
+  `script_projection.syl::script_projection` are exposure/projection integration
   points. They need contract/candidate identity and ownership-transfer evidence,
   not just generated source text.
 
@@ -230,7 +230,7 @@ measurement inputs to the selection record. Separate deterministic replay of a
 recorded choice from rerunning noisy benchmarks. Define tie-breaking, confidence
 and invalidation rules. Rebuild a pinned choice identically; changed contracts or
 target assumptions invalidate stale evidence. Explicit output must be ordinary
-compilable Zag; editing/promoting it transfers implementation ownership and must
+compilable Sylor; editing/promoting it transfers implementation ownership and must
 not silently retain proof labels for the old candidate.
 
 ## Validation handoff

@@ -6,9 +6,9 @@ case "$compiler" in /*) ;; *) compiler="$PWD/${compiler#./}";; esac
 tmp=$(mktemp -d /tmp/zag-volatile-widths.XXXXXX)
 trap 'rm -rf "$tmp"' EXIT
 mkdir -p "$tmp/project"
-printf '%s\n' 'name = "x86volatilewidths"' 'version = "0"' 'edition = "2027"' >"$tmp/project/zag.mod"
-cp tests/x86_volatile_widths.zag "$tmp/project/main.zag"
-"$compiler" "$tmp/project/main.zag" -o "$tmp/app" --cpu=generic --safety=checked --no-zagd --no-analyze >/dev/null
+printf '%s\n' 'name = "x86volatilewidths"' 'version = "0"' 'edition = "2027"' >"$tmp/project/sylor.mod"
+cp tests/x86_volatile_widths.syl "$tmp/project/main.syl"
+"$compiler" "$tmp/project/main.syl" -o "$tmp/app" --cpu=generic --safety=checked --no-zagd --no-analyze >/dev/null
 set +e; "$tmp/app"; rc=$?; set -e
 if [ "$rc" -ne 42 ]; then echo "x86 volatile width execution failed: $rc" >&2; exit 1; fi
 hex=$(od -An -tx1 -v "$tmp/app" | tr -d ' \n')
@@ -22,9 +22,9 @@ echo "x86 volatile widths: u16/u32 exact-width checked transactions and opcode p
 reject() {
   local name=$1 source=$2 needle=$3
   mkdir -p "$tmp/$name"
-  printf '%s\n' 'name = "x86volatilewidthsnegative"' 'version = "0"' 'edition = "2027"' >"$tmp/$name/zag.mod"
-  printf '%s\n' "$source" >"$tmp/$name/main.zag"
-  if "$compiler" "$tmp/$name/main.zag" -o "$tmp/$name/out" --cpu=generic --safety=checked --no-zagd --no-analyze >"$tmp/$name/log" 2>&1 || [ -e "$tmp/$name/out" ]; then
+  printf '%s\n' 'name = "x86volatilewidthsnegative"' 'version = "0"' 'edition = "2027"' >"$tmp/$name/sylor.mod"
+  printf '%s\n' "$source" >"$tmp/$name/main.syl"
+  if "$compiler" "$tmp/$name/main.syl" -o "$tmp/$name/out" --cpu=generic --safety=checked --no-zagd --no-analyze >"$tmp/$name/log" 2>&1 || [ -e "$tmp/$name/out" ]; then
     echo "volatile width negative accepted: $name" >&2
     sed -n '1,10p' "$tmp/$name/log" >&2
     exit 1

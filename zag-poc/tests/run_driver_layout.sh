@@ -7,8 +7,8 @@ case "$ZNC" in /*) ;; *) ZNC="$PWD/${ZNC#./}";; esac
 tmp=$(mktemp -d /tmp/zag-driver-layout.XXXXXX)
 trap 'rm -rf "$tmp"' EXIT
 
-printf 'name = "driver-layout"\nversion = "0"\nedition = "2027"\n' >"$tmp/zag.mod"
-cat >"$tmp/main.zag" <<'EOF'
+printf 'name = "driver-layout"\nversion = "0"\nedition = "2027"\n' >"$tmp/sylor.mod"
+cat >"$tmp/main.syl" <<'EOF'
 @repr(C) @align(16) struct Descriptor {
     opcode: u8,
     flags: u8,
@@ -26,7 +26,7 @@ fn main() i32 {
         packed_size != 2 || packed_second != 1) as i32);
 }
 EOF
-if ! (cd "$tmp" && "$ZNC" main.zag -o out --safety=checked --no-zagd --no-foreground-cache) >"$tmp/positive.log" 2>&1; then
+if ! (cd "$tmp" && "$ZNC" main.syl -o out --safety=checked --no-zagd --no-foreground-cache) >"$tmp/positive.log" 2>&1; then
   echo '  XX  layout builtins/valid packed layout did not compile'
   sed -n '1,100p' "$tmp/positive.log"
   exit 1
@@ -44,8 +44,8 @@ echo '  ok  @sizeOf/@alignOf/@offsetOf and valid packed layout lower consistentl
 expect_reject() {
   name=$1
   source=$2
-  printf '%s\n' "$source" >"$tmp/$name.zag"
-  if (cd "$tmp" && "$ZNC" "$name.zag" -o "$name.out" --safety=checked --no-zagd --no-foreground-cache) >"$tmp/$name.log" 2>&1; then
+  printf '%s\n' "$source" >"$tmp/$name.syl"
+  if (cd "$tmp" && "$ZNC" "$name.syl" -o "$name.out" --safety=checked --no-zagd --no-foreground-cache) >"$tmp/$name.log" 2>&1; then
     echo "  XX  $name was accepted"
     exit 1
   fi

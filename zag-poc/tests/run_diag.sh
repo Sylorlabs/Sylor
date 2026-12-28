@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # tests/run_diag.sh — regression tests for structured diagnostic output.
 #
-# Each tests/diag/*.zag file is a deliberately-bad Zag program that must
+# Each tests/diag/*.syl file is a deliberately-bad Sylor program that must
 # trigger exactly the structured error recorded in the paired *.expected file.
 #
 # Usage:
@@ -29,9 +29,9 @@ trap 'rm -rf "$tmp"' EXIT
 case_id=0
 
 for expected in tests/diag/*.expected; do
-    zag="${expected%.expected}.zag"
+    zag="${expected%.expected}.syl"
     if [ ! -f "$zag" ]; then
-        echo "  SKIP  $expected (no matching .zag file)"
+        echo "  SKIP  $expected (no matching .syl file)"
         continue
     fi
 

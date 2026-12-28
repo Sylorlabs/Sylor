@@ -17,7 +17,7 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 130' HUP INT TERM
 for probe in writer dependency; do
-    zag_run_bounded 240 "$compiler" "tests/macos_dylib_$probe.zag" --target macos-arm64 \
+    zag_run_bounded 240 "$compiler" "tests/macos_dylib_$probe.syl" --target macos-arm64 \
         --no-zagd --no-analyze --no-foreground-cache -o "$work/$probe"
 done
 xcrun clang -Wall -Wextra -Werror tests/fixtures/macos_dylib_loader.c -o "$work/loader"

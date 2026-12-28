@@ -8,17 +8,17 @@ zig-out/
 *.dylib
 *.dSYM/
 
-# ── C intermediates and ELF outputs from the Zag compiler ────────────────────
-# *.zag.c  = C intermediate emitted by the C backend (selfhost/codegen.zag)
-# *.zag.out = ELF binary emitted by znc (the native backend)
-# *.zag.zir.c = ZIR path intermediate
+# ── C intermediates and ELF outputs from the Sylor compiler ────────────────────
+# *.syl.c  = C intermediate emitted by the C backend (selfhost/codegen.syl)
+# *.syl.out = ELF binary emitted by znc (the native backend)
+# *.syl.zir.c = ZIR path intermediate
 #
-# NOTE: selfhost/native/znc.zag.c and selfhost/native/znc.zag.out are the
+# NOTE: selfhost/native/znc.syl.c and selfhost/native/znc.syl.out are the
 # committed seed files; git tracks them regardless of the glob below because
 # tracked files are never un-tracked by .gitignore rules.
-*.zag.c
-*.zag.out
-*.zag.zir.c
+*.syl.c
+*.syl.out
+*.syl.zir.c
 
 # ── Compiled example binaries at project root ─────────────────────────────────
 # (produced when run_tests.sh or zagc builds examples into cwd)
@@ -158,16 +158,16 @@ zag_hotreload_rt.c
 
 # ── Scratch / experimental files ──────────────────────────────────────────────
 _pt.*
-_sl*.zag.c
-cagg_*.zag
-cscalar.zag
+_sl*.syl.c
+cagg_*.syl
+cscalar.syl
 test_escape_debug*
 test_infer
-test_infer.zag
+test_infer.syl
 test_let
-test_let.zag
-test_unannotated.zag
-nt_src.zag
+test_let.syl
+test_unannotated.syl
+nt_src.syl
 
 # ── Test builds of the compiler itself ───────────────────────────────────────
 /zagc_new*
@@ -202,7 +202,7 @@ dist/
 /znc.backup.*
 /znc.pre*.bak
 /znc.scalar-*
-selfhost/native/*.zag.bak
+selfhost/native/*.syl.bak
 
 # native hot-reload coordination files (transient)
 .zag_hotpatch

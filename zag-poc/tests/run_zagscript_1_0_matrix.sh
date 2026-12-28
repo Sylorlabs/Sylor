@@ -33,7 +33,7 @@ while [[ $# -gt 0 ]]; do
             exit 0
             ;;
         *)
-            printf 'unknown ZagScript matrix option: %s\n' "$1" >&2
+            printf 'unknown SylorScript matrix option: %s\n' "$1" >&2
             exit 2
             ;;
     esac
@@ -41,7 +41,7 @@ while [[ $# -gt 0 ]]; do
 done
 
 if [[ ${ZAGSCRIPT_MATRIX_EVIDENCE_ACTIVE:-0} == 1 ]]; then
-    echo 'recursive ZagScript matrix validation from an evidence script refused' >&2
+    echo 'recursive SylorScript matrix validation from an evidence script refused' >&2
     exit 1
 fi
 
@@ -63,7 +63,7 @@ ir	one typed SSA IR is production authority
 ir	effects ownership aliases lifetimes layouts and origins in IR
 views	simple exact compact-source view
 views	explained typed effect and policy view
-views	explicit compilable strict-Zag expansion
+views	explicit compilable strict-Sylor expansion
 views	native typed IR and instruction view
 reversal	portable exact unchanged unexpansion
 reversal	structural three-way edit projection
@@ -82,7 +82,7 @@ generation	sandboxed optimizer generation promotion and rollback
 deployment	static Linux x86-64 native executable authority
 deployment	clean bootstrap fixpoint and empty-PATH reproduction
 applications	required native reference application suite
-release	zero partial or unavailable ZagScript 1.0 rows
+release	zero partial or unavailable SylorScript 1.0 rows
 ROWS
 ) <(awk -F '\t' 'NR > 1 { print $1 "\t" $2 }' "$matrix")
 
@@ -147,7 +147,7 @@ printf 'zagscript-1.0-matrix supported=%s partial=%s unavailable=%s\n' \
     "$supported" "$partial" "$unavailable"
 
 if [[ $release -eq 1 && ( $partial -ne 0 || $unavailable -ne 0 ) ]]; then
-    echo 'ZagScript 1.0 release refused: every frozen capability row must be supported' >&2
+    echo 'SylorScript 1.0 release refused: every frozen capability row must be supported' >&2
     exit 1
 fi
 

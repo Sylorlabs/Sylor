@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# run_native_lint.sh — gate for the bloat + agent-bug lints (analyze.zag).
+# run_native_lint.sh — gate for the bloat + agent-bug lints (analyze.syl).
 #
 # Verifies that:
 #   1. Each example triggers the expected lint codes (warnings on stderr).
@@ -74,52 +74,52 @@ check_absent() {
 }
 
 echo "== bloat lints (default) =="
-check_code examples/lint_bloat.zag B0101
-check_code examples/lint_bloat.zag B0103
-check_code examples/lint_bloat.zag B0104
-check_code examples/lint_bloat.zag B0105
-check_code examples/lint_bloat.zag B0107
-check_code examples/lint_bloat.zag B0108
-check_code examples/lint_bloat.zag B0109
-check_code examples/lint_bloat.zag B0110
-check_code examples/lint_bloat.zag B0113
+check_code examples/lint_bloat.syl B0101
+check_code examples/lint_bloat.syl B0103
+check_code examples/lint_bloat.syl B0104
+check_code examples/lint_bloat.syl B0105
+check_code examples/lint_bloat.syl B0107
+check_code examples/lint_bloat.syl B0108
+check_code examples/lint_bloat.syl B0109
+check_code examples/lint_bloat.syl B0110
+check_code examples/lint_bloat.syl B0113
 
 echo "== bloat lints (pedantic) =="
-check_code examples/lint_bloat.zag B0102 -- --analyze-pedantic
-check_code examples/lint_bloat.zag B0111 -- --analyze-pedantic
-check_code examples/lint_bloat.zag B0112 -- --analyze-pedantic
-check_code examples/lint_bloat.zag B0120 -- --analyze-pedantic
+check_code examples/lint_bloat.syl B0102 -- --analyze-pedantic
+check_code examples/lint_bloat.syl B0111 -- --analyze-pedantic
+check_code examples/lint_bloat.syl B0112 -- --analyze-pedantic
+check_code examples/lint_bloat.syl B0120 -- --analyze-pedantic
 
 echo "== agent-bug lints (default) =="
-check_code examples/lint_agent.zag A0101
-check_code examples/lint_agent.zag A0102
-check_code examples/lint_agent.zag A0105
-check_code examples/lint_agent.zag A0106
-check_code examples/lint_agent.zag A0107
-check_code examples/lint_agent.zag A0108
-check_code examples/lint_agent.zag A0109
+check_code examples/lint_agent.syl A0101
+check_code examples/lint_agent.syl A0102
+check_code examples/lint_agent.syl A0105
+check_code examples/lint_agent.syl A0106
+check_code examples/lint_agent.syl A0107
+check_code examples/lint_agent.syl A0108
+check_code examples/lint_agent.syl A0109
 
 echo "== agent-bug lints (pedantic) =="
-check_code examples/lint_agent.zag A0110 -- --analyze-pedantic
-check_code examples/lint_agent.zag A0112 -- --analyze-pedantic
+check_code examples/lint_agent.syl A0110 -- --analyze-pedantic
+check_code examples/lint_agent.syl A0112 -- --analyze-pedantic
 
 echo "== suppression (file-level) =="
-check_code   examples/lint_suppression.zag B0101
-check_absent examples/lint_suppression.zag B0103
+check_code   examples/lint_suppression.syl B0101
+check_absent examples/lint_suppression.syl B0103
 
 echo "== suppression (line-level) =="
-check_absent examples/lint_suppression.zag A0105
+check_absent examples/lint_suppression.syl A0105
 
 echo "== family toggles =="
-check_absent examples/lint_bloat.zag B0101 -- --analyze-bloat=off
-check_absent examples/lint_agent.zag A0101 -- --analyze-agent=off
+check_absent examples/lint_bloat.syl B0101 -- --analyze-bloat=off
+check_absent examples/lint_agent.syl A0101 -- --analyze-agent=off
 
 echo "== --no-analyze silences all =="
-check_absent examples/lint_bloat.zag B0101 -- --no-analyze
-check_absent examples/lint_agent.zag A0101 -- --no-analyze
+check_absent examples/lint_bloat.syl B0101 -- --no-analyze
+check_absent examples/lint_agent.syl A0101 -- --no-analyze
 
 echo "== --analyze-strict fails the build =="
-if "$ZNC" examples/lint_bloat.zag -o "$TMP/strict" --analyze-strict 2>/dev/null; then
+if "$ZNC" examples/lint_bloat.syl -o "$TMP/strict" --analyze-strict 2>/dev/null; then
     echo "  FAIL: --analyze-strict did not fail the build"
     FAIL=1
 else

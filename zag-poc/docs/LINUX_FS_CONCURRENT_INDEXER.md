@@ -1,6 +1,6 @@
 # Bounded Linux filesystem and concurrent indexer slice
 
-`std:linux_fs` is a pure-Zag, libc-free Linux x86-64 filesystem foundation.
+`std:linux_fs` is a pure-Sylor, libc-free Linux x86-64 filesystem foundation.
 It is intentionally smaller than a general file or path library.  Its public
 contract covers one retained directory descriptor, one bounded non-recursive
 listing, and bounded reads of direct regular-file children.
@@ -54,7 +54,7 @@ Linux errno.  Library validation and limit failures use the `-7101` through
 
 ## Reference application
 
-`tests/reference_apps/concurrent_file_indexer/main.zag` indexes a fixed-shape
+`tests/reference_apps/concurrent_file_indexer/main.syl` indexes a fixed-shape
 test directory containing exactly three direct regular files.  The parent
 lists and sorts the names, prepares one disjoint task, result, name, and
 64-byte output region per file in a private 8 KiB mapping, then starts three
@@ -72,7 +72,7 @@ c.txt bytes=24 checksum=27585
 total files=3 bytes=42 checksum=36101
 ```
 
-No worker calls the Zag allocator, `mmap`, `munmap`, a print routine, or a
+No worker calls the Sylor allocator, `mmap`, `munmap`, a print routine, or a
 directory iterator.  Workers share the retained directory fd read-only and
 write only their indexed result/output slots.  Parent-side allocation
 accounting and checked `munmap`/`close` results cover cleanup.

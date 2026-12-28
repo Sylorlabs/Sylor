@@ -10,7 +10,7 @@ test -x "$ZNC"
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/zag-shift-signedness.XXXXXX")
 trap 'rm -rf "$tmp"' EXIT
 
-"$ZNC" tests/shift_signedness.zag -o "$tmp/shift" \
+"$ZNC" tests/shift_signedness.syl -o "$tmp/shift" \
     --no-analyze --no-zagd --no-foreground-cache >/dev/null
 zag_assert_native_executable "$tmp/shift"
 set +e

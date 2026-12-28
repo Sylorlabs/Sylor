@@ -1,6 +1,6 @@
 # Checksum, zlib, and DEFLATE primitives
 
-Zag standard library code exposes three pure-Zag binary-format foundations:
+Sylor standard library code exposes three pure-Sylor binary-format foundations:
 
 - `checksum_crc32(bytes)` implements the reflected IEEE CRC32 used by PNG.
 - `checksum_adler32(bytes)` implements the Adler32 trailer used by zlib.
@@ -40,7 +40,7 @@ stored/fixed/dynamic and mixed blocks, empty input, block boundaries, overlappin
 matches, bounded expansion, malformed headers and blocks, length and checksum
 corruption, every strict prefix of a dynamic stream, single-bit mutations, and
 trailing bytes. The fixed, dynamic, and mixed-block fixtures are independently
-produced by Python zlib; Python is not a Zag runtime or build dependency.
-The ARM64 gate compiles the same strict source through Zag's AArch64 backend
+produced by Python zlib; Python is not a Sylor runtime or build dependency.
+The ARM64 gate compiles the same strict source through Sylor's AArch64 backend
 and executes it with qemu-user, including binary `\\xNN` string literals used
 by the independent interoperability fixtures.

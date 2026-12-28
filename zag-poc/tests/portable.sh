@@ -7,7 +7,7 @@ zag_native_platform() {
         Linux:x86_64|Linux:amd64) printf '%s\n' linux-x86_64 ;;
         Linux:aarch64|Linux:arm64) printf '%s\n' linux-arm64 ;;
         *)
-            echo "unsupported native Zag host: $(uname -s) $(uname -m)" >&2
+            echo "unsupported native Sylor host: $(uname -s) $(uname -m)" >&2
             return 1
             ;;
     esac

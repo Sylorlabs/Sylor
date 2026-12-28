@@ -18,7 +18,7 @@ Host: physical Apple Silicon macOS (`Darwin:arm64`).
 | Ownership parameter contracts | Pass: 45, fail: 0 |
 | Aggregate ownership provenance | Pass: 20, fail: 0 |
 | Native LSP | Pass: 17, fail: 0 |
-| macOS ZagScript authority | Pass: 27, fail: 0; 94 signed artifacts, 94 unique |
+| macOS SylorScript authority | Pass: 27, fail: 0; 94 signed artifacts, 94 unique |
 | Network.framework TLS probe | Pass; TLS 1.3 options, native blocks, system frameworks |
 | Network.framework TLS handshake | Pass; explicit trust anchor and hostname rejection |
 | Network.framework TLS HTTP composition | Pass; TLS 1.3 `nw_connection` send/receive, exact HTTP response, trust and hostname negatives |

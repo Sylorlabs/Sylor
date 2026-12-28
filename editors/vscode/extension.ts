@@ -1,8 +1,8 @@
-// editors/vscode/extension.ts — VS Code extension for the Zag language.
+// editors/vscode/extension.ts — VS Code extension for the Sylor language.
 //
-// Starts the Zag LSP server binary and connects it to VS Code via the
+// Starts the Sylor LSP server binary and connects it to VS Code via the
 // vscode-languageclient library.  The server binary is located by checking:
-//   1. The zag.serverPath workspace setting
+//   1. The sylor.serverPath workspace setting
 //   2. The PATH environment variable (binary named "zag-lsp")
 //
 // Provides: diagnostics, completion, hover, go-to-definition, rename.
@@ -18,7 +18,7 @@ import {
 let client: LanguageClient | undefined;
 
 export function activate(context: ExtensionContext): void {
-  const config = workspace.getConfiguration("zag");
+  const config = workspace.getConfiguration("sylor");
   const serverBin: string = config.get<string>("serverPath") ?? "zag-lsp";
 
   const serverOptions: ServerOptions = {
@@ -32,19 +32,19 @@ export function activate(context: ExtensionContext): void {
   };
 
   const clientOptions: LanguageClientOptions = {
-    // Register the server for Zag (.zag) documents.
-    documentSelector: [{ scheme: "file", language: "zag" }],
+    // Register the server for Sylor (.syl, .syls) documents.
+    documentSelector: [{ scheme: "file", language: "sylor" }],
     synchronize: {
-      // Notify the server if zag.mod changes in the workspace.
-      fileEvents: workspace.createFileSystemWatcher("**/zag.mod"),
+      // Notify the server if sylor.mod changes in the workspace.
+      fileEvents: workspace.createFileSystemWatcher("**/sylor.mod"),
     },
-    outputChannelName: "Zag Language Server",
-    traceOutputChannel: window.createOutputChannel("Zag LSP Trace"),
+    outputChannelName: "Sylor Language Server",
+    traceOutputChannel: window.createOutputChannel("Sylor LSP Trace"),
   };
 
   client = new LanguageClient(
-    "zag-lang",
-    "Zag Language Server",
+    "sylor-lang",
+    "Sylor Language Server",
     serverOptions,
     clientOptions
   );

@@ -18,12 +18,12 @@ pass=0 fail=0
 project() {
   name=$1 edition=${2:-2027}
   mkdir -p "$tmp/$name"
-  printf 'name = "%s"\nversion = "0"\nedition = "%s"\n' "$name" "$edition" >"$tmp/$name/zag.mod"
+  printf 'name = "%s"\nversion = "0"\nedition = "%s"\n' "$name" "$edition" >"$tmp/$name/sylor.mod"
 }
 
 accept() {
   name=$1 label=$2
-  if (cd "$tmp/$name" && "$ZNC" check main.zag) >"$tmp/$name/log" 2>&1; then
+  if (cd "$tmp/$name" && "$ZNC" check main.syl) >"$tmp/$name/log" 2>&1; then
     echo "  ok  $label"; pass=$((pass + 1))
   else
     echo "  XX  $label"; sed -n '1,10p' "$tmp/$name/log"; fail=$((fail + 1))
@@ -32,7 +32,7 @@ accept() {
 
 reject() {
   name=$1 label=$2 diagnostic=$3
-  if (cd "$tmp/$name" && "$ZNC" main.zag -o out) >"$tmp/$name/log" 2>&1 || [ -e "$tmp/$name/out" ]; then
+  if (cd "$tmp/$name" && "$ZNC" main.syl -o out) >"$tmp/$name/log" 2>&1 || [ -e "$tmp/$name/out" ]; then
     echo "  XX  $label"; sed -n '1,10p' "$tmp/$name/log"; fail=$((fail + 1))
   elif grep -q "$diagnostic" "$tmp/$name/log"; then
     echo "  ok  $label"; pass=$((pass + 1))
@@ -43,7 +43,7 @@ reject() {
 
 reject_check() {
   name=$1 label=$2 diagnostic=$3
-  if (cd "$tmp/$name" && "$ZNC" check main.zag) >"$tmp/$name/log" 2>&1; then
+  if (cd "$tmp/$name" && "$ZNC" check main.syl) >"$tmp/$name/log" 2>&1; then
     echo "  XX  $label"; sed -n '1,10p' "$tmp/$name/log"; fail=$((fail + 1))
   elif grep -q "$diagnostic" "$tmp/$name/log"; then
     echo "  ok  $label"; pass=$((pass + 1))
@@ -59,7 +59,7 @@ printf '%s\n' \
   'struct Node { value:i32 } struct Inner { ptr:*mut Node } struct Outer { inner:Inner }' \
   'fn retain(value:Outer) void { }' \
   'fn main() i32 { unsafe { let p:*mut Node=new(Node{.value=1}) as *mut Node; let value:Outer=Outer{.inner=Inner{.ptr=p}}; retain(value); delete(p); } return 0; }' \
-  >"$tmp/owner-nested-pass/main.zag"
+  >"$tmp/owner-nested-pass/main.syl"
 reject owner-nested-pass "nested named owner cannot escape through an uncontracted call" 'owned allocation escapes through uncontracted call `retain`'
 
 project owner-field-update-pass
@@ -67,7 +67,7 @@ printf '%s\n' \
   'struct Node { value:i32 } struct Box { ptr:*mut Node }' \
   'fn retain(value:Box) void { }' \
   'fn main() i32 { unsafe { let p:*mut Node=new(Node{.value=1}) as *mut Node; let value:Box=Box{.ptr=null as *mut Node}; value.ptr=p; retain(value); delete(p); } return 0; }' \
-  >"$tmp/owner-field-update-pass/main.zag"
+  >"$tmp/owner-field-update-pass/main.syl"
 reject owner-field-update-pass "field assignment records owner provenance" 'owned allocation escapes through uncontracted call `retain`'
 
 project owner-copy-survives-clear
@@ -75,7 +75,7 @@ printf '%s\n' \
   'struct Node { value:i32 } struct Box { ptr:*mut Node }' \
   'fn retain(value:Box) void { }' \
   'fn main() i32 { unsafe { let p:*mut Node=new(Node{.value=1}) as *mut Node; let value:Box=Box{.ptr=p}; let copied:Box=value; value.ptr=null as *mut Node; retain(copied); delete(p); } return 0; }' \
-  >"$tmp/owner-copy-survives-clear/main.zag"
+  >"$tmp/owner-copy-survives-clear/main.syl"
 reject_check owner-copy-survives-clear "check preserves copied owner provenance" 'owned allocation escapes through uncontracted call `retain`'
 reject owner-copy-survives-clear "aggregate copy keeps independent owner provenance" 'owned allocation escapes through uncontracted call `retain`'
 
@@ -84,7 +84,7 @@ printf '%s\n' \
   'struct Node { value:i32 } struct Box { ptr:*mut Node }' \
   'fn bad() Box { unsafe { let p:*mut Node=new(Node{.value=1}) as *mut Node; let value:Box=Box{.ptr=p}; return value; } }' \
   'fn main() i32 { return 0; }' \
-  >"$tmp/owner-return/main.zag"
+  >"$tmp/owner-return/main.syl"
 reject owner-return "aggregate owner return fails closed" 'owned allocation stored in an aggregate escapes through return'
 
 project owner-store
@@ -92,7 +92,7 @@ printf '%s\n' \
   'struct Node { value:i32 } struct Box { ptr:*mut Node }' \
   'fn bad(out:*mut Box) void { unsafe { let p:*mut Node=new(Node{.value=1}) as *mut Node; let value:Box=Box{.ptr=p}; out.* = value; delete(p); } }' \
   'fn main() i32 { return 0; }' \
-  >"$tmp/owner-store/main.zag"
+  >"$tmp/owner-store/main.syl"
 reject owner-store "aggregate owner cannot escape through an indirect store" 'owned allocation escapes through non-local aggregate store'
 
 project owner-partial-overwrite
@@ -100,7 +100,7 @@ printf '%s\n' \
   'struct Node { value:i32 } struct Pair { first:*mut Node, second:*mut Node }' \
   'fn retain(value:Pair) void { }' \
   'fn main() i32 { unsafe { let p:*mut Node=new(Node{.value=1}) as *mut Node; let q:*mut Node=new(Node{.value=2}) as *mut Node; let value:Pair=Pair{.first=p,.second=q}; value.first=null as *mut Node; retain(value); delete(p); delete(q); } return 0; }' \
-  >"$tmp/owner-partial-overwrite/main.zag"
+  >"$tmp/owner-partial-overwrite/main.syl"
 reject_check owner-partial-overwrite "check preserves sibling owner provenance after a field clear" 'root `q`'
 reject owner-partial-overwrite "overwriting one field preserves sibling provenance" 'root `q`'
 
@@ -109,7 +109,7 @@ printf '%s\n' \
   'struct Node { value:i32 } struct Box { ptr:*mut Node }' \
   'fn retain(value:Box) void { }' \
   'fn main() i32 { unsafe { let p:*mut Node=new(Node{.value=1}) as *mut Node; let value:Box=Box{.ptr=null as *mut Node}; if (1 == 1) { value.ptr=p; } retain(value); delete(p); } return 0; }' \
-  >"$tmp/owner-branch-may/main.zag"
+  >"$tmp/owner-branch-may/main.syl"
 reject owner-branch-may "branch join retains may-provenance" 'owned allocation escapes through uncontracted call `retain`'
 
 # Deep nested paths are tracked exactly rather than switching to a bounded
@@ -139,7 +139,7 @@ printf '%s\n' \
   "$over_types" \
   'fn inspect(value:Nest0) void @borrows { }' \
   "fn main() i32 { unsafe { let p:*mut Node=new(Node{.value=1}) as *mut Node; let value:Nest0=$over_expr; value.$deep_path=null as *mut Node; inspect(value); delete(p); } return 0; }" \
-  >"$tmp/owner-deep-clear/main.zag"
+  >"$tmp/owner-deep-clear/main.syl"
 accept owner-deep-clear "deep field clear removes exact owner provenance"
 
 project stack-deep-clear
@@ -159,7 +159,7 @@ printf '%s\n' \
   "$stack_types" \
   "fn safe() Nest0 { let x:i32=42; unsafe { let value:Nest0=$stack_expr; value.$deep_path=null as *const i32; return value; } }" \
   'fn main() i32 { let value:Nest0=safe(); return 0; }' \
-  >"$tmp/stack-deep-clear/main.zag"
+  >"$tmp/stack-deep-clear/main.syl"
 accept stack-deep-clear "deep field clear removes exact stack provenance"
 
 project owner-safe-clear
@@ -167,7 +167,7 @@ printf '%s\n' \
   'struct Node { value:i32 } struct Inner { ptr:*mut Node } struct Outer { inner:Inner }' \
   'fn inspect(value:Outer) void @borrows { }' \
   'fn main() i32 { unsafe { let p:*mut Node=new(Node{.value=1}) as *mut Node; let value:Outer=Outer{.inner=Inner{.ptr=p}}; value.inner.ptr=null as *mut Node; inspect(value); delete(p); } return 0; }' \
-  >"$tmp/owner-safe-clear/main.zag"
+  >"$tmp/owner-safe-clear/main.syl"
 accept owner-safe-clear "nested owner field clear removes only cleared provenance"
 
 project owner-safe-copy-clear
@@ -175,7 +175,7 @@ printf '%s\n' \
   'struct Node { value:i32 } struct Box { ptr:*mut Node }' \
   'fn inspect(value:Box) void @borrows { }' \
   'fn main() i32 { unsafe { let p:*mut Node=new(Node{.value=1}) as *mut Node; let value:Box=Box{.ptr=p}; let copied:Box=value; value.ptr=null as *mut Node; copied.ptr=null as *mut Node; inspect(copied); delete(p); } return 0; }' \
-  >"$tmp/owner-safe-copy-clear/main.zag"
+  >"$tmp/owner-safe-copy-clear/main.syl"
 accept owner-safe-copy-clear "clearing both aggregate copies removes both aliases"
 
 project stack-field-return
@@ -183,7 +183,7 @@ printf '%s\n' \
   'struct Box { ptr:*const i32 }' \
   'fn bad() Box { let x:i32=42; unsafe { let value:Box=Box{.ptr=null as *const i32}; value.ptr=(&x) as *const i32; return value; } }' \
   'fn main() i32 { return 0; }' \
-  >"$tmp/stack-field-return/main.zag"
+  >"$tmp/stack-field-return/main.syl"
 reject stack-field-return "field-assigned stack address cannot return" 'address of local `x` escapes through return'
 
 project stack-pass
@@ -191,7 +191,7 @@ printf '%s\n' \
   'struct Box { ptr:*const i32 }' \
   'fn retain(value:Box) void { }' \
   'fn main() i32 { let x:i32=42; unsafe { let value:Box=Box{.ptr=(&x) as *const i32}; retain(value); } return 0; }' \
-  >"$tmp/stack-pass/main.zag"
+  >"$tmp/stack-pass/main.syl"
 reject_check stack-pass "aggregate stack address cannot pass to an uncontracted call" 'escapes through aggregate argument to uncontracted call `retain`'
 
 project stack-extract-return
@@ -199,7 +199,7 @@ printf '%s\n' \
   'struct Box { ptr:*const i32 }' \
   'fn bad() *const i32 { let x:i32=42; unsafe { let value:Box=Box{.ptr=(&x) as *const i32}; let extracted:*const i32=value.ptr; return extracted; } }' \
   'fn main() i32 { return 0; }' \
-  >"$tmp/stack-extract-return/main.zag"
+  >"$tmp/stack-extract-return/main.syl"
 reject stack-extract-return "stored stack address remains tracked after field extraction" 'address of local `x` escapes through return'
 
 project stack-safe-clear
@@ -207,7 +207,7 @@ printf '%s\n' \
   'struct Box { ptr:*const i32 }' \
   'fn safe() Box { let x:i32=42; unsafe { let value:Box=Box{.ptr=(&x) as *const i32}; value.ptr=null as *const i32; return value; } }' \
   'fn main() i32 { return 0; }' \
-  >"$tmp/stack-safe-clear/main.zag"
+  >"$tmp/stack-safe-clear/main.syl"
 accept stack-safe-clear "overwriting a stack-address field permits a safe aggregate return"
 
 # A borrowed aggregate result may contain a scalar snapshot copied from its
@@ -219,7 +219,7 @@ printf '%s\n' \
   'fn read(source:@borrows *i32) Snapshot { return Snapshot{.value=source.*}; }' \
   'fn consume(source:@borrows *i32, value:i32) void { let _same:bool=source.*==value; }' \
   'fn main() i32 { let local:i32=7; let snapshot:Snapshot=read(&local); consume(&local,snapshot.value); return 0; }' \
-  >"$tmp/stack-scalar-snapshot/main.zag"
+  >"$tmp/stack-scalar-snapshot/main.syl"
 accept stack-scalar-snapshot "scalar snapshots do not retain borrowed stack provenance"
 
 # std:list is the canonical structural @resource whose `make` producer first
@@ -231,7 +231,7 @@ project raw-producer-resource-list
 printf '%s\n' \
   '@import("std:list") as list' \
   'fn main() i32 { unsafe { let values:list.ArrayList[i32]=list.make[i32](2); list.free[i32](&values); } return 0; }' \
-  >"$tmp/raw-producer-resource-list/main.zag"
+  >"$tmp/raw-producer-resource-list/main.syl"
 accept raw-producer-resource-list "fresh raw producer initializes and releases a structural resource"
 
 project edition-2026-compat 2026
@@ -239,7 +239,7 @@ printf '%s\n' \
   'struct Box { ptr:*i32 }' \
   'fn legacy() Box { let x:i32=42; let value:Box=Box{.ptr=&x}; return value; }' \
   'fn main() i32 { return 0; }' \
-  >"$tmp/edition-2026-compat/main.zag"
+  >"$tmp/edition-2026-compat/main.syl"
 accept edition-2026-compat "edition-2026 aggregate behavior remains unchanged"
 
 echo "════ aggregate-provenance pass=$pass fail=$fail ════"

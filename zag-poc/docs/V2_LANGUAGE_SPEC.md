@@ -1,11 +1,11 @@
-# Zag v2 language specification (draft)
+# Sylor v2 language specification (draft)
 
 Status: design contract; no feature in this document is implemented merely by
 being specified.  V2 is a new edition and does not change edition-2026/v1.
 
 ## Edition and portability
 
-`edition = "2027"` in the nearest ancestor `zag.mod` selects v2.  A source
+`edition = "2027"` in the nearest ancestor `sylor.mod` selects v2.  A source
 without this field stays edition 2026.  The command-line edition/safety/sanitize
 and target-feature spellings are rejected until their documented implementation
 exists; they are never silently ignored.  V2 core semantics are portable only
@@ -15,9 +15,9 @@ declaration.
 
 ## Language tiers
 
-1. Checked Zag: bounds, null, alignment, type, effect, and capability rules are
+1. Checked Sylor: bounds, null, alignment, type, effect, and capability rules are
    enforced.
-2. Explicit low-level Zag: layout/address-space/allocator operations with a
+2. Explicit low-level Sylor: layout/address-space/allocator operations with a
    statically checkable contract.
 3. `unsafe { ... }`: lexically delimited operations whose dynamic validity is
    the programmer's responsibility.  Ordinary typing, effect checking, and

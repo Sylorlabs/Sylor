@@ -36,13 +36,13 @@ test -x "$compiler"
 work=$(mktemp -d "${TMPDIR:-/tmp}/zag-arm64-memory-offsets.XXXXXX")
 trap 'rm -rf "$work"' EXIT HUP INT TERM
 
-"$compiler" tests/aarch64_memory_offset_encoder.zag \
+"$compiler" tests/aarch64_memory_offset_encoder.syl \
     "${native_target_args[@]}" -o "$work/encoder" \
     --no-zagd --no-analyze --no-foreground-cache >/dev/null
 "$work/encoder"
 echo "  ok  scalar 64/32/16/8-bit encoder boundaries and scratch conflicts"
 
-"$compiler" tests/arm64_large_frame_offsets.zag \
+"$compiler" tests/arm64_large_frame_offsets.syl \
     "${program_target_args[@]}" -o "$work/large-frame" \
     --no-zagd --no-analyze --no-foreground-cache >/dev/null
 set +e

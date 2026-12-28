@@ -6,7 +6,7 @@
 cd "$(dirname "$0")/.."    # zag-poc root
 pass=0; fail=0
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/zag-native-arm64.XXXXXX")
-SRC="$WORK/native-source.zag"
+SRC="$WORK/native-source.syl"
 trap 'rm -rf "$WORK"' EXIT
 # `std:` imports resolve beside the synthetic root source. Preserve the old
 # repository-root resolution while keeping every generated artifact isolated.
@@ -45,7 +45,7 @@ esac
 if [ -z "${ZNC:-}" ]; then
     seed=./znc
     if [ "$HOST_SYSTEM" = Darwin ]; then seed=./znc-macos-arm64; fi
-    if ! "$seed" selfhost/native/znc.zag -o "$WORK/znc_drv" >"$WORK/zn_build" 2>&1; then
+    if ! "$seed" selfhost/native/znc.syl -o "$WORK/znc_drv" >"$WORK/zn_build" 2>&1; then
         echo "  XX  znc driver build"; sed -n '1,20p' "$WORK/zn_build"
         echo "════ arm64 pass=0 fail=1 ════"; exit 1
     fi
@@ -99,7 +99,7 @@ nto(){
     rm -f "$WORK/nt_arm"
 }
 
-echo "── arm64 backend: Zag → $TARGET_DESCRIPTION ──"
+echo "── arm64 backend: Sylor → $TARGET_DESCRIPTION ──"
 nt "return literal"  'fn main() i32 { return 42; }' 42
 nt "arithmetic"      'fn main() i32 { let a: i32 = 8; let b: i32 = 5; return a * b - 2; }' 38
 nt "portable memory fence" 'fn main() i32 { let a:i32 = 20; @memoryFence(); return a + 22; }' 42
@@ -167,10 +167,10 @@ nt "parameter shadow keeps ABI slot" 'struct P { x: i32 } fn read(value: *P) i32
 echo "── generics (monomorphization) + string builtins ──"
 nt "generic identity" 'fn id[T](x: T) T { return x; } fn main() i32 { return id[i32](42); }' 42
 nt "generic infer"   'fn id[T](x: T) T { return x; } fn main() i32 { return id(42); }' 42
-nt "arraylist sum"   '@import("std/list.zag") fn main() i32 { let xs: ArrayList[i32] = make[i32](2); let i: i32 = 0; while (i < 10) { push[i32](&xs, i); i = i + 1; } let s: i32 = 0; let j: i32 = 0; while (j < len[i32](xs)) { s = s + get[i32](xs, j); j = j + 1; } return s; }' 45
-nt "arraylist grow"  '@import("std/list.zag") fn main() i32 { let xs: ArrayList[u8] = make[u8](1); let i: i32 = 0; while (i < 100) { push[u8](&xs, (i % 7) as u8); i = i + 1; } return (get[u8](xs, 99) as i32) + len[u8](xs) - 59; }' 42
-nt "nested generics" '@import("std/list.zag") fn main() i32 { let m: ArrayList[ArrayList[i32]] = make[ArrayList[i32]](2); let r: ArrayList[i32] = make[i32](2); push[i32](&r, 20); push[i32](&r, 22); push[ArrayList[i32]](&m, r); let row: ArrayList[i32] = get[ArrayList[i32]](m, 0); return get[i32](row, 0) + get[i32](row, 1); }' 42
-nt "struct elems+pop" '@import("std/list.zag") struct Pt { x: i32, y: i32 } fn main() i32 { let ps: ArrayList[Pt] = make[Pt](1); push[Pt](&ps, Pt{ .x = 30, .y = 8 }); push[Pt](&ps, Pt{ .x = 1, .y = 2 }); let p: Pt = pop[Pt](&ps); return p.x + p.y + get[Pt](ps, 0).x + get[Pt](ps, 0).y + len[Pt](ps); }' 42
+nt "arraylist sum"   '@import("std/list.syl") fn main() i32 { let xs: ArrayList[i32] = make[i32](2); let i: i32 = 0; while (i < 10) { push[i32](&xs, i); i = i + 1; } let s: i32 = 0; let j: i32 = 0; while (j < len[i32](xs)) { s = s + get[i32](xs, j); j = j + 1; } return s; }' 45
+nt "arraylist grow"  '@import("std/list.syl") fn main() i32 { let xs: ArrayList[u8] = make[u8](1); let i: i32 = 0; while (i < 100) { push[u8](&xs, (i % 7) as u8); i = i + 1; } return (get[u8](xs, 99) as i32) + len[u8](xs) - 59; }' 42
+nt "nested generics" '@import("std/list.syl") fn main() i32 { let m: ArrayList[ArrayList[i32]] = make[ArrayList[i32]](2); let r: ArrayList[i32] = make[i32](2); push[i32](&r, 20); push[i32](&r, 22); push[ArrayList[i32]](&m, r); let row: ArrayList[i32] = get[ArrayList[i32]](m, 0); return get[i32](row, 0) + get[i32](row, 1); }' 42
+nt "struct elems+pop" '@import("std/list.syl") struct Pt { x: i32, y: i32 } fn main() i32 { let ps: ArrayList[Pt] = make[Pt](1); push[Pt](&ps, Pt{ .x = 30, .y = 8 }); push[Pt](&ps, Pt{ .x = 1, .y = 2 }); let p: Pt = pop[Pt](&ps); return p.x + p.y + get[Pt](ps, 0).x + get[Pt](ps, 0).y + len[Pt](ps); }' 42
 nt "strEq/strLen"    'fn main() i32 { let s: []u8 = "hello"; let c: i32 = 0; if (@strEq(s, "hello")) { c = c + 1; } if (!@strEq(s, "world")) { c = c + 1; } if (@strLen(s) == 5) { c = c + 40; } return c; }' 42
 
 echo "── error unions (!T, try, catch) ──"
@@ -212,12 +212,12 @@ nt "iface dispatch"  'interface Shape { fn area(self) i32; } struct Sq { s: i32 
 nt "iface multi-meth" 'interface Shape { fn area(self) i32; fn scaled(self, k: i32) i32; } struct Sq { s: i32 } fn (self: Sq) area() i32 { return self.s * self.s; } fn (self: Sq) scaled(k: i32) i32 { return self.s * self.s * k; } fn rep(s: Shape) i32 { return s.area() + s.scaled(2); } fn main() i32 { let a: Sq = Sq{ .s = 3 }; return rep(a) + 15; }' 42
 
 # The interfaces example has one platform-independent exact output contract.
-"$ZNC" examples/interfaces.zag --target "$TARGET" -o "$WORK/nt_if" >"$WORK/nt_out" 2>&1
+"$ZNC" examples/interfaces.syl --target "$TARGET" -o "$WORK/nt_if" >"$WORK/nt_out" 2>&1
 if [ -x "$WORK/nt_if" ] && assert_target_artifact "$WORK/nt_if" &&
         [ "$(run_target "$WORK/nt_if" 2>/dev/null)" = "$(printf '75\n36')" ]; then
-    echo "  ok  examples/interfaces.zag (75/36)"; pass=$((pass+1))
+    echo "  ok  examples/interfaces.syl (75/36)"; pass=$((pass+1))
 else
-    echo "  XX  examples/interfaces.zag"; sed -n '1,6p' "$WORK/nt_out"; fail=$((fail+1))
+    echo "  XX  examples/interfaces.syl"; sed -n '1,6p' "$WORK/nt_out"; fail=$((fail+1))
 fi
 rm -f "$WORK/nt_if"
 
@@ -226,7 +226,7 @@ echo "── real programs ──"
 # runtime path. The emulated Linux/x86 job additionally owns byte-identical
 # x86↔ARM64 output comparison because both artifacts can execute there.
 for prog in arena hash_map sort_bench state_machine csv_parser json_parser; do
-    if ! "$ZNC" "programs/$prog.zag" --target "$TARGET" -o "$WORK/np_arm" >/dev/null 2>&1; then
+    if ! "$ZNC" "programs/$prog.syl" --target "$TARGET" -o "$WORK/np_arm" >/dev/null 2>&1; then
         echo "  XX  $prog (arm64 compile failed)"; fail=$((fail+1)); continue
     fi
     if ! assert_target_artifact "$WORK/np_arm"; then
@@ -242,7 +242,7 @@ for prog in arena hash_map sort_bench state_machine csv_parser json_parser; do
         rm -f "$WORK/np_arm" "$WORK/np_arm_out"
         continue
     fi
-    if ! "$ZNC" "programs/$prog.zag" -o "$WORK/np_x86" >/dev/null 2>&1; then
+    if ! "$ZNC" "programs/$prog.syl" -o "$WORK/np_x86" >/dev/null 2>&1; then
         echo "  XX  $prog (x86 compile failed)"; fail=$((fail+1)); rm -f "$WORK/np_arm" "$WORK/np_arm_out"; continue
     fi
     "$WORK/np_x86" > "$WORK/np_x86_out" 2>&1; x86_ec=$?

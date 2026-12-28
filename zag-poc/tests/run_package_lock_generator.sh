@@ -9,7 +9,7 @@ case "$znc" in
     *) znc="$repo/${znc#./}" ;;
 esac
 fixture="$repo/tests/package_resolution/workspace/vendor_consumer"
-expected="$fixture/zag.lock"
+expected="$fixture/sylor.lock"
 work=$(mktemp -d "${TMPDIR:-/tmp}/zag-package-lock-generator.XXXXXX")
 trap 'rm -rf "$work"' EXIT HUP INT TERM
 
@@ -25,23 +25,23 @@ fi
 
 vendor="$work/vendor_consumer"
 cp -R "$fixture" "$vendor"
-rm "$vendor/zag.lock"
+rm "$vendor/sylor.lock"
 
-if (cd "$vendor" && "$znc" package lock src/main.zag \
+if (cd "$vendor" && "$znc" package lock src/main.syl \
         --no-zagd --no-analyze --no-foreground-cache) >"$work/generate.log" 2>&1 &&
-    cmp -s "$vendor/zag.lock" "$expected"; then
+    cmp -s "$vendor/sylor.lock" "$expected"; then
     ok 'create-only generator emits canonical sorted lock entries before a lock exists'
 else
     bad 'create-only generator emits canonical sorted lock entries before a lock exists'
     sed -n '1,20p' "$work/generate.log"
 fi
 
-before=$(zag_sha256_file "$vendor/zag.lock" 2>/dev/null)
-if (cd "$vendor" && "$znc" package lock src/main.zag \
+before=$(zag_sha256_file "$vendor/sylor.lock" 2>/dev/null)
+if (cd "$vendor" && "$znc" package lock src/main.syl \
         --no-zagd --no-analyze --no-foreground-cache) >"$work/replace.log" 2>&1; then
     bad 'generator refuses to replace an existing lockfile'
 else
-    after=$(zag_sha256_file "$vendor/zag.lock" 2>/dev/null)
+    after=$(zag_sha256_file "$vendor/sylor.lock" 2>/dev/null)
     if [ -n "$before" ] && [ "$before" = "$after" ] &&
         grep -F -q 'refusing to replace existing lock' "$work/replace.log"; then
         ok 'generator refuses to replace an existing lockfile'
@@ -54,7 +54,7 @@ fi
 consumer="$work/consumer"
 cp -R "$repo/tests/package_resolution/workspace/consumer" "$consumer"
 cp -R "$repo/tests/package_resolution/workspace/toolkit" "$work/toolkit"
-if (cd "$consumer" && "$znc" package lock src/main.zag \
+if (cd "$consumer" && "$znc" package lock src/main.syl \
         --no-zagd --no-analyze --no-foreground-cache) >"$work/nonvendor.log" 2>&1; then
     bad 'generator rejects an unlocked sibling dependency'
 elif grep -F -q 'dependency must be mode=vendor' "$work/nonvendor.log"; then
@@ -66,11 +66,11 @@ fi
 
 mutated="$work/mutated"
 cp -R "$fixture" "$mutated"
-rm "$mutated/zag.lock"
-printf '\n' >>"$mutated/vendor/toolkit/src/toolkit.zag"
-if (cd "$mutated" && "$znc" package lock src/main.zag \
+rm "$mutated/sylor.lock"
+printf '\n' >>"$mutated/vendor/toolkit/src/toolkit.syl"
+if (cd "$mutated" && "$znc" package lock src/main.syl \
         --no-zagd --no-analyze --no-foreground-cache) >"$work/mutated.log" 2>&1 &&
-    ! cmp -s "$mutated/zag.lock" "$expected"; then
+    ! cmp -s "$mutated/sylor.lock" "$expected"; then
     ok 'generated checksum changes when vendored module bytes change'
 else
     bad 'generated checksum changes when vendored module bytes change'

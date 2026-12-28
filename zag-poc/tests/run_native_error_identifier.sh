@@ -7,7 +7,7 @@ tmp=$(mktemp -d /tmp/zag-native-error-identifier.XXXXXX)
 cleanup() { rm -rf -- "$tmp"; }
 trap cleanup EXIT
 
-"$znc" "$root/tests/native_error_identifier.zag" --no-zagd \
+"$znc" "$root/tests/native_error_identifier.syl" --no-zagd \
     --analyze-strict --no-foreground-cache -o "$tmp/x86"
 output=$("$tmp/x86")
 if [ "$output" != "native error identifier: PASS" ]; then
@@ -15,7 +15,7 @@ if [ "$output" != "native error identifier: PASS" ]; then
     exit 1
 fi
 
-"$znc" "$root/tests/native_error_identifier.zag" --target arm64 --no-zagd \
+"$znc" "$root/tests/native_error_identifier.syl" --target arm64 --no-zagd \
     --analyze-strict --no-foreground-cache -o "$tmp/arm64"
 file "$tmp/arm64" | grep -q 'ARM aarch64'
 

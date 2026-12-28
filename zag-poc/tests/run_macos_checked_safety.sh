@@ -27,8 +27,8 @@ make_case() {
     source=$2
     mkdir -p "$work/$name"
     printf 'name = "%s"\nversion = "0"\nedition = "2027"\n' "$name" \
-        >"$work/$name/zag.mod"
-    printf '%s\n' "$source" >"$work/$name/main.zag"
+        >"$work/$name/sylor.mod"
+    printf '%s\n' "$source" >"$work/$name/main.syl"
 }
 
 compile_case() {
@@ -37,7 +37,7 @@ compile_case() {
     shift 2
     if ! (
         cd "$work/$name"
-        "$compiler" main.zag --target macos-arm64 "$mode" "$@" \
+        "$compiler" main.syl --target macos-arm64 "$mode" "$@" \
             --no-zagd --no-analyze -o out >build.log 2>&1
     ); then
         echo "macOS checked safety: $name failed to compile in $mode" >&2
@@ -150,12 +150,12 @@ expect_exit checked_global --safety=checked 42
 # Checked alignment guards must preserve the live pointer register used by
 # ARM64 LL/SC atomics. This caught a prior x10/mask scratch alias that turned
 # a valid pointer into address 0x7 immediately before LDAXR.
-make_case checked_atomic "$(cat tests/macos_v2/atomic_rmw.zag)"
+make_case checked_atomic "$(cat tests/macos_v2/atomic_rmw.syl)"
 expect_exit checked_atomic --safety=checked 42
 
 # Keep allocator and global storage independent, and exercise both direct
 # accesses and address-taking under each native runtime policy.
-global_source=$(cat tests/macos_globals.zag)
+global_source=$(cat tests/macos_globals.syl)
 make_case globals_unchecked "$global_source"
 expect_exit globals_unchecked --no-foreground-cache 42
 make_case globals_checked "$global_source"
@@ -175,7 +175,7 @@ expect_trap sanitize_logical_oob --sanitize=memory \
 # The sanitizer reserves a physical canary beyond the logical allocation.
 # Use the already-audited libSystem qsort callback path to sort the final live
 # byte together with the first canary byte. qsort performs the swap outside
-# Zag's checked raw-access lowering, so free must catch the damaged canary.
+# Sylor's checked raw-access lowering, so free must catch the damaged canary.
 make_case sanitize_small_redzone \
     'extern fn qsort(base:*u8,n:i64,size:i64,cmp:fn(*u8,*u8)i32) void @cabi @borrows_mut; extern fn _zag_malloc(n:i64)*u8; extern fn _zag_free(p:*u8)void; fn compare(a:*u8,b:*u8) i32 { unsafe { if(a.* < b.*){return -1;} if(a.* > b.*){return 1;} return 0; } } fn main() i32 { unsafe { let p:*u8=_zag_malloc(16); p[15]=255; let tail:*u8=((p as i64)+15) as *u8; qsort(tail,2,1,compare); _zag_free(p); return 42; } }'
 expect_trap sanitize_small_redzone --sanitize=memory \
@@ -207,7 +207,7 @@ expect_memory_fault raw_mprotect_fault --no-foreground-cache --dynamic
 
 # For a 600000-byte payload, round_up(header+payload, 16384) is 606208 bytes;
 # the protected page therefore starts 606200 bytes after the user pointer.
-# The already-audited libSystem qsort path reaches the page outside Zag's
+# The already-audited libSystem qsort path reaches the page outside Sylor's
 # checked-access lowering. If the allocator returned an unguarded mapping this
 # would continue and exit 42; the required hardware backstop instead terminates
 # when qsort/comparator touches the PROT_NONE page.
@@ -221,7 +221,7 @@ make_case sanitize_leak \
 # permit a runtime-only test. Foreign contract mismatch is exercised separately.
 if (
     cd "$work/sanitize_leak"
-    "$compiler" main.zag --target macos-arm64 --sanitize=memory \
+    "$compiler" main.syl --target macos-arm64 --sanitize=memory \
         --no-zagd --no-analyze -o out >build.log 2>&1
 ); then
     echo 'macOS checked safety: statically visible leak was accepted' >&2
@@ -231,7 +231,7 @@ grep -q 'error\[E0204\]' "$work/sanitize_leak/build.log"
 test ! -e "$work/sanitize_leak/out"
 pass=$((pass + 1))
 
-make_case sanitize_foreign_contract "$(cat tests/macos_v2/sanitizer_escape_leak.zag)"
+make_case sanitize_foreign_contract "$(cat tests/macos_v2/sanitizer_escape_leak.syl)"
 expect_trap sanitize_foreign_contract --sanitize=memory \
     'zag safety: memory leak detected at exit' --dynamic
 

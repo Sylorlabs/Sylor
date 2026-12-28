@@ -1,0 +1,4 @@
+// circ_a.syl — imports circ_b.syl to trigger circular import detection.
+@import("circ_b.syl") as circ_b
+
+pub fn a_fn() i32 { return 1; }

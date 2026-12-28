@@ -1,4 +1,4 @@
-# Zag v2 CPU control guide (draft)
+# Sylor v2 CPU control guide (draft)
 
 Portable inline assembly, SIMD, target-feature selection, timestamp counters,
 and the broad CPU-intrinsic surface are not implemented in v2.  The supported

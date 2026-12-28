@@ -18,13 +18,13 @@ ln -s "$compiler" "$tmp/compiler/znc"
 ln -s "$repo_root/selfhost" "$tmp/compiler/selfhost"
 ln -s "$repo_root/std" "$tmp/compiler/std"
 compiler="$tmp/compiler/znc"
-printf '%s\n' 'name = "script-json-root-test"' "edition = \"$edition\"" >"$tmp/zag.mod"
+printf '%s\n' 'name = "script-json-root-test"' "edition = \"$edition\"" >"$tmp/sylor.mod"
 # Force arena accounting independent of the caller's project defaults.
 printf '%s\n' 'mode=off' 'allocator=script_process_arena' \
     'script_memory_bytes=1048576' >"$tmp/.zagd.conf"
-cp tests/script_json_root/*.zag "$tmp/"
+cp tests/script_json_root/*.syl "$tmp/"
 for fixture in local_shadow import_shadow qualified_shadow string_success document_success; do
-    if ! (cd "$tmp" && "$compiler" "$fixture.zag" -o "$fixture" \
+    if ! (cd "$tmp" && "$compiler" "$fixture.syl" -o "$fixture" \
         --no-zagd --no-analyze --no-foreground-cache) >"$tmp/compile.log" 2>&1; then
         echo "script JSON root: $fixture compile FAILED (edition $edition)" >&2
         cat "$tmp/compile.log" >&2

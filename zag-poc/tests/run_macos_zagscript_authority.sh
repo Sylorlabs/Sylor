@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Physical Apple-Silicon authority for the portable ZagScript product surface.
+# Physical Apple-Silicon authority for the portable SylorScript product surface.
 # This is deliberately narrower than run_zagscript_release_gate.sh: it reuses
 # that gate's target-independent rows and names every Linux/x86-only omission.
 set -uo pipefail
@@ -9,7 +9,7 @@ cd "$root"
 . tests/portable.sh
 
 if [ "$(uname -s):$(uname -m)" != Darwin:arm64 ]; then
-    echo 'macOS ZagScript authority: unsupported host (requires physical Apple Silicon macOS)' >&2
+    echo 'macOS SylorScript authority: unsupported host (requires physical Apple Silicon macOS)' >&2
     exit 2
 fi
 
@@ -19,7 +19,7 @@ case "$real_compiler" in
     *) real_compiler="$root/${real_compiler#./}" ;;
 esac
 if ! zag_assert_native_executable "$real_compiler"; then
-    echo "macOS ZagScript authority: compiler is not a signed arm64 Mach-O executable: $real_compiler" >&2
+    echo "macOS SylorScript authority: compiler is not a signed arm64 Mach-O executable: $real_compiler" >&2
     exit 2
 fi
 
@@ -107,7 +107,7 @@ run_gate() {
 
 markerless_activation() (
     set -euo pipefail
-    source_file="$root/tests/script_frontend/cli_markerless.zag"
+    source_file="$root/tests/script_frontend/cli_markerless.syl"
     before=$(zag_sha256_file "$source_file")
     "$compiler" script "$source_file" --cpu generic \
         -o "$work/markerless" --no-zagd --no-analyze --no-foreground-cache \
@@ -126,7 +126,7 @@ portable_runtime() (
     runtime="$work/runtime"
     mkdir -p "$runtime"
 
-    "$compiler" tests/script_frontend/uncaught_error.zag \
+    "$compiler" tests/script_frontend/uncaught_error.syl \
         -o "$runtime/uncaught" --no-zagd --no-analyze --no-foreground-cache \
         >/dev/null
     set +e
@@ -134,23 +134,23 @@ portable_runtime() (
     status=$?
     set -e
     [ "$status" -eq 1 ]
-    grep -q 'uncaught Zag Script error name: ScriptFailure' "$runtime/uncaught.err"
+    grep -q 'uncaught Sylor Script error name: ScriptFailure' "$runtime/uncaught.err"
     grep -q 'operation: root script top-level try call `fail`' "$runtime/uncaught.err"
 
-    "$compiler" tests/script_frontend/prelude_override.zag \
+    "$compiler" tests/script_frontend/prelude_override.syl \
         -o "$runtime/override" --no-zagd --no-analyze --no-foreground-cache \
         >/dev/null
     [ "$("$runtime/override")" = override:yes ]
-    "$compiler" tests/script_frontend/args_strings.zag \
+    "$compiler" tests/script_frontend/args_strings.syl \
         -o "$runtime/args" --no-zagd --no-analyze --no-foreground-cache \
         >/dev/null
     [ "$("$runtime/args" value)" = arg:value ]
-    "$compiler" tests/script_frontend/println_int.zag \
+    "$compiler" tests/script_frontend/println_int.syl \
         -o "$runtime/integer" --no-zagd --no-analyze --no-foreground-cache \
         >/dev/null
     [ "$("$runtime/integer")" = 42 ]
 
-    cat >"$runtime/file_path.zag" <<ZAG
+    cat >"$runtime/file_path.syl" <<ZAG
 script;
 let path: []u8 = "$runtime/runtime_file.txt";
 let value: []u8 = "runtime";
@@ -163,11 +163,11 @@ if (!@strEq(path_dirname("/tmp/report.json"), "/tmp")) { return 74; }
 if (!@strEq(path_extension("/tmp/report.json"), ".json")) { return 75; }
 return 0;
 ZAG
-    "$compiler" "$runtime/file_path.zag" -o "$runtime/file-path" \
+    "$compiler" "$runtime/file_path.syl" -o "$runtime/file-path" \
         --no-zagd --no-analyze --no-foreground-cache >/dev/null
     "$runtime/file-path"
 
-    cat >"$runtime/environment.zag" <<'ZAG'
+    cat >"$runtime/environment.syl" <<'ZAG'
 script;
 if (!@strEq(env("ZAG_RUNTIME_SCRIPT_ENV"), "visible")) { return 80; }
 let missing: []u8 = env("ZAG_RUNTIME_SCRIPT_MISSING");
@@ -180,7 +180,7 @@ ZAG
         'allow_process=false' \
         'environment_allow=ZAG_RUNTIME_SCRIPT_ENV,ZAG_RUNTIME_SCRIPT_MISSING' \
         'mode=off' >"$runtime/.zagd.conf"
-    "$compiler" "$runtime/environment.zag" -o "$runtime/environment" \
+    "$compiler" "$runtime/environment.syl" -o "$runtime/environment" \
         --no-zagd --no-analyze --no-foreground-cache >/dev/null
     ZAG_RUNTIME_SCRIPT_ENV=visible "$runtime/environment"
     printf '%s\n' \
@@ -189,7 +189,7 @@ ZAG
         'allow_process=false' \
         'environment_allow=' \
         'mode=off' >"$runtime/.zagd.conf"
-    if "$compiler" "$runtime/environment.zag" -o "$runtime/environment-denied" \
+    if "$compiler" "$runtime/environment.syl" -o "$runtime/environment-denied" \
         --no-zagd --no-analyze --no-foreground-cache \
         >"$runtime/environment-denied.log" 2>&1; then
         echo 'portable runtime: denied environment lookup compiled' >&2
@@ -204,10 +204,10 @@ portable_list() (
     set -euo pipefail
     list_dir="$work/list"
     mkdir -p "$list_dir"
-    "$compiler" tests/script_frontend/list.zag -o "$list_dir/list" \
+    "$compiler" tests/script_frontend/list.syl -o "$list_dir/list" \
         --no-zagd --no-analyze --no-foreground-cache >/dev/null
     "$list_dir/list"
-    if "$compiler" tests/script_frontend/list_mixed_bad.zag \
+    if "$compiler" tests/script_frontend/list_mixed_bad.syl \
         -o "$list_dir/mixed" --no-zagd --no-analyze --no-foreground-cache \
         >"$list_dir/mixed.log" 2>&1; then
         echo 'portable list: mixed element types compiled' >&2
@@ -215,7 +215,7 @@ portable_list() (
     fi
     test ! -e "$list_dir/mixed"
 
-    cat >"$list_dir/budget.zag" <<'ZAG'
+    cat >"$list_dir/budget.syl" <<'ZAG'
 script;
 let fill:*i8 = script_alloc(1048576);
 if (fill == null as *i8) { return 4; }
@@ -230,17 +230,17 @@ return 0;
 ZAG
     printf '%s\n' 'script_memory_bytes=1048576' 'mode=off' \
         >"$list_dir/.zagd.conf"
-    "$compiler" "$list_dir/budget.zag" -o "$list_dir/budget" \
+    "$compiler" "$list_dir/budget.syl" -o "$list_dir/budget" \
         --no-zagd --no-analyze --no-foreground-cache >/dev/null
     "$list_dir/budget"
 
-    cat >"$list_dir/index.zag" <<'ZAG'
+    cat >"$list_dir/index.syl" <<'ZAG'
 script;
 let values = list(7);
 let bad:i32 = script_list_get(values, 1);
 return bad;
 ZAG
-    "$compiler" "$list_dir/index.zag" -o "$list_dir/index" \
+    "$compiler" "$list_dir/index.syl" -o "$list_dir/index" \
         --no-zagd --no-analyze --no-foreground-cache >/dev/null
     set +e
     "$list_dir/index" >"$list_dir/index.out" 2>"$list_dir/index.err"
@@ -250,7 +250,7 @@ ZAG
     grep -q 'list index is out of bounds or the list state is invalid' \
         "$list_dir/index.err"
 
-    cat >"$list_dir/invalid.zag" <<'ZAG'
+    cat >"$list_dir/invalid.syl" <<'ZAG'
 script;
 let values = list(7);
 values.len = 9;
@@ -258,7 +258,7 @@ if (script_list_append(&values, 8) != 1 ||
     script_list_failed(values) != 1) { return 1; }
 return 0;
 ZAG
-    "$compiler" "$list_dir/invalid.zag" -o "$list_dir/invalid" \
+    "$compiler" "$list_dir/invalid.syl" -o "$list_dir/invalid" \
         --no-zagd --no-analyze --no-foreground-cache >/dev/null
     "$list_dir/invalid"
 )
@@ -273,7 +273,7 @@ portable_process() (
         'allow_process=true' \
         'environment_allow=' \
         'mode=off' >"$process_dir/.zagd.conf"
-    cat >"$process_dir/process.zag" <<'ZAG'
+    cat >"$process_dir/process.syl" <<'ZAG'
 script;
 let fast = process_run_timeout("printf rt-ok", 1000, 16);
 if (process_result_state(fast) != process_state_exited()) { return 90; }
@@ -284,7 +284,7 @@ let bounded = process_run_timeout("printf 123456789", 1000, 4);
 if (process_result_state(bounded) != process_state_output_limit()) { return 93; }
 return 0;
 ZAG
-    "$compiler" "$process_dir/process.zag" -o "$process_dir/process" \
+    "$compiler" "$process_dir/process.syl" -o "$process_dir/process" \
         --no-zagd --no-analyze --no-foreground-cache >/dev/null
     zag_run_bounded 10 "$process_dir/process"
 )
@@ -296,9 +296,9 @@ portable_parser_corpus() (
     reject_script() {
         name=$1
         source=$2
-        printf '%s' "$source" >"$corpus/$name.zag"
+        printf '%s' "$source" >"$corpus/$name.syl"
         set +e
-        zag_run_bounded 8 "$compiler" script "$corpus/$name.zag" \
+        zag_run_bounded 8 "$compiler" script "$corpus/$name.syl" \
             -o "$corpus/$name.bin" --no-zagd --no-foreground-cache \
             >"$corpus/$name.log" 2>&1
         status=$?
@@ -321,49 +321,49 @@ portable_parser_corpus() (
         'script; fn __zag_compiler_script_body_7f3a() i32 { return 0; }'
     reject_script async_surface 'async fn main() i32 { return 0; }'
     reject_script await_surface 'fn main() i32 { return await(1); }'
-    printf '\377script;\nshow("bad")\n' >"$corpus/invalid_utf8.zag"
-    reject_script invalid_utf8 "$(cat "$corpus/invalid_utf8.zag")"
-    printf 'script;\nshow("bad")\000\n' >"$corpus/nul_byte.zag"
+    printf '\377script;\nshow("bad")\n' >"$corpus/invalid_utf8.syl"
+    reject_script invalid_utf8 "$(cat "$corpus/invalid_utf8.syl")"
+    printf 'script;\nshow("bad")\000\n' >"$corpus/nul_byte.syl"
     set +e
-    zag_run_bounded 8 "$compiler" script "$corpus/nul_byte.zag" \
+    zag_run_bounded 8 "$compiler" script "$corpus/nul_byte.syl" \
         -o "$corpus/nul_byte.bin" --no-zagd --no-foreground-cache \
         >"$corpus/nul_byte.log" 2>&1
     status=$?
     set -e
     [ "$status" -ne 0 ] && [ "$status" -ne 124 ] && [ "$status" -lt 128 ]
     test ! -e "$corpus/nul_byte.bin"
-    printf 'script;\nsay("fuzz-ok")\n' >"$corpus/valid.zag"
-    "$compiler" script "$corpus/valid.zag" -o "$corpus/valid.bin" \
+    printf 'script;\nsay("fuzz-ok")\n' >"$corpus/valid.syl"
+    "$compiler" script "$corpus/valid.syl" -o "$corpus/valid.bin" \
         --no-zagd --no-foreground-cache >/dev/null
     [ "$("$corpus/valid.bin")" = fuzz-ok ]
 )
 
 portable_ledger() (
     set -euo pipefail
-    grep -q 'module_graph_checksum' selfhost/derivation_ledger.zag
-    grep -q 'ast_origin_count' selfhost/derivation_ledger.zag
-    grep -q 'choice_scope' selfhost/derivation_ledger.zag
-    grep -q 'formal_proof_certificate' selfhost/derivation_ledger.zag
+    grep -q 'module_graph_checksum' selfhost/derivation_ledger.syl
+    grep -q 'ast_origin_count' selfhost/derivation_ledger.syl
+    grep -q 'choice_scope' selfhost/derivation_ledger.syl
+    grep -q 'formal_proof_certificate' selfhost/derivation_ledger.syl
     grep -Eq '^fn znc_ledger_runtime_enabled\(\)i32\{return [01];\}' \
-        selfhost/native/znc.zag
+        selfhost/native/znc.syl
     grep -q 'let semantic_manifest:\[\]u8=smp_bounded_manifest' \
-        selfhost/native/znc.zag
+        selfhost/native/znc.syl
     grep -q '.semantic_graph=semantic_view.graph_identity' \
-        selfhost/native/znc.zag
-    grep -q 'semantic_view.graph_complete==0' selfhost/native/znc.zag
-    if rg -q '\.semantic_manifest=""' selfhost/native/znc.zag; then
+        selfhost/native/znc.syl
+    grep -q 'semantic_view.graph_complete==0' selfhost/native/znc.syl
+    if rg -q '\.semantic_manifest=""' selfhost/native/znc.syl; then
         echo 'portable ledger: adapter publishes an empty semantic manifest' >&2
         exit 1
     fi
-    "$compiler" selfhost/derivation_ledger_test.zag \
+    "$compiler" selfhost/derivation_ledger_test.syl \
         -o "$work/derivation-ledger" \
         --no-zagd --no-analyze --no-foreground-cache >/dev/null
     "$work/derivation-ledger"
 )
 
 cat <<'EXCLUSIONS'
-macOS ZagScript authority exclusions (not counted as passes):
-  - selfhost/native/script_lowering_native_test.zag: generates fixed /tmp Linux/x86-64 ELF witnesses
+macOS SylorScript authority exclusions (not counted as passes):
+  - selfhost/native/script_lowering_native_test.syl: generates fixed /tmp Linux/x86-64 ELF witnesses
   - tests/run_zagscript_views.sh: native view/object assertions are Linux/x86-64-specific
   - tests/run_allocator_lifetime.sh ulimit-v row: macOS has no GNU/Linux `ulimit -v` contract
   - tests/run_zagscript_fuzz_smoke.sh watcher half: GNU timeout plus Linux inotify daemon authority
@@ -434,7 +434,7 @@ run_gate 'Darwin dynamic plugin reference application' \
     bash tests/run_reference_dynamic_plugin_macos.sh
 run_gate 'Darwin bounded concurrency service reference application' \
     bash tests/run_macos_concurrency_services.sh
-run_gate 'pinned Zagkit contract reference application' \
+run_gate 'pinned Kintsura contract reference application' \
     bash tests/run_reference_zagkit_contract.sh
 
 if [ -s "$invalid_artifact_log" ]; then
@@ -449,6 +449,6 @@ if [ "$artifact_count" -eq 0 ]; then
     echo '  XX  no compiler-produced executable reached the signature authority' >&2
 fi
 
-printf '\nmacOS ZagScript authority: pass=%d fail=%d signed-artifacts=%d unique-artifacts=%d\n' \
+printf '\nmacOS SylorScript authority: pass=%d fail=%d signed-artifacts=%d unique-artifacts=%d\n' \
     "$pass" "$fail" "$artifact_count" "$unique_artifact_count"
 [ "$fail" -eq 0 ]

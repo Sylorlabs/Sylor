@@ -55,7 +55,7 @@ cd "$tmp"
 
 # A regular signed image must retain immutable RX text. The live-patch mode is
 # explicit and must not weaken every Mach-O the compiler emits.
-if zag_run_bounded 180 "$compiler" "$root/tests/macos_text_protect_probe.zag" \
+if zag_run_bounded 180 "$compiler" "$root/tests/macos_text_protect_probe.syl" \
     --target macos-arm64 --no-zagd --no-analyze --no-foreground-cache \
     -o "$tmp/regular" >"$tmp/regular-build.out" 2>"$tmp/regular-build.err"; then
     set +e
@@ -69,7 +69,7 @@ else
     exit 1
 fi
 
-if zag_run_bounded 300 "$compiler" "$root/tests/macos_hot_live.zag" \
+if zag_run_bounded 300 "$compiler" "$root/tests/macos_hot_live.syl" \
     --target macos-arm64 --hot --no-zagd --no-analyze --no-foreground-cache \
     -o "$tmp/live" >"$tmp/build.out" 2>"$tmp/build.err"; then
     record 'hot build is a signed native executable' \
@@ -91,7 +91,7 @@ fi
 # A non-layout-preserving edit must fail before a patch file is published.
 set +e
 zag_run_bounded 300 "$compiler" hot-patch \
-    "$root/tests/macos_hot_live_size_change.zag" --target macos-arm64 \
+    "$root/tests/macos_hot_live_size_change.syl" --target macos-arm64 \
     --no-zagd --no-analyze --no-foreground-cache \
     >"$tmp/size-change.out" 2>"$tmp/size-change.err"
 size_status=$?
@@ -106,7 +106,7 @@ record 'size-changing rejection names the layout guard' \
 # running build. Matching aggregate lengths cannot authorize a mode change.
 set +e
 zag_run_bounded 300 "$compiler" hot-patch \
-    "$root/tests/macos_hot_live_patch.zag" --target macos-arm64 \
+    "$root/tests/macos_hot_live_patch.syl" --target macos-arm64 \
     --safety=checked --no-zagd --no-analyze --no-foreground-cache \
     >"$tmp/mode-change.out" 2>"$tmp/mode-change.err"
 mode_status=$?
@@ -126,7 +126,7 @@ stage_same_layout() {
     (
         cd "$tmp/stage"
         zag_run_bounded 300 "$compiler" hot-patch \
-            "$root/tests/macos_hot_live_patch.zag" --target macos-arm64 \
+            "$root/tests/macos_hot_live_patch.syl" --target macos-arm64 \
             --no-zagd --no-analyze --no-foreground-cache
     )
 }

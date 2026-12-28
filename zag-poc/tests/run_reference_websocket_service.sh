@@ -18,7 +18,7 @@ case "$native_platform" in
 esac
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/zag-reference-websocket-service.XXXXXX")
 trap 'rm -rf "$tmp"' EXIT
-source_file="$root/tests/reference_apps/websocket_service/main.zag"
+source_file="$root/tests/reference_apps/websocket_service/main.syl"
 pass=0
 expected_pass=6
 

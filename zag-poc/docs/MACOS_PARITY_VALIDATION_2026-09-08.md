@@ -19,7 +19,7 @@ The run used Darwin arm64 on macOS 26.6.2. It qualified the **working-tree compi
 
 All three tools are at the root of `zag-poc`. The compiler published by the complete gate is byte-identical to the default compiler. Generated compiler stages used repository-local directories with `std` and `selfhost` available beside them from the start. Prior local binaries and qualification copies are retained under `build/macos-parity-validation/toolchain/`.
 
-The source fingerprint hashes the sorted paths and SHA-256 digests of `zag.mod` and all Zag files under `selfhost/` and `std/`, using the same NUL-delimited representation as the native gate. Tests and documentation are reviewed separately and are not part of that compiler-source fingerprint.
+The source fingerprint hashes the sorted paths and SHA-256 digests of `sylor.mod` and all Sylor files under `selfhost/` and `std/`, using the same NUL-delimited representation as the native gate. Tests and documentation are reviewed separately and are not part of that compiler-source fingerprint.
 
 ## Ownership correctness
 
@@ -53,21 +53,21 @@ Component counts overlap the 64 top-level checks and must not be summed into a s
 | Protocol codecs | **12 passed, 0 failed** |
 | Database / SQLite KV / SQLite HTTP | **8 / 6 / 10 passed**, respectively; no failures |
 | Configuration and logging | **6 passed, 0 failed** |
-| macOS ZagScript authority | **23 passed, 0 failed**; 85 unique signed executable artifacts |
+| macOS SylorScript authority | **23 passed, 0 failed**; 85 unique signed executable artifacts |
 | Daemon resource stress | Pass; 256 edits, no allocation-count/live-byte growth, 0 KiB observed RSS growth |
 | Native LSP protocol | **17 passed, 0 failed**, repeated against the final default LSP |
 | Native build authority | **7 passed, 0 failed**, including self-rebuild with host C build tools poisoned on PATH |
 | Production package roundtrip | Pass; real archive/extraction/installation, installed std, checksums, no Git invocation, no clobber |
 | Production install layout and seed intake | Pass; native compiler/daemon/LSP, installed std, valid checksum acceptance and mismatch rejection |
 
-Additional passing checks cover typed authority, resource contract syntax, networking foundations, HTTP/WebSocket foundations, collections/Unicode, documentation truth and consistency, and the generated support matrix. The final default compiler built and ran the Script greeting, producing `Hello from Zag Script`.
+Additional passing checks cover typed authority, resource contract syntax, networking foundations, HTTP/WebSocket foundations, collections/Unicode, documentation truth and consistency, and the generated support matrix. The final default compiler built and ran the Script greeting, producing `Hello from Sylor Script`.
 
 ## Linux capability comparison
 
 | Capability family | Executed macOS equivalent |
 |---|---|
 | Generation, linking and loading | Signed Mach-O executables, edition-2027 objects/BSD archives, native dylibs/custom executables, bounded Mach-O static inputs, deterministic signing and negative format/option checks |
-| ARM64 ABI and runtime | Native C/Zag/C interoperability within documented scalar/FP/aggregate/callback slices; builtins, heap reuse, arena-overlap cleanup, stack offsets, arguments and data |
+| ARM64 ABI and runtime | Native C/Sylor/C interoperability within documented scalar/FP/aggregate/callback slices; builtins, heap reuse, arena-overlap cleanup, stack offsets, arguments and data |
 | Frameworks and GPU | libSystem, Objective-C/Metal and Network.framework paths; physical Metal fill/depth/blend and TLS witnesses |
 | Filesystem/process services | Darwin layouts, close-on-exec descriptors, bounded process execution, executable identity, cache corruption/race handling and safe output publication |
 | Networking/applications | Bounded IPv4 TCP/UDP, TLS witnesses, HTTP/WebSocket/DNS codecs, SQLite KV and loopback reference applications |
@@ -84,7 +84,7 @@ The optional foreground-cache fixture requiring a glibc `libm` static archive wa
 
 The large backend/framework/runtime implementation already existed in the working tree. This completion repaired and qualified that work. Its focused changes are:
 
-- `selfhost/typed.zag`: preserve aggregate provenance through assignments.
+- `selfhost/typed.syl`: preserve aggregate provenance through assignments.
 - `tests/run_v2_aggregate_provenance.sh` and `tests/run_v2_try_borrow.sh`: semantic rejection at both check and build entry points.
 - `tests/run_macos_arm64_release.sh`: repository-local module-aware compiler stages, isolated watcher fixture, mandatory ownership and TLS regressions.
 - `tests/run_native_authority.sh`: repository-local module-aware self-rebuild.

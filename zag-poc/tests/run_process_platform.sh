@@ -9,8 +9,8 @@ trap 'if [ -n "$container" ]; then docker rm -f "$container" >/dev/null; fi; rm 
 
 # The seed compiles this small driver, which embeds the current lowering. The
 # generated tests therefore exercise edited backends, even with an older seed.
-"$znc_bin" tests/process_lowering_driver.zag -o "$tmp_dir/lower" --no-analyze --no-zagd --no-foreground-cache >/dev/null
-"$znc_bin" tests/process_script_authority.zag -o "$tmp_dir/authority" --no-analyze --no-zagd --no-foreground-cache >/dev/null
+"$znc_bin" tests/process_lowering_driver.syl -o "$tmp_dir/lower" --no-analyze --no-zagd --no-foreground-cache >/dev/null
+"$znc_bin" tests/process_script_authority.syl -o "$tmp_dir/authority" --no-analyze --no-zagd --no-foreground-cache >/dev/null
 "$tmp_dir/authority"
 
 case "$(uname -s):$(uname -m)" in
@@ -21,17 +21,17 @@ case "$(uname -s):$(uname -m)" in
 esac
 fixtures=(process_platform_capabilities process_wait_native process_isolation_native process_bounded_native process_result_allocation)
 for fixture in "${fixtures[@]}"; do
-    "$tmp_dir/lower" "tests/$fixture.zag" "$tmp_dir/$fixture-$native" "$native"
+    "$tmp_dir/lower" "tests/$fixture.syl" "$tmp_dir/$fixture-$native" "$native"
     "$tmp_dir/$fixture-$native"
 done
 if [ "$native" = macos-arm64 ]; then
-    "$znc_bin" tests/process_wait_faults.zag -o "$tmp_dir/fault-generator" --no-analyze --no-zagd --no-foreground-cache >/dev/null
+    "$znc_bin" tests/process_wait_faults.syl -o "$tmp_dir/fault-generator" --no-analyze --no-zagd --no-foreground-cache >/dev/null
     "$tmp_dir/fault-generator" "$tmp_dir/faults"
     "$tmp_dir/faults"
     echo "Darwin injected EINTR/error/stack paths: PASS"
 fi
 if [ "$native" = linux-arm64 ]; then
-    "$tmp_dir/lower" tests/process_wait_eintr_arm64.zag "$tmp_dir/eintr" "$native"
+    "$tmp_dir/lower" tests/process_wait_eintr_arm64.syl "$tmp_dir/eintr" "$native"
     "$tmp_dir/eintr"
 fi
 
@@ -49,7 +49,7 @@ if [ "${PROCESS_TEST_LINUX:-0}" = 1 ]; then
                     /tmp/$test-$TARGET
                 done')
         for fixture in "${fixtures[@]}" $extra; do
-            "$tmp_dir/lower" "tests/$fixture.zag" "$tmp_dir/$fixture-$target" "$target"
+            "$tmp_dir/lower" "tests/$fixture.syl" "$tmp_dir/$fixture-$target" "$target"
             docker cp "$tmp_dir/$fixture-$target" "$container:/tmp/"
         done
         docker start -a "$container"
@@ -64,10 +64,10 @@ fi
 # A freshly rebuilt CLI additionally proves the real std-body authority walk
 # and Script lowering; the small driver intentionally bypasses CLI checks.
 if [ -n "${PROCESS_TEST_CLI:-}" ]; then
-    "$PROCESS_TEST_CLI" tests/script_frontend/process_bounded.zag -o "$tmp_dir/script" --no-analyze --no-zagd --no-foreground-cache >/dev/null
+    "$PROCESS_TEST_CLI" tests/script_frontend/process_bounded.syl -o "$tmp_dir/script" --no-analyze --no-zagd --no-foreground-cache >/dev/null
     "$tmp_dir/script"
     for fixture in process_script_bridge_spoof process_script_owner_spoof; do
-        if "$PROCESS_TEST_CLI" "tests/$fixture.zag" -o "$tmp_dir/spoof" --no-analyze --no-zagd --no-foreground-cache >"$tmp_dir/rejected" 2>&1; then
+        if "$PROCESS_TEST_CLI" "tests/$fixture.syl" -o "$tmp_dir/spoof" --no-analyze --no-zagd --no-foreground-cache >"$tmp_dir/rejected" 2>&1; then
             echo "accepted forged process bridge: $fixture" >&2; exit 1
         fi
         grep -q 'znc script helper body:.*_zag_process_wait_readable' "$tmp_dir/rejected"
@@ -76,7 +76,7 @@ if [ -n "${PROCESS_TEST_CLI:-}" ]; then
     echo "Script CLI process authority: PASS"
 fi
 
-if grep -En 'Darwin|EWOULDBLOCK|0 - 35|kqueue|Seatbelt|N09|timerfd|epoll|_zag_raw_syscall' selfhost/std/process.zag; then
+if grep -En 'Darwin|EWOULDBLOCK|0 - 35|kqueue|Seatbelt|N09|timerfd|epoll|_zag_raw_syscall' selfhost/std/process.syl; then
     echo "shared process supervisor contains platform-specific assumptions" >&2
     exit 1
 fi

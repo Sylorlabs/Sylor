@@ -1,6 +1,6 @@
 # Native IPv4 networking foundation
 
-Zag's current public networking foundation is intentionally bounded. It gives
+Sylor's current public networking foundation is intentionally bounded. It gives
 native Linux x86-64 and Apple Silicon macOS programs resource-safe TCP and UDP
 IPv4 primitives plus a DNS A-query wire codec. It is evidence for those
 primitives only, not for the larger application networking stack.

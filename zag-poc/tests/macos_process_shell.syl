@@ -1,0 +1,3 @@
+@import("../selfhost/std/process.syl")
+
+fn main() i32 { return process_run_shell("exit 7"); }

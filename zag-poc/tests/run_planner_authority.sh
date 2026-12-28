@@ -6,7 +6,7 @@ tmp=$(mktemp -d "${TMPDIR:-/tmp}/zag-planner-authority.XXXXXX")
 trap 'rm -rf "$tmp"' EXIT
 
 compiler=${ZNC_PLANNER_AUTHORITY_TEST:-./znc}
-"$compiler" selfhost/planner_authority_test.zag \
+"$compiler" selfhost/planner_authority_test.syl \
     -o "$tmp/planner_authority_test" --no-zagd --no-analyze >/dev/null
 "$tmp/planner_authority_test"
 

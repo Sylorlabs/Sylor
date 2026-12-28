@@ -14,9 +14,9 @@ ok() { echo "  ok  $1"; pass=$((pass + 1)); }
 bad() { echo "  XX  $1"; fail=$((fail + 1)); }
 
 mkdir -p "$tmp/aggregate"
-printf 'name = "v2effectaggregate"\nversion = "0"\nedition = "2027"\n' >"$tmp/aggregate/zag.mod"
-printf 'struct Holder { op:fn() i32 } fn clean() i32 { return 42; } fn bad() i32 @pure { let h:Holder=Holder{.op=clean}; return h.op(); } fn main() i32 { return 0; }\n' >"$tmp/aggregate/main.zag"
-if (cd "$tmp/aggregate" && "$ZNC" check main.zag --no-zagd --no-analyze) >"$tmp/aggregate/log" 2>&1 || [ -e "$tmp/aggregate/out" ]; then
+printf 'name = "v2effectaggregate"\nversion = "0"\nedition = "2027"\n' >"$tmp/aggregate/sylor.mod"
+printf 'struct Holder { op:fn() i32 } fn clean() i32 { return 42; } fn bad() i32 @pure { let h:Holder=Holder{.op=clean}; return h.op(); } fn main() i32 { return 0; }\n' >"$tmp/aggregate/main.syl"
+if (cd "$tmp/aggregate" && "$ZNC" check main.syl --no-zagd --no-analyze) >"$tmp/aggregate/log" 2>&1 || [ -e "$tmp/aggregate/out" ]; then
   bad "opaque aggregate function call rejects in @pure"; sed -n '1,12p' "$tmp/aggregate/log"
 elif grep -q 'E0002' "$tmp/aggregate/log"; then
   ok "opaque aggregate function call cannot launder an untracked effect"
@@ -29,9 +29,9 @@ expect_accept() {
   local label=$2
   local source=$3
   mkdir -p "$tmp/$name"
-  printf 'name = "%s"\nversion = "0"\nedition = "2027"\n' "$name" >"$tmp/$name/zag.mod"
-  printf '%s\n' "$source" >"$tmp/$name/main.zag"
-  if (cd "$tmp/$name" && "$ZNC" check main.zag --no-zagd --no-analyze) >"$tmp/$name/log" 2>&1; then
+  printf 'name = "%s"\nversion = "0"\nedition = "2027"\n' "$name" >"$tmp/$name/sylor.mod"
+  printf '%s\n' "$source" >"$tmp/$name/main.syl"
+  if (cd "$tmp/$name" && "$ZNC" check main.syl --no-zagd --no-analyze) >"$tmp/$name/log" 2>&1; then
     ok "$label"
   else
     bad "$label"; sed -n '1,12p' "$tmp/$name/log"
@@ -46,9 +46,9 @@ expect_accept pure-method "resolved pure method remains callable in @pure" \
   'struct Box { value:i32 } fn (self:Box) get() i32 @pure { return self.value; } fn good() i32 @pure { let b:Box=Box{.value=42}; return b.get(); } fn main() i32 { return good(); }'
 
 mkdir -p "$tmp/aggregate-row-violation"
-printf 'name = "aggregaterowviolation"\nversion = "0"\nedition = "2027"\n' >"$tmp/aggregate-row-violation/zag.mod"
-printf 'struct Holder { op:fn() i32 @pure } fn dirty() i32 { return @gpuThreadIdx(0); } fn main() i32 { let h:Holder=Holder{.op=dirty}; return 0; }\n' >"$tmp/aggregate-row-violation/main.zag"
-if (cd "$tmp/aggregate-row-violation" && "$ZNC" check main.zag --no-zagd --no-analyze) >"$tmp/aggregate-row-violation/log" 2>&1; then
+printf 'name = "aggregaterowviolation"\nversion = "0"\nedition = "2027"\n' >"$tmp/aggregate-row-violation/sylor.mod"
+printf 'struct Holder { op:fn() i32 @pure } fn dirty() i32 { return @gpuThreadIdx(0); } fn main() i32 { let h:Holder=Holder{.op=dirty}; return 0; }\n' >"$tmp/aggregate-row-violation/main.syl"
+if (cd "$tmp/aggregate-row-violation" && "$ZNC" check main.syl --no-zagd --no-analyze) >"$tmp/aggregate-row-violation/log" 2>&1; then
   bad "aggregate field row accepted an effectful value"
 elif grep -q 'E0007' "$tmp/aggregate-row-violation/log"; then
   ok "aggregate field row rejects an effectful stored value"
@@ -57,9 +57,9 @@ else
 fi
 
 mkdir -p "$tmp/aggregate-row-mutation"
-printf 'name = "aggregaterowmutation"\nversion = "0"\nedition = "2027"\n' >"$tmp/aggregate-row-mutation/zag.mod"
-printf 'struct Holder { op:fn() i32 @pure } fn clean() i32 { return 0; } fn dirty() i32 { return @gpuThreadIdx(0); } fn main() i32 { let h:Holder=Holder{.op=clean}; h.op=dirty; return 0; }\n' >"$tmp/aggregate-row-mutation/main.zag"
-if (cd "$tmp/aggregate-row-mutation" && "$ZNC" check main.zag --no-zagd --no-analyze) >"$tmp/aggregate-row-mutation/log" 2>&1; then
+printf 'name = "aggregaterowmutation"\nversion = "0"\nedition = "2027"\n' >"$tmp/aggregate-row-mutation/sylor.mod"
+printf 'struct Holder { op:fn() i32 @pure } fn clean() i32 { return 0; } fn dirty() i32 { return @gpuThreadIdx(0); } fn main() i32 { let h:Holder=Holder{.op=clean}; h.op=dirty; return 0; }\n' >"$tmp/aggregate-row-mutation/main.syl"
+if (cd "$tmp/aggregate-row-mutation" && "$ZNC" check main.syl --no-zagd --no-analyze) >"$tmp/aggregate-row-mutation/log" 2>&1; then
   bad "aggregate field mutation bypassed its effect row"
 elif grep -q 'E0007' "$tmp/aggregate-row-mutation/log"; then
   ok "aggregate field mutation preserves its effect row"
@@ -68,9 +68,9 @@ else
 fi
 
 mkdir -p "$tmp/direct"
-printf 'name = "v2effectdirect"\nversion = "0"\nedition = "2027"\n' >"$tmp/direct/zag.mod"
-printf 'fn clean() i32 { return 42; } fn good() i32 @pure { return clean(); } fn main() i32 { return good(); }\n' >"$tmp/direct/main.zag"
-if (cd "$tmp/direct" && "$ZNC" main.zag -o out --no-zagd --no-analyze) >"$tmp/direct/log" 2>&1 && [ -x "$tmp/direct/out" ]; then
+printf 'name = "v2effectdirect"\nversion = "0"\nedition = "2027"\n' >"$tmp/direct/sylor.mod"
+printf 'fn clean() i32 { return 42; } fn good() i32 @pure { return clean(); } fn main() i32 { return good(); }\n' >"$tmp/direct/main.syl"
+if (cd "$tmp/direct" && "$ZNC" main.syl -o out --no-zagd --no-analyze) >"$tmp/direct/log" 2>&1 && [ -x "$tmp/direct/out" ]; then
   set +e
   "$tmp/direct/out"
   rc=$?
@@ -88,9 +88,9 @@ expect_pure_reject() {
   local name=$1
   local source=$2
   mkdir -p "$tmp/$name"
-  printf 'name = "%s"\nversion = "0"\nedition = "2027"\n' "$name" >"$tmp/$name/zag.mod"
-  printf '%s\n' "$source" >"$tmp/$name/main.zag"
-  if (cd "$tmp/$name" && "$ZNC" check main.zag --no-zagd --no-analyze) >"$tmp/$name/log" 2>&1; then
+  printf 'name = "%s"\nversion = "0"\nedition = "2027"\n' "$name" >"$tmp/$name/sylor.mod"
+  printf '%s\n' "$source" >"$tmp/$name/main.syl"
+  if (cd "$tmp/$name" && "$ZNC" check main.syl --no-zagd --no-analyze) >"$tmp/$name/log" 2>&1; then
     bad "$name effect unexpectedly accepted in @pure"
   elif grep -q 'E0002' "$tmp/$name/log"; then
     ok "$name effect propagates through a direct helper"

@@ -10,12 +10,12 @@ set -euo pipefail
 usage() {
     cat >&2 <<'EOF'
 usage:
-  zagd-user-service.sh install <root-source.zag> [light|adaptive|deep]
-  zagd-user-service.sh reload <root-source.zag> [light|adaptive|deep]
-  zagd-user-service.sh restart <root-source.zag>
-  zagd-user-service.sh shutdown <root-source.zag>
-  zagd-user-service.sh uninstall <root-source.zag>
-  zagd-user-service.sh status <root-source.zag>
+  zagd-user-service.sh install <root-source.syl> [light|adaptive|deep]
+  zagd-user-service.sh reload <root-source.syl> [light|adaptive|deep]
+  zagd-user-service.sh restart <root-source.syl>
+  zagd-user-service.sh shutdown <root-source.syl>
+  zagd-user-service.sh uninstall <root-source.syl>
+  zagd-user-service.sh status <root-source.syl>
 
 restart rereads .zagd.conf. reload also recreates the cgroup MemoryMax from
 max_memory_bytes, then restarts the service. Mode in .zagd.conf wins over the
@@ -41,7 +41,7 @@ source_root=$(dirname "$source_path")
 project_root=
 probe_root=$source_root
 while test "$probe_root" != /; do
-    if test -f "$probe_root/zag.mod"; then
+    if test -f "$probe_root/sylor.mod"; then
         project_root=$probe_root
         break
     fi
@@ -350,7 +350,7 @@ write_unit() {
     tmp=$(mktemp "$unit_dir/.zagd-service.XXXXXX")
     cat >"$tmp" <<EOF
 [Unit]
-Description=Zag continuous planner
+Description=Sylor continuous planner
 After=default.target
 StartLimitIntervalSec=60
 StartLimitBurst=5

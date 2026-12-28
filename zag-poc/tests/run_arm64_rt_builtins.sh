@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Focused public std/rt.zag parity gate for the AArch64 native backend.
+# Focused public std/rt.syl parity gate for the AArch64 native backend.
 # Runs as a signed Mach-O on Darwin ARM64, as a native ELF on Linux ARM64, or
 # through qemu-aarch64 when explicitly exercised from an x86-64 Linux host.
 set -euo pipefail
@@ -53,13 +53,13 @@ if [ -z "$test_compiler" ]; then
         echo "XX  no executable native seed; set ZAG_ARM64_RT_SEED or ZNC" >&2
         exit 2
     fi
-    "$seed" selfhost/native/znc.zag "${compiler_target_args[@]}" \
+    "$seed" selfhost/native/znc.syl "${compiler_target_args[@]}" \
         --no-zagd --no-analyze --no-foreground-cache -o "$tmpdir/znc-isolated"
     test_compiler=$tmpdir/znc-isolated
 fi
 
 echo "── ARM64 public std/rt builtin parity ($host_system $host_machine) ──"
-"$test_compiler" tests/arm64_rt_builtins.zag "${target_args[@]}" \
+"$test_compiler" tests/arm64_rt_builtins.syl "${target_args[@]}" \
     --no-zagd --no-analyze --no-foreground-cache -o "$tmpdir/rt-builtins"
 
 if [ "$host_system" = Darwin ]; then
@@ -95,7 +95,7 @@ if [ -s "$tmpdir/runtime.stdout" ] || [ -s "$tmpdir/runtime.stderr" ]; then
 fi
 echo "  ok  memcpy/memcmp boundaries, slice aliases, ordering, duplication, u64 parity, getenv, capture growth"
 
-"$test_compiler" tests/arm64_numeric_time.zag "${target_args[@]}" \
+"$test_compiler" tests/arm64_numeric_time.syl "${target_args[@]}" \
     --no-zagd --no-analyze --no-foreground-cache -o "$tmpdir/numeric-time"
 if [ "$host_system" = Darwin ]; then
     file "$tmpdir/numeric-time" | grep -q 'Mach-O 64-bit executable arm64'
@@ -126,9 +126,9 @@ fi
 echo "  ok  int/float builtin rounding and truncation; boot-relative monotonic progression"
 
 # Public declarations must still enforce their arity before an artifact exists.
-printf '@import("%s/std/rt.zag") fn main() i32 { return _zag_memcmp(null as *i8, null as *i8); }\n' \
-    "$repo_root" >"$tmpdir/bad-arity.zag"
-if "$test_compiler" "$tmpdir/bad-arity.zag" "${target_args[@]}" \
+printf '@import("%s/std/rt.syl") fn main() i32 { return _zag_memcmp(null as *i8, null as *i8); }\n' \
+    "$repo_root" >"$tmpdir/bad-arity.syl"
+if "$test_compiler" "$tmpdir/bad-arity.syl" "${target_args[@]}" \
     --no-zagd --no-analyze --no-foreground-cache -o "$tmpdir/bad-arity" \
     >"$tmpdir/bad-arity.log" 2>&1; then
     echo "XX  malformed public runtime call compiled" >&2
@@ -142,8 +142,8 @@ if ! grep -Eq 'expects three arguments|expects 3 arguments|argument' "$tmpdir/ba
 fi
 echo "  ok  malformed public runtime call rejects without an artifact"
 
-printf '%s\n' 'fn main() i32 { return @floatToInt(1.0, 2.0); }' >"$tmpdir/bad-conversion.zag"
-if "$test_compiler" "$tmpdir/bad-conversion.zag" "${target_args[@]}" \
+printf '%s\n' 'fn main() i32 { return @floatToInt(1.0, 2.0); }' >"$tmpdir/bad-conversion.syl"
+if "$test_compiler" "$tmpdir/bad-conversion.syl" "${target_args[@]}" \
     --no-zagd --no-analyze --no-foreground-cache -o "$tmpdir/bad-conversion" \
     >"$tmpdir/bad-conversion.log" 2>&1; then
     echo "XX  malformed conversion builtin compiled" >&2

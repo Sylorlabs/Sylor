@@ -53,12 +53,12 @@ if [ -z "$compiler" ]; then
         echo 'ARM64 allocator reuse: set ZNC or ZAG_ARM64_ALLOCATOR_SEED' >&2
         exit 2
     fi
-    "$seed" selfhost/native/znc.zag "${compiler_target_args[@]}" \
+    "$seed" selfhost/native/znc.syl "${compiler_target_args[@]}" \
         --no-zagd --no-analyze --no-foreground-cache -o "$work/znc-isolated"
     compiler=$work/znc-isolated
 fi
 
-"$compiler" tests/arm64_allocator_reuse.zag "${target_args[@]}" \
+"$compiler" tests/arm64_allocator_reuse.syl "${target_args[@]}" \
     --no-zagd --no-analyze --no-foreground-cache -o "$work/allocator-reuse"
 
 if [ "$host_system" = Darwin ]; then

@@ -32,13 +32,13 @@ mkdir -p "$project"
 printf '%s\n' \
     'name = "linux-concurrency-services"' \
     'version = "0"' \
-    'edition = "2027"' >"$project/zag.mod"
+    'edition = "2027"' >"$project/sylor.mod"
 
 build() {
     local source=$1
     local output=$2
-    cp "$source" "$project/main.zag"
-    (cd "$project" && "$compiler" main.zag \
+    cp "$source" "$project/main.syl"
+    (cd "$project" && "$compiler" main.syl \
         --safety=checked --analyze-strict --no-zagd --no-foreground-cache \
         -o "$output") >"$output.build.log" 2>&1
     test -x "$output"
@@ -63,14 +63,14 @@ assert_static_x86_64() {
     fi
 }
 
-build "$root/tests/linux_epoll_channel.zag" "$tmp/contracts"
+build "$root/tests/linux_epoll_channel.syl" "$tmp/contracts"
 assert_static_x86_64 "$tmp/contracts"
 timeout 10 "$tmp/contracts" >"$tmp/contracts.out" 2>"$tmp/contracts.err"
 test ! -s "$tmp/contracts.out"
 test ! -s "$tmp/contracts.err"
 pass=$((pass + 1))
 
-build "$root/tests/linux_epoll_channel.zag" "$tmp/contracts-second"
+build "$root/tests/linux_epoll_channel.syl" "$tmp/contracts-second"
 assert_static_x86_64 "$tmp/contracts-second"
 cmp -s "$tmp/contracts" "$tmp/contracts-second"
 timeout 10 "$tmp/contracts-second" \
@@ -79,7 +79,7 @@ test ! -s "$tmp/contracts-second.out"
 test ! -s "$tmp/contracts-second.err"
 pass=$((pass + 1))
 
-build "$root/tests/reference_apps/async_worker/main.zag" "$tmp/worker"
+build "$root/tests/reference_apps/async_worker/main.syl" "$tmp/worker"
 assert_static_x86_64 "$tmp/worker"
 timeout 10 "$tmp/worker" >"$tmp/worker.out" 2>"$tmp/worker.err"
 printf '%s\n' 'async-worker jobs=8 result_sum=212' >"$tmp/expected.out"
@@ -87,7 +87,7 @@ cmp -s "$tmp/expected.out" "$tmp/worker.out"
 test ! -s "$tmp/worker.err"
 pass=$((pass + 1))
 
-build "$root/tests/reference_apps/async_worker/main.zag" "$tmp/worker-second"
+build "$root/tests/reference_apps/async_worker/main.syl" "$tmp/worker-second"
 assert_static_x86_64 "$tmp/worker-second"
 cmp -s "$tmp/worker" "$tmp/worker-second"
 timeout 10 "$tmp/worker-second" \

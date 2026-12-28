@@ -10,7 +10,7 @@ case "$compiler" in
 esac
 tmp=$(mktemp -d /tmp/zag-reference-tls-http.XXXXXX)
 trap 'rm -rf "$tmp"' EXIT
-source_file="$root/tests/reference_apps/tls_http_service/main.zag"
+source_file="$root/tests/reference_apps/tls_http_service/main.syl"
 pass=0
 expected_pass=11
 

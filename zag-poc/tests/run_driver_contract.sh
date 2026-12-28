@@ -9,12 +9,12 @@ trap 'rm -rf "$tmp"' EXIT
 
 make_case() {
   mkdir -p "$tmp/$1"
-  printf 'name = "%s"\nversion = "0"\nedition = "2027"\n' "$1" >"$tmp/$1/zag.mod"
+  printf 'name = "%s"\nversion = "0"\nedition = "2027"\n' "$1" >"$tmp/$1/sylor.mod"
 }
 
 compile_positive() {
   make_case positive
-  cat >"$tmp/positive/main.zag" <<'EOF'
+  cat >"$tmp/positive/main.syl" <<'EOF'
 @import("std:driver") as driver
 @import("std:driver_emulator") as emulator
 @import("std:driver_linux") as linux
@@ -167,7 +167,7 @@ fn main() i32 {
     return 0;
 }
 EOF
-  if (cd "$tmp/positive" && "$ZNC" main.zag -o out --safety=checked --no-zagd) >"$tmp/positive.log" 2>&1 && [ -x "$tmp/positive/out" ]; then
+  if (cd "$tmp/positive" && "$ZNC" main.syl -o out --safety=checked --no-zagd) >"$tmp/positive.log" 2>&1 && [ -x "$tmp/positive/out" ]; then
     set +e
     "$tmp/positive/out"
     rc=$?
@@ -177,7 +177,7 @@ EOF
       sed -n '1,80p' "$tmp/positive.log"
       exit 1
     fi
-    echo '  ok  one pure-Zag core imports driver, emulator, and Linux metadata contracts'
+    echo '  ok  one pure-Sylor core imports driver, emulator, and Linux metadata contracts'
   else
     echo '  XX  shared driver core did not compile'
     sed -n '1,120p' "$tmp/positive.log"
@@ -189,8 +189,8 @@ expect_reject() {
   name=$1
   source=$2
   make_case "$name"
-  printf '%s\n' "$source" >"$tmp/$name/main.zag"
-  if (cd "$tmp/$name" && "$ZNC" main.zag -o out --safety=checked --no-zagd) >"$tmp/$name.log" 2>&1; then
+  printf '%s\n' "$source" >"$tmp/$name/main.syl"
+  if (cd "$tmp/$name" && "$ZNC" main.syl -o out --safety=checked --no-zagd) >"$tmp/$name.log" 2>&1; then
     echo "  XX  $name was accepted"
     exit 1
   fi

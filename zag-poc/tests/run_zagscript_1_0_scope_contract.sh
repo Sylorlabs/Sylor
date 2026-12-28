@@ -19,4 +19,4 @@ trap 'rm -f "$tmp"' EXIT
 bash tests/generate_zagscript_1_0_matrix.sh > "$tmp"
 diff -u docs/ZAGSCRIPT_1_0_CAPABILITIES.generated.md "$tmp"
 
-echo 'ZagScript 1.0 support boundary: PASS'
+echo 'SylorScript 1.0 support boundary: PASS'

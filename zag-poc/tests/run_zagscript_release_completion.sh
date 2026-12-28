@@ -23,4 +23,4 @@ while IFS=$'\t' read -r area capability status evidence; do
     esac
 done < <(tail -n +2 "$matrix")
 
-echo "ZagScript 1.0 release completion: PASS rows=$rows supported=$supported partial=$partial unavailable=$unavailable"
+echo "SylorScript 1.0 release completion: PASS rows=$rows supported=$supported partial=$partial unavailable=$unavailable"

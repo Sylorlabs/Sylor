@@ -1,9 +1,9 @@
 # Declared local package imports
 
-Zag supports a bounded local package alias for sibling or vendored source. This
+Sylor supports a bounded local package alias for sibling or vendored source. This
 is a source-resolution contract, not a package registry.
 
-Declare the dependency in the consuming project's nearest `zag.mod`. Relative
+Declare the dependency in the consuming project's nearest `sylor.mod`. Relative
 paths are interpreted from that manifest, not from the compiler's working
 directory:
 
@@ -16,25 +16,25 @@ edition = "2026"
 zagkit = { path = "../zagkit" }
 ```
 
-Import an explicit Zag module beneath that declared root:
+Import an explicit Sylor module beneath that declared root:
 
 ```zag
-@import("pkg:zagkit/src/zagkit.zag") as zagkit
+@import("pkg:zagkit/src/zagkit.syl") as zagkit
 ```
 
 Build normally, from the project or with an absolute source path:
 
 ```sh
-znc src/main.zag -o app
+znc src/main.syl -o app
 ```
 
 The resolver starts at the importing file's directory and selects the nearest
-ancestor `zag.mod`. It then:
+ancestor `sylor.mod`. It then:
 
 1. finds exactly one matching key in `[deps]`;
 2. resolves its `path` relative to that manifest;
 3. appends the explicit module path from the `pkg:` import; and
-4. requires the resulting `.zag` file to exist before parsing it.
+4. requires the resulting `.syl` file to exist before parsing it.
 
 Modules inside the dependency keep using ordinary source-relative imports.
 Their own `pkg:` imports resolve from their nearest manifest, which provides a
@@ -47,7 +47,7 @@ entry, and module paths containing `.` or `..` segments. Dependency roots must
 be bounded relative paths using `/`; absolute, home-expanded, backslash, colon,
 URL, and scp-like forms are rejected. Parent segments remain valid in dependency
 roots so sibling declarations such as `../zagkit` work. Package names and module
-paths are bounded, and module paths must name a `.zag` file. The manifest reader
+paths are bounded, and module paths must name a `.syl` file. The manifest reader
 validates the relevant local-dependency subset; it is not a general TOML
 validator for unrelated project metadata.
 
@@ -71,20 +71,20 @@ offline locking:
 zagkit = { path = "vendor/zagkit", mode = "vendor" }
 ```
 
-Vendor mode requires `zag.lock` beside that `zag.mod`. Its first version is a
+Vendor mode requires `sylor.lock` beside that `sylor.mod`. Its first version is a
 small, canonical, module-granular format. The separators on `entry=` lines are
 literal tabs and the file ends in one LF:
 
 ```text
 format=zag-local-lock-v1
-entry=zagkit<TAB>vendor/zagkit<TAB>src/zagkit.zag<TAB>FIRST,SECOND,BYTES
+entry=zagkit<TAB>vendor/zagkit<TAB>src/zagkit.syl<TAB>FIRST,SECOND,BYTES
 ```
 
 Create the first lock from the explicit package graph with the foreground
 compiler:
 
 ```sh
-znc package lock src/main.zag
+znc package lock src/main.syl
 ```
 
 The generator is create-only and refuses to replace an existing lock. It scans
@@ -92,7 +92,7 @@ all explicit `pkg:` imports reached from the source, requires each matching
 dependency to use `mode = "vendor"`, reads the exact module bytes, and emits
 the canonical sorted entries below the `format=zag-local-lock-v1` header. Use
 `--output` to choose a new destination. It does not infer ordinary
-source-relative imports, lock non-Zag assets, solve versions, or contact a
+source-relative imports, lock non-Sylor assets, solve versions, or contact a
 registry; those remain outside this bounded generator contract.
 
 Entries are strictly bytewise sorted by alias, root, then module. Blank,
@@ -101,7 +101,7 @@ decimal, and root-mismatch entries fail closed. A canonical comment line starts
 with exactly `# `, contains only printable ASCII after that prefix, and is
 ignored for entry ordering while remaining part of the lock's raw provenance
 identity. Every entry must name exactly one `mode = "vendor"` dependency, use
-that dependency's exact declared root, name an existing traversal-free `.zag`
+that dependency's exact declared root, name an existing traversal-free `.syl`
 module, and checksum at most 8 MiB of raw module bytes. A lock is bounded to 256
 entries and 64 MiB of checked raw bytes in total. The imported `pkg:`
 alias/root/module tuple must have exactly one entry. All entries are rechecked
@@ -122,14 +122,14 @@ is `0`; other values have no leading zero). For example, a portable local
 calculation is:
 
 ```sh
-od -An -tu1 -v vendor/zagkit/src/zagkit.zag |
+od -An -tu1 -v vendor/zagkit/src/zagkit.syl |
 awk 'BEGIN{a=216613626;b=131542391;n=0}
 {for(i=1;i<=NF;i++){a=(a*257+$i+1)%1000000007;b=(b*263+$i+1)%1000000009;n++}}
 END{printf "%.0f,%.0f,%d\n",a,b,n}'
 ```
 
-The resolver reads each successful import's `zag.mod` once and, in vendor mode,
-its `zag.lock` once. Those exact buffers remain owned by the resolution until
+The resolver reads each successful import's `sylor.mod` once and, in vendor mode,
+its `sylor.lock` once. Those exact buffers remain owned by the resolution until
 the parser transfers them into the compilation unit. Multiple `pkg:` imports
 through the same file deduplicate only when their snapshots are byte-identical;
 a differing same-path snapshot fails instead of silently selecting one. The
@@ -161,7 +161,7 @@ external input. Invocation from the project or its parent therefore produces
 the same record, and a self-contained vendored project retains the same
 semantic/cache graph identity at an unrelated checkout path. The daemon seeds
 in-project manifest/lock inputs into its project snapshot and observes
-in-project `zag.mod`/`zag.lock` events. Safe canonical external package/module
+in-project `sylor.mod`/`sylor.lock` events. Safe canonical external package/module
 nodes are revalidated directly but are not persisted in the project-relative
 watcher index; their graph names intentionally remain location-bound, and
 external sibling changes still rely on the next foreground compile or semantic
@@ -184,13 +184,13 @@ Set `ZNC` to the current compiler executable. `znc` is the supported name;
 `zagc` is retired, with no new compatibility alias.
 
 ```sh
-"$ZNC" --emit-closure src/main.zag --output source-closure.manifest
-"$ZNC" emit-closure src/main.zag
+"$ZNC" --emit-closure src/main.syl --output source-closure.manifest
+"$ZNC" emit-closure src/main.syl
 ```
 
 The first form requires a new output path; `-o` also works. Without an output
 option, closure text goes to stdout. Source-first spelling (`"$ZNC"
-src/main.zag --emit-closure`) is also accepted. Parsing and closure validation
+src/main.syl --emit-closure`) is also accepted. Parsing and closure validation
 finish before the compiler publishes closure bytes. Shell redirection has its
 own create/truncate behavior; use `--output` for compiler-enforced create-only
 publication.
@@ -222,7 +222,7 @@ selected by an explicit source import. Supplemental manifest snapshots must
 agree with any same-path parser-retained bytes. Every manifest has a `pin`
 record, including an empty pin when optional toolchain identity is absent. A
 standalone source does not require a manifest. An embedded asset merely named
-`zag.mod` is not automatically treated as package metadata.
+`sylor.mod` is not automatically treated as package metadata.
 
 Paths are absolute and lexically normalized. Equivalent relative/absolute
 entry spellings agree when they resolve to the same inputs; moving a checkout
@@ -236,7 +236,7 @@ Bounds include 64 MiB per input, 256 MiB of recorded input bytes, 8,192 inputs,
 65,536 collected records, source depth below 256, and the manifest walk's
 256-manifest limit.
 
-The reusable APIs in `selfhost/source_closure.zag` are
+The reusable APIs in `selfhost/source_closure.syl` are
 `source_closure_from_unit(path, cwd, unit)` and
 `source_closure_from_unit_pinned(path, cwd, unit, expected_compiler_pin)`.
 They borrow the compilation unit and require its absolute resolver CWD;
@@ -283,7 +283,7 @@ explicit vendored `pkg:` modules, while preserving unlocked sibling development
 imports. The create-only `package lock` generator is bounded as described above;
 there is no general lock-update or version-solving workflow. It does not
 recursively require every ordinary source-relative import beneath a vendor root
-to appear in the lock, snapshot unreferenced non-Zag assets, resolve versions,
+to appear in the lock, snapshot unreferenced non-Sylor assets, resolve versions,
 identify revisions, verify package signatures, fetch source, speak a registry
 protocol, or contain symlinks. This is a truthful offline/vendor reproducibility
 slice, not the complete package capability or a supply-chain authenticity system.

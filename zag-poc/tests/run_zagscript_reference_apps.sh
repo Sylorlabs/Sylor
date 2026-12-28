@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Frozen ZagScript 1.0 Linux x86-64 native reference-application suite.
+# Frozen SylorScript 1.0 Linux x86-64 native reference-application suite.
 # This is application-row evidence only; it is not a matrix, release, or master
 # gate and does not broaden any component gate's documented support boundary.
 set -uo pipefail
@@ -42,7 +42,7 @@ logs=$(mktemp -d "${TMPDIR:-/tmp}/zag-reference-apps.XXXXXX")
 trap 'rm -rf "$logs"' EXIT
 
 # A compiler built outside the checkout has no way to discover the source-only
-# Script prelude modules (`selfhost/std/script_*.zag`) from its executable
+# Script prelude modules (`selfhost/std/script_*.syl`) from its executable
 # directory.  Stage a read-only layout beside such a compiler so relocated
 # temporary/fixpoint products exercise the same resolver contract as the
 # checked-in and installed layouts.  This does not alter the compiler image or
@@ -50,9 +50,9 @@ trap 'rm -rf "$logs"' EXIT
 # `std:script_*` resolution.
 compiler_dir=$(cd "$(dirname "$compiler")" && pwd)
 compiler_dir_name=${compiler_dir##*/}
-if [[ ! -f $compiler_dir/selfhost/std/script_io.zag &&
-      ! -f $compiler_dir/std/script_io.zag &&
-      ! -f $compiler_dir/../lib/zag/std/script_io.zag &&
+if [[ ! -f $compiler_dir/selfhost/std/script_io.syl &&
+      ! -f $compiler_dir/std/script_io.syl &&
+      ! -f $compiler_dir/../lib/zag/std/script_io.syl &&
       $compiler_dir_name != bin ]]; then
     compiler_stage="$logs/compiler-layout"
     mkdir -p "$compiler_stage"
@@ -179,7 +179,7 @@ run_member 'WebSocket service' bash "$root/tests/run_reference_websocket_service
 run_member 'SQLite-backed HTTP service' bash "$root/tests/run_reference_sqlite_http_service.sh"
 run_member 'async worker' bash "$root/tests/run_linux_concurrency_services.sh"
 run_member 'dynamic plugin' bash "$root/tests/run_reference_dynamic_plugin.sh"
-run_member 'pinned Zagkit contract fixture' \
+run_member 'pinned Kintsura contract fixture' \
     bash "$root/tests/run_reference_zagkit_contract.sh"
 
 printf 'zagscript-reference-apps pass=%d fail=%d\n' "$pass" "$fail"

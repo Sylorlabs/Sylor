@@ -32,21 +32,21 @@ check_path() {
     fi
 }
 
-check_path "direct transitive chain" examples/audio_render_bad.zag \
+check_path "direct transitive chain" examples/audio_render_bad.syl \
     "renderBlock -> gain -> reverbScratch -> zalloc() [Alloc]"
-check_path "generic callback binding" examples/process_poly_bad.zag \
+check_path "generic callback binding" examples/process_poly_bad.syl \
     "renderBad -> processBlock -> op (callback=fancyOp) -> fancyOp -> zalloc() [Alloc]"
-check_path "closure effect-variable binding" tests/effect_witness/v2_closure/main.zag \
+check_path "closure effect-variable binding" tests/effect_witness/v2_closure/main.syl \
     "closureCaller -> applyTwice -> op (callback=closure@6) -> closure@6 -> zalloc() [Alloc]"
-check_path "closure terminal" tests/effect_witness/v2_closure/main.zag \
+check_path "closure terminal" tests/effect_witness/v2_closure/main.syl \
     "-> closure@6 -> zalloc() [Alloc]"
-check_path "imported source identity" tests/effect_witness/import_main.zag \
-    "importedScratch [tests/effect_witness/import_alloc.zag:1] -> zalloc() [Alloc]"
-check_path "recursive graph terminates with source" tests/effect_witness/recursive.zag \
+check_path "imported source identity" tests/effect_witness/import_main.syl \
+    "importedScratch [tests/effect_witness/import_alloc.syl:1] -> zalloc() [Alloc]"
+check_path "recursive graph terminates with source" tests/effect_witness/recursive.syl \
     "recursiveCaller -> cycleA -> cycleB -> zalloc() [Alloc]"
-check_path "all violated effects render allocation" tests/effect_witness/multiple.zag \
+check_path "all violated effects render allocation" tests/effect_witness/multiple.syl \
     "effect path [Alloc]: multipleSources -> zalloc() [Alloc]"
-check_path "all violated effects render IO" tests/effect_witness/multiple.zag \
+check_path "all violated effects render IO" tests/effect_witness/multiple.syl \
     "effect path [IO]: multipleSources -> print_str() [IO]"
 
 echo "════ effect-witness pass=$pass fail=$fail ════"

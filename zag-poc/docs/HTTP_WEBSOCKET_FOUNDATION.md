@@ -1,19 +1,19 @@
 # HTTP/1.1 and WebSocket foundation
 
-Zag's native Linux x86-64 and Apple Silicon macOS runtimes include a bounded
+Sylor's native Linux x86-64 and Apple Silicon macOS runtimes include a bounded
 synchronous wire and loopback foundation for HTTP/1.1 and RFC 6455 WebSocket
 services:
 
-- `std/http1.zag` encodes and parses one complete request or response with
+- `std/http1.syl` encodes and parses one complete request or response with
   caller-visible limits for message, method, path, headers, and body. It
   requires strict CRLF, origin-form request paths, one non-empty `Host` request
   header, and exact `Content-Length` framing. Parsed field slices borrow the
   input; the header-view table has explicit move/close ownership.
-- `std/http1_service.zag` receives one TCP message through
-  `std/net_ipv4.zag`. Its correctness-oriented adapter reads one byte per
+- `std/http1_service.syl` receives one TCP message through
+  `std/net_ipv4.syl`. Its correctness-oriented adapter reads one byte per
   bounded exact-read call so it cannot consume a following message. It is
   evidence for a safe stream boundary, not a throughput design.
-- `std/websocket.zag` implements SHA-1 and canonical base64 in Zag, validates
+- `std/websocket.syl` implements SHA-1 and canonical base64 in Sylor, validates
   the RFC 6455 opening handshake, and encodes/parses complete text, binary,
   ping, pong, and close frames. Client frames are always masked; server frames
   are never masked. RSV bits, continuations/fragmentation, non-minimal lengths,

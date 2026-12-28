@@ -10,7 +10,7 @@ ok() { echo "  ok  $1"; pass=$((pass + 1)); }
 bad() { echo "  XX  $1"; fail=$((fail + 1)); }
 
 if [ -f docs/V2_FINAL_VERIFICATION.md ] && \
-   rg -q 'Do not release Zag v2' docs/V2_FINAL_VERIFICATION.md; then
+   rg -q 'Do not release Sylor v2' docs/V2_FINAL_VERIFICATION.md; then
   ok "v2 verification matrix is present and fail-closed"
 else
   bad "v2 verification matrix is missing or release-positive"
@@ -107,9 +107,9 @@ fi
 if rg -q 'allowlist is .*`env`' docs/ZAGSCRIPT_SEMANTICS.md && \
    rg -q '`args\(\)` materializes a typed `ScriptList\[\[\]u8\]`' docs/ZAGSCRIPT_SEMANTICS.md && \
    ! rg -q 'materialized argument collection.*remain[s]? candidate' docs/ZAGSCRIPT_SEMANTICS.md; then
-  ok "Zag Script prelude documentation matches implemented env and args bindings"
+  ok "Sylor Script prelude documentation matches implemented env and args bindings"
 else
-  bad "Zag Script prelude documentation is stale or contradicts env and args implementation"
+  bad "Sylor Script prelude documentation is stale or contradicts env and args implementation"
 fi
 
 if [ -x tests/run_i686_release_gate.sh ] && \

@@ -46,7 +46,7 @@ And `avx`/`avx2`/`avx512` carry the runtime profile's value of `2` rather than
 `1`: both values select the vector rung (`znc_vectorize_target` tests `>= 1`),
 but only `1` enables the bounded scalar `i32x4` path in `cg_allow_avx2`. A
 declared level therefore widens the VECTOR pipeline and nothing else, and
-`x86_cpu_profile_test.zag` pins both halves of that.
+`x86_cpu_profile_test.syl` pins both halves of that.
 
 Native resolution executes CPUID directly. AVX usability requires the CPU AVX
 bit, OSXSAVE, and XGETBV confirmation that XCR0 enables both XMM and YMM state;
@@ -155,7 +155,7 @@ sequential struct containing every supported scalar category.
 
 The subset also covers basic local scalar structs, signed i32 output, scalar
 `!i32`, ELF32 symbols/debug-line metadata, relocatable objects, deterministic
-archives, and pure-Zag multi-object/archive linking with local, strong, then
+archives, and pure-Sylor multi-object/archive linking with local, strong, then
 weak-symbol resolution plus `R_386_32` and `R_386_PC32`.
 Compiler-produced objects can define/export supported `pub` functions and
 reference supported external functions through `R_386_PC32`; the focused test
@@ -163,7 +163,7 @@ suite links two such objects and executes the result. `SHN_ABS` symbols use
 their absolute values for both supported relocation formulas. Malformed symbol
 section indices, section-escaping symbol values/sizes, and unknown relocation
 kinds reject during input preflight.
-The pure-Zag linker emits page-separated RX text and RW data load segments.
+The pure-Sylor linker emits page-separated RX text and RW data load segments.
 It supports bounded `SHN_COMMON` declarations with global or weak binding:
 their power-of-two `st_value` alignment is capped at 4096 bytes, their nonzero
 `st_size` allocation is capped by the 64 MiB image limit, and same-name included

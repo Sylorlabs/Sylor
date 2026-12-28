@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Native macOS launchd adapter for the advisory Zag planner.
+# Native macOS launchd adapter for the advisory Sylor planner.
 set -euo pipefail
 
 usage() {
-    echo "usage: zagd-launchd-service.sh {install|restart|shutdown|uninstall|status} <root-source.zag> [light|adaptive|deep]" >&2
+    echo "usage: zagd-launchd-service.sh {install|restart|shutdown|uninstall|status} <root-source.syl> [light|adaptive|deep]" >&2
     exit 2
 }
 
@@ -19,7 +19,7 @@ source_path="$source_dir/$(basename "$source_arg")"
 test -f "$source_path" || { echo "zagd launchd: root source must be a regular file" >&2; exit 2; }
 
 root=$source_dir
-while [[ "$root" != / && ! -d "$root/.git" && ! -f "$root/zag.mod" ]]; do root=$(dirname "$root"); done
+while [[ "$root" != / && ! -d "$root/.git" && ! -f "$root/sylor.mod" ]]; do root=$(dirname "$root"); done
 [[ "$root" != / ]] || root=$source_dir
 
 script_dir=$(cd "$(dirname "$0")" && pwd)
@@ -44,9 +44,9 @@ xml_escape() {
 xml() { printf '%s' "$1" | xml_escape; }
 uid=$(id -u)
 safe=$(printf '%s' "$root" | shasum -a 256 | cut -c1-16)
-label="dev.zag.zagd.$safe"
+label="dev.syl.zagd.$safe"
 plist_dir="$HOME/Library/LaunchAgents"
-log_dir="$HOME/Library/Logs/Zag"
+log_dir="$HOME/Library/Logs/Sylor"
 plist="$plist_dir/$label.plist"
 domain="gui/$uid"
 

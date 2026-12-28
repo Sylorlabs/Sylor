@@ -34,13 +34,13 @@ record() {
 }
 
 record 'public HTTP/1.1 codec type-checks' \
-    zag_run_bounded 180 "$compiler" check "$root/std/http1.zag" \
+    zag_run_bounded 180 "$compiler" check "$root/std/http1.syl" \
         --no-zagd --no-analyze --no-foreground-cache
 record 'public WebSocket codec type-checks' \
-    zag_run_bounded 180 "$compiler" check "$root/std/websocket.zag" \
+    zag_run_bounded 180 "$compiler" check "$root/std/websocket.syl" \
         --no-zagd --no-analyze --no-foreground-cache
 record 'public DNS codec type-checks' \
-    zag_run_bounded 180 "$compiler" check "$root/std/dns_ipv4.zag" \
+    zag_run_bounded 180 "$compiler" check "$root/std/dns_ipv4.syl" \
         --no-zagd --no-analyze --no-foreground-cache
 
 run_wire_probe() {
@@ -55,18 +55,18 @@ run_wire_probe() {
     fi
 }
 
-run_wire_probe "$root/tests/http1_wire.zag" "$tmp/http1-wire" \
+run_wire_probe "$root/tests/http1_wire.syl" "$tmp/http1-wire" \
     'HTTP/1.1 strict wire corpus'
-run_wire_probe "$root/tests/websocket_wire.zag" "$tmp/websocket-wire" \
+run_wire_probe "$root/tests/websocket_wire.syl" "$tmp/websocket-wire" \
     'WebSocket handshake/frame corpus'
-run_wire_probe "$root/tests/dns_ipv4_wire.zag" "$tmp/dns-ipv4-wire" \
+run_wire_probe "$root/tests/dns_ipv4_wire.syl" "$tmp/dns-ipv4-wire" \
     'bounded DNS A wire corpus'
 
 # The same WebSocket graph once passed with a relative root but crashed with
 # its absolute spelling: different allocation traffic exposed a stale large
 # allocation tombstone inside a reused small arena. Both invocations must
 # compile and execute; neither spelling is an acceptable workaround.
-if (cd "$root" && zag_run_bounded 240 "$compiler" tests/websocket_wire.zag \
+if (cd "$root" && zag_run_bounded 240 "$compiler" tests/websocket_wire.syl \
     -o "$tmp/websocket-relative" --no-zagd --no-analyze --no-foreground-cache); then
     record 'relative-root WebSocket corpus is a native executable' \
         zag_assert_native_executable "$tmp/websocket-relative"

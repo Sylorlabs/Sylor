@@ -6,12 +6,12 @@ tmp=$(mktemp -d /tmp/zagd-service.XXXXXX)
 trap 'rm -rf "$tmp"' EXIT
 mkdir -p "$tmp/bin" "$tmp/project with spaces;dollar\$"
 project="$tmp/project with spaces;dollar\$"
-cat >"$project/zag.mod" <<'EOF'
+cat >"$project/sylor.mod" <<'EOF'
 name = "service-fixture-root"
 version = "0"
 edition = "2026"
 EOF
-cat >"$project/main.zag" <<'EOF'
+cat >"$project/main.syl" <<'EOF'
 fn main() i32 { return 0; }
 EOF
 cat >"$project/.zagd.conf" <<'EOF'
@@ -49,7 +49,7 @@ export HANDOFF_LOG="$tmp/handoff.log"
 export ZAGD_ARGV_LOG="$tmp/zagd.argv"
 export PROJECT_LOCK="$project/.zagd.lock"
 
-XDG_CONFIG_HOME="$tmp/config" PATH="$tmp/bin:$PATH" tools/zagd-user-service.sh install "$project/main.zag" light >/dev/null
+XDG_CONFIG_HOME="$tmp/config" PATH="$tmp/bin:$PATH" tools/zagd-user-service.sh install "$project/main.syl" light >/dev/null
 unit=$(find "$tmp/config/systemd/user" -type f -name 'zagd-*.service')
 grep -q '^Type=simple$' "$unit"
 grep -q '^Restart=always$' "$unit"
@@ -79,11 +79,11 @@ grep -q '^--user daemon-reload$' "$tmp/systemctl.log"
 grep -q '^--user stop zagd-.* --no-block$' "$tmp/systemctl.log"
 grep -q '^--user enable --now zagd-' "$tmp/systemctl.log"
 
-# A nested source must use the same nearest-zag.mod project root as `znc`, even
+# A nested source must use the same nearest-sylor.mod project root as `znc`, even
 # when an unrelated parent-tree VCS marker exists.
 mkdir -p "$tmp/.git" "$tmp/parent-project/sub/child"
 printf 'name = "parent-project"\nversion = "0"\nedition = "2026"\n' \
-    >"$tmp/parent-project/zag.mod"
+    >"$tmp/parent-project/sylor.mod"
 cat >"$tmp/parent-project/.zagd.conf" <<'EOF'
 max_memory_bytes=134217728
 mode=adaptive
@@ -91,16 +91,16 @@ stability_window_ms=125
 max_cache_bytes=1048576
 notifications=advisory
 EOF
-cat >"$tmp/parent-project/sub/child/main.zag" <<'EOF'
+cat >"$tmp/parent-project/sub/child/main.syl" <<'EOF'
 fn main() i32 { return 0; }
 EOF
-XDG_CONFIG_HOME="$tmp/config-parent" PATH="$tmp/bin:$PATH" tools/zagd-user-service.sh install "$tmp/parent-project/sub/child/main.zag" light >/dev/null
+XDG_CONFIG_HOME="$tmp/config-parent" PATH="$tmp/bin:$PATH" tools/zagd-user-service.sh install "$tmp/parent-project/sub/child/main.syl" light >/dev/null
 parent_unit=$(find "$tmp/config-parent/systemd/user" -type f -name 'zagd-*.service')
 grep -q '^MemoryMax=134217728$' "$parent_unit"
 
 # Reinstalling is an idempotent policy refresh: it rewrites the same private
 # unit and asks systemd to enable/start it, without creating another unit.
-XDG_CONFIG_HOME="$tmp/config" PATH="$tmp/bin:$PATH" tools/zagd-user-service.sh install "$project/main.zag" light >/dev/null
+XDG_CONFIG_HOME="$tmp/config" PATH="$tmp/bin:$PATH" tools/zagd-user-service.sh install "$project/main.syl" light >/dev/null
 test "$(find "$tmp/config/systemd/user" -type f -name 'zagd-*.service' | wc -l)" -eq 1
 
 # A foreground compiler may have auto-started a project singleton immediately
@@ -206,18 +206,18 @@ printf 'supervised\n' >"$root/.zagd.lock"
 exit 0
 EOF
 chmod +x "$fixture_repo/zagd"
-cat >"$default_project/main.zag" <<'EOF'
+cat >"$default_project/main.syl" <<'EOF'
 fn main() i32 { return 0; }
 EOF
-cat >"$default_project/zag.mod" <<'EOF'
+cat >"$default_project/sylor.mod" <<'EOF'
 name = "service-fixture-default"
 version = "0"
 edition = "2026"
 EOF
-cat >"$collision_project/main.zag" <<'EOF'
+cat >"$collision_project/main.syl" <<'EOF'
 fn main() i32 { return 0; }
 EOF
-cat >"$collision_project/zag.mod" <<'EOF'
+cat >"$collision_project/sylor.mod" <<'EOF'
 name = "service-fixture-collision"
 version = "0"
 edition = "2026"
@@ -298,9 +298,9 @@ assert_exact_file() {
 : >"$HANDOFF_LOG"
 XDG_CONFIG_HOME="$tmp/default-config" PATH="$tmp/bin:$PATH" \
     "$fixture_repo/tools/zagd-user-service.sh" run \
-    "$default_project/main.zag" adaptive >/dev/null
+    "$default_project/main.syl" adaptive >/dev/null
 write_expected_daemon_argv "$tmp/default.argv.expected" \
-    "$default_project" "$default_project/main.zag" adaptive true simple \
+    "$default_project" "$default_project/main.syl" adaptive true simple \
     automatic review runtime stable generic 75 536870912 2147483648 1 advisory
 assert_exact_file "$tmp/default.argv.expected" "$ZAGD_ARGV_LOG" \
     "default service argv"
@@ -317,9 +317,9 @@ rm -f -- "$default_project/.zagd.lock"
 : >"$HANDOFF_LOG"
 XDG_CONFIG_HOME="$tmp/collision-config" PATH="$tmp/bin:$PATH" \
     "$fixture_repo/tools/zagd-user-service.sh" run \
-    "$collision_project/main.zag" light >/dev/null
+    "$collision_project/main.syl" light >/dev/null
 write_expected_daemon_argv "$tmp/override.argv.expected" \
-    "$collision_project" "$collision_project/main.zag" light false native \
+    "$collision_project" "$collision_project/main.syl" light false native \
     review automatic runtime autonomous native 75 134217728 1048576 1 advisory
 assert_exact_file "$tmp/override.argv.expected" "$ZAGD_ARGV_LOG" \
     "override service argv"
@@ -339,7 +339,7 @@ cp tools/zagd-user-service.sh "$installed_bin/zagd-user-service"
 cp "$fixture_repo/zagd" "$installed_bin/zagd"
 chmod +x "$installed_bin/zagd-user-service" "$installed_bin/zagd"
 XDG_CONFIG_HOME="$tmp/installed-config" PATH="$tmp/bin:$PATH" \
-    "$installed_bin/zagd-user-service" install "$collision_project/main.zag" light >/dev/null
+    "$installed_bin/zagd-user-service" install "$collision_project/main.syl" light >/dev/null
 test "$(find "$tmp/installed-config/systemd/user" -type f -name 'zagd-*.service' | wc -l)" -eq 1
 
 printf 'auto-started\n' >"$collision_project/.zagd.lock"
@@ -347,11 +347,11 @@ export PROJECT_LOCK="$collision_project/.zagd.lock"
 : >"$HANDOFF_LOG"
 : >"$ZAGD_ARGV_LOG"
 XDG_CONFIG_HOME="$tmp/collision-config" PATH="$tmp/bin:$PATH" \
-    "$fixture_repo/tools/zagd-user-service.sh" install "$collision_project/main.zag" light >/dev/null
+    "$fixture_repo/tools/zagd-user-service.sh" install "$collision_project/main.syl" light >/dev/null
 test ! -e "$collision_project/.zagd.lock"
 grep -q '^fake-zagd mode=off lock=present$' "$HANDOFF_LOG"
 write_expected_daemon_argv "$tmp/handoff.argv.expected" \
-    "$collision_project" "$collision_project/main.zag" off false native \
+    "$collision_project" "$collision_project/main.syl" off false native \
     review automatic runtime autonomous native 75 134217728 1048576 1 advisory
 assert_exact_file "$tmp/handoff.argv.expected" "$ZAGD_ARGV_LOG" \
     "singleton handoff argv"
@@ -364,7 +364,7 @@ test "$handoff_line" -lt "$enable_line"
 printf 'racing-auto-start\n' >"$collision_project/.zagd.lock"
 : >"$HANDOFF_LOG"
 XDG_CONFIG_HOME="$tmp/collision-config" PATH="$tmp/bin:$PATH" \
-    "$fixture_repo/tools/zagd-user-service.sh" run "$collision_project/main.zag" light >/dev/null
+    "$fixture_repo/tools/zagd-user-service.sh" run "$collision_project/main.syl" light >/dev/null
 grep -q '^fake-zagd mode=off lock=present$' "$HANDOFF_LOG"
 grep -q '^fake-zagd mode=light lock=absent$' "$HANDOFF_LOG"
 grep -q '^fake-zagd-policy idle_deep=false difficulty=native script_optimization=review regular_optimization=automatic objective=runtime trust_mode=autonomous cpu=native$' "$HANDOFF_LOG"
@@ -374,7 +374,7 @@ grep -q '^fake-zagd-policy idle_deep=false difficulty=native script_optimization
 printf 'uncooperative-owner\n' >"$collision_project/.zagd.lock"
 : >"$HANDOFF_LOG"
 if ZAGD_FAKE_REFUSE_OFF=1 XDG_CONFIG_HOME="$tmp/collision-config" PATH="$tmp/bin:$PATH" \
-    "$fixture_repo/tools/zagd-user-service.sh" reload "$collision_project/main.zag" >/dev/null 2>&1
+    "$fixture_repo/tools/zagd-user-service.sh" reload "$collision_project/main.syl" >/dev/null 2>&1
 then
     echo "service handoff unexpectedly ignored a daemon shutdown failure" >&2
     exit 1
@@ -393,7 +393,7 @@ cat >"$project/.zagd.conf" <<'EOF'
 mode=off
 EOF
 set +e
-XDG_CONFIG_HOME="$tmp/config" PATH="$tmp/bin:$PATH" tools/zagd-user-service.sh run "$project/main.zag" light >/dev/null 2>&1
+XDG_CONFIG_HOME="$tmp/config" PATH="$tmp/bin:$PATH" tools/zagd-user-service.sh run "$project/main.syl" light >/dev/null 2>&1
 off_status=$?
 set -e
 test "$off_status" -eq 75
@@ -404,13 +404,13 @@ cat >"$project/.zagd.conf" <<'EOF'
 max_memory_bytes=268435456
 mode=adaptive
 EOF
-XDG_CONFIG_HOME="$tmp/config" PATH="$tmp/bin:$PATH" tools/zagd-user-service.sh reload "$project/main.zag" >/dev/null
+XDG_CONFIG_HOME="$tmp/config" PATH="$tmp/bin:$PATH" tools/zagd-user-service.sh reload "$project/main.syl" >/dev/null
 grep -q '^# zagd-fallback-mode=light$' "$unit"
 grep -q '^MemoryMax=268435456$' "$unit"
 grep -q '^--user restart zagd-' "$tmp/systemctl.log"
-XDG_CONFIG_HOME="$tmp/config" PATH="$tmp/bin:$PATH" tools/zagd-user-service.sh restart "$project/main.zag" >/dev/null
-XDG_CONFIG_HOME="$tmp/config" PATH="$tmp/bin:$PATH" tools/zagd-user-service.sh status "$project/main.zag" >/dev/null
-XDG_CONFIG_HOME="$tmp/config" PATH="$tmp/bin:$PATH" tools/zagd-user-service.sh shutdown "$project/main.zag" >/dev/null
+XDG_CONFIG_HOME="$tmp/config" PATH="$tmp/bin:$PATH" tools/zagd-user-service.sh restart "$project/main.syl" >/dev/null
+XDG_CONFIG_HOME="$tmp/config" PATH="$tmp/bin:$PATH" tools/zagd-user-service.sh status "$project/main.syl" >/dev/null
+XDG_CONFIG_HOME="$tmp/config" PATH="$tmp/bin:$PATH" tools/zagd-user-service.sh shutdown "$project/main.syl" >/dev/null
 grep -q '^--user status zagd-.* --no-pager$' "$tmp/systemctl.log"
 grep -q '^--user stop zagd-' "$tmp/systemctl.log"
 
@@ -420,9 +420,9 @@ if command -v systemd-analyze >/dev/null 2>&1; then
     systemd-analyze verify "$unit" >/dev/null 2>&1
 fi
 
-XDG_CONFIG_HOME="$tmp/config" PATH="$tmp/bin:$PATH" tools/zagd-user-service.sh uninstall "$project/main.zag" >/dev/null
+XDG_CONFIG_HOME="$tmp/config" PATH="$tmp/bin:$PATH" tools/zagd-user-service.sh uninstall "$project/main.syl" >/dev/null
 test ! -e "$unit"
-if XDG_CONFIG_HOME="$tmp/config" PATH="$tmp/bin:$PATH" tools/zagd-user-service.sh status "$project/main.zag" >/dev/null 2>&1; then
+if XDG_CONFIG_HOME="$tmp/config" PATH="$tmp/bin:$PATH" tools/zagd-user-service.sh status "$project/main.syl" >/dev/null 2>&1; then
     echo "uninstalled service unexpectedly reported status" >&2
     exit 1
 fi
@@ -437,7 +437,7 @@ assert_invalid_service_config() {
     before_calls=$(wc -l <"$SYSTEMCTL_LOG")
     set +e
     XDG_CONFIG_HOME="$tmp/config-invalid" PATH="$tmp/bin:$PATH" \
-        tools/zagd-user-service.sh install "$project/main.zag" adaptive \
+        tools/zagd-user-service.sh install "$project/main.syl" adaptive \
         >"$tmp/invalid.out" 2>&1
     invalid_status=$?
     set -e

@@ -7,9 +7,9 @@ compiler=${ZNC:-$(zag_native_compiler .)}
 tmp=$(mktemp -d /tmp/zag-error-import-dedupe.XXXXXX)
 trap 'rm -rf "$tmp"' EXIT
 
-printf '%s\n' 'name = "error-import-dedupe-test"' 'edition = "2027"' >"$tmp/zag.mod"
+printf '%s\n' 'name = "error-import-dedupe-test"' 'edition = "2027"' >"$tmp/sylor.mod"
 
-cat >"$tmp/same.zag" <<'ZAG'
+cat >"$tmp/same.syl" <<'ZAG'
 error { Same }
 pub fn one() i32 { return 1; }
 pub fn may_fail(fail: bool) !i32 {
@@ -18,9 +18,9 @@ pub fn may_fail(fail: bool) !i32 {
 }
 ZAG
 
-cat >"$tmp/two-aliases.zag" <<'ZAG'
-@import("same.zag") as left
-@import("same.zag") as right
+cat >"$tmp/two-aliases.syl" <<'ZAG'
+@import("same.syl") as left
+@import("same.syl") as right
 fn main() i32 {
     let a: i32 = left.may_fail(false) catch 10;
     let b: i32 = right.may_fail(false) catch 20;
@@ -28,9 +28,9 @@ fn main() i32 {
 }
 ZAG
 
-cat >"$tmp/plain-then-alias.zag" <<'ZAG'
-@import("same.zag")
-@import("same.zag") as again
+cat >"$tmp/plain-then-alias.syl" <<'ZAG'
+@import("same.syl")
+@import("same.syl") as again
 fn main() i32 {
     let a: i32 = may_fail(false) catch 10;
     let b: i32 = again.may_fail(false) catch 20;
@@ -38,9 +38,9 @@ fn main() i32 {
 }
 ZAG
 
-cat >"$tmp/alias-then-plain.zag" <<'ZAG'
-@import("same.zag") as again
-@import("same.zag")
+cat >"$tmp/alias-then-plain.syl" <<'ZAG'
+@import("same.syl") as again
+@import("same.syl")
 fn main() i32 {
     let a: i32 = again.may_fail(false) catch 10;
     let b: i32 = may_fail(false) catch 20;
@@ -49,7 +49,7 @@ fn main() i32 {
 ZAG
 
 for source in two-aliases plain-then-alias alias-then-plain; do
-    "$compiler" "$tmp/$source.zag" -o "$tmp/$source" \
+    "$compiler" "$tmp/$source.syl" -o "$tmp/$source" \
         --no-zagd --no-analyze --no-foreground-cache >"$tmp/$source.out" 2>"$tmp/$source.err" || {
         cat "$tmp/$source.out" >&2
         cat "$tmp/$source.err" >&2
@@ -58,23 +58,23 @@ for source in two-aliases plain-then-alias alias-then-plain; do
     "$tmp/$source"
 done
 
-cat >"$tmp/a.zag" <<'ZAG'
+cat >"$tmp/a.syl" <<'ZAG'
 error { Same }
 pub fn a() i32 { return 1; }
 ZAG
 
-cat >"$tmp/b.zag" <<'ZAG'
+cat >"$tmp/b.syl" <<'ZAG'
 error { Same }
 pub fn b() i32 { return 2; }
 ZAG
 
-cat >"$tmp/distinct.zag" <<'ZAG'
-@import("a.zag") as a
-@import("b.zag") as b
+cat >"$tmp/distinct.syl" <<'ZAG'
+@import("a.syl") as a
+@import("b.syl") as b
 fn main() i32 { return a.a() + b.b() - 3; }
 ZAG
 
-if "$compiler" "$tmp/distinct.zag" -o "$tmp/distinct" \
+if "$compiler" "$tmp/distinct.syl" -o "$tmp/distinct" \
     --no-zagd --no-analyze --no-foreground-cache >"$tmp/distinct.out" 2>"$tmp/distinct.err"; then
     echo "distinct module error sets unexpectedly merged" >&2
     exit 1

@@ -1,4 +1,4 @@
-# Zag Script benchmark protocol
+# Sylor Script benchmark protocol
 
 Run `RUNS=30 benchmarks/run_zagscript.sh` from a clean checkout. Results are
 written beneath `benchmarks/results/`, which is intentionally not source
@@ -20,7 +20,7 @@ Compiler peak RSS uses Linux `/usr/bin/time`'s maximum-resident-set-size witness
 when available. `allocation_count` and `peak_live_allocation` come from
 allocation-free native runtime observers. They count successful logical
 allocation events and peak simultaneously-live payload capacity across the
-native allocator, Zag Script arena suballocations, and supported raw allocation
+native allocator, Sylor Script arena suballocations, and supported raw allocation
 builtins. They exclude allocator metadata, reserved-but-unused arena capacity,
 RSS, and explicit raw `mmap` syscalls; those are separate resource facts, not
 silently encoded as zero. `compile_cold` explicitly bypasses the foreground cache.
@@ -47,7 +47,7 @@ or semantic-only latency.
 `run_pair.sh` compares two already-built programs as separate processes. It
 never links them together and does not use a C ABI, shared library, or foreign
 function call. For a C comparison, build the reference separately and pass its
-standalone executable; that keeps C outside Zag's compiler, runtime, and measured
+standalone executable; that keeps C outside Sylor's compiler, runtime, and measured
 program.
 
 ```sh
@@ -65,7 +65,7 @@ well over 10 ms; the timer includes process startup and captured output. Results
 are published only after the full campaign succeeds; a mismatch or failed run
 does not leave a partial CSV that could be mistaken for a valid result.
 
-The first paired kernel is `cases/loop_chain.zag` and its standalone C reference
+The first paired kernel is `cases/loop_chain.syl` and its standalone C reference
 `cases/loop_chain.c`. It runs a 50-million-step, dependent 24-bit recurrence
 using 32-bit integers, with no memory access; this focuses on scalar arithmetic
 and loop control rather than memory layout or SIMD. The state is masked to
@@ -76,16 +76,16 @@ within the signed 32-bit range. Both programs check the fixed expected value
 From `zag-poc/`, build the pair separately. For Linux x86-64:
 
 ```sh
-./znc benchmarks/cases/loop_chain.zag -o /tmp/zag-loop --cpu native \
+./znc benchmarks/cases/loop_chain.syl -o /tmp/zag-loop --cpu native \
   --no-zagd --no-analyze --no-foreground-cache
 cc -O3 -march=native benchmarks/cases/loop_chain.c -o /tmp/c-loop
 RUNS=30 benchmarks/run_pair.sh /dev/null /tmp/zag-loop /tmp/c-loop \
   benchmarks/results/loop_chain.csv
 ```
 
-On Apple Silicon, add `--target macos-arm64` to the Zag build and use the
+On Apple Silicon, add `--target macos-arm64` to the Sylor build and use the
 host's supported optimized options for its C compiler. Keep the actual compiler
 versions, build commands, and flags with the result. The runner includes
 process startup and captured output, so this workload's long loop is intended
 to dominate those costs. This single kernel is a starting point for measurement,
-not evidence that Zag is faster across programs or workloads.
+not evidence that Sylor is faster across programs or workloads.

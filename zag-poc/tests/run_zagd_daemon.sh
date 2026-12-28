@@ -31,25 +31,25 @@ cleanup() {
 }
 trap cleanup EXIT
 
-"$compiler" tests/zagd_linux_test.zag -o "$tmp/linux-test" --no-analyze >/dev/null
+"$compiler" tests/zagd_linux_test.syl -o "$tmp/linux-test" --no-analyze >/dev/null
 "$tmp/linux-test"
-"$compiler" selfhost/zagd_daemon.zag -o "$tmp/zagd" --no-analyze >/dev/null
+"$compiler" selfhost/zagd_daemon.syl -o "$tmp/zagd" --no-analyze >/dev/null
 # `zagd_semantic_check` intentionally resolves its compiler beside the daemon
 # executable.  Keep this fixture layout faithful to the installed pair so an
 # event can republish a complete semantic graph rather than fail closed solely
 # because the test omitted the sibling compiler.
 cp "$compiler" "$tmp/znc"
-"$compiler" tests/zagd_semantic_fixture.zag -o "$tmp/semantic-fixture" --no-analyze >/dev/null
+"$compiler" tests/zagd_semantic_fixture.syl -o "$tmp/semantic-fixture" --no-analyze >/dev/null
 
 mkdir "$tmp/project"
 mkdir -p "$tmp/project/.zag-cache/zagd"
 # Mark the fixture as its own project.  The compiler walks ancestor
-# directories when locating zag.mod/.zagd.conf; a shared /tmp/zag.mod from
+# directories when locating sylor.mod/.zagd.conf; a shared /tmp/sylor.mod from
 # another test lane must not redirect semantic publication outside this
 # watched root.
 printf 'mode=light\n' > "$tmp/project/.zagd.conf"
-printf 'pub fn api(x:i32) i32 { return x; }\n' > "$tmp/project/app.zag"
-"$tmp/semantic-fixture" "$tmp/project/app.zag" "$tmp/project/.zag-cache/zagd/semantic.record"
+printf 'pub fn api(x:i32) i32 { return x; }\n' > "$tmp/project/app.syl"
+"$tmp/semantic-fixture" "$tmp/project/app.syl" "$tmp/project/.zag-cache/zagd/semantic.record"
 printf '999999999\n' > "$tmp/project/.zagd.lock"
 "$tmp/zagd" --root "$tmp/project" --mode off
 test ! -e "$tmp/project/.zagd.lock"
@@ -108,7 +108,7 @@ grep -q '^format=zagd-snapshot-v2$' "$snapshot_record"
 grep -q '^complete=true$' "$snapshot_record"
 grep -q '^validity=valid$' "$snapshot_record"
 grep -q '^root_module_present=1$' "$snapshot_record"
-grep -q '^root_module=app.zag$' "$snapshot_record"
+grep -q '^root_module=app.syl$' "$snapshot_record"
 grep -Eq '^root_project=[0-9]+[[:blank:]][0-9]+[[:blank:]][0-9]+$' "$snapshot_record"
 grep -Eq '^root_source=[0-9]+[[:blank:]][0-9]+[[:blank:]][0-9]+$' "$snapshot_record"
 grep -Eq '^semantic_graph=[0-9]+[[:blank:]][0-9]+[[:blank:]][0-9]+$' "$snapshot_record"
@@ -125,21 +125,21 @@ grep -q '^equivalence=canonical-literal-or-bounded-integer-arithmetic-return$' "
 grep -q '^cpu_profile=x86-64-v1$' "$tmp/project/.zag-cache/zagd/plan.record"
 grep -q '^target_cache_key=linux-x86_64|x86-64-v1|sse2$' "$tmp/project/.zag-cache/zagd/plan.record"
 
-printf 'one\n' > "$tmp/project/app.zag"
+printf 'one\n' > "$tmp/project/app.syl"
 for _ in $(seq 1 100); do
-    grep -q 'last_file=.*/app.zag$' "$tmp/project/.zagd.status" 2>/dev/null && break
+    grep -q 'last_file=.*/app.syl$' "$tmp/project/.zagd.status" 2>/dev/null && break
     sleep 0.01
 done
-grep -q 'last_file=.*/app.zag$' "$tmp/project/.zagd.status"
+grep -q 'last_file=.*/app.syl$' "$tmp/project/.zagd.status"
 grep -q '^semantic_manifest=false$' "$tmp/project/.zagd.status"
 grep -q '^semantic_validation=failed$' "$tmp/project/.zagd.status"
 grep -Eq '^planner_cancellations=[1-9][0-9]*$' "$tmp/project/.zagd.status"
-grep -q '^root_module=app.zag$' "$snapshot_record"
+grep -q '^root_module=app.syl$' "$snapshot_record"
 grep -q $'^semantic_graph=216613626\t131542391\t0$' "$snapshot_record"
 grep -q '^semantic_graph_complete=0$' "$snapshot_record"
 first=$(grep '^content_hash_first=' "$tmp/project/.zagd.status")
 
-printf 'two\n' > "$tmp/project/app.zag"
+printf 'two\n' > "$tmp/project/app.syl"
 for _ in $(seq 1 100); do
     now=$(grep '^content_hash_first=' "$tmp/project/.zagd.status" 2>/dev/null || true)
     [ "$now" != "$first" ] && break
@@ -147,19 +147,19 @@ for _ in $(seq 1 100); do
 done
 test "$(grep '^content_hash_first=' "$tmp/project/.zagd.status")" != "$first"
 
-printf '// comment only\ntwo\n' > "$tmp/project/app.zag"
+printf '// comment only\ntwo\n' > "$tmp/project/app.syl"
 for _ in $(seq 1 100); do
     grep -q '^last_change=nonsemantic$' "$tmp/project/.zagd.status" 2>/dev/null && break
     sleep 0.01
 done
 grep -q '^last_change=nonsemantic$' "$tmp/project/.zagd.status"
 
-printf 'fn local() i32 { return 1; }\n' > "$tmp/project/classify.zag"
+printf 'fn local() i32 { return 1; }\n' > "$tmp/project/classify.syl"
 for _ in $(seq 1 100); do
-    grep -q 'last_file=.*/classify.zag$' "$tmp/project/.zagd.status" 2>/dev/null && break
+    grep -q 'last_file=.*/classify.syl$' "$tmp/project/.zagd.status" 2>/dev/null && break
     sleep 0.01
 done
-printf 'fn local() i32 { return 2; }\n' > "$tmp/project/classify.zag"
+printf 'fn local() i32 { return 2; }\n' > "$tmp/project/classify.syl"
 for _ in $(seq 1 100); do
     grep -q '^last_change=private-body$' "$tmp/project/.zagd.status" 2>/dev/null && break
     sleep 0.01
@@ -269,8 +269,8 @@ fi
 # Candidate reporting is exercised in its own valid semantic project so this
 # assertion does not change the watcher/index history below.
 mkdir -p "$tmp/planner-project/.zag-cache/zagd"
-printf 'pub fn api(x:i32) i32 { return x; }\n' > "$tmp/planner-project/app.zag"
-"$tmp/semantic-fixture" "$tmp/planner-project/app.zag" "$tmp/planner-project/.zag-cache/zagd/semantic.record"
+printf 'pub fn api(x:i32) i32 { return x; }\n' > "$tmp/planner-project/app.syl"
+"$tmp/semantic-fixture" "$tmp/planner-project/app.syl" "$tmp/planner-project/.zag-cache/zagd/semantic.record"
 "$tmp/zagd" --root "$tmp/planner-project" --mode deep --window-ms 20 &
 daemon_pid=$!
 for _ in $(seq 1 100); do
@@ -299,11 +299,11 @@ daemon_pid=
 # The supported deep candidate is deliberately narrow: a Script root with an
 # unspecified CPU inherits the already compiler-applied, target-qualified
 # project default.  This records no source rewrite and no daemon foreground
-# authority.  A regular Zag root above still receives only roadmap rejections.
+# authority.  A regular Sylor root above still receives only roadmap rejections.
 mkdir -p "$tmp/script-planner-project/.zag-cache/zagd"
-printf 'script;\npub fn api(x:i32) i32 { return x; }\n' > "$tmp/script-planner-project/app.zag"
+printf 'script;\npub fn api(x:i32) i32 { return x; }\n' > "$tmp/script-planner-project/app.syl"
 printf 'cpu=generic\n' > "$tmp/script-planner-project/.zagd.conf"
-"$tmp/semantic-fixture" "$tmp/script-planner-project/app.zag" "$tmp/script-planner-project/.zag-cache/zagd/semantic.record"
+"$tmp/semantic-fixture" "$tmp/script-planner-project/app.syl" "$tmp/script-planner-project/.zag-cache/zagd/semantic.record"
 "$tmp/zagd" --root "$tmp/script-planner-project" --mode deep --window-ms 20 &
 daemon_pid=$!
 for _ in $(seq 1 100); do
@@ -374,28 +374,28 @@ cmp "$tmp/artifact.before-duplicate" "$tmp/project/.zag-cache/zagd/artifact.reco
 
 mkdir -p "$tmp/project/src/deep"
 sleep 0.1
-printf nested > "$tmp/project/src/deep/nested.zag"
+printf nested > "$tmp/project/src/deep/nested.syl"
 for _ in $(seq 1 100); do
-    grep -q 'last_file=.*/src/deep/nested.zag$' "$tmp/project/.zagd.status" 2>/dev/null && break
+    grep -q 'last_file=.*/src/deep/nested.syl$' "$tmp/project/.zagd.status" 2>/dev/null && break
     sleep 0.01
 done
-grep -q 'last_file=.*/src/deep/nested.zag$' "$tmp/project/.zagd.status"
+grep -q 'last_file=.*/src/deep/nested.syl$' "$tmp/project/.zagd.status"
 
 printf renamed > "$tmp/project/.atomic.tmp"
-mv "$tmp/project/.atomic.tmp" "$tmp/project/atomic.zag"
+mv "$tmp/project/.atomic.tmp" "$tmp/project/atomic.syl"
 for _ in $(seq 1 100); do
-    grep -q 'last_file=.*/atomic.zag$' "$tmp/project/.zagd.status" 2>/dev/null && break
+    grep -q 'last_file=.*/atomic.syl$' "$tmp/project/.zagd.status" 2>/dev/null && break
     sleep 0.01
 done
-grep -q 'last_file=.*/atomic.zag$' "$tmp/project/.zagd.status"
+grep -q 'last_file=.*/atomic.syl$' "$tmp/project/.zagd.status"
 before=$(grep '^events=' "$tmp/project/.zagd.status")
-printf renamed > "$tmp/project/atomic.zag"
+printf renamed > "$tmp/project/atomic.syl"
 sleep 0.15
 test "$(grep '^events=' "$tmp/project/.zagd.status")" = "$before"
 
-rm "$tmp/project/atomic.zag"
+rm "$tmp/project/atomic.syl"
 for _ in $(seq 1 100); do
-    grep -q 'last_file=.*/atomic.zag$' "$tmp/project/.zagd.status" 2>/dev/null &&
+    grep -q 'last_file=.*/atomic.syl$' "$tmp/project/.zagd.status" 2>/dev/null &&
         grep -q '^content_hash_first=216613626$' "$tmp/project/.zagd.status" 2>/dev/null && break
     sleep 0.01
 done
@@ -405,7 +405,7 @@ printf stop > "$tmp/project/.zagd.stop"
 wait "$daemon_pid"
 daemon_pid=
 
-child_pid=$("$tmp/zagd" --root "$tmp/project" --root-source reuse.zag --mode adaptive --window-ms 20 --daemonize)
+child_pid=$("$tmp/zagd" --root "$tmp/project" --root-source reuse.syl --mode adaptive --window-ms 20 --daemonize)
 test "$child_pid" -gt 1
 for _ in $(seq 1 100); do
     grep -q '^mode=adaptive$' "$tmp/project/.zagd.status" 2>/dev/null && break
@@ -413,9 +413,9 @@ for _ in $(seq 1 100); do
 done
 grep -q '^singleton=true$' "$tmp/project/.zagd.status"
 grep -q '^cache_reused=false$' "$tmp/project/.zagd.status"
-printf 'pub fn api(x:i32) i32 { return x; }\n' > "$tmp/project/reuse.zag"
+printf 'pub fn api(x:i32) i32 { return x; }\n' > "$tmp/project/reuse.syl"
 for _ in $(seq 1 100); do
-    grep -q 'last_file=.*/reuse.zag$' "$tmp/project/.zagd.status" 2>/dev/null && break
+    grep -q 'last_file=.*/reuse.syl$' "$tmp/project/.zagd.status" 2>/dev/null && break
     sleep 0.01
 done
 for _ in $(seq 1 200); do
@@ -425,7 +425,7 @@ done
 grep -q '^semantic_graph_complete=1$' "$tmp/project/.zagd.status"
 grep -q '^graph_complete=1$' "$tmp/project/.zag-cache/zagd/semantic.record"
 grep -q '^graph_complete=1$' "$tmp/project/.zag-cache/zagd/incremental.record"
-grep -q '^root_module=reuse.zag$' "$tmp/project/.zag-cache/zagd/snapshot.record"
+grep -q '^root_module=reuse.syl$' "$tmp/project/.zag-cache/zagd/snapshot.record"
 grep -q '^semantic_graph_complete=1$' "$tmp/project/.zag-cache/zagd/snapshot.record"
 printf stop > "$tmp/project/.zagd.stop"
 for _ in $(seq 1 100); do
@@ -434,7 +434,7 @@ for _ in $(seq 1 100); do
 done
 grep -q '^state=stopped$' "$tmp/project/.zagd.status"
 
-child_pid=$("$tmp/zagd" --root "$tmp/project" --root-source reuse.zag --mode adaptive --window-ms 20 --daemonize)
+child_pid=$("$tmp/zagd" --root "$tmp/project" --root-source reuse.syl --mode adaptive --window-ms 20 --daemonize)
 test "$child_pid" -gt 1
 for _ in $(seq 1 100); do
     grep -q '^state=idle$' "$tmp/project/.zagd.status" 2>/dev/null && break
@@ -442,23 +442,23 @@ for _ in $(seq 1 100); do
 done
 grep -q '^cache_reused=true$' "$tmp/project/.zagd.status"
 grep -q '^incremental_cache_reused=true$' "$tmp/project/.zagd.status"
-grep -q '^root_module=reuse.zag$' "$tmp/project/.zag-cache/zagd/snapshot.record"
+grep -q '^root_module=reuse.syl$' "$tmp/project/.zag-cache/zagd/snapshot.record"
 grep -q '^semantic_graph_complete=1$' "$tmp/project/.zag-cache/zagd/snapshot.record"
 test -f "$tmp/project/.zag-cache/zagd/incremental.record"
 grep -q '^format=zagd-incremental-index-v2$' "$tmp/project/.zag-cache/zagd/incremental.record"
 grep -q '^executable_authority=false$' "$tmp/project/.zag-cache/zagd/incremental.record"
-if ! grep -Eq '^file=.*/reuse\.zag[[:blank:]]' "$tmp/project/.zag-cache/zagd/incremental.record" ||
-   ! grep -Eq '^file=.*/classify\.zag[[:blank:]]' "$tmp/project/.zag-cache/zagd/incremental.record" ||
-   ! grep -Eq '^decl=.*/reuse\.zag[[:blank:]]api[[:blank:]]' "$tmp/project/.zag-cache/zagd/incremental.record"; then
+if ! grep -Eq '^file=.*/reuse\.syl[[:blank:]]' "$tmp/project/.zag-cache/zagd/incremental.record" ||
+   ! grep -Eq '^file=.*/classify\.syl[[:blank:]]' "$tmp/project/.zag-cache/zagd/incremental.record" ||
+   ! grep -Eq '^decl=.*/reuse\.syl[[:blank:]]api[[:blank:]]' "$tmp/project/.zag-cache/zagd/incremental.record"; then
     echo "incremental restart record is missing a required file or declaration fingerprint" >&2
     sed -n '1,80p' "$tmp/project/.zag-cache/zagd/incremental.record" >&2
     exit 1
 fi
 before_restart=$(grep '^events=' "$tmp/project/.zagd.status")
-printf 'pub fn api(x:i32) i32 { return x; }\n' > "$tmp/project/reuse.zag"
+printf 'pub fn api(x:i32) i32 { return x; }\n' > "$tmp/project/reuse.syl"
 sleep 0.15
 test "$(grep '^events=' "$tmp/project/.zagd.status")" = "$before_restart"
-printf 'pub fn api(x:i64) i64 { return x; }\n' > "$tmp/project/reuse.zag"
+printf 'pub fn api(x:i64) i64 { return x; }\n' > "$tmp/project/reuse.syl"
 for _ in $(seq 1 100); do
     grep -q '^last_change=public-shape$' "$tmp/project/.zagd.status" 2>/dev/null && break
     sleep 0.01
@@ -471,8 +471,8 @@ for _ in $(seq 1 100); do
 done
 
 # A file changed while the daemon was stopped invalidates the restored index.
-printf 'pub fn api(x:i64) i64 { return x + 1; }\n' > "$tmp/project/reuse.zag"
-child_pid=$("$tmp/zagd" --root "$tmp/project" --root-source reuse.zag --mode adaptive --window-ms 20 --daemonize)
+printf 'pub fn api(x:i64) i64 { return x + 1; }\n' > "$tmp/project/reuse.syl"
+child_pid=$("$tmp/zagd" --root "$tmp/project" --root-source reuse.syl --mode adaptive --window-ms 20 --daemonize)
 test "$child_pid" -gt 1
 for _ in $(seq 1 100); do
     grep -q '^state=idle$' "$tmp/project/.zagd.status" 2>/dev/null && break
@@ -488,7 +488,7 @@ done
 # Corrupt advisory state is a cache miss, never a startup or correctness error.
 printf 'corrupt\n' > "$tmp/project/.zag-cache/zagd/snapshot.record"
 printf 'corrupt\n' > "$tmp/project/.zag-cache/zagd/incremental.record"
-child_pid=$("$tmp/zagd" --root "$tmp/project" --root-source reuse.zag --mode adaptive --window-ms 20 --daemonize)
+child_pid=$("$tmp/zagd" --root "$tmp/project" --root-source reuse.syl --mode adaptive --window-ms 20 --daemonize)
 test "$child_pid" -gt 1
 for _ in $(seq 1 100); do
     grep -q '^state=idle$' "$tmp/project/.zagd.status" 2>/dev/null && break
@@ -499,8 +499,8 @@ grep -q '^incremental_cache_reused=false$' "$tmp/project/.zagd.status"
 grep -q '^incremental_invalidation=unknown$' "$tmp/project/.zagd.status"
 # A corrupt advisory snapshot is rebuilt from a bounded stable source scan;
 # the replacement must contain the live source set rather than an empty index.
-grep -Eq '^file=reuse\.zag[[:blank:]]' "$tmp/project/.zag-cache/zagd/snapshot.record"
-grep -Eq '^file=classify\.zag[[:blank:]]' "$tmp/project/.zag-cache/zagd/snapshot.record"
+grep -Eq '^file=reuse\.syl[[:blank:]]' "$tmp/project/.zag-cache/zagd/snapshot.record"
+grep -Eq '^file=classify\.syl[[:blank:]]' "$tmp/project/.zag-cache/zagd/snapshot.record"
 printf stop > "$tmp/project/.zagd.stop"
 for _ in $(seq 1 100); do
     grep -q '^state=stopped$' "$tmp/project/.zagd.status" 2>/dev/null && break

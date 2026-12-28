@@ -1,18 +1,20 @@
-# Zag
+# Sylor
 
-**Zag is a systems language in the lineage of Zig, except the Zen of Zig stops being a convention you promise and becomes a property the compiler proves.**
+Use `.syl` for Sylor source, `.syls` for compact SylorScript, `sylor.mod` for project manifests and `sylor.lock` for vendor locks. After migrating a checkout, rebuild the compiler before using standard-library imports or edition 2027. Change explicit imports and regenerate vendor locks after renaming the sources. The compiler command remains `znc`.
 
-In Zig, when someone annotates a function `// no allocations`, you trust them. In Zag, `@realtime` is a *compiler-verified capability*. The compiler walks the call graph and either proves that no allocation, lock, or IO can reach your audio thread, or rejects the affected annotated functions with source diagnostics. Every rejected effect is accompanied by its complete rendered path from the constrained function to the source operation, including higher-order callback and closure bindings and imported source identity.
+**Sylor is a systems language in the lineage of Zig, except the Zen of Zig stops being a convention you promise and becomes a property the compiler proves.**
+
+In Zig, when someone annotates a function `// no allocations`, you trust them. In Sylor, `@realtime` is a *compiler-verified capability*. The compiler walks the call graph and either proves that no allocation, lock, or IO can reach your audio thread, or rejects the affected annotated functions with source diagnostics. Every rejected effect is accompanied by its complete rendered path from the constrained function to the source operation, including higher-order callback and closure bindings and imported source identity.
 
 That's the single idea that justifies this language's existence. Everything else (the heterogeneous numeric types, GPU frontend emission, the bignum overflow safety) is the same idea applied further.
 
 ---
 
-## What makes it Zag, not Zig
+## What makes it Sylor, not Zig
 
-Zig's philosophy is "no hidden allocations, no hidden control flow." It enforces this by convention and code review. Zag enforces it by proof.
+Zig's philosophy is "no hidden allocations, no hidden control flow." It enforces this by convention and code review. Sylor enforces it by proof.
 
-| | Zig | Zag |
+| | Zig | Sylor |
 |---|---|---|
 | "No allocations here" | A comment you write | `@realtime`, compiler proven |
 | "This can't panic" | `catch unreachable`, crashes in release | `@total`, compiler proves it |
@@ -35,7 +37,7 @@ Zig's philosophy is "no hidden allocations, no hidden control flow." It enforces
 Not a warning: a failed capability proof stops the build. The diagnostic prints
 one complete call-path witness for every forbidden effect that was reached.
 
-**Tier 2: the full numeric spectrum.** Zig has the standard integer widths and IEEE floats. The physical world has 11-bit ADCs, saturating 16-bit DSP, Q8.8 fixed-point filters, 128-bit residue arithmetic, and 8-bit microscaling floats. Zag makes all of these first-class on the native backend:
+**Tier 2: the full numeric spectrum.** Zig has the standard integer widths and IEEE floats. The physical world has 11-bit ADCs, saturating 16-bit DSP, Q8.8 fixed-point filters, 128-bit residue arithmetic, and 8-bit microscaling floats. Sylor makes all of these first-class on the native backend:
 
 ```zag
 let adc:    u11       = readSensor();    // 0..2047; mask emitted by compiler, 1 ANDI on RISC-V
@@ -46,7 +48,7 @@ let poly:   rns_3     = coefficient;   // parallel mod-arithmetic over 3 coprime
 ```
 
 **Tier 3: GPU compat execution.** Vulkan, OpenGL, and OpenCL compatibility
-targets now have bounded C and pure-Zag runtime gates with checked readback on
+targets now have bounded C and pure-Sylor runtime gates with checked readback on
 the local AMD RX 5700 XT. MLIR remains a development frontend and is not the
 runtime path; CUDA and Metal remain explicit artifact-only, fail-closed
 targets here.
@@ -66,11 +68,11 @@ and edition boundaries are in the
 libc build chain is required for the compiler itself.
 
 ```bash
-git clone https://github.com/Sylorlabs/zag.git
-cd zag/zag-poc
+git clone https://github.com/Sylorlabs/Sylor.git
+cd Sylor/zag-poc
 chmod +x znc bootstrap.sh
-./bootstrap.sh    # optional: self-rebuild ./znc from the committed seed
-./znc examples/numeric.zag -o numeric --run
+./bootstrap.sh    # build the Sylor-aware compiler from the committed seed
+./znc examples/numeric.syl -o numeric --run
 ```
 
 On Apple Silicon macOS, download the
@@ -81,7 +83,7 @@ job-summary SHA-256 with the included checksum, then bootstrap the clean tree:
 ```bash
 bash tools/bootstrap-macos-seed.sh /path/to/znc-macos-arm64 \
   /path/to/znc-macos-arm64.sha256
-./znc-macos-arm64 examples/numeric.zag -o numeric --run
+./znc-macos-arm64 examples/numeric.syl -o numeric --run
 ```
 
 The similarly named `-cross-` artifact is not a verified seed. The helper does
@@ -107,11 +109,11 @@ native builds.
 
 ### GitHub syntax highlighting
 
-On github.com, `.zag` files are temporarily classified as **Zig** (via `.gitattributes`)
-so they get syntax highlighting and show up sensibly in the repo language bar. Zag is not
-Zig. This is a stand-in until [GitHub Linguist accepts Zag](https://github.com/github-linguist/linguist/pull/8041).
-After that PR merges, we will switch the attribute to `linguist-language=Zag` and the
-site will show the Zag name and blue color. Local editors use the Zag grammar in
+On github.com, `.syl` files are temporarily classified as **Zig** (via `.gitattributes`)
+so they get syntax highlighting and show up sensibly in the repo language bar. Sylor is not
+Zig. This is a temporary mapping until GitHub Linguist supports Sylor.
+After that PR merges, we will switch the attribute to `linguist-language=Sylor` and the
+site will show the Sylor name and blue color. Local editors use the Sylor grammar in
 `editors/vscode/` regardless.
 
 ---
@@ -121,26 +123,26 @@ site will show the Zag name and blue color. Local editors use the Zag grammar in
 ```bash
 mkdir my-zag-app && cd my-zag-app
 znc init --name my-zag-app
-znc src/main.zag -o app --run
-znc tests/smoke.zag -o smoke --run
+znc src/main.syl -o app --run
+znc tests/smoke.syl -o smoke --run
 ```
 
 The scaffold includes a runnable source file, smoke test, project README, and
 ignore rules. `znc --help` lists the compiler's supported commands.
 
-To explore Zag's capability proofs from the compiler checkout:
+To explore Sylor's capability proofs from the compiler checkout:
 
 ```bash
-cd zag/zag-poc
-./znc examples/audio_render.zag -o audio_render --run
+cd Sylor/zag-poc
+./znc examples/audio_render.syl -o audio_render --run
 
 # Watch the prover reject a transitive allocation under @realtime
-./znc examples/audio_render_bad.zag -o /tmp/bad   # exits non-zero with E0002 diagnostics
+./znc examples/audio_render_bad.syl -o /tmp/bad   # exits non-zero with E0002 diagnostics
 
 # Try the heterogeneous numeric types
-./znc examples/embedded_sensor.zag -o embedded_sensor --run   # u11 + sat_i16 + fixed_8_8
-./znc examples/hpc_rns.zag -o hpc_rns --run                   # rns_3 residue arithmetic
-./znc examples/safe_bignum.zag -o safe_bignum --run           # u_any overflow-safe sums
+./znc examples/embedded_sensor.syl -o embedded_sensor --run   # u11 + sat_i16 + fixed_8_8
+./znc examples/hpc_rns.syl -o hpc_rns --run                   # rns_3 residue arithmetic
+./znc examples/safe_bignum.syl -o safe_bignum --run           # u_any overflow-safe sums
 
 # Run the host-scoped release gates
 make test
@@ -167,10 +169,10 @@ and recursive cycles terminate without hiding a reachable source operation.
 ### The pipeline
 
 ```
-.zag source
+.syl source
     │
     ▼
-  Lexer          handles all Zag syntax including u11, sat_i16, fixed_8_8, rns_3
+  Lexer          handles all Sylor syntax including u11, sat_i16, fixed_8_8, rns_3
     │
     ▼
   Parser         recursive-descent, produces a typed AST
@@ -184,8 +186,8 @@ and recursive cycles terminate without hiding a reachable source operation.
     └── native codegen ──► static x86-64 ELF (./znc)
 ```
 
-The supported compiler is a self-hosted Zag program in `zag-poc/selfhost/native/`
-(`znc.zag`). The Python prototype, Zig bootstrap, and C-emitting `zagc` path
+The supported compiler is a self-hosted Sylor program in `zag-poc/selfhost/native/`
+(`znc.syl`). The Python prototype, Zig bootstrap, and C-emitting `zagc` path
 live only in Git history. The supported tree emits x86-64 and experimental
 ARM64 machine code, WASM output, and bounded GPU frontend/bundle artifacts
 without Python, C, Zig, LLVM, or a host C toolchain.
@@ -225,7 +227,7 @@ fn processBlock(buf: []f32, op: fn(f32) f32 @realtime) void @realtime {
 
 ### The numeric type system
 
-Zag starts where Zig ends and keeps going across the full spectrum of real silicon.
+Sylor starts where Zig ends and keeps going across the full spectrum of real silicon.
 
 #### Standard integers
 `i8`, `i16`, `i32`, `i64`, `u8`, `u16`, `u32`, `u64`, `usize`, same idea as Zig.
@@ -278,7 +280,7 @@ fn allocSize(count: u_any, elem_size: u_any) u_any {
 }
 ```
 
-Standard `count * size` in C overflows silently. In Zag the overflow is tracked by the type system and forbidden in any context that can't afford it.
+Standard `count * size` in C overflows silently. In Sylor the overflow is tracked by the type system and forbidden in any context that can't afford it.
 
 #### Residue Number System: `rns_3`, `rns_4`, ...
 Stores a value as N residues over coprime moduli. Add and multiply are channel-independent with no carry across lanes.
@@ -304,16 +306,16 @@ Types that map to hardware that Vulkan SPIR-V cannot represent:
 
 ### GPU frontend emission (legacy path)
 
-MLIR emission for `@kernel` functions is implemented in `selfhost/mlir.zag` and
+MLIR emission for `@kernel` functions is implemented in `selfhost/mlir.syl` and
 exercised through a legacy differential path. It is not a production backend:
 no device is enumerated, no context/buffer is created, and no result is read
 back or checked.
 
-The supported self-hosted compiler ships the custom Zag-native
+The supported self-hosted compiler ships the custom Sylor-native
 `amdgpu-gfx1010` target. It emits validated ZGK1 RDNA1 bundles without LLVM or
-MLIR. Pure-Zag userspace runtimes consume them through the existing Linux
-AMDGPU driver UAPI. Future portable targets use custom Zag SPIR-V or PTX
-generators over installed Vulkan/CUDA drivers; Zag does not rewrite privileged
+MLIR. Pure-Sylor userspace runtimes consume them through the existing Linux
+AMDGPU driver UAPI. Future portable targets use custom Sylor SPIR-V or PTX
+generators over installed Vulkan/CUDA drivers; Sylor does not rewrite privileged
 kernel drivers or firmware. The executable contract is `std:gpu_platform`; see
 `zag-poc/docs/GPU_COMPILER_DRIVER_BOUNDARY.md`.
 
@@ -338,10 +340,10 @@ The supported v1 compiler emits **x86-64 Linux ELF** as its primary target and
 supports a scoped **AArch64 Linux** target:
 
 ```bash
-./znc file.zag -o program
-./znc file.zag -o program --run
-./znc file.zag -o program --debug
-./znc file.zag --target arm64 -o program
+./znc file.syl -o program
+./znc file.syl -o program --run
+./znc file.syl -o program --debug
+./znc file.syl --target arm64 -o program
 ```
 
 Static AArch64 v1 output is verified through qemu-user and native ARM CI;
@@ -356,31 +358,31 @@ GPU claims are limited to their exact compatibility gates. See the
 
 ```
 examples/
-  audio_render.zag        @realtime audio render block, proven clean
-  audio_render_bad.zag    transitive allocation rejected with E0002 diagnostics
-  synth.zag               @noalloc synth + @total quantizer
-  embedded_sensor.zag     u11 ADC + sat_i16 DSP + fixed_8_8 IIR
-  hpc_rns.zag             rns_3 polynomial eval + fixed_16_16 dot product
-  safe_bignum.zag         u_any overflow-safe arithmetic
-  process_poly.zag        effect polymorphism through a generic callback
-  closure_basic.zag       stack-captured closure
-  generic_map.zag         generic map[T] with effect composition
-  posit_multi.zag         p8/p16/p32/p64 family arithmetic
-  quire.zag               512-bit exact accumulator
-  gpu_matmul_mx.zag       MX-FP8 kernel (development GPU frontend path)
+  audio_render.syl        @realtime audio render block, proven clean
+  audio_render_bad.syl    transitive allocation rejected with E0002 diagnostics
+  synth.syl               @noalloc synth + @total quantizer
+  embedded_sensor.syl     u11 ADC + sat_i16 DSP + fixed_8_8 IIR
+  hpc_rns.syl             rns_3 polynomial eval + fixed_16_16 dot product
+  safe_bignum.syl         u_any overflow-safe arithmetic
+  process_poly.syl        effect polymorphism through a generic callback
+  closure_basic.syl       stack-captured closure
+  generic_map.syl         generic map[T] with effect composition
+  posit_multi.syl         p8/p16/p32/p64 family arithmetic
+  quire.syl               512-bit exact accumulator
+  gpu_matmul_mx.syl       MX-FP8 kernel (development GPU frontend path)
 ```
 
 ---
 
 ## Project status
 
-Zag v1 is a self-hosted native compiler (`./znc`) that boots from a committed seed, rebuilds itself without a host C toolchain, and ships a growing stdlib under `selfhost/std/`.
+Sylor v1 is a self-hosted native compiler (`./znc`) that boots from a committed seed, rebuilds itself without a host C toolchain, and ships a growing stdlib under `selfhost/std/`.
 
 ### Readiness boundary
 
 The current evidence supports a bounded Linux/x86-64 experimental release, not
 a general C replacement. The first master-gate phase currently passes a
-three-generation pure-Zag rebuild to a byte-identical fixpoint. A complete
+three-generation pure-Sylor rebuild to a byte-identical fixpoint. A complete
 release claim still requires the declared native, compatibility, Script, and
 target gates to pass on the exact release tree.
 
@@ -394,8 +396,8 @@ MLIR and ZGK1/VM evidence must not be described as that proof. See
 [`zag-poc/docs/V2_FINAL_VERIFICATION.md`](zag-poc/docs/V2_FINAL_VERIFICATION.md)
 and [`zag-poc/docs/GPU_COMPILER_DRIVER_BOUNDARY.md`](zag-poc/docs/GPU_COMPILER_DRIVER_BOUNDARY.md).
 
-C interoperability is an incremental-replacement bridge, not a Zag-to-C
-translation path: Zag source is compiled directly by Zag's native compiler.
+C interoperability is an incremental-replacement bridge, not a Sylor-to-C
+translation path: Sylor source is compiled directly by Sylor's native compiler.
 
 | Area | Current supported status |
 |---|---|
@@ -447,7 +449,7 @@ zag-poc/
   BOOTSTRAP.md                       bootstrap history and seed chain
   docs/V1_LANGUAGE_SPEC.md         frozen v1 language boundary
   znc                              committed native seed compiler
-  bootstrap.sh                     rebuild ./znc from selfhost/native/znc.zag
+  bootstrap.sh                     rebuild ./znc from selfhost/native/znc.syl
   selfhost/                        compiler sources (lexer, parser, sema, native codegen, LSP)
   tests/                           v1 release gates
   examples/                        small demonstration programs

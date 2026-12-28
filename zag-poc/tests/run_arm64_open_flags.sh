@@ -21,7 +21,7 @@ created="$work/created"
 symlink="$work/final-symlink"
 ln -s -- "$created" "$symlink"
 
-if ! "$compiler" tests/aarch64_open_flags_runtime.zag --target arm64 \
+if ! "$compiler" tests/aarch64_open_flags_runtime.syl --target arm64 \
     -o "$binary" --no-zagd --no-analyze --no-foreground-cache \
     >"$work/build.log" 2>&1; then
     echo "arm64 open-flags witness did not compile" >&2

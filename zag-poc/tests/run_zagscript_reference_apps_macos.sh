@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Apple Silicon ZagScript reference-application aggregate. Member gates remain
+# Apple Silicon SylorScript reference-application aggregate. Member gates remain
 # independently authoritative; this aggregate proves they coexist against one
 # freshly selected native compiler without weakening the Linux release suite.
 set -uo pipefail

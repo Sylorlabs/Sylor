@@ -1,4 +1,4 @@
-# Zag compiler Makefile
+# Sylor compiler Makefile
 #
 # Native compiler: ./znc on Linux x86-64; platform-qualified on ARM hosts
 # (zero cc/as/ld/libc on every supported bootstrap path)
@@ -80,7 +80,7 @@ print-native-host:
 all: bootstrap
 
 # ── Build the native compiler from seed ──────────────────────────────────────
-bootstrap: selfhost/native/znc.zag selfhost/zagd_daemon.zag selfhost/zagd_macos_daemon.zag
+bootstrap: selfhost/native/znc.syl selfhost/zagd_daemon.syl selfhost/zagd_macos_daemon.syl
 	@echo "── rebuilding fixed-point znc + zagd (no cc/as/ld/libc) ──"
 	ZAG_BOOTSTRAP_OUTPUT="$(NATIVE_ZNC)" \
 	ZAG_BOOTSTRAP_DAEMON_OUTPUT="$(NATIVE_ZAGD)" bash bootstrap.sh
@@ -93,8 +93,8 @@ zagd: bootstrap
 
 # Build the editor server users actually install. Analyzer output remains on:
 # a warning here is a release-quality problem, not packaging noise.
-zag-lsp: znc selfhost/lsp/zag-lsp.zag
-	"$(NATIVE_ZNC)" selfhost/lsp/zag-lsp.zag $(NATIVE_TARGET_ARGS) \
+zag-lsp: znc selfhost/lsp/zag-lsp.syl
+	"$(NATIVE_ZNC)" selfhost/lsp/zag-lsp.syl $(NATIVE_TARGET_ARGS) \
 		-o "$(NATIVE_LSP)" --no-zagd
 
 # ── Test targets ─────────────────────────────────────────────────────────────
@@ -149,7 +149,7 @@ test-effect-witness:
 test-process-platform:
 	bash tests/run_process_platform.sh
 
-# Static analyzer (analyze.zag): leak (L00xx) + efficiency (E01xx) lints.
+# Static analyzer (analyze.syl): leak (L00xx) + efficiency (E01xx) lints.
 test-analyzer:
 	@echo "── static analyzer suite ──"
 	bash tests/run_analyzer.sh
@@ -205,7 +205,7 @@ test-gpu-runtime:
 	bash tests/run_gpu_runtime.sh
 
 test-gpu-zag-runtime:
-	@echo "── pure-Zag native GPU compatibility runtime gate ──"
+	@echo "── pure-Sylor native GPU compatibility runtime gate ──"
 	bash tests/run_gpu_zag_runtime.sh
 
 # Hardware-specific, read-only AMDGPU DRM boundary. This target is separate
@@ -291,7 +291,7 @@ test-zagscript-master:
 test-v1-compat:
 	bash tests/run_v1_compatibility_gate.sh
 
-# Full native backend suite, Zag → ELF, no cc/as/ld/libc.
+# Full native backend suite, Sylor → ELF, no cc/as/ld/libc.
 test-native:
 	@echo "── native backend suite ──"
 	bash tests/run_native.sh
@@ -435,12 +435,12 @@ test-release-package-layout:
 test-release-package-roundtrip:
 	bash tests/run_release_package_roundtrip.sh
 
-# Unified pure-Zag driver foundation release gate. This stays separate from
+# Unified pure-Sylor driver foundation release gate. This stays separate from
 # the broad v1 suite because its six Linux-series/architecture QEMU matrix is
 # an explicit support claim and must fail closed when images or module evidence
 # are absent.
 test-driver-foundation: znc
-	@echo "── pure-Zag driver foundation release gate ──"
+	@echo "── pure-Sylor driver foundation release gate ──"
 	bash tests/run_driver_foundation.sh
 
 # Default `make test`: run the release gates that provide native evidence on
@@ -474,7 +474,7 @@ else
 $(error internal error: no default test matrix for '$(HOST_ID)')
 endif
 
-# The intentionally fail-closed ZagScript 1.0 authority remains
+# The intentionally fail-closed SylorScript 1.0 authority remains
 # `make test-zagscript-release`.
 test: znc $(DEFAULT_TEST_TARGETS)
 	@echo "════ all v1 release gates passed ════"
@@ -488,19 +488,19 @@ install: znc zagd zag-lsp
 	$(INSTALL) -m755 tools/zagd-user-service.sh "$(DESTDIR)$(BINDIR)/zagd-user-service"
 	$(INSTALL) -m755 tools/zagd-launchd-service.sh "$(DESTDIR)$(BINDIR)/zagd-launchd-service"
 	$(INSTALL) -m644 examples/zagd.conf "$(DESTDIR)$(DATADIR)/zag/zagd.conf.example"
-	$(INSTALL) -m644 std/*.zag "$(DESTDIR)$(LIBDIR)/zag/std/"
-	$(INSTALL) -m644 selfhost/std/process.zag "$(DESTDIR)$(LIBDIR)/zag/std/process.zag"
-	$(INSTALL) -m644 selfhost/std/script_io.zag "$(DESTDIR)$(LIBDIR)/zag/std/script_io.zag"
-	$(INSTALL) -m644 selfhost/std/script_input.zag "$(DESTDIR)$(LIBDIR)/zag/std/script_input.zag"
-	$(INSTALL) -m644 selfhost/std/script_string_builder.zag "$(DESTDIR)$(LIBDIR)/zag/std/script_string_builder.zag"
-	$(INSTALL) -m644 selfhost/std/script_list.zag "$(DESTDIR)$(LIBDIR)/zag/std/script_list.zag"
-	$(INSTALL) -m644 selfhost/std/script_string.zag "$(DESTDIR)$(LIBDIR)/zag/std/script_string.zag"
-	$(INSTALL) -m644 selfhost/std/script_path.zag "$(DESTDIR)$(LIBDIR)/zag/std/script_path.zag"
-	$(INSTALL) -m644 selfhost/std/script_format.zag "$(DESTDIR)$(LIBDIR)/zag/std/script_format.zag"
-	$(INSTALL) -m644 selfhost/std/script_interpolate.zag "$(DESTDIR)$(LIBDIR)/zag/std/script_interpolate.zag"
-	$(INSTALL) -m644 selfhost/std/script_map.zag "$(DESTDIR)$(LIBDIR)/zag/std/script_map.zag"
-	$(INSTALL) -m644 selfhost/std/script_json.zag "$(DESTDIR)$(LIBDIR)/zag/std/script_json.zag"
-	$(INSTALL) -m644 selfhost/std/script_json_document.zag "$(DESTDIR)$(LIBDIR)/zag/std/script_json_document.zag"
+	$(INSTALL) -m644 std/*.syl "$(DESTDIR)$(LIBDIR)/zag/std/"
+	$(INSTALL) -m644 selfhost/std/process.syl "$(DESTDIR)$(LIBDIR)/zag/std/process.syl"
+	$(INSTALL) -m644 selfhost/std/script_io.syl "$(DESTDIR)$(LIBDIR)/zag/std/script_io.syl"
+	$(INSTALL) -m644 selfhost/std/script_input.syl "$(DESTDIR)$(LIBDIR)/zag/std/script_input.syl"
+	$(INSTALL) -m644 selfhost/std/script_string_builder.syl "$(DESTDIR)$(LIBDIR)/zag/std/script_string_builder.syl"
+	$(INSTALL) -m644 selfhost/std/script_list.syl "$(DESTDIR)$(LIBDIR)/zag/std/script_list.syl"
+	$(INSTALL) -m644 selfhost/std/script_string.syl "$(DESTDIR)$(LIBDIR)/zag/std/script_string.syl"
+	$(INSTALL) -m644 selfhost/std/script_path.syl "$(DESTDIR)$(LIBDIR)/zag/std/script_path.syl"
+	$(INSTALL) -m644 selfhost/std/script_format.syl "$(DESTDIR)$(LIBDIR)/zag/std/script_format.syl"
+	$(INSTALL) -m644 selfhost/std/script_interpolate.syl "$(DESTDIR)$(LIBDIR)/zag/std/script_interpolate.syl"
+	$(INSTALL) -m644 selfhost/std/script_map.syl "$(DESTDIR)$(LIBDIR)/zag/std/script_map.syl"
+	$(INSTALL) -m644 selfhost/std/script_json.syl "$(DESTDIR)$(LIBDIR)/zag/std/script_json.syl"
+	$(INSTALL) -m644 selfhost/std/script_json_document.syl "$(DESTDIR)$(LIBDIR)/zag/std/script_json_document.syl"
 	@echo "Installed tools → $(DESTDIR)$(BINDIR), std → $(DESTDIR)$(LIBDIR)/zag/std, policy → $(DESTDIR)$(DATADIR)/zag"
 
 # ── Clean ─────────────────────────────────────────────────────────────────────
@@ -509,17 +509,17 @@ install: znc zagd zag-lsp
 # hosts the qualified files may be the only binaries the kernel can execute.
 clean:
 	@echo "── removing generated outputs ──"
-	find . -name '*.zag.out' -delete 2>/dev/null || true
-	rm -f nt_src.zag
+	find . -name '*.syl.out' -delete 2>/dev/null || true
+	rm -f nt_src.syl
 	@echo "── removing scratch and test build binaries ──"
 	rm -f znc_fp znc_fp2 znc_new znc_new2 znc_new3 znc_test
 	rm -f znc.fp2 znc.fp3 znc.new2
-	rm -f _pt.zag.out
-	rm -f test_escape_debug test_escape_debug.zag test_escape_debug.zag.out
-	rm -f test_infer test_infer.zag test_infer.zag.out
-	rm -f test_let test_let.zag test_let.zag.out
-	rm -f test_unannotated.zag
-	rm -f cagg_debug.zag cagg_min.zag cagg_simple.zag cscalar.zag
+	rm -f _pt.syl.out
+	rm -f test_escape_debug test_escape_debug.syl test_escape_debug.syl.out
+	rm -f test_infer test_infer.syl test_infer.syl.out
+	rm -f test_let test_let.syl test_let.syl.out
+	rm -f test_unannotated.syl
+	rm -f cagg_debug.syl cagg_min.syl cagg_simple.syl cscalar.syl
 	@echo "── removing compiled example binaries at project root ──"
 	rm -f audio_render audio_render_bad cache_control cache_control_bad
 	rm -f closure_basic closure_bad closure_effvar closure_effvar_bad closure_escape_bad

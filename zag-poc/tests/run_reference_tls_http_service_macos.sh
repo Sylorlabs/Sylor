@@ -40,12 +40,12 @@ mkdir -p "$project"
 printf '%s\n' \
     'name = "macos-network-tls-http"' \
     'version = "0"' \
-    'edition = "2027"' >"$project/zag.mod"
+    'edition = "2027"' >"$project/sylor.mod"
 
 build() {
     local output=$1
-    cp "$root/tests/reference_apps/macos_network_tls_http/main.zag" "$project/main.zag"
-    (cd "$project" && zag_run_bounded 240 "$compiler" main.zag \
+    cp "$root/tests/reference_apps/macos_network_tls_http/main.syl" "$project/main.syl"
+    (cd "$project" && zag_run_bounded 240 "$compiler" main.syl \
         --target macos-arm64 --dynamic -l dispatch \
         -framework Network -framework Security -framework CoreFoundation \
         --no-zagd --no-analyze --no-foreground-cache -o "$output") \

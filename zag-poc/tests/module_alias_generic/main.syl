@@ -1,0 +1,9 @@
+@import("alias_first.syl")
+@import("flat_second.syl")
+@import("../../std/list.syl") as list
+
+fn main() i32 {
+    let core: Core = make_core();
+    let event: *Event = list.get[*Event](core.events, 1);
+    return event.*.value;
+}

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# End-to-end demonstration of Zag native runtime code patching.
+# End-to-end demonstration of Sylor native runtime code patching.
 #
 # Builds a --hot host, runs it, edits a function's source, compiles a live
 # patch, signals the running process, and shows the code swap take effect
@@ -7,15 +7,15 @@
 set -euo pipefail
 
 ZAGC="${ZAGC:-$(cd "$(dirname "$0")/.." && pwd)/zig-out/bin/zagc}"
-SRC="$(cd "$(dirname "$0")" && pwd)/hot_demo.zag"
+SRC="$(cd "$(dirname "$0")" && pwd)/hot_demo.syl"
 
 WORK="$(mktemp -d)"
 cd "$WORK"
-cp "$SRC" demo.zag
+cp "$SRC" demo.syl
 rm -f zag_hot_stop
 
 echo "### 1. build the host with a swappable dispatch table"
-"$ZAGC" build --hot demo.zag 2>/dev/null | grep -E "built|hot|toolchain" || true
+"$ZAGC" build --hot demo.syl 2>/dev/null | grep -E "built|hot|toolchain" || true
 
 echo
 echo "### 2. launch it (label() returns 1 → values are 1000,1001,1002,...)"
@@ -24,10 +24,10 @@ HOST=$!
 sleep 1.6
 
 echo "### 3. edit label() in the source: return 1  ->  return 2"
-sed -i 's/return 1;/return 2;/' demo.zag
+sed -i 's/return 1;/return 2;/' demo.syl
 
 echo "### 4. compile a live patch and signal the running process"
-"$ZAGC" hot-patch demo.zag -o demo_patch.so 2>/dev/null | grep -E "built patch" || true
+"$ZAGC" hot-patch demo.syl -o demo_patch.so 2>/dev/null | grep -E "built patch" || true
 kill -USR1 "$HOST"
 sleep 1.6
 

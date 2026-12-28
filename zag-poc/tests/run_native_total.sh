@@ -17,7 +17,7 @@ trap 'rm -rf "$tmp"' EXIT HUP INT TERM
 pass=0
 fail=0
 
-echo "── @total proofs (embedded Zag solver) ──"
+echo "── @total proofs (embedded Sylor solver) ──"
 
 # tc <name> <expect> <cmd...>
 tc() {
@@ -39,15 +39,15 @@ tc() {
 }
 
 # total_guarded: path-sensitive discharge through the embedded solver
-tc "total_guarded compiles" 0 "$compiler" check examples/total_guarded.zag
-tc "total_guarded build" 0 "$compiler" examples/total_guarded.zag -o "$tmp/total_guarded"
+tc "total_guarded compiles" 0 "$compiler" check examples/total_guarded.syl
+tc "total_guarded build" 0 "$compiler" examples/total_guarded.syl -o "$tmp/total_guarded"
 
 # total_nonzero: algebraic n*n+1 discharge OR SMT; must compile with or without prover
-tc "total_nonzero compiles" 0 "$compiler" check examples/total_nonzero.zag
-ZAG_NO_PROVER=1 GHOST_ENGINE=/nonexistent tc "total_nonzero without prover" 0 "$compiler" check examples/total_nonzero.zag
+tc "total_nonzero compiles" 0 "$compiler" check examples/total_nonzero.syl
+ZAG_NO_PROVER=1 GHOST_ENGINE=/nonexistent tc "total_nonzero without prover" 0 "$compiler" check examples/total_nonzero.syl
 
 # total_bad must be rejected by the embedded solver.
-if "$compiler" check examples/total_bad.zag >"$tmp/total_bad_out" 2>&1; then
+if "$compiler" check examples/total_bad.syl >"$tmp/total_bad_out" 2>&1; then
   echo "  XX  total_bad rejected (expected failure)"
   fail=$((fail + 1))
 else
@@ -56,10 +56,10 @@ else
 fi
 
 # Without prover: guarded example still passes via path-sensitive analysis
-ZAG_NO_PROVER=1 GHOST_ENGINE=/nonexistent tc "total_guarded without prover" 0 "$compiler" check examples/total_guarded.zag
+ZAG_NO_PROVER=1 GHOST_ENGINE=/nonexistent tc "total_guarded without prover" 0 "$compiler" check examples/total_guarded.syl
 
 # Without prover: total_bad must still be rejected (conservative, no counterexample required)
-if ZAG_NO_PROVER=1 GHOST_ENGINE=/nonexistent "$compiler" check examples/total_bad.zag >"$tmp/total_bad_noprover" 2>&1; then
+if ZAG_NO_PROVER=1 GHOST_ENGINE=/nonexistent "$compiler" check examples/total_bad.syl >"$tmp/total_bad_noprover" 2>&1; then
   echo "  XX  total_bad without prover should be rejected"
   fail=$((fail + 1))
 else
@@ -68,7 +68,7 @@ else
 fi
 
 # znc check subcommand exists
-if "$compiler" check examples/total_guarded.zag 2>&1 | grep -q 'OK'; then
+if "$compiler" check examples/total_guarded.syl 2>&1 | grep -q 'OK'; then
   echo "  ok  znc check subcommand"
   pass=$((pass + 1))
 else

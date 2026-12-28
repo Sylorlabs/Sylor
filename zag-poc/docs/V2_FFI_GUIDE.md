@@ -1,9 +1,9 @@
-# Zag v2 FFI guide (draft)
+# Sylor v2 FFI guide (draft)
 
-Zag FFI is an adoption boundary, not a compilation strategy: the compiler
-continues to lower Zag source directly to native code.  Use this surface only
+Sylor FFI is an adoption boundary, not a compilation strategy: the compiler
+continues to lower Sylor source directly to native code.  Use this surface only
 to replace C incrementally or reach unavoidable platform/library interfaces;
-it never converts Zag source to C or relies on C as a backend.
+it never converts Sylor source to C or relies on C as a backend.
 
 The complete v2 FFI contract is not implemented. A deliberately narrow
 edition-2027 slice now accepts `extern fn ... @cabi` declarations for scalar
@@ -34,7 +34,7 @@ archive, WASM, macOS ARM64, or GPU artifact is emitted. Those target-specific
 ABIs need their own calling-convention and executable conformance evidence.
 Native x86-64 `--emit-obj` and Linux `--target arm64 --emit-obj` support the
 documented scalar `@cabi_export` boundary and direct
-scalar/pointer/`bool`/`void` `extern fn @cabi` calls. They emit Zag machine code
+scalar/pointer/`bool`/`void` `extern fn @cabi` calls. They emit Sylor machine code
 plus only the target's direct-call relocation (`R_X86_64_PLT32` or
 `R_AARCH64_CALL26`); the host linker supplies the declared legacy
 implementation. ARM64 object mode has no compiler-owned data section and

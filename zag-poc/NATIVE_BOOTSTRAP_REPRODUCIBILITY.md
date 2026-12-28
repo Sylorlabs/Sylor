@@ -1,13 +1,13 @@
 # Native bootstrap reproducibility
 
-The authoritative self-hosting proof for Zag's native compiler is:
+The authoritative self-hosting proof for Sylor's native compiler is:
 
 ```sh
 ./tests/check_native_bootstrap_repro.sh
 ```
 
 The check builds three successive `znc` executables from
-`selfhost/native/znc.zag`:
+`selfhost/native/znc.syl`:
 
 ```text
 default ./znc seed -> stage 1 -> stage 2 -> stage 3
@@ -20,7 +20,7 @@ that successive native self-compilation has reached a deterministic fixpoint.
 Every compiler invocation receives an empty `PATH`, so no C compiler,
 assembler, linker, or other host executable can be resolved through command
 lookup to generate a stage. The only authoritative translation in this proof
-is Zag source directly to a static x86-64 ELF executable through `znc`. Shell
+is Sylor source directly to a static x86-64 ELF executable through `znc`. Shell
 utilities only create the temporary directory and compare completed artifacts.
 
 All stages are written under a temporary directory and removed on exit. The

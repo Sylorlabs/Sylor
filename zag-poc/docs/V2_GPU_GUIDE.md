@@ -1,8 +1,8 @@
-# Zag v2 GPU guide (draft)
+# Sylor v2 GPU guide (draft)
 
-Zag has runtime-verified compatibility paths on both supported desktop host
+Sylor has runtime-verified compatibility paths on both supported desktop host
 families. Linux uses **Vulkan** (SPIR-V), **OpenGL** (GLSL 430), and OpenCL;
-Apple Silicon macOS uses **Metal** (MSL) through the public pure-Zag
+Apple Silicon macOS uses **Metal** (MSL) through the public pure-Sylor
 `std:metal_loader` adapter. The Linux generated runtime harnesses compile
 against the installed RADV/Mesa/ROCm loaders and perform a tiny, bounded
 dispatch when explicitly enabled. Run
@@ -10,12 +10,12 @@ dispatch when explicitly enabled. Run
 physical execution and checked readback; this machine has passed Vulkan,
 OpenGL, and OpenCL on its AMD RX 5700 XT. Run
 `bash tests/run_gpu_zag_runtime.sh` to exercise the same public loader
-adapters from a pure-Zag driver. On Apple Silicon both generic runtime entry
+adapters from a pure-Sylor driver. On Apple Silicon both generic runtime entry
 points route to the native Metal adapter, which performs device/queue discovery,
 a 4 KiB shared-memory roundtrip, runtime MSL compilation, bounded dispatch,
 completion, and checked readback without requiring Xcode's offline compiler.
 
-OpenCL has a SPIR-V encoder, a pure-Zag OpenCL-C fallback emitter, and a
+OpenCL has a SPIR-V encoder, a pure-Sylor OpenCL-C fallback emitter, and a
 capability-probed runtime harness. The ROCm OpenCL ICD is installed on this
 machine and exposes the RX 5700 XT; its physical dispatch is verified but
 still explicit and bounded. CUDA (NVIDIA hardware) remains artifact-only. Metal

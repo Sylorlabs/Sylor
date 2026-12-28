@@ -9,10 +9,10 @@ case "$ZNC" in /*) ;; *) ZNC="$PWD/${ZNC#./}";; esac
 tmp=$(mktemp -d /tmp/zag-fixed-buffer-runtime.XXXXXX)
 trap 'rm -rf "$tmp"' EXIT
 mkdir -p "$tmp/std"
-ln -s "$PWD/selfhost/std/allocator.zag" "$tmp/std/allocator.zag"
-printf 'name = "fixedbufferruntime"\nversion = "0"\nedition = "2027"\n' >"$tmp/zag.mod"
-printf '%s\n' '@import("std/allocator.zag") fn work() !i32 { let system:SystemAllocator=system_allocator(); let backing:Allocation=try system.allocate(32,8); let region:FixedBufferAllocator=try fixed_buffer_allocator(backing); let i:i64=0; while(i<1100){let block:FixedBufferBlock=try region.allocate(1,1);try fixed_buffer_write_u8(block,0,7);try region.reset();i=i+1;} let released:Allocation=try region.deinit();try system.deallocate(released);return 42;} fn main() i32{return work() catch 9;}' >"$tmp/main.zag"
-if (cd "$tmp" && "$ZNC" main.zag -o out --safety=checked --no-zagd) >"$tmp/log" 2>&1 && [ -x "$tmp/out" ]; then
+ln -s "$PWD/selfhost/std/allocator.syl" "$tmp/std/allocator.syl"
+printf 'name = "fixedbufferruntime"\nversion = "0"\nedition = "2027"\n' >"$tmp/sylor.mod"
+printf '%s\n' '@import("std/allocator.syl") fn work() !i32 { let system:SystemAllocator=system_allocator(); let backing:Allocation=try system.allocate(32,8); let region:FixedBufferAllocator=try fixed_buffer_allocator(backing); let i:i64=0; while(i<1100){let block:FixedBufferBlock=try region.allocate(1,1);try fixed_buffer_write_u8(block,0,7);try region.reset();i=i+1;} let released:Allocation=try region.deinit();try system.deallocate(released);return 42;} fn main() i32{return work() catch 9;}' >"$tmp/main.syl"
+if (cd "$tmp" && "$ZNC" main.syl -o out --safety=checked --no-zagd) >"$tmp/log" 2>&1 && [ -x "$tmp/out" ]; then
   set +e
   "$tmp/out"
   rc=$?

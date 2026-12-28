@@ -20,7 +20,7 @@ case "$(uname -s):$(uname -m)" in
 esac
 work=$(mktemp -d "${TMPDIR:-/tmp}/zag-arm64-arena-overlap.XXXXXX")
 trap 'rm -rf "$work"' EXIT HUP INT TERM
-zag_run_bounded 360 "$compiler" tests/arm64_allocator_arena_overlap.zag \
+zag_run_bounded 360 "$compiler" tests/arm64_allocator_arena_overlap.syl \
     --no-zagd --no-analyze --no-foreground-cache -o "$work/emitter"
 zag_run_bounded 30 "$work/emitter" "$work/overlap" "$platform"
 if [ "$platform" = macos-arm64 ]; then

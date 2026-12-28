@@ -7,13 +7,13 @@ remains resident. On Linux, start it at user login and restart it after an
 unexpected exit with the optional project-specific systemd user service:
 
 ```sh
-tools/zagd-user-service.sh install app.zag adaptive
+tools/zagd-user-service.sh install app.syl adaptive
 ```
 
 After `make install`, the equivalent system-wide command is:
 
 ```sh
-zagd-user-service install app.zag adaptive
+zagd-user-service install app.syl adaptive
 ```
 
 The service runs `zagd` in the foreground under systemd with `Restart=always`,
@@ -41,28 +41,28 @@ seconds.
 On macOS, use the equivalent project-specific LaunchAgent instead:
 
 ```sh
-tools/zagd-launchd-service.sh install app.zag adaptive
+tools/zagd-launchd-service.sh install app.syl adaptive
 # after make install:
-zagd-launchd-service install app.zag adaptive
+zagd-launchd-service install app.syl adaptive
 ```
 
 The adapter generates and validates a private plist in
 `~/Library/LaunchAgents`, uses `launchctl bootstrap` and `kickstart`, keeps the
 planner alive after an unexpected exit, and writes logs to
-`~/Library/Logs/Zag`. `restart`, `shutdown`, `status`, and `uninstall` take the
+`~/Library/Logs/Sylor`. `restart`, `shutdown`, `status`, and `uninstall` take the
 same root-source and optional mode. The LaunchAgent is advisory-only, just like
 the Linux unit; it never owns foreground compiler correctness.
 
 After editing ordinary policy such as mode, stability window, cache ceiling, or
 notifications, apply it without reinstalling:
 
-    tools/zagd-user-service.sh restart app.zag
+    tools/zagd-user-service.sh restart app.syl
 
 For a `max_memory_bytes` change, use `reload` instead: it atomically
 rewrites the private unit, reloads systemd, and restarts the daemon so both its
 `RLIMIT_AS` and systemd `MemoryMax` match the new value.
 
-    tools/zagd-user-service.sh reload app.zag
+    tools/zagd-user-service.sh reload app.syl
 
 `mode=off` is a deliberate service stop, represented by a
 `RestartPreventExitStatus` rather than an `Restart=always` loop. Set a
@@ -73,7 +73,7 @@ without it.
 
 Use `shutdown` to stop an installed service without disabling or removing it:
 
-    tools/zagd-user-service.sh shutdown app.zag
+    tools/zagd-user-service.sh shutdown app.syl
 
 Status: Linux daemon lifecycle, content tracking, and bounded background semantic
 rechecking implemented, 2026-07-24.
@@ -100,16 +100,16 @@ cp /usr/local/share/zag/zagd.conf.example .zagd.conf
 ```
 
 The template keeps `mode=adaptive`, `idle_deep=true`, one worker, advisory
-normal-Zag notices, no background GPU/network use, and Script-only automatic
+normal-Sylor notices, no background GPU/network use, and Script-only automatic
 defaults. `script_optimization=automatic` never bypasses foreground validation;
-`regular_optimization=review` never changes regular-Zag code without explicit
+`regular_optimization=review` never changes regular-Sylor code without explicit
 acceptance. `objective=runtime` is the only implemented objective.
 `trust_mode=stable` reserves the fixed-verifier policy; the current foreground
 validator is linked into the compiler image, and no independent generational
 verifier is claimed. Edit the one value you need; an explicit compiler flag
 still wins, and `mode=off` is the easy persistent opt-out.
 
-The checked `selfhost/zagd_generation.zag` foundation is narrower than an
+The checked `selfhost/zagd_generation.syl` foundation is narrower than an
 optimizer-generation implementation. Its standalone test can persist immutable,
 flat, content-addressed manifests with no payload, current/last-known-good
 pointers, a three-success canary counter, and three-crash quarantine plus
@@ -120,7 +120,7 @@ truncated, or inconsistent state. The production daemon does not import this
 module or execute its records; status therefore remains
 `optimizer_generation=bounded-finite-sandbox`. Worker synthesis, isolated generation
 execution, verifier evolution, canary builds, and promotion are still
-unavailable, so the ZagScript capability-matrix row remains `unavailable`.
+unavailable, so the SylorScript capability-matrix row remains `unavailable`.
 
 `tests/run_zagd_config_template.sh` verifies both the exact shipped defaults
 and acceptance by the foreground policy parser.
@@ -148,7 +148,7 @@ active CPU cache key and explicitly has no foreground authority. Removing either
 control file disables execution; light mode never executes them. Adaptive mode
 uses the same bounded path only after its opt-in idle-deep interval.
 
-Regular Zag consumes the service as warnings and suggestions only. Zag Script
+Regular Sylor consumes the service as warnings and suggestions only. Sylor Script
 may apply the supported allocator/CPU/device/layout defaults when source and CLI
 leave them unspecified. The allocator choices are `script_process_arena`
 (default) and `script_bounded_heap` (per-allocation blocks with deterministic
@@ -208,15 +208,15 @@ explicit CPU flag wins, and an identity mismatch is rejected. The record stays
 `advisory=true`, `source_changes=false`, and has no authority over machine-code
 or cache reuse.
 
-The default `notifications=advisory` lets a successful normal-Zag command emit
+The default `notifications=advisory` lets a successful normal-Sylor command emit
 one short warning only when a supported allocation-effect review exists.
 Set `notifications=errors_only` in `.zagd.conf` to make routine foreground
 commands quiet without disabling analysis. Unsupported constant-fold/inline
 planner scaffolding never triggers the warning.
 
-The implemented pure-Zag core in `selfhost/zagd.zag`, Linux service in
-`selfhost/zagd_daemon.zag`, and Darwin adapter in
-`selfhost/zagd_macos_daemon.zag` provide:
+The implemented pure-Sylor core in `selfhost/zagd.syl`, Linux service in
+`selfhost/zagd_daemon.syl`, and Darwin adapter in
+`selfhost/zagd_macos_daemon.syl` provide:
 
 - deterministic content identities;
 - canonical snapshot identity composition;
@@ -226,8 +226,8 @@ The implemented pure-Zag core in `selfhost/zagd.zag`, Linux service in
 - fail-closed cache-record acceptance;
 - recursive inotify observation, atomic-save handling, and ignored build/cache
   paths;
-- recursive kqueue observation on Apple Silicon, with exact `.zag`, `.zs`,
-  `zag.mod`, `zag.lock`, and compiler-published external-input fingerprinting;
+- recursive kqueue observation on Apple Silicon, with exact `.syl`, `.syls`,
+  `sylor.mod`, `sylor.lock`, and compiler-published external-input fingerprinting;
 - transactional persistent snapshot/advisory records; and
 - stable-source semantic rechecks by the sibling self-hosted `znc` process.
 

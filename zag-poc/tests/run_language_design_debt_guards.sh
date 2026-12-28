@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Cross-language design-debt regression gate for Zag + ZagScript.
+# Cross-language design-debt regression gate for Sylor + SylorScript.
 #
 # This gate intentionally composes existing executable authorities. It protects
 # the language boundary and the failure modes we explicitly do not want to
@@ -19,7 +19,7 @@ run_required() {
     bash "$1"
 }
 
-# No Python-style rewrite cliff and no profile bleed into strict Zag.
+# No Python-style rewrite cliff and no profile bleed into strict Sylor.
 run_required tests/run_zag_zagscript_separation.sh
 run_required tests/run_script_python_shape.sh
 run_required tests/run_script_cst.sh
@@ -60,4 +60,4 @@ if [ -f tests/run_package_lock_generator.sh ]; then
     run_required tests/run_package_lock_generator.sh
 fi
 
-echo 'Zag/ZagScript cross-language design-debt guards: PASS'
+echo 'Sylor/SylorScript cross-language design-debt guards: PASS'

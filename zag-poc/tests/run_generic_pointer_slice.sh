@@ -8,7 +8,7 @@ tmp=$(mktemp -d /tmp/zag-generic-pointer-slice.XXXXXX)
 cleanup() { rm -rf "$tmp"; }
 trap cleanup EXIT
 
-"$znc" "$root/tests/generic_pointer_slice.zag" --no-zagd \
+"$znc" "$root/tests/generic_pointer_slice.syl" --no-zagd \
     --analyze-strict --no-foreground-cache -o "$tmp/x86"
 set +e
 "$tmp/x86"
@@ -16,7 +16,7 @@ x86_status=$?
 set -e
 [ "$x86_status" -eq 42 ]
 
-"$znc" "$root/tests/generic_pointer_slice.zag" --target arm64 --no-zagd \
+"$znc" "$root/tests/generic_pointer_slice.syl" --target arm64 --no-zagd \
     --analyze-strict --no-foreground-cache -o "$tmp/arm64"
 set +e
 "$qemu" "$tmp/arm64"
@@ -24,7 +24,7 @@ arm64_status=$?
 set -e
 [ "$arm64_status" -eq 42 ]
 
-if "$znc" "$root/tests/generic_pointer_slice_open_ended_bad.zag" --no-zagd \
+if "$znc" "$root/tests/generic_pointer_slice_open_ended_bad.syl" --no-zagd \
     --analyze-strict --no-foreground-cache -o "$tmp/bad" >"$tmp/bad.log" 2>&1; then
     printf 'generic pointer slice: FAIL: open-ended raw pointer slice compiled\n' >&2
     exit 1

@@ -7,8 +7,8 @@ case "$ZNC" in /*) ;; *) ZNC="$PWD/${ZNC#./}";; esac
 tmp=$(mktemp -d /tmp/zag-driver-emulator.XXXXXX)
 trap 'rm -rf "$tmp"' EXIT
 mkdir -p "$tmp/project"
-printf 'name = "driver-emulator"\nversion = "0"\nedition = "2027"\n' >"$tmp/project/zag.mod"
-cat >"$tmp/project/main.zag" <<'EOF'
+printf 'name = "driver-emulator"\nversion = "0"\nedition = "2027"\n' >"$tmp/project/sylor.mod"
+cat >"$tmp/project/main.syl" <<'EOF'
 @import("std:driver") as driver
 @import("std:driver_emulator") as emulator
 
@@ -100,7 +100,7 @@ fn main() i32 {
 }
 EOF
 
-if (cd "$tmp/project" && "$ZNC" main.zag -o out --safety=checked --no-zagd) >"$tmp/build.log" 2>&1 && [ -x "$tmp/project/out" ]; then
+if (cd "$tmp/project" && "$ZNC" main.syl -o out --safety=checked --no-zagd) >"$tmp/build.log" 2>&1 && [ -x "$tmp/project/out" ]; then
   set +e
   "$tmp/project/out"
   rc=$?

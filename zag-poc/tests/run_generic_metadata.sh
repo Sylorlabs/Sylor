@@ -6,7 +6,7 @@ compiler=${ZNC:-"$root/znc"}
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/zag-generic-metadata.XXXXXX")
 trap 'rm -rf "$tmp"' EXIT HUP INT TERM
 
-"$compiler" "$root/selfhost/native/ncodegen_generics_metadata_test.zag" \
+"$compiler" "$root/selfhost/native/ncodegen_generics_metadata_test.syl" \
     --no-zagd --no-analyze --no-foreground-cache -o "$tmp/metadata-test"
 
 set +e

@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Authoritative first-release gate for Zag Script on Linux x86-64.
+# Authoritative first-release gate for Sylor Script on Linux x86-64.
 #
 # Every required suite runs sequentially and contributes exactly one result.
 # Failures are collected so the complete blocker list is visible, but any
 # failure makes this command exit nonzero.  This gate deliberately does not
-# certify the separate i686 or full-Zag-v2 milestones.
+# certify the separate i686 or full-Sylor-v2 milestones.
 set -uo pipefail
 cd "$(dirname "$0")/.."
 export ZNC="$PWD/znc"
@@ -12,7 +12,7 @@ export ZNC="$PWD/znc"
 # Evidence scripts may not launch the aggregate gate that is validating them.
 # The matrix runner sets this marker only around direct evidence execution.
 if [[ ${ZAGSCRIPT_MATRIX_EVIDENCE_ACTIVE:-0} == 1 ]]; then
-    echo 'recursive ZagScript release gate from matrix evidence refused' >&2
+    echo 'recursive SylorScript release gate from matrix evidence refused' >&2
     exit 1
 fi
 
@@ -28,18 +28,18 @@ for matrix_input in \
     docs/ZAGSCRIPT_1_0_CAPABILITIES.generated.md
 do
     if [[ ! -f $matrix_input ]]; then
-        printf 'missing ZagScript matrix preflight input: %s\n' \
+        printf 'missing SylorScript matrix preflight input: %s\n' \
             "$matrix_input" >&2
         exit 1
     fi
 done
-echo "── preflight: frozen ZagScript 1.0 matrix authority"
+echo "── preflight: frozen SylorScript 1.0 matrix authority"
 if ! bash tests/run_zagscript_1_0_matrix_selftest.sh; then
-    echo 'ZagScript matrix validator self-test failed; release refused' >&2
+    echo 'SylorScript matrix validator self-test failed; release refused' >&2
     exit 1
 fi
 if ! bash tests/run_zagscript_1_0_matrix.sh --release; then
-    echo 'ZagScript 1.0 matrix is incomplete; release refused before native work' >&2
+    echo 'SylorScript 1.0 matrix is incomplete; release refused before native work' >&2
     exit 1
 fi
 
@@ -117,28 +117,28 @@ check_required_files() {
         docs/ZAGD_RESOURCE_POLICY.md \
         docs/X86_TARGET_POLICY.md \
         docs/X86_FEATURES.md \
-        examples/script_hello.zag \
-        examples/script_files.zag \
-        examples/script_process.zag \
-        examples/script_collections.zag \
-        examples/script_harden.zag \
-        examples/script_comment_scanner.zag \
-        selfhost/derivation_ledger.zag \
-        selfhost/derivation_ledger_test.zag \
-        selfhost/package_resolve.zag \
-        selfhost/package_resolve_test.zag \
-        selfhost/zagd_manifest_inputs.zag \
-        selfhost/zagd_manifest_inputs_test.zag \
-        selfhost/zagd_generation.zag \
-        selfhost/zagd_generation_test.zag \
-        selfhost/script_projection_test.zag \
-        selfhost/script_ergonomics_test.zag \
-        selfhost/script_syntax_test.zag \
-        selfhost/source_origin_test.zag \
-        selfhost/zir_contract.zag \
-        selfhost/zir_authority_test.zag \
-        selfhost/native/zir_native_backend_test.zag \
-        selfhost/resource_contract_syntax_test.zag \
+        examples/script_hello.syl \
+        examples/script_files.syl \
+        examples/script_process.syl \
+        examples/script_collections.syl \
+        examples/script_harden.syl \
+        examples/script_comment_scanner.syl \
+        selfhost/derivation_ledger.syl \
+        selfhost/derivation_ledger_test.syl \
+        selfhost/package_resolve.syl \
+        selfhost/package_resolve_test.syl \
+        selfhost/zagd_manifest_inputs.syl \
+        selfhost/zagd_manifest_inputs_test.syl \
+        selfhost/zagd_generation.syl \
+        selfhost/zagd_generation_test.syl \
+        selfhost/script_projection_test.syl \
+        selfhost/script_ergonomics_test.syl \
+        selfhost/script_syntax_test.syl \
+        selfhost/source_origin_test.syl \
+        selfhost/zir_contract.syl \
+        selfhost/zir_authority_test.syl \
+        selfhost/native/zir_native_backend_test.syl \
+        selfhost/resource_contract_syntax_test.syl \
         tests/zagscript_1_0_capabilities.tsv \
         tests/generate_zagscript_1_0_matrix.sh \
         tests/run_zagscript_1_0_matrix.sh \
@@ -147,105 +147,105 @@ check_required_files() {
         tests/run_zagd_generation.sh \
         tests/run_zagscript_reference_apps.sh \
         tests/package_resolution/workspace.inventory.tsv \
-        tests/reference_apps/cli_automation/input.zag \
+        tests/reference_apps/cli_automation/input.syl \
         tests/run_reference_cli_automation.sh \
-        std/database_kv.zag \
-        std/database_memory.zag \
-        std/sqlite_kv.zag \
-        std/net_ipv4.zag \
-        std/dns_ipv4.zag \
-        std/os_linux.zag \
-        std/linux_fs.zag \
-        std/config_flat.zag \
-        std/log_json.zag \
-        std/http1.zag \
-        std/http1_service.zag \
-        std/websocket.zag \
-        std/tls_openssl.zag \
-        std/linux_epoll.zag \
-        std/channel_i64.zag \
-        std/hashmap.zag \
-        std/set.zag \
-        std/range.zag \
-        std/iterator.zag \
-        std/utf8.zag \
-        tests/database_memory_conformance.zag \
-        tests/database_sqlite_conformance.zag \
+        std/database_kv.syl \
+        std/database_memory.syl \
+        std/sqlite_kv.syl \
+        std/net_ipv4.syl \
+        std/dns_ipv4.syl \
+        std/os_linux.syl \
+        std/linux_fs.syl \
+        std/config_flat.syl \
+        std/log_json.syl \
+        std/http1.syl \
+        std/http1_service.syl \
+        std/websocket.syl \
+        std/tls_openssl.syl \
+        std/linux_epoll.syl \
+        std/channel_i64.syl \
+        std/hashmap.syl \
+        std/set.syl \
+        std/range.syl \
+        std/iterator.syl \
+        std/utf8.syl \
+        tests/database_memory_conformance.syl \
+        tests/database_sqlite_conformance.syl \
         tests/run_database_drivers.sh \
-        tests/net_ipv4_loopback.zag \
-        tests/dns_ipv4_wire.zag \
+        tests/net_ipv4_loopback.syl \
+        tests/dns_ipv4_wire.syl \
         tests/run_network_foundation.sh \
-        tests/os_linux_services.zag \
+        tests/os_linux_services.syl \
         tests/run_os_linux_services.sh \
-        tests/linux_fs_bounded.zag \
-        tests/reference_apps/concurrent_file_indexer/main.zag \
+        tests/linux_fs_bounded.syl \
+        tests/reference_apps/concurrent_file_indexer/main.syl \
         tests/run_reference_concurrent_file_indexer.sh \
-        tests/config_log_services.zag \
+        tests/config_log_services.syl \
         tests/run_config_log_services.sh \
-        tests/http1_wire.zag \
-        tests/websocket_wire.zag \
-        tests/reference_apps/http_service/main.zag \
-        tests/reference_apps/websocket_service/main.zag \
+        tests/http1_wire.syl \
+        tests/websocket_wire.syl \
+        tests/reference_apps/http_service/main.syl \
+        tests/reference_apps/websocket_service/main.syl \
         tests/run_http_websocket_foundation.sh \
         tests/run_reference_http_service.sh \
         tests/run_reference_websocket_service.sh \
-        tests/reference_apps/tls_http_service/main.zag \
+        tests/reference_apps/tls_http_service/main.syl \
         tests/run_reference_tls_http_service.sh \
-        tests/linux_epoll_channel.zag \
-        tests/reference_apps/async_worker/main.zag \
+        tests/linux_epoll_channel.syl \
+        tests/reference_apps/async_worker/main.syl \
         tests/run_linux_concurrency_services.sh \
-        std/cancel_token_i64.zag \
-        tests/cancel_token_i64.zag \
+        std/cancel_token_i64.syl \
+        tests/cancel_token_i64.syl \
         tests/run_cancel_token.sh \
-        std/channel_i64_cancel.zag \
-        tests/channel_i64_cancel.zag \
+        std/channel_i64_cancel.syl \
+        tests/channel_i64_cancel.syl \
         tests/run_channel_cancel.sh \
-        tests/collections_unicode.zag \
-        tests/script_collections_unicode.zag \
-        tests/collections_mixed_type_bad.zag \
+        tests/collections_unicode.syl \
+        tests/script_collections_unicode.syl \
+        tests/collections_mixed_type_bad.syl \
         tests/run_collections_unicode.sh \
         tests/run_resource_contract_syntax.sh \
         tests/run_resource_affine.sh \
         tests/run_param_contracts.sh \
-        tests/resource_affine/double_consume_bad.zag \
-        tests/resource_affine/early_owner_release_bad.zag \
-        tests/resource_affine/generic_bare_t_resource_bad.zag \
-        tests/resource_affine/generic_concrete_wrapper_leak_bad.zag \
-        tests/resource_affine/leak_bad.zag \
-        tests/resource_affine/move_revival_bad.zag \
-        tests/resource_affine/move_use_bad.zag \
-        tests/resource_affine/moved_owner_retained_bad.zag \
-        tests/resource_affine/overwrite_live_bad.zag \
-        tests/resource_affine/partial_cleanup_bad.zag \
-        tests/resource_affine/pointer_alias_consume_bad.zag \
-        tests/resource_affine/positive.zag \
-        tests/resource_affine/post_release_read_bad.zag \
-        tests/resource_affine/post_release_write_bad.zag \
-        tests/resource_affine/resource_list_get_bad.zag \
-        tests/resource_affine/resource_list_pop_bad.zag \
-        tests/resource_affine/resource_list_push_bad.zag \
-        tests/resource_affine/resource_list_set_bad.zag \
-        tests/resource_affine/retained_owner_release_bad.zag \
-        tests/resource_affine/retained_subtitle_owner_release_bad.zag \
-        tests/resource_affine/scalar_list_positive.zag \
-        tests/resource_affine/scoped_resource_leak_bad.zag \
-        tests/resource_affine/untracked_consume_field_bad.zag \
-        tests/resource_affine/untracked_release_field_bad.zag \
+        tests/resource_affine/double_consume_bad.syl \
+        tests/resource_affine/early_owner_release_bad.syl \
+        tests/resource_affine/generic_bare_t_resource_bad.syl \
+        tests/resource_affine/generic_concrete_wrapper_leak_bad.syl \
+        tests/resource_affine/leak_bad.syl \
+        tests/resource_affine/move_revival_bad.syl \
+        tests/resource_affine/move_use_bad.syl \
+        tests/resource_affine/moved_owner_retained_bad.syl \
+        tests/resource_affine/overwrite_live_bad.syl \
+        tests/resource_affine/partial_cleanup_bad.syl \
+        tests/resource_affine/pointer_alias_consume_bad.syl \
+        tests/resource_affine/positive.syl \
+        tests/resource_affine/post_release_read_bad.syl \
+        tests/resource_affine/post_release_write_bad.syl \
+        tests/resource_affine/resource_list_get_bad.syl \
+        tests/resource_affine/resource_list_pop_bad.syl \
+        tests/resource_affine/resource_list_push_bad.syl \
+        tests/resource_affine/resource_list_set_bad.syl \
+        tests/resource_affine/retained_owner_release_bad.syl \
+        tests/resource_affine/retained_subtitle_owner_release_bad.syl \
+        tests/resource_affine/scalar_list_positive.syl \
+        tests/resource_affine/scoped_resource_leak_bad.syl \
+        tests/resource_affine/untracked_consume_field_bad.syl \
+        tests/resource_affine/untracked_release_field_bad.syl \
         tests/run_resource_embed.sh \
         tests/run_script_json.sh \
         tests/run_script_csv.sh \
         tests/run_script_json_csv.sh \
-        tests/script_json.zag \
-        tests/script_csv.zag \
-        tests/script_json_csv_profile.zag \
+        tests/script_json.syl \
+        tests/script_csv.syl \
+        tests/script_json_csv_profile.syl \
         tests/run_package_resolution.sh \
         tests/run_package_lock_generator.sh \
         tests/run_script_cst.sh \
         tests/run_script_ergonomics.sh \
-        selfhost/std/script_format.zag \
-        selfhost/std/script_json.zag \
-        tests/script_format.zag \
-        tests/script_json_context.zag \
+        selfhost/std/script_format.syl \
+        selfhost/std/script_json.syl \
+        tests/script_format.syl \
+        tests/script_json_context.syl \
         tests/run_script_format.sh \
         tests/run_script_json_context.sh \
         tests/run_zagscript_symbol_view.sh \
@@ -253,20 +253,20 @@ check_required_files() {
         tests/run_zagscript_views.sh \
         tests/run_script_projection.sh \
         tests/run_zir_authority.sh \
-        tests/zir_division.zag \
-        tests/i686_literal.zag \
+        tests/zir_division.syl \
+        tests/i686_literal.syl \
         tests/run_native_authority.sh \
         tests/check_native_bootstrap_repro.sh \
-        tests/reference_apps/sqlite_kv/main.zag \
+        tests/reference_apps/sqlite_kv/main.syl \
         tests/run_reference_sqlite_kv.sh \
-        tests/reference_apps/sqlite_http_service/main.zag \
+        tests/reference_apps/sqlite_http_service/main.syl \
         tests/run_reference_sqlite_http_service.sh \
-        std/dynamic_plugin.zag \
+        std/dynamic_plugin.syl \
         tests/reference_apps/dynamic_plugin/answer_plugin.c \
-        tests/reference_apps/dynamic_plugin/main.zag \
+        tests/reference_apps/dynamic_plugin/main.syl \
         tests/run_reference_dynamic_plugin.sh \
-        tests/reference_apps/zagkit_contract/platform_capabilities_v1.zag \
-        tests/reference_apps/zagkit_contract/main.zag \
+        tests/reference_apps/zagkit_contract/platform_capabilities_v1.syl \
+        tests/reference_apps/zagkit_contract/main.syl \
         tests/reference_apps/zagkit_contract/provenance.tsv \
         tests/run_reference_zagkit_contract.sh
     do
@@ -278,18 +278,18 @@ check_required_files() {
     test "$missing" -eq 0 || return 1
     # Keep the public release boundary honest: the required user-facing
     # description and the two most important non-claims are contractual.
-    grep -q "Zag Script is Zag's built-in low-friction profile" docs/ZAGSCRIPT_GUIDE.md
-    grep -q 'This policy does not make Zag memory-safe' docs/ZAGSCRIPT_SEMANTICS.md
+    grep -q "Sylor Script is Sylor's built-in low-friction profile" docs/ZAGSCRIPT_GUIDE.md
+    grep -q 'This policy does not make Sylor memory-safe' docs/ZAGSCRIPT_SEMANTICS.md
     grep -q 'Full i686 target' docs/X86_TARGET_POLICY.md
     grep -q 'not complete' docs/X86_TARGET_POLICY.md
 }
 
-echo "════ Zag Script Linux x86-64 first-release gate ════"
+echo "════ Sylor Script Linux x86-64 first-release gate ════"
 echo "Scope: Script profile, bounded runtime, CLI/hardening, zagd, cache,"
-echo "       generic/native x86-64, regular-Zag compatibility, self-hosting."
+echo "       generic/native x86-64, regular-Sylor compatibility, self-hosting."
 
 run_gate "built self-hosted toolchain is present" check_toolchain
-run_gate "required Zag Script documentation and examples" check_required_files
+run_gate "required Sylor Script documentation and examples" check_required_files
 run_gate "documentation support claims remain fail-closed" \
     bash tests/run_docs_consistency.sh
 
@@ -299,14 +299,14 @@ run_gate "pure self-hosted native authority and ABI/layout" \
     bash tests/run_native_authority.sh
 run_gate "integer right-shift signedness semantics" \
     bash tests/run_shift_signedness.sh
-run_gate "byte-identical pure-Zag bootstrap reproduction" \
+run_gate "byte-identical pure-Sylor bootstrap reproduction" \
     bash tests/check_native_bootstrap_repro.sh
 
 run_gate "shipped editable zagd policy template" \
     bash tests/run_zagd_config_template.sh
 run_gate "relocatable installed compiler and complete Script prelude layout" \
     bash tests/run_zagscript_install_layout.sh
-run_gate "published Zag Script examples compile without side effects" \
+run_gate "published Sylor Script examples compile without side effects" \
     bash tests/run_zagscript_examples.sh
 run_gate "bounded Linux clock and secure-randomness services" \
     bash tests/run_os_linux_services.sh
@@ -330,11 +330,11 @@ run_gate "database driver contract, memory implementation, and SQLite adapter" \
     bash tests/run_database_drivers.sh
 run_gate "SQLite-backed native reference application" \
     bash tests/run_reference_sqlite_kv.sh
-run_gate "frozen nine-member native ZagScript reference-application suite" \
+run_gate "frozen nine-member native SylorScript reference-application suite" \
     env ZNC="$PWD/znc" bash tests/run_zagscript_reference_apps.sh
 
 echo
-echo "── Zag Script profile, runtime, and progressive explicitness"
+echo "── Sylor Script profile, runtime, and progressive explicitness"
 run_gate "Script parsing, lowering, imports, and generated entry point" \
     bash tests/run_script_frontend.sh
 run_gate "Script runtime, prelude, arguments, shutdown, and error boundary" \
@@ -393,7 +393,7 @@ run_gate "create-only canonical vendored package-lock generation" \
     bash tests/run_package_lock_generator.sh
 run_gate "beginner-facing Script conveniences" \
     bash tests/run_script_beginner.sh
-run_gate "Python-shaped Script syntax remains Zag lowering" \
+run_gate "Python-shaped Script syntax remains Sylor lowering" \
     bash tests/run_script_python_shape.sh
 run_gate "Python-shaped Script ergonomics lower deterministically" \
     bash tests/run_script_ergonomics.sh
@@ -405,17 +405,17 @@ run_gate "exact parser and typed-IR source origin authority" \
     bash tests/run_source_origins.sh
 run_gate "portable fail-closed derivation ledger v2 codec" \
     bash tests/run_derivation_ledger.sh
-run_gate "Zag Script parser and watcher malformed-input smoke" \
+run_gate "Sylor Script parser and watcher malformed-input smoke" \
     bash tests/run_zagscript_fuzz_smoke.sh
 run_gate "script/explain/harden/check CLI and explicit-choice authority" \
     bash tests/run_script_cli.sh
-run_gate "four ZagScript views, explicit promotion, and portable bounded reversal" \
+run_gate "four SylorScript views, explicit promotion, and portable bounded reversal" \
     bash tests/run_zagscript_views.sh
 run_gate "unique-context structural projection and localized conflicts" \
     bash tests/run_script_projection.sh
-run_gate "versioned verified Zag IR production contract, origins, and explicit migration bridge" \
+run_gate "versioned verified Sylor IR production contract, origins, and explicit migration bridge" \
     bash tests/run_zir_authority.sh
-run_gate "regular Zag remains explicit and independent of Script lowering" \
+run_gate "regular Sylor remains explicit and independent of Script lowering" \
     bash tests/run_regular_zag_compat.sh
 
 echo
@@ -432,7 +432,7 @@ run_gate "zagd transitive diamond dependent invalidation" \
     bash tests/run_semantic_manifest_diamond.sh
 run_gate "zagd bounded profile model" \
     bash tests/run_zagd_profile.sh
-run_gate "regular-Zag advisory and Script-default planner authority" \
+run_gate "regular-Sylor advisory and Script-default planner authority" \
     bash tests/run_planner_authority.sh
 run_gate "zagd deep finalist executor isolation" \
     bash tests/run_zagd_executor.sh
@@ -492,7 +492,7 @@ echo
 echo "── Separate milestones — explicitly not certified by this gate"
 echo "  --  i686 full target: NOT CLAIMED; the current bounded milestone has"
 echo "      the separate authoritative run_i686_release_gate.sh suite."
-echo "  --  full Zag v2: NOT CLAIMED; run_v2_release_gate.sh remains the"
+echo "  --  full Sylor v2: NOT CLAIMED; run_v2_release_gate.sh remains the"
 echo "      fail-closed authority for its broader machine-control roadmap."
 echo "  --  broader PGO/SIMD/kernel-tuning search: NOT CLAIMED; this gate"
 echo "      covers only the bounded, equivalence-checked deep finalist path."

@@ -9,8 +9,8 @@ case "$ZNC" in
 esac
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/zag-std-namespace.XXXXXX")
 trap 'rm -rf "$tmp"' EXIT
-cp "$ROOT/tests/std_namespace.zag" "$tmp/main.zag"
-(cd "$tmp" && "$ZNC" main.zag -o app)
+cp "$ROOT/tests/std_namespace.syl" "$tmp/main.syl"
+(cd "$tmp" && "$ZNC" main.syl -o app)
 set +e
 "$tmp/app"
 status=$?
@@ -19,8 +19,8 @@ if [ "$status" -ne 42 ]; then
     echo "  XX  compiler-owned std namespace (exit $status)"
     exit 1
 fi
-printf '@import("std:../escape")\nfn main() i32 { return 0; }\n' >"$tmp/escape.zag"
-if "$ZNC" check "$tmp/escape.zag" >"$tmp/escape.out" 2>&1; then
+printf '@import("std:../escape")\nfn main() i32 { return 0; }\n' >"$tmp/escape.syl"
+if "$ZNC" check "$tmp/escape.syl" >"$tmp/escape.out" 2>&1; then
     echo "  XX  std namespace traversal was accepted"
     exit 1
 fi

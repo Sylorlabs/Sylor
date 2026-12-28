@@ -1,0 +1,26 @@
+// selfhost/std/std.syl — umbrella import for the Sylor native standard library.
+//
+// @import this single file to pull in all stdlib modules:
+//
+//   @import("selfhost/std/std.syl")
+//
+// Modules included:
+//   str.syl         — string operations (str_len, str_eq, str_trim, …)
+//   fmt.syl         — formatting (fmt_int, fmt_bool, fmt_concat, …)
+//   io.syl          — file I/O (io_read_file, io_write_file, …)
+//   collections.syl — I32List + list algorithms (list_sum, list_min, …)
+//   math.syl        — integer math (math_abs, math_gcd, math_pow_i32, …)
+//   process.syl     — arguments, shell execution, and process exit
+//   time.syl        — monotonic elapsed-time measurement
+//   testing.syl     — allocation-free expectations and result accounting
+
+@import("str.syl")
+@import("fmt.syl")
+@import("io.syl")
+@import("collections.syl")
+@import("math.syl")
+@import("hashmap.syl")
+@import("strbuf.syl")
+@import("process.syl")
+@import("time.syl")
+@import("testing.syl")

@@ -30,8 +30,8 @@ trap '"$tmp/bin/znc" shutdown >/dev/null 2>&1 || true; rm -rf "$tmp"' EXIT
 mkdir -p "$tmp/bin" "$tmp/project/src/deep"
 cp "$product_znc" "$tmp/bin/znc"
 cp "$product_zagd" "$tmp/bin/zagd"
-printf 'name = "zagd-product-test"\n' > "$tmp/project/zag.mod"
-printf 'fn main() i32 { return 0; }\n' > "$tmp/project/src/deep/main.zag"
+printf 'name = "zagd-product-test"\n' > "$tmp/project/sylor.mod"
+printf 'fn main() i32 { return 0; }\n' > "$tmp/project/src/deep/main.syl"
 
 # The daemon is also a public executable. Direct callers receive the same
 # fail-closed mode policy as `znc watch`, before singleton/status state exists.
@@ -87,21 +87,21 @@ wait_for_mode() {
     return 1
 }
 
-# A source command from a nested directory finds zag.mod and auto-starts even
+# A source command from a nested directory finds sylor.mod and auto-starts even
 # when its startup environment lies about the working directory. Native cwd
 # discovery, not PWD, owns project and semantic-module identity.
 (cd "$tmp/project/src/deep" && env PWD=/zag-intentionally-spoofed-cwd \
-    "$tmp/bin/znc" main.zag -o app --no-analyze >/dev/null)
+    "$tmp/bin/znc" main.syl -o app --no-analyze >/dev/null)
 test -f "$tmp/project/.zagd.lock"
 wait_for_mode adaptive
 first_pid=$(sed -n 's/^pid=//p' "$tmp/project/.zagd.status")
 test "$first_pid" -gt 1
 # The daemon's sibling check runs from the nested foreground compiler cwd, but
 # its semantic graph must use project-relative names. This caught Darwin's old
-# `.` cwd placeholder, which published `main.zag` and made suggestions from a
+# `.` cwd placeholder, which published `main.syl` and made suggestions from a
 # different project subdirectory reject the graph as stale.
-grep -q '^module=src/deep/main.zag$' "$tmp/project/.zag-cache/zagd/semantic.record"
-grep -q '^module_node=src/deep/main.zag[[:space:]]' "$tmp/project/.zag-cache/zagd/semantic.record"
+grep -q '^module=src/deep/main.syl$' "$tmp/project/.zag-cache/zagd/semantic.record"
+grep -q '^module_node=src/deep/main.syl[[:space:]]' "$tmp/project/.zag-cache/zagd/semantic.record"
 grep -q '^idle_deep=true$' "$tmp/project/.zagd.status"
 grep -q '^difficulty=simple$' "$tmp/project/.zagd.status"
 grep -q '^script_optimization=automatic$' "$tmp/project/.zagd.status"
@@ -110,7 +110,7 @@ grep -q '^objective=runtime$' "$tmp/project/.zagd.status"
 grep -q '^trust_mode=stable$' "$tmp/project/.zagd.status"
 
 # Repeated builds are idempotent: the singleton remains the same process.
-(cd "$tmp/project/src/deep" && "$tmp/bin/znc" check main.zag --no-analyze >/dev/null)
+(cd "$tmp/project/src/deep" && "$tmp/bin/znc" check main.syl --no-analyze >/dev/null)
 test "$(sed -n 's/^pid=//p' "$tmp/project/.zagd.status")" = "$first_pid"
 
 # Every foreground policy field is transported to the daemon. A same-mode
@@ -130,7 +130,7 @@ max_cache_bytes=104857600
 max_workers=1
 notifications=errors_only
 EOF
-(cd "$tmp/project/src/deep" && "$tmp/bin/znc" check main.zag --no-analyze >/dev/null)
+(cd "$tmp/project/src/deep" && "$tmp/bin/znc" check main.syl --no-analyze >/dev/null)
 for _ in $(seq 1 500); do
     grep -q '^trust_mode=autonomous$' "$tmp/project/.zagd.status" 2>/dev/null &&
         grep -q '^state=idle$' "$tmp/project/.zagd.status" 2>/dev/null && break
@@ -192,8 +192,8 @@ fi
 
 # Script snapshots report supported unspecified defaults as automatic facts;
 # they remain reports and never rewrite the source.
-printf 'script;\nprintln("planner");\n' > "$tmp/project/src/deep/main.zag"
-(cd "$tmp/project/src/deep" && "$tmp/bin/znc" check main.zag --no-analyze >/dev/null)
+printf 'script;\nprintln("planner");\n' > "$tmp/project/src/deep/main.syl"
+(cd "$tmp/project/src/deep" && "$tmp/bin/znc" check main.syl --no-analyze >/dev/null)
 script_suggest=$(cd "$tmp/project/src" && "$tmp/bin/znc" suggest --format json)
 printf '%s\n' "$script_suggest" | grep -q '"profile":"script"'
 printf '%s\n' "$script_suggest" | grep -q '"id":"script-default-allocator","supported":true,"automatic":true'
@@ -203,8 +203,8 @@ printf '%s\n' "$script_suggest" | grep -q '"id":"script-default-cpu","supported"
 
 # Arbitrary comments or string contents are not structured planner authority.
 # Mentioning field-like text must not suppress a documented Script default.
-printf 'script;\n// .allocator .device .layout\nprintln(".allocator .device .layout");\n' > "$tmp/project/src/deep/main.zag"
-(cd "$tmp/project/src/deep" && "$tmp/bin/znc" check main.zag --no-analyze >/dev/null)
+printf 'script;\n// .allocator .device .layout\nprintln(".allocator .device .layout");\n' > "$tmp/project/src/deep/main.syl"
+(cd "$tmp/project/src/deep" && "$tmp/bin/znc" check main.syl --no-analyze >/dev/null)
 text_suggest=$(cd "$tmp/project/src" && "$tmp/bin/znc" suggest --format json)
 printf '%s\n' "$text_suggest" | grep -q '"id":"script-default-allocator","supported":true,"automatic":true'
 printf '%s\n' "$text_suggest" | grep -q '"id":"script-default-device","supported":true,"automatic":true'
@@ -214,7 +214,7 @@ if printf '%s\n' "$explicit_suggest" | grep -Eq '"id":"script-default-(allocator
     echo "explicit Script choices did not suppress matching automatic defaults" >&2; exit 1
 fi
 printf '%s\n' "$explicit_suggest" | grep -q '"id":"script-default-cpu","supported":true,"automatic":true'
-test "$(cat "$tmp/project/src/deep/main.zag")" = $'script;\n// .allocator .device .layout\nprintln(".allocator .device .layout");'
+test "$(cat "$tmp/project/src/deep/main.syl")" = $'script;\n// .allocator .device .layout\nprintln(".allocator .device .layout");'
 if (cd "$tmp/project/src" && "$tmp/bin/znc" status --format yaml >/dev/null 2>&1); then
     echo "invalid status format unexpectedly accepted" >&2; exit 1
 fi
@@ -222,23 +222,23 @@ if (cd "$tmp/project/src" && "$tmp/bin/znc" suggest --format yaml >/dev/null 2>&
     echo "invalid suggest format unexpectedly accepted" >&2; exit 1
 fi
 
-# Normal Zag notifications default to a supported human advisory. Unsupported
+# Normal Sylor notifications default to a supported human advisory. Unsupported
 # constant-fold/inline scaffolding stays quiet, and errors_only remains an easy
 # project override.
-printf 'fn main() i32 { return 0; }\n' > "$tmp/project/src/deep/main.zag"
+printf 'fn main() i32 { return 0; }\n' > "$tmp/project/src/deep/main.syl"
 printf 'mode=light\n' > "$tmp/project/.zagd.conf"
-constant_notice=$(cd "$tmp/project/src/deep" && "$tmp/bin/znc" check main.zag --no-analyze 2>&1)
+constant_notice=$(cd "$tmp/project/src/deep" && "$tmp/bin/znc" check main.syl --no-analyze 2>&1)
 if printf '%s\n' "$constant_notice" | grep -q '^znc: advisory:'; then
-    echo "unsupported planner scaffolding emitted a normal-Zag warning" >&2; exit 1
+    echo "unsupported planner scaffolding emitted a normal-Sylor warning" >&2; exit 1
 fi
-printf 'extern fn _zag_malloc(n:i64) *u8\nfn allocate() i32 { let p:*u8 = _zag_malloc(8); return 0; }\nfn main() i32 { return allocate(); }\n' > "$tmp/project/src/deep/main.zag"
+printf 'extern fn _zag_malloc(n:i64) *u8\nfn allocate() i32 { let p:*u8 = _zag_malloc(8); return 0; }\nfn main() i32 { return allocate(); }\n' > "$tmp/project/src/deep/main.syl"
 # The foreground check publishes immediately; the advisory daemon intentionally
 # waits for the configured stable-content window before consuming that record.
 # Poll the public behavior because a policy-triggered daemon replacement may
 # legitimately reset its local event counter to zero.
 allocation_notice=
 for _ in $(seq 1 500); do
-    allocation_notice=$(cd "$tmp/project/src/deep" && "$tmp/bin/znc" check main.zag --no-analyze 2>&1)
+    allocation_notice=$(cd "$tmp/project/src/deep" && "$tmp/bin/znc" check main.syl --no-analyze 2>&1)
     if printf '%s\n' "$allocation_notice" | \
        grep -q '^znc: advisory: [1-9][0-9]* allocation-effect declaration(s) available for review;'; then
         break
@@ -250,7 +250,7 @@ allocation_suggest=$(cd "$tmp/project/src" && "$tmp/bin/znc" suggest --format js
 printf '%s\n' "$allocation_suggest" | grep -q '"id":"allocation-review","supported":true,"automatic":false'
 printf '%s\n' "$allocation_suggest" | grep -q 'no lifetime or byte-size inference'
 printf 'mode=light\nnotifications=errors_only\n' > "$tmp/project/.zagd.conf"
-quiet_notice=$(cd "$tmp/project/src/deep" && "$tmp/bin/znc" check main.zag --no-analyze 2>&1)
+quiet_notice=$(cd "$tmp/project/src/deep" && "$tmp/bin/znc" check main.syl --no-analyze 2>&1)
 if printf '%s\n' "$quiet_notice" | grep -q '^znc: advisory:'; then
     echo "errors_only unexpectedly emitted an advisory notification" >&2; exit 1
 fi
@@ -298,33 +298,33 @@ printf '%s\n' "$stale_status" | grep -q 'stale record'
 # returns after singleton publication, which may precede inotify setup; the
 # child must observe an already-created stop file before its first blocking read.
 printf '999999999\n' > "$tmp/project/.zagd.lock"
-(cd "$tmp/project/src/deep" && "$tmp/bin/znc" main.zag -o app2 --no-analyze >/dev/null)
+(cd "$tmp/project/src/deep" && "$tmp/bin/znc" main.syl -o app2 --no-analyze >/dev/null)
 test -f "$tmp/project/.zagd.lock"
 test "$(cat "$tmp/project/.zagd.lock")" != 999999999
 (cd "$tmp/project" && "$tmp/bin/znc" shutdown >/dev/null)
 
 # Project configuration can disable automatic startup.
 printf '# mode=off is only a comment\nmode=light\n' > "$tmp/project/.zagd.conf"
-(cd "$tmp/project/src/deep" && "$tmp/bin/znc" main.zag -o comment-mode --no-analyze >/dev/null)
+(cd "$tmp/project/src/deep" && "$tmp/bin/znc" main.syl -o comment-mode --no-analyze >/dev/null)
 test -e "$tmp/project/.zagd.lock"
 (cd "$tmp/project" && "$tmp/bin/znc" shutdown >/dev/null)
 printf 'mode=off\n' > "$tmp/project/.zagd.conf"
-(cd "$tmp/project/src/deep" && "$tmp/bin/znc" main.zag -o app3 --no-analyze >/dev/null)
+(cd "$tmp/project/src/deep" && "$tmp/bin/znc" main.syl -o app3 --no-analyze >/dev/null)
 test ! -e "$tmp/project/.zagd.lock"
 
 # Changing configuration to off also stops an existing automatic daemon.
 printf 'mode=light\n' > "$tmp/project/.zagd.conf"
-(cd "$tmp/project/src/deep" && "$tmp/bin/znc" main.zag -o before-off --no-analyze >/dev/null)
+(cd "$tmp/project/src/deep" && "$tmp/bin/znc" main.syl -o before-off --no-analyze >/dev/null)
 test -e "$tmp/project/.zagd.lock"
 printf 'mode=off\n' > "$tmp/project/.zagd.conf"
-(cd "$tmp/project/src/deep" && "$tmp/bin/znc" check main.zag --no-analyze >/dev/null)
+(cd "$tmp/project/src/deep" && "$tmp/bin/znc" check main.syl --no-analyze >/dev/null)
 test ! -e "$tmp/project/.zagd.lock"
 
 # Missing optional sibling warns, but foreground compilation remains correct.
 rm "$tmp/bin/zagd"
 rm "$tmp/project/.zagd.conf"
 set +e
-missing_out=$(cd "$tmp/project/src/deep" && "$tmp/bin/znc" main.zag -o app4 --no-analyze 2>&1)
+missing_out=$(cd "$tmp/project/src/deep" && "$tmp/bin/znc" main.syl -o app4 --no-analyze 2>&1)
 missing_rc=$?
 set -e
 test "$missing_rc" -eq 0

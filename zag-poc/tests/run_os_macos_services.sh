@@ -18,7 +18,7 @@ trap 'rm -rf "$work"' EXIT
 printf '%s\n' 'macOS native clone payload' >"$work/source.txt"
 
 build() {
-    zag_run_bounded 180 "$compiler" tests/os_macos_services.zag \
+    zag_run_bounded 180 "$compiler" tests/os_macos_services.syl \
         --target macos-arm64 --dynamic --no-zagd --no-analyze \
         --no-foreground-cache -o "$1" >/dev/null
 }

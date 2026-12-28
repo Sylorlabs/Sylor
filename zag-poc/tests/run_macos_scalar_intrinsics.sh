@@ -14,7 +14,7 @@ trap 'rm -rf "$tmp"' EXIT
 
 compile_run() {
     local name=$1 expected=$2
-    "$ZNC" "tests/$name.zag" --target macos-arm64 --cpu=native \
+    "$ZNC" "tests/$name.syl" --target macos-arm64 --cpu=native \
         --no-zagd --no-analyze -o "$tmp/$name" >/dev/null
     file "$tmp/$name" | grep -q 'Mach-O 64-bit executable arm64'
     codesign --verify --deep --strict --verbose=2 "$tmp/$name" >/dev/null

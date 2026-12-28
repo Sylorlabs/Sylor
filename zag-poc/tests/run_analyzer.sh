@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# tests/run_analyzer.sh — regression tests for the static analyzer (analyze.zag).
+# tests/run_analyzer.sh — regression tests for the static analyzer (analyze.syl).
 #
 # The analyzer runs by default on every build/check and emits leak (L00xx) and
 # efficiency (E01xx) WARNINGS to stderr. These tests assert that:
@@ -72,21 +72,21 @@ check_rc() {
 }
 
 # ── leak detection ────────────────────────────────────────────────────────────
-check_has    "leak_basic → L0001"       "warning[L0001]" "$ZNC" check "$DIR/leak_basic.zag"
-check_has    "leak_discard → L0002"     "warning[L0002]" "$ZNC" check "$DIR/leak_discard.zag"
+check_has    "leak_basic → L0001"       "warning[L0001]" "$ZNC" check "$DIR/leak_basic.syl"
+check_has    "leak_discard → L0002"     "warning[L0002]" "$ZNC" check "$DIR/leak_discard.syl"
 
 # ── efficiency lints ──────────────────────────────────────────────────────────
-check_has    "ineff → E0101 (identity)" "warning[E0101]" "$ZNC" check "$DIR/ineff.zag"
-check_has    "ineff → E0102 (const-0)"  "warning[E0102]" "$ZNC" check "$DIR/ineff.zag"
+check_has    "ineff → E0101 (identity)" "warning[E0101]" "$ZNC" check "$DIR/ineff.syl"
+check_has    "ineff → E0102 (const-0)"  "warning[E0102]" "$ZNC" check "$DIR/ineff.syl"
 
 # ── no false positives on correct code ────────────────────────────────────────
-check_absent "clean has no warnings"    "warning["       "$ZNC" check "$DIR/clean.zag"
+check_absent "clean has no warnings"    "warning["       "$ZNC" check "$DIR/clean.syl"
 
 # ── flags ─────────────────────────────────────────────────────────────────────
-check_absent "--no-analyze silences"    "warning["       "$ZNC" check "$DIR/leak_basic.zag" --no-analyze
-check_rc     "--analyze-strict fails"   1                "$ZNC" check "$DIR/leak_basic.zag" --analyze-strict
-check_absent "pedantic off: no E0103"   "warning[E0103]" "$ZNC" check "$DIR/pedantic.zag"
-check_has    "--analyze-pedantic: E0103" "warning[E0103]" "$ZNC" check "$DIR/pedantic.zag" --analyze-pedantic
+check_absent "--no-analyze silences"    "warning["       "$ZNC" check "$DIR/leak_basic.syl" --no-analyze
+check_rc     "--analyze-strict fails"   1                "$ZNC" check "$DIR/leak_basic.syl" --analyze-strict
+check_absent "pedantic off: no E0103"   "warning[E0103]" "$ZNC" check "$DIR/pedantic.syl"
+check_has    "--analyze-pedantic: E0103" "warning[E0103]" "$ZNC" check "$DIR/pedantic.syl" --analyze-pedantic
 
 echo "════ analyzer pass=$pass fail=$fail ════"
 [ "$fail" -eq 0 ]

@@ -34,19 +34,19 @@ record() {
 }
 
 record 'public HTTP/1.1 codec type-checks' \
-    zag_run_bounded 180 "$compiler" check "$root/std/http1.zag" \
+    zag_run_bounded 180 "$compiler" check "$root/std/http1.syl" \
         "${target_args[@]}" \
         --no-zagd --no-analyze --no-foreground-cache
 record 'public HTTP stream adapter type-checks' \
-    zag_run_bounded 180 "$compiler" check "$root/std/http1_service.zag" \
+    zag_run_bounded 180 "$compiler" check "$root/std/http1_service.syl" \
         "${target_args[@]}" \
         --no-zagd --no-analyze --no-foreground-cache
 record 'public WebSocket codec type-checks' \
-    zag_run_bounded 180 "$compiler" check "$root/std/websocket.zag" \
+    zag_run_bounded 180 "$compiler" check "$root/std/websocket.syl" \
         "${target_args[@]}" \
         --no-zagd --no-analyze --no-foreground-cache
 
-if zag_run_bounded 240 "$compiler" "$root/tests/http1_wire.zag" \
+if zag_run_bounded 240 "$compiler" "$root/tests/http1_wire.syl" \
         "${target_args[@]}" -o "$tmp/http1-wire" --no-zagd --no-analyze \
         --no-foreground-cache >"$tmp/http-build.out" 2>"$tmp/http-build.err"; then
     record 'HTTP/1.1 strict wire corpus executes' \
@@ -58,7 +58,7 @@ else
     fail=$((fail + 1))
 fi
 
-if zag_run_bounded 300 "$compiler" "$root/tests/websocket_wire.zag" \
+if zag_run_bounded 300 "$compiler" "$root/tests/websocket_wire.syl" \
         "${target_args[@]}" -o "$tmp/websocket-wire" --no-zagd --no-analyze \
         --no-foreground-cache >"$tmp/ws-build.out" 2>"$tmp/ws-build.err"; then
     record 'WebSocket handshake/frame corpus executes' \

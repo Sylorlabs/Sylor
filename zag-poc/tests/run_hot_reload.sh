@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # tests/run_hot_reload.sh — end-to-end test for native live code hot-reload.
 #
-# Builds examples/hot_demo.zag with --hot, runs it, live-edits the swappable
+# Builds examples/hot_demo.syl with --hot, runs it, live-edits the swappable
 # `label()` function (1 → 7, a layout-preserving change), stages a hot-patch,
 # and asserts the running process swapped in the new code WITHOUT restarting —
 # the printed leading digit flips from 1 to 7 while the loop counter keeps
@@ -13,7 +13,7 @@ set -uo pipefail
 cd "$(dirname "$0")/.."
 
 ZNC="${ZNC:-./znc}"
-SRC="examples/hot_demo.zag"
+SRC="examples/hot_demo.syl"
 WORK="$(mktemp -d)"
 BIN="$WORK/hot_demo"
 OUT="$WORK/out.txt"

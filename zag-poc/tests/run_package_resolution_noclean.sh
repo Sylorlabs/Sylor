@@ -83,7 +83,7 @@ cp -R "$root/tests/package_resolution/workspace" "$work/workspace"
 
 resolver_unit="$work/package-resolver-unit"
 resolver_unit_output="$work/package-resolver-unit.out"
-if "$znc" "$root/selfhost/package_resolve_test.zag" --no-zagd \
+if "$znc" "$root/selfhost/package_resolve_test.syl" --no-zagd \
     --no-foreground-cache -o "$resolver_unit" >"$work/package-resolver-unit.build" 2>&1 &&
     artifact_native_exec "$resolver_unit" &&
     (cd "$root" && "$resolver_unit" >"$resolver_unit_output" 2>&1) &&
@@ -103,11 +103,11 @@ manifest_inputs_build="$work/zagd-manifest-inputs-test.build"
 parent_manifest="$work/vendor-parent-cwd.semantic"
 project_manifest="$work/vendor-project-cwd.semantic"
 vendor_project="$work/workspace/vendor_consumer"
-if "$znc" "$root/selfhost/zagd_manifest_inputs_test.zag" --no-zagd \
+if "$znc" "$root/selfhost/zagd_manifest_inputs_test.syl" --no-zagd \
     --no-foreground-cache -o "$manifest_inputs_test" >"$manifest_inputs_build" 2>&1 &&
     artifact_native_exec "$manifest_inputs_test" &&
     (cd "$work/workspace" && "$manifest_inputs_test" \
-        vendor_consumer/src/main.zag vendor_consumer/src src/main.zag \
+        vendor_consumer/src/main.syl vendor_consumer/src src/main.syl \
         "$work/workspace" "$vendor_project" "$parent_manifest"); then
     printf 'ok  parent-CWD published package inputs are current under the project root\n'
     pass=$((pass + 1))
@@ -119,10 +119,10 @@ fi
 
 if [ -s "$parent_manifest" ] &&
     (cd "$vendor_project" && "$manifest_inputs_test" \
-        src/main.zag src src/main.zag "$vendor_project" "$vendor_project" \
+        src/main.syl src src/main.syl "$vendor_project" "$vendor_project" \
         "$project_manifest") &&
     (cd "$vendor_project" && "$manifest_inputs_test" --matches \
-        src/main.zag src "$vendor_project" "$vendor_project" \
+        src/main.syl src "$vendor_project" "$vendor_project" \
         "$parent_manifest") &&
     cmp -s "$parent_manifest" "$project_manifest"; then
     printf 'ok  parent/project CWD units match one byte-identical canonical cache graph\n'
@@ -141,10 +141,10 @@ relocated_manifest="$work/vendor-relocated.semantic"
 mkdir -p "$relocated_parent"
 cp -R "$vendor_project" "$relocated_project"
 if (cd "$relocated_parent" && "$manifest_inputs_test" \
-        vendor_consumer/src/main.zag vendor_consumer/src src/main.zag \
+        vendor_consumer/src/main.syl vendor_consumer/src src/main.syl \
         "$relocated_parent" "$relocated_project" "$relocated_manifest") &&
     (cd "$relocated_parent" && "$manifest_inputs_test" --matches \
-        vendor_consumer/src/main.zag vendor_consumer/src "$relocated_parent" \
+        vendor_consumer/src/main.syl vendor_consumer/src "$relocated_parent" \
         "$relocated_project" "$parent_manifest") &&
     cmp -s "$parent_manifest" "$relocated_manifest"; then
     printf 'ok  unrelated checkout paths preserve byte-identical manifest and cache graph identities\n'
@@ -157,8 +157,8 @@ else
     fail=$((fail + 1))
 fi
 
-cp "$vendor_project/zag.mod" "$work/vendor-zag.mod.saved"
-printf '%s\n' '# changed after semantic publication' >>"$vendor_project/zag.mod"
+cp "$vendor_project/sylor.mod" "$work/vendor-sylor.mod.saved"
+printf '%s\n' '# changed after semantic publication' >>"$vendor_project/sylor.mod"
 if [ -s "$parent_manifest" ] &&
     ! "$manifest_inputs_test" --current "$vendor_project" "$parent_manifest"; then
     printf 'ok  daemon currentness rejects a changed manifest dependency input\n'
@@ -167,9 +167,9 @@ else
     printf 'FAIL daemon currentness accepted a changed manifest dependency input\n'
     fail=$((fail + 1))
 fi
-mv "$work/vendor-zag.mod.saved" "$vendor_project/zag.mod"
+mv "$work/vendor-sylor.mod.saved" "$vendor_project/sylor.mod"
 
-mv "$vendor_project/zag.lock" "$work/vendor-zag.lock.saved"
+mv "$vendor_project/sylor.lock" "$work/vendor-sylor.lock.saved"
 if [ -s "$parent_manifest" ] &&
     ! "$manifest_inputs_test" --current "$vendor_project" "$parent_manifest"; then
     printf 'ok  daemon currentness rejects a deleted lock dependency input\n'
@@ -178,9 +178,9 @@ else
     printf 'FAIL daemon currentness accepted a deleted lock dependency input\n'
     fail=$((fail + 1))
 fi
-mv "$work/vendor-zag.lock.saved" "$vendor_project/zag.lock"
+mv "$work/vendor-sylor.lock.saved" "$vendor_project/sylor.lock"
 
-compile="$work/workspace/consumer/src/main.zag"
+compile="$work/workspace/consumer/src/main.syl"
 if "$znc" "$compile" --no-zagd --no-foreground-cache -o "$work/app" >"$work/build.out" 2>&1; then
     if artifact_native_exec "$work/app" && artifact_runs_42 "$work/app"; then
         printf 'ok  sibling package import emits a native executable and runs natively\n'
@@ -197,7 +197,7 @@ else
 fi
 
 if (cd "$work/workspace/consumer" &&
-    "$znc" src/main.zag --no-zagd --no-foreground-cache -o "$work/relative-app" \
+    "$znc" src/main.syl --no-zagd --no-foreground-cache -o "$work/relative-app" \
         >"$work/relative-build.out" 2>&1); then
     if artifact_native_exec "$work/relative-app" &&
         artifact_runs_42 "$work/relative-app"; then
@@ -223,7 +223,7 @@ else
     fail=$((fail + 1))
 fi
 
-missing="$work/workspace/consumer/src/missing_dependency.zag"
+missing="$work/workspace/consumer/src/missing_dependency.syl"
 if "$znc" "$missing" --no-zagd --no-foreground-cache -o "$work/missing" >"$work/missing.out" 2>&1; then
     printf 'FAIL undeclared package dependency compiled\n'
     fail=$((fail + 1))
@@ -236,7 +236,7 @@ else
     fail=$((fail + 1))
 fi
 
-missing_module="$work/workspace/consumer/src/missing_module.zag"
+missing_module="$work/workspace/consumer/src/missing_module.syl"
 if "$znc" "$missing_module" --no-zagd --no-foreground-cache \
     -o "$work/missing-module" >"$work/missing-module.out" 2>&1; then
     printf 'FAIL absent package module compiled\n'
@@ -251,7 +251,7 @@ else
     fail=$((fail + 1))
 fi
 
-traversal="$work/workspace/consumer/src/traversal.zag"
+traversal="$work/workspace/consumer/src/traversal.syl"
 if "$znc" "$traversal" --no-zagd --no-foreground-cache -o "$work/traversal" >"$work/traversal.out" 2>&1; then
     printf 'FAIL package traversal compiled\n'
     fail=$((fail + 1))
@@ -267,7 +267,7 @@ fi
 expect_invalid_dependency_path() {
     case_name=$1
     case_label=$2
-    case_source="$work/workspace/$case_name/src/main.zag"
+    case_source="$work/workspace/$case_name/src/main.syl"
     case_binary="$work/$case_name"
     case_output="$work/$case_name.out"
     if "$znc" "$case_source" --no-zagd --no-foreground-cache \
@@ -313,14 +313,14 @@ expect_package_failure() {
     fi
 }
 
-expect_package_failure duplicate_alias duplicate_alias/src/main.zag \
+expect_package_failure duplicate_alias duplicate_alias/src/main.syl \
     'duplicate dependency alias' "dependency 'toolkit' is declared more than once"
-expect_package_failure missing_manifest missing_manifest/src/main.zag \
+expect_package_failure missing_manifest missing_manifest/src/main.syl \
     'missing package manifest' "dependency 'toolkit' is not declared in"
-expect_package_failure malformed_entry malformed_entry/src/main.zag \
+expect_package_failure malformed_entry malformed_entry/src/main.syl \
     'malformed matching dependency entry' "invalid or missing path entry for dependency 'toolkit'"
 
-shadow_source="$work/workspace/nearest_shadow/outer/inner/src/main.zag"
+shadow_source="$work/workspace/nearest_shadow/outer/inner/src/main.syl"
 shadow_binary="$work/nearest-shadow"
 shadow_output="$work/nearest-shadow.out"
 if "$znc" "$shadow_source" --no-zagd --no-foreground-cache \
@@ -328,7 +328,7 @@ if "$znc" "$shadow_source" --no-zagd --no-foreground-cache \
     printf 'FAIL nearest manifest shadowing fell back to an outer declaration\n'
     fail=$((fail + 1))
 elif grep -F -q "dependency 'toolkit' is not declared in" "$shadow_output" &&
-    grep -F -q '/nearest_shadow/outer/inner/zag.mod' "$shadow_output" &&
+    grep -F -q '/nearest_shadow/outer/inner/sylor.mod' "$shadow_output" &&
     [ ! -e "$shadow_binary" ]; then
     printf 'ok  nearest manifest shadows an outer dependency declaration\n'
     pass=$((pass + 1))
@@ -342,7 +342,7 @@ fi
 # the documented behavior without treating the resolver as a containment
 # sandbox: the declared link still points at the explicit sibling fixture.
 ln -s ../toolkit "$work/workspace/symlink_dependency/linked-toolkit"
-symlink_source="$work/workspace/symlink_dependency/src/main.zag"
+symlink_source="$work/workspace/symlink_dependency/src/main.syl"
 symlink_binary="$work/symlink-app"
 symlink_output="$work/symlink-build.out"
 if "$znc" "$symlink_source" --no-zagd --no-foreground-cache \
@@ -362,7 +362,7 @@ else
     fail=$((fail + 1))
 fi
 
-vendor_source="$work/workspace/vendor_consumer/src/main.zag"
+vendor_source="$work/workspace/vendor_consumer/src/main.syl"
 vendor_binary="$work/vendor-app"
 vendor_output="$work/vendor-build.out"
 if "$znc" "$vendor_source" --no-zagd --no-foreground-cache \
@@ -382,7 +382,7 @@ else
 fi
 
 if (cd "$work/workspace/vendor_consumer" &&
-    "$znc" src/main.zag --no-zagd --no-foreground-cache \
+    "$znc" src/main.syl --no-zagd --no-foreground-cache \
         -o "$work/vendor-relative-app" >"$work/vendor-relative.out" 2>&1); then
     if artifact_native_exec "$work/vendor-relative-app" &&
         artifact_runs_42 "$work/vendor-relative-app" &&
@@ -454,9 +454,9 @@ fi
 
 cache_case="$work/vendor-cache-revalidation"
 cp -R "$work/workspace/vendor_consumer" "$cache_case"
-if "$znc" "$cache_case/src/main.zag" --no-zagd --cache-report \
+if "$znc" "$cache_case/src/main.syl" --no-zagd --cache-report \
     -o "$cache_case/first" >"$cache_case/first.out" 2>&1 &&
-    "$znc" "$cache_case/src/main.zag" --no-zagd --cache-report \
+    "$znc" "$cache_case/src/main.syl" --no-zagd --cache-report \
     -o "$cache_case/second" >"$cache_case/second.out" 2>&1 &&
     artifact_native_exec "$cache_case/first" &&
     artifact_native_exec "$cache_case/second" &&
@@ -464,8 +464,8 @@ if "$znc" "$cache_case/src/main.zag" --no-zagd --cache-report \
     artifact_runs_42 "$cache_case/second" &&
     cmp -s "$cache_case/first" "$cache_case/second" &&
     grep -F -q 'znc cache: HIT' "$cache_case/second.out"; then
-    mv "$cache_case/zag.lock" "$cache_case/zag.lock.removed"
-    if "$znc" "$cache_case/src/main.zag" --no-zagd --cache-report \
+    mv "$cache_case/sylor.lock" "$cache_case/sylor.lock.removed"
+    if "$znc" "$cache_case/src/main.syl" --no-zagd --cache-report \
         -o "$cache_case/after-removal" >"$cache_case/after-removal.out" 2>&1; then
         printf 'FAIL foreground cache bypassed removed vendor lockfile\n'
         fail=$((fail + 1))
@@ -485,19 +485,19 @@ else
     fail=$((fail + 1))
 fi
 
-# The resolver snapshots zag.mod/zag.lock once per successful pkg import, and
+# The resolver snapshots sylor.mod/sylor.lock once per successful pkg import, and
 # the parser deduplicates those raw dependency inputs. Prove both the semantic
 # graph and foreground cache react to comment-only provenance changes while the
 # native program remains byte-identical.
 semantic_fixture="$work/zagd-semantic-fixture"
 provenance_case="$work/vendor-provenance"
 cp -R "$work/workspace/vendor_consumer" "$provenance_case"
-if "$znc" "$root/tests/zagd_semantic_fixture.zag" --no-zagd --no-analyze \
+if "$znc" "$root/tests/zagd_semantic_fixture.syl" --no-zagd --no-analyze \
     -o "$semantic_fixture" >"$work/semantic-fixture.out" 2>&1 &&
     artifact_native_exec "$semantic_fixture" &&
-    "$znc" "$provenance_case/src/main.zag" --no-zagd --cache-report \
+    "$znc" "$provenance_case/src/main.syl" --no-zagd --cache-report \
         -o "$provenance_case/first" >"$provenance_case/first.out" 2>&1 &&
-    "$znc" "$provenance_case/src/main.zag" --no-zagd --cache-report \
+    "$znc" "$provenance_case/src/main.syl" --no-zagd --cache-report \
         -o "$provenance_case/second" >"$provenance_case/second.out" 2>&1 &&
     artifact_native_exec "$provenance_case/first" &&
     artifact_native_exec "$provenance_case/second" &&
@@ -506,16 +506,16 @@ if "$znc" "$root/tests/zagd_semantic_fixture.zag" --no-zagd --no-analyze \
     cmp -s "$provenance_case/first" "$provenance_case/second" &&
     grep -F -q 'znc cache: HIT' "$provenance_case/second.out" &&
     (cd "$provenance_case" &&
-        "$semantic_fixture" src/main.zag "$work/provenance-before.semantic") &&
-    [ "$(grep -F -c "dependency_input_node=zag.mod${tab}" \
+        "$semantic_fixture" src/main.syl "$work/provenance-before.semantic") &&
+    [ "$(grep -F -c "dependency_input_node=sylor.mod${tab}" \
         "$work/provenance-before.semantic" || true)" -eq 1 ] &&
-    [ "$(grep -F -c "dependency_input_node=zag.lock${tab}" \
+    [ "$(grep -F -c "dependency_input_node=sylor.lock${tab}" \
         "$work/provenance-before.semantic" || true)" -eq 1 ]; then
     before_graph=$(sed -n 's/^graph=//p' "$work/provenance-before.semantic")
     manifest_graph=
 
-    printf '%s\n' '# manifest provenance comment' >>"$provenance_case/zag.mod"
-    if "$znc" "$provenance_case/src/main.zag" --no-zagd --cache-report \
+    printf '%s\n' '# manifest provenance comment' >>"$provenance_case/sylor.mod"
+    if "$znc" "$provenance_case/src/main.syl" --no-zagd --cache-report \
         -o "$provenance_case/after-manifest" \
         >"$provenance_case/after-manifest.out" 2>&1 &&
         grep -F -q 'znc cache: MISS' "$provenance_case/after-manifest.out" &&
@@ -523,24 +523,24 @@ if "$znc" "$root/tests/zagd_semantic_fixture.zag" --no-zagd --no-analyze \
         artifact_runs_42 "$provenance_case/after-manifest" &&
         cmp -s "$provenance_case/first" "$provenance_case/after-manifest" &&
         (cd "$provenance_case" &&
-            "$semantic_fixture" src/main.zag "$work/provenance-manifest.semantic"); then
+            "$semantic_fixture" src/main.syl "$work/provenance-manifest.semantic"); then
         manifest_graph=$(sed -n 's/^graph=//p' "$work/provenance-manifest.semantic")
         if [ -n "$before_graph" ] && [ -n "$manifest_graph" ] &&
             [ "$before_graph" != "$manifest_graph" ]; then
-            printf 'ok  comment-only zag.mod change invalidates cache/semantic identity without changing native bytes\n'
+            printf 'ok  comment-only sylor.mod change invalidates cache/semantic identity without changing native bytes\n'
             pass=$((pass + 1))
         else
-            printf 'FAIL comment-only zag.mod change preserved semantic graph identity\n'
+            printf 'FAIL comment-only sylor.mod change preserved semantic graph identity\n'
             fail=$((fail + 1))
         fi
     else
-        printf 'FAIL comment-only zag.mod change did not force a byte-identical executable cache miss\n'
+        printf 'FAIL comment-only sylor.mod change did not force a byte-identical executable cache miss\n'
         sed -n '1,12p' "$provenance_case/after-manifest.out"
         fail=$((fail + 1))
     fi
 
-    printf '%s\n' '# lock provenance comment' >>"$provenance_case/zag.lock"
-    if "$znc" "$provenance_case/src/main.zag" --no-zagd --cache-report \
+    printf '%s\n' '# lock provenance comment' >>"$provenance_case/sylor.lock"
+    if "$znc" "$provenance_case/src/main.syl" --no-zagd --cache-report \
         -o "$provenance_case/after-lock" \
         >"$provenance_case/after-lock.out" 2>&1 &&
         grep -F -q 'znc cache: MISS' "$provenance_case/after-lock.out" &&
@@ -548,18 +548,18 @@ if "$znc" "$root/tests/zagd_semantic_fixture.zag" --no-zagd --no-analyze \
         artifact_runs_42 "$provenance_case/after-lock" &&
         cmp -s "$provenance_case/first" "$provenance_case/after-lock" &&
         (cd "$provenance_case" &&
-            "$semantic_fixture" src/main.zag "$work/provenance-lock.semantic"); then
+            "$semantic_fixture" src/main.syl "$work/provenance-lock.semantic"); then
         lock_graph=$(sed -n 's/^graph=//p' "$work/provenance-lock.semantic")
         if [ -n "$manifest_graph" ] && [ -n "$lock_graph" ] &&
             [ "$manifest_graph" != "$lock_graph" ]; then
-            printf 'ok  comment-only zag.lock change invalidates cache/semantic identity without changing native bytes\n'
+            printf 'ok  comment-only sylor.lock change invalidates cache/semantic identity without changing native bytes\n'
             pass=$((pass + 1))
         else
-            printf 'FAIL comment-only zag.lock change preserved semantic graph identity\n'
+            printf 'FAIL comment-only sylor.lock change preserved semantic graph identity\n'
             fail=$((fail + 1))
         fi
     else
-        printf 'FAIL comment-only zag.lock change did not force a byte-identical executable cache miss\n'
+        printf 'FAIL comment-only sylor.lock change did not force a byte-identical executable cache miss\n'
         sed -n '1,12p' "$provenance_case/after-lock.out"
         fail=$((fail + 1))
     fi
@@ -575,7 +575,7 @@ expect_vendor_failure() {
     expected_diagnostic=$3
     case_binary="$case_dir/app"
     case_output="$case_dir/build.out"
-    if "$znc" "$case_dir/src/main.zag" --no-zagd --no-foreground-cache \
+    if "$znc" "$case_dir/src/main.syl" --no-zagd --no-foreground-cache \
         -o "$case_binary" >"$case_output" 2>&1; then
         printf 'FAIL %s compiled\n' "$case_label"
         fail=$((fail + 1))
@@ -592,76 +592,76 @@ expect_vendor_failure() {
 
 vendor_case="$work/vendor-mutated"
 cp -R "$work/workspace/vendor_consumer" "$vendor_case"
-printf '%s\n' '// raw byte mutation' >>"$vendor_case/vendor/toolkit/src/toolkit.zag"
+printf '%s\n' '// raw byte mutation' >>"$vendor_case/vendor/toolkit/src/toolkit.syl"
 expect_vendor_failure "$vendor_case" 'mutated vendored module checksum' \
     'vendor module raw checksum mismatch'
 
 vendor_case="$work/vendor-missing-lock"
 cp -R "$work/workspace/vendor_consumer" "$vendor_case"
-rm "$vendor_case/zag.lock"
+rm "$vendor_case/sylor.lock"
 expect_vendor_failure "$vendor_case" 'missing vendor lockfile' \
     'vendor dependency requires canonical lockfile'
 
 vendor_case="$work/vendor-missing-entry"
 cp -R "$work/workspace/vendor_consumer" "$vendor_case"
-zag_sed_in_place '/src\/toolkit\.zag/d' "$vendor_case/zag.lock"
+zag_sed_in_place '/src\/toolkit\.syl/d' "$vendor_case/sylor.lock"
 expect_vendor_failure "$vendor_case" 'missing exact vendor lock entry' \
     'canonical vendor lockfile has no exact alias/root/module entry'
 
 vendor_case="$work/vendor-reordered-lock"
 cp -R "$work/workspace/vendor_consumer" "$vendor_case"
-zag_swap_lines_2_3 "$vendor_case/zag.lock"
+zag_swap_lines_2_3 "$vendor_case/sylor.lock"
 expect_vendor_failure "$vendor_case" 'reordered vendor lock entries' \
     'invalid canonical vendor lockfile'
 
 vendor_case="$work/vendor-duplicate-lock"
 cp -R "$work/workspace/vendor_consumer" "$vendor_case"
-sed -n '2p' "$vendor_case/zag.lock" >>"$vendor_case/zag.lock"
+sed -n '2p' "$vendor_case/sylor.lock" >>"$vendor_case/sylor.lock"
 expect_vendor_failure "$vendor_case" 'duplicate vendor lock entry' \
     'invalid canonical vendor lockfile'
 
 vendor_case="$work/vendor-unknown-record"
 cp -R "$work/workspace/vendor_consumer" "$vendor_case"
-printf '%s\n' 'future=unsupported' >>"$vendor_case/zag.lock"
+printf '%s\n' 'future=unsupported' >>"$vendor_case/sylor.lock"
 expect_vendor_failure "$vendor_case" 'unknown vendor lock record' \
     'invalid canonical vendor lockfile'
 
 vendor_case="$work/vendor-unknown-alias"
 cp -R "$work/workspace/vendor_consumer" "$vendor_case"
-printf 'entry=zzunknown\tvendor/toolkit\tsrc/toolkit.zag\t264865380,882918846,86\n' \
-    >>"$vendor_case/zag.lock"
+printf 'entry=zzunknown\tvendor/toolkit\tsrc/toolkit.syl\t871671700,91694985,86\n' \
+    >>"$vendor_case/sylor.lock"
 expect_vendor_failure "$vendor_case" 'undeclared vendor lock alias' \
     'invalid canonical vendor lockfile'
 
 vendor_case="$work/vendor-noncanonical-checksum"
 cp -R "$work/workspace/vendor_consumer" "$vendor_case"
 zag_sed_in_place 's/598952360,618734276,34/0598952360,618734276,34/' \
-    "$vendor_case/zag.lock"
+    "$vendor_case/sylor.lock"
 expect_vendor_failure "$vendor_case" 'noncanonical vendor checksum' \
     'invalid canonical vendor lockfile'
 
 vendor_case="$work/vendor-root-mismatch"
 cp -R "$work/workspace/vendor_consumer" "$vendor_case"
-zag_sed_in_place 's#vendor/toolkit#vendor/other#g' "$vendor_case/zag.lock"
+zag_sed_in_place 's#vendor/toolkit#vendor/other#g' "$vendor_case/sylor.lock"
 expect_vendor_failure "$vendor_case" 'lock root mismatch' \
     'invalid canonical vendor lockfile'
 
 vendor_case="$work/vendor-traversal-root"
 cp -R "$work/workspace/vendor_consumer" "$vendor_case"
-zag_sed_in_place 's#path = "vendor/toolkit"#path = "../toolkit"#' "$vendor_case/zag.mod"
+zag_sed_in_place 's#path = "vendor/toolkit"#path = "../toolkit"#' "$vendor_case/sylor.mod"
 expect_vendor_failure "$vendor_case" 'vendor root traversal' \
     'vendor dependency path must be a traversal-free vendor/<name> root'
 
 vendor_case="$work/vendor-unknown-mode"
 cp -R "$work/workspace/vendor_consumer" "$vendor_case"
-zag_sed_in_place 's/mode = "vendor"/mode = "registry"/' "$vendor_case/zag.mod"
+zag_sed_in_place 's/mode = "vendor"/mode = "registry"/' "$vendor_case/sylor.mod"
 expect_vendor_failure "$vendor_case" 'unknown dependency mode' \
     'invalid or missing path entry'
 
 vendor_case="$work/vendor-duplicate-mode"
 cp -R "$work/workspace/vendor_consumer" "$vendor_case"
 zag_sed_in_place 's/mode = "vendor"/mode = "vendor", mode = "vendor"/' \
-    "$vendor_case/zag.mod"
+    "$vendor_case/sylor.mod"
 expect_vendor_failure "$vendor_case" 'duplicate vendor manifest field' \
     'invalid or missing path entry'
 

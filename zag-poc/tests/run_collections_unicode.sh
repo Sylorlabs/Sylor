@@ -38,10 +38,10 @@ mkdir -p "$tmp/project" "$tmp/unrelated"
 printf '%s\n' \
     'name = "collections-unicode"' \
     'version = "0"' \
-    'edition = "2027"' >"$tmp/project/zag.mod"
-cp "$root/tests/collections_unicode.zag" "$tmp/project/main.zag"
-cp "$root/tests/script_collections_unicode.zag" "$tmp/project/script.zag"
-cp "$root/tests/collections_mixed_type_bad.zag" "$tmp/project/mixed-bad.zag"
+    'edition = "2027"' >"$tmp/project/sylor.mod"
+cp "$root/tests/collections_unicode.syl" "$tmp/project/main.syl"
+cp "$root/tests/script_collections_unicode.syl" "$tmp/project/script.syl"
+cp "$root/tests/collections_mixed_type_bad.syl" "$tmp/project/mixed-bad.syl"
 
 pass=0
 fail=0
@@ -80,12 +80,12 @@ for module in hashmap set range iterator utf8; do
     printf '%s\n' \
         'name = "module-check"' \
         'version = "0"' \
-        'edition = "2026"' >"$module_dir/zag.mod"
+        'edition = "2026"' >"$module_dir/sylor.mod"
     printf '%s\n' \
         "@import(\"std:${module}\") as checked" \
-        'fn main()i32{return 0;}' >"$module_dir/main.zag"
+        'fn main()i32{return 0;}' >"$module_dir/main.syl"
     record "public std:${module} module type-checks" \
-        zag_run_bounded 180 "$compiler" check "$module_dir/main.zag" \
+        zag_run_bounded 180 "$compiler" check "$module_dir/main.syl" \
             "${target_args[@]}" \
             --no-zagd --no-analyze --no-foreground-cache
 done
@@ -93,7 +93,7 @@ done
 build_native() {
     local output=$1
     (cd "$tmp/unrelated" && zag_run_bounded 300 "$compiler" \
-        "$tmp/project/main.zag" -o "$output" \
+        "$tmp/project/main.syl" -o "$output" \
         "${target_args[@]}" \
         --safety=checked --no-zagd --no-analyze --no-foreground-cache) \
         >"$output.build.out" 2>"$output.build.err"
@@ -130,7 +130,7 @@ else
 fi
 
 if (cd "$tmp/unrelated" && zag_run_bounded 240 "$compiler" \
-        "$tmp/project/script.zag" -o "$tmp/script" \
+        "$tmp/project/script.syl" -o "$tmp/script" \
         "${target_args[@]}" \
         --safety=checked --no-zagd --no-analyze --no-foreground-cache) \
         >"$tmp/script.build.out" 2>"$tmp/script.build.err"; then
@@ -158,7 +158,7 @@ fi
 
 set +e
 (cd "$tmp/unrelated" && zag_run_bounded 180 "$compiler" \
-    "$tmp/project/mixed-bad.zag" -o "$tmp/mixed-bad" \
+    "$tmp/project/mixed-bad.syl" -o "$tmp/mixed-bad" \
     "${target_args[@]}" \
     --safety=checked --no-zagd --no-analyze --no-foreground-cache) \
     >"$tmp/mixed-bad.out" 2>"$tmp/mixed-bad.err"

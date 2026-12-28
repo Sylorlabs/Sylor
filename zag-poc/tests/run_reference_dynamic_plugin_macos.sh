@@ -49,7 +49,7 @@ codesign --force --sign - "$library" >/dev/null 2>&1
 file -b "$library" | grep -q 'Mach-O 64-bit dynamically linked shared library arm64'
 
 build() {
-    zag_run_bounded 180 "$compiler" "$fixture/main.zag" \
+    zag_run_bounded 180 "$compiler" "$fixture/main.syl" \
         --target macos-arm64 --dynamic --no-zagd --no-analyze \
         --no-foreground-cache -o "$1" >/dev/null
 }

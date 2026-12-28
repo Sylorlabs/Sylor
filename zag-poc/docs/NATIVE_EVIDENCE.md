@@ -34,8 +34,8 @@ projects with no manifest pins.
 Set `ZNC` to the selected current compiler executable, then run:
 
 ```sh
-"$ZNC" --emit-closure src/main.zag --output source-closure.manifest
-"$ZNC" emit-closure src/main.zag
+"$ZNC" --emit-closure src/main.syl --output source-closure.manifest
+"$ZNC" emit-closure src/main.syl
 ```
 
 `--output` (or `-o`) requires a new path; omitting it prints to stdout. The
@@ -55,14 +55,14 @@ closure location-bound, and ordinary symlink semantics apply.
 
 ## Create a native build receipt
 
-Use a strict Zag source and fresh artifact/receipt paths. Create the content
+Use a strict Sylor source and fresh artifact/receipt paths. Create the content
 store directory before invoking the compiler. In this example, set
 `COMPILER_SHA64` to the independently selected compiler digest and `TARGET` to
 one of the CLI targets in the table:
 
 ```sh
 mkdir -p evidence/store
-"$ZNC" build src/main.zag -o evidence/app \
+"$ZNC" build src/main.syl -o evidence/app \
   --target "$TARGET" \
   --build-receipt evidence/build.ev \
   --compiler-pin "$COMPILER_SHA64" \
@@ -70,7 +70,7 @@ mkdir -p evidence/store
   --no-zagd --no-foreground-cache --no-analyze
 ```
 
-Source-first `"$ZNC" src/main.zag ...` also works. The actual interface is
+Source-first `"$ZNC" src/main.syl ...` also works. The actual interface is
 `--build-receipt <new-path> --compiler-pin <SHA64> --content-store <existing-dir>`.
 Supplying `--compiler-pin` or `--content-store` without `--build-receipt` rejects.
 The driver checks the current compiler image before building and checks it again
@@ -163,7 +163,7 @@ Its success message is `evidence: pinned framing verified (not execution
 authentication)`. It does not run schema-specific receipt verification, inspect
 the artifact/CAS bytes, replay callbacks, or authenticate execution.
 
-Use `selfhost/content_addressed_build.zag` for receipt semantics:
+Use `selfhost/content_addressed_build.syl` for receipt semantics:
 
 ```zag
 fn content_build_receipt_encode(source: []u8, compiler: []u8, target: []u8,
@@ -185,9 +185,9 @@ not accepted as v2.
 
 Receipt verification binds provenance bytes but does not validate their schema.
 Use `artifact_provenance_verify(text, pin, artifact, generator_image)` from
-`selfhost/artifact_provenance.zag` for that check. Read and verify the CAS object
+`selfhost/artifact_provenance.syl` for that check. Read and verify the CAS object
 as actual bytes too; its filename alone proves nothing. The integration example
-in `tests/native_evidence_verify.zag` checks the receipt, input envelope,
+in `tests/native_evidence_verify.syl` checks the receipt, input envelope,
 synthetic provenance, output artifact, and stored artifact separately.
 
 The standalone encode API binds supplied bytes; the caller must ensure the
@@ -201,7 +201,7 @@ fields; hex encoding and nested envelopes count toward that bound. Separate
 
 ## Run hostile cases through native callbacks
 
-`selfhost/hostile_replay.zag` executes trusted in-process Zag callbacks against
+`selfhost/hostile_replay.syl` executes trusted in-process Sylor callbacks against
 a pinned corpus. Mutants are caller-supplied input cases, not executable code
 or an automatic mutation generator. The API is:
 
@@ -243,14 +243,14 @@ callback runs. `hostile_replay_verify` validates the corpus without running it.
   `valid=0`, preserve the number of calls already made, and publish no partial
   transcript. Release the result with `hostile_replay_result_free`.
 
-See `tests/fixtures/evidence_replay_callbacks.zag` and
-`selfhost/evidence_codec_test.zag` for real callbacks: the guard accepts
+See `tests/fixtures/evidence_replay_callbacks.syl` and
+`selfhost/evidence_codec_test.syl` for real callbacks: the guard accepts
 `normal` and rejects `evil`; its regression accepts both, producing a mutant
 mismatch and survivor in the actual-call transcript.
 
 ## Record and verify execution transcripts
 
-`selfhost/execution_transcript.zag` exposes:
+`selfhost/execution_transcript.syl` exposes:
 
 ```zag
 fn execution_record_begin(compiler_image: []u8, input: []u8,
@@ -286,7 +286,7 @@ all-target runtime parity.
 
 ## Process supervision and isolation requirements
 
-`selfhost/std/process_platform.zag` exposes typed supervision capabilities
+`selfhost/std/process_platform.syl` exposes typed supervision capabilities
 (platform, process groups, nonblocking observation, deadline waits, fail-closed
 behavior, and isolation). Process groups and deadlines are supervision, not a
 security sandbox.
@@ -298,7 +298,7 @@ returns `accepted=1`, `sandboxed=0`, status `NotRequested`.
 Neither backend installs a kernel sandbox through this API.
 
 `process_run_bounded_with_isolation(command, timeout_ms, max_output, requirement)`
-in `selfhost/std/process.zag` checks this decision **before pipe creation or
+in `selfhost/std/process.syl` checks this decision **before pipe creation or
 fork**. A sandbox requirement returns process status `-1` and
 `process_state_isolation_unsupported()` (state `4`), without starting a child.
 The ordinary `process_run_bounded` path requests supervision only.
@@ -322,7 +322,7 @@ verified fixed-point image. No tracked seed was replaced by this work.
 | Script low-memory process boundary | PASS, including result-header exhaustion |
 | macOS filesystem/executable identity ABI | PASS, including restricted exclusive-create modes |
 | Derivation ledger regression | `pass=14 fail=0` |
-| Pure-Zag tree check | PASS; no added foreign implementation dependencies |
+| Pure-Sylor tree check | PASS; no added foreign implementation dependencies |
 | Receipt cross-target checks | Linux ARM64, emulated Linux x86-64, native macOS ARM64 executables ran; receipts verified; ordinary/evidence writer bytes identical |
 
 Independent source review confirmed resolution of five integration findings:
@@ -344,7 +344,7 @@ ZNC="$ZNC" PROCESS_TEST_CLI="$ZNC" PROCESS_TEST_LINUX=1 bash tests/run_process_p
 ```
 
 The native integration gate selects the host target, runs the emitted program,
-and checks evidence with a native Zag verifier and an independent SHA oracle.
+and checks evidence with a native Sylor verifier and an independent SHA oracle.
 The evidence suite includes callback mutants, transcript tampering, wrong pins,
 and failure paths; closure tests cover nested imports, retained resources,
 manifest snapshots/pins, and rejection cases. Test definitions describe what

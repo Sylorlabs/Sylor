@@ -12,12 +12,12 @@ pass=0 fail=0
 ok() { echo "  ok  $1"; pass=$((pass + 1)); }
 bad() { echo "  XX  $1"; fail=$((fail + 1)); }
 
-cat >"$tmp/good.zag" <<'ZAG'
+cat >"$tmp/good.syl" <<'ZAG'
 struct Box[T] { value: T }
 fn take(b: Box[i32]) i32 { return b.value; }
 fn main() i32 { return take(Box[i32]{ .value = 42 }); }
 ZAG
-if "$ZNC" "$tmp/good.zag" -o "$tmp/good" >"$tmp/good.log" 2>&1 && [ -x "$tmp/good" ]; then
+if "$ZNC" "$tmp/good.syl" -o "$tmp/good" >"$tmp/good.log" 2>&1 && [ -x "$tmp/good" ]; then
     set +e
     "$tmp/good"
     good_rc=$?
@@ -28,14 +28,14 @@ else
     sed -n '1,12p' "$tmp/good.log"
 fi
 
-cat >"$tmp/generic-optional.zag" <<'ZAG'
+cat >"$tmp/generic-optional.syl" <<'ZAG'
 fn present[V](value: V) ?V { return value; }
 fn main() i32 {
     let got: ?i32 = present[i32](42);
     return got orelse 1;
 }
 ZAG
-if "$ZNC" "$tmp/generic-optional.zag" -o "$tmp/generic-optional" >"$tmp/generic-optional.log" 2>&1 &&
+if "$ZNC" "$tmp/generic-optional.syl" -o "$tmp/generic-optional" >"$tmp/generic-optional.log" 2>&1 &&
    [ -x "$tmp/generic-optional" ]; then
     set +e
     "$tmp/generic-optional"
@@ -51,7 +51,7 @@ else
     sed -n '1,12p' "$tmp/generic-optional.log"
 fi
 
-cat >"$tmp/bad.zag" <<'ZAG'
+cat >"$tmp/bad.syl" <<'ZAG'
 fn ghost(x: Missing) Missing { return x; }
 fn main() i32 { return 0; }
 ZAG
@@ -61,7 +61,7 @@ reject() {
     out="$tmp/$name.out"
     log="$tmp/$name.log"
     rm -f "$out" "$tmp/bad.mlir"
-    if ! "$ZNC" "$tmp/bad.zag" -o "$out" "$@" >"$log" 2>&1 &&
+    if ! "$ZNC" "$tmp/bad.syl" -o "$out" "$@" >"$log" 2>&1 &&
        [ ! -e "$out" ] && [ ! -e "$tmp/bad.mlir" ] &&
        grep -q "error\[E0202\]: unknown type 'Missing'" "$log"; then
         ok "$name rejects unknown declared type without artifact"
@@ -77,10 +77,10 @@ reject wasm --target wasm
 reject gpu-mlir --target gpu-amd
 reject gfx1010 --target amdgpu-gfx1010
 
-cat >"$tmp/bad-local.zag" <<'ZAG'
+cat >"$tmp/bad-local.syl" <<'ZAG'
 fn main() i32 { let x: Missing = 1; return 0; }
 ZAG
-if ! "$ZNC" "$tmp/bad-local.zag" -o "$tmp/bad-local" >"$tmp/bad-local.log" 2>&1 &&
+if ! "$ZNC" "$tmp/bad-local.syl" -o "$tmp/bad-local" >"$tmp/bad-local.log" 2>&1 &&
    [ ! -e "$tmp/bad-local" ] && grep -q "unknown type 'Missing'" "$tmp/bad-local.log"; then
     ok "explicit local type uses shared authority"
 else
@@ -90,9 +90,9 @@ fi
 
 reject_expr() {
     name=$1; source=$2
-    printf '%s\n' "$source" >"$tmp/$name.zag"
+    printf '%s\n' "$source" >"$tmp/$name.syl"
     rm -f "$tmp/$name.out"
-    if ! "$ZNC" "$tmp/$name.zag" -o "$tmp/$name.out" >"$tmp/$name.log" 2>&1 &&
+    if ! "$ZNC" "$tmp/$name.syl" -o "$tmp/$name.out" >"$tmp/$name.log" 2>&1 &&
        [ ! -e "$tmp/$name.out" ] && grep -q 'error\[E0203\]' "$tmp/$name.log"; then
         ok "$name rejects expression type mismatch without artifact"
     else

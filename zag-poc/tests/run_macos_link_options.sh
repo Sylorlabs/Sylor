@@ -10,12 +10,12 @@ work=$(mktemp -d "${TMPDIR:-/tmp}/zag-macos-link-options.XXXXXX")
 trap 'rm -rf "$work"' EXIT HUP INT TERM
 mkdir -p "$work/project/src" "$work/project/vendor/helper"
 printf 'name = "link-options"\nversion = "0"\nedition = "2027"\n' >"$work/manifest"
-cp "$work/manifest" "$work/project/zag.mod"
-cat >"$work/project/src/main.zag" <<'ZAG'
+cp "$work/manifest" "$work/project/sylor.mod"
+cat >"$work/project/src/main.syl" <<'ZAG'
 pub fn answer() i64 @cabi_export { return 42; }
 fn main() i32 { return 0; }
 ZAG
-source="$work/project/src/main.zag"
+source="$work/project/src/main.syl"
 pass=0
 fail=0
 build() {
@@ -47,7 +47,7 @@ for mode in executable object archive; do
         object) mode_args=(--emit-obj) ;;
         archive) mode_args=(--emit-static) ;;
     esac
-    cp "$work/manifest" "$work/project/zag.mod"
+    cp "$work/manifest" "$work/project/sylor.mod"
     build "$work/$mode-baseline" >/dev/null
     reject library-attached -lnot-a-zag-library
     reject library-separated -l not-a-zag-library
@@ -64,19 +64,19 @@ for mode in executable object archive; do
     reject needed-equals --needed=libnot-a-zag-library.dylib
     reject needed-missing --needed
     printf '\n[deps]\nnative = { link = "not-a-zag-library" }\n' \
-        >>"$work/project/zag.mod"
+        >>"$work/project/sylor.mod"
     reject ancestor-manifest
-    cp "$work/project/zag.mod" "$work/project/src/zag.mod"
+    cp "$work/project/sylor.mod" "$work/project/src/sylor.mod"
     reject adjacent-manifest
-    rm "$work/project/src/zag.mod"
-    cp "$work/manifest" "$work/project/zag.mod"
+    rm "$work/project/src/sylor.mod"
+    cp "$work/manifest" "$work/project/sylor.mod"
 done
 
 # A source-only dependency's path is NOT an external library search path.
-printf '\n[deps]\nhelper = { path = "vendor/helper" }\n' >>"$work/project/zag.mod"
-printf 'pub fn value() i64 { return 42; }\n' >"$work/project/vendor/helper/value.zag"
-cat >"$work/project/src/main.zag" <<'ZAG'
-@import("pkg:helper/value.zag") as helper
+printf '\n[deps]\nhelper = { path = "vendor/helper" }\n' >>"$work/project/sylor.mod"
+printf 'pub fn value() i64 { return 42; }\n' >"$work/project/vendor/helper/value.syl"
+cat >"$work/project/src/main.syl" <<'ZAG'
+@import("pkg:helper/value.syl") as helper
 pub fn answer() i64 @cabi_export { return helper.value(); }
 fn main() i32 { if (helper.value() == 42) { return 0; } return 1; }
 ZAG
@@ -88,9 +88,9 @@ build "$work/source-dependency.o" >/dev/null
 pass=$((pass + 2))
 
 # A linked dependency's own manifest is part of the source graph too.
-cp "$work/manifest" "$work/project/vendor/helper/zag.mod"
+cp "$work/manifest" "$work/project/vendor/helper/sylor.mod"
 printf '\n[deps]\nnative = { link = "not-a-zag-library" }\n' \
-    >>"$work/project/vendor/helper/zag.mod"
+    >>"$work/project/vendor/helper/sylor.mod"
 for mode in executable object archive; do
     case "$mode" in
         executable) mode_args=() ;;
@@ -99,7 +99,7 @@ for mode in executable object archive; do
     esac
     reject imported-module-manifest
 done
-rm "$work/project/vendor/helper/zag.mod"
+rm "$work/project/vendor/helper/sylor.mod"
 
 # Hot replacement must not bypass the same option/manifest validation. It
 # must reject before staging any text, even without pre-existing hot metadata.

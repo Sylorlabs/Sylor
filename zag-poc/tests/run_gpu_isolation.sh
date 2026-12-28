@@ -9,5 +9,5 @@ case "$ZNC" in
 esac
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/zag-gpu-isolation.XXXXXX")
 trap 'rm -rf "$tmp"' EXIT
-"$ZNC" tests/gpu_isolation.zag -o "$tmp/test"
+"$ZNC" tests/gpu_isolation.syl -o "$tmp/test"
 "$tmp/test"

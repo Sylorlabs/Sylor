@@ -18,10 +18,10 @@ fi
 tmpdir=$(mktemp -d "${TMPDIR:-/tmp}/zag-metal-native.XXXXXX")
 trap 'rm -rf "$tmpdir"' EXIT
 
-"$compiler" tests/gfx1010_vm_fill.zag --target gpu-metal --no-zagd --no-analyze -o "$tmpdir/fill-a.metal"
-"$compiler" tests/gfx1010_vm_fill.zag --target gpu-metal --no-zagd --no-analyze -o "$tmpdir/fill-b.metal"
-"$compiler" tests/gfx1010_vm_depth.zag --target gpu-metal --no-zagd --no-analyze -o "$tmpdir/depth.metal"
-"$compiler" tests/gfx1010_vm_blend.zag --target gpu-metal --no-zagd --no-analyze -o "$tmpdir/blend.metal"
+"$compiler" tests/gfx1010_vm_fill.syl --target gpu-metal --no-zagd --no-analyze -o "$tmpdir/fill-a.metal"
+"$compiler" tests/gfx1010_vm_fill.syl --target gpu-metal --no-zagd --no-analyze -o "$tmpdir/fill-b.metal"
+"$compiler" tests/gfx1010_vm_depth.syl --target gpu-metal --no-zagd --no-analyze -o "$tmpdir/depth.metal"
+"$compiler" tests/gfx1010_vm_blend.syl --target gpu-metal --no-zagd --no-analyze -o "$tmpdir/blend.metal"
 
 cmp -s "$tmpdir/fill-a.metal" "$tmpdir/fill-b.metal"
 grep -q 'kernel void fillKernel' "$tmpdir/fill-a.metal"
@@ -33,17 +33,17 @@ grep -q '256 - alpha' "$tmpdir/blend.metal"
 
 # The compatibility spelling remains deterministic and semantically identical
 # for the original fill profile, but gpu-metal is the first-class target.
-"$compiler" tests/gfx1010_vm_fill.zag --target metal-compat --no-zagd --no-analyze -o "$tmpdir/fill-compat.metal"
+"$compiler" tests/gfx1010_vm_fill.syl --target metal-compat --no-zagd --no-analyze -o "$tmpdir/fill-compat.metal"
 cmp -s "$tmpdir/fill-a.metal" "$tmpdir/fill-compat.metal"
 
 rm -f "$tmpdir/bad.metal"
-if "$compiler" tests/gpu_metal_bad.zag --target gpu-metal --no-zagd --no-analyze -o "$tmpdir/bad.metal" >/dev/null 2>&1; then
+if "$compiler" tests/gpu_metal_bad.syl --target gpu-metal --no-zagd --no-analyze -o "$tmpdir/bad.metal" >/dev/null 2>&1; then
     echo 'XX  gpu-metal accepted an unsupported kernel' >&2
     exit 1
 fi
 test ! -e "$tmpdir/bad.metal"
 
-"$compiler" tests/macos_metal_native_profiles.zag --target macos-arm64 \
+"$compiler" tests/macos_metal_native_profiles.syl --target macos-arm64 \
     --dynamic --no-zagd --no-analyze -o "$tmpdir/native-profiles"
 file "$tmpdir/native-profiles" | grep -q 'Mach-O 64-bit executable arm64'
 codesign --verify --strict "$tmpdir/native-profiles"

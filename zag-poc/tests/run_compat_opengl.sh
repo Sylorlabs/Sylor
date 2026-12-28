@@ -22,7 +22,7 @@ ok() { echo "  ok  $1"; pass=$((pass + 1)); }
 xx() { echo "  XX  $1"; fail=$((fail + 1)); }
 
 # ── 1. GLSL source emission for the fill kernel ─────────────────────────────
-cat >"$tmp/fill.zag" <<'ZAG'
+cat >"$tmp/fill.syl" <<'ZAG'
 fn fillKernel(out: []i32, value: i32, count: i32) void @kernel {
     let i: i32 = @gpuBlockIdx(0) * @gpuBlockDim(0) + @gpuThreadIdx(0);
     if (i < count) { out[i] = value; }
@@ -30,7 +30,7 @@ fn fillKernel(out: []i32, value: i32, count: i32) void @kernel {
 fn main() void { print_i32(0); }
 ZAG
 
-if (cd "$tmp" && "$ZNC" fill.zag --target opengl-compat -o fill.glsl >/dev/null 2>&1) && \
+if (cd "$tmp" && "$ZNC" fill.syl --target opengl-compat -o fill.glsl >/dev/null 2>&1) && \
    [ -f "$tmp/fill.glsl" ]; then
     ok "opengl-compat emits GLSL source for the fill kernel"
 else
@@ -67,8 +67,8 @@ if [ -f "$tmp/fill.glsl" ]; then
 fi
 
 # ── 3. Deterministic emission ───────────────────────────────────────────────
-if (cd "$tmp" && "$ZNC" fill.zag --target opengl-compat -o fill-a.glsl >/dev/null 2>&1) && \
-   (cd "$tmp" && "$ZNC" fill.zag --target opengl-compat -o fill-b.glsl >/dev/null 2>&1) && \
+if (cd "$tmp" && "$ZNC" fill.syl --target opengl-compat -o fill-a.glsl >/dev/null 2>&1) && \
+   (cd "$tmp" && "$ZNC" fill.syl --target opengl-compat -o fill-b.glsl >/dev/null 2>&1) && \
    cmp -s "$tmp/fill-a.glsl" "$tmp/fill-b.glsl"; then
     ok "opengl-compat GLSL emission is deterministic"
 else
@@ -76,14 +76,14 @@ else
 fi
 
 # ── 4. Reject unsupported kernel forms ─────────────────────────────────────
-cat >"$tmp/bad.zag" <<'ZAG'
+cat >"$tmp/bad.syl" <<'ZAG'
 fn unsafeKernel(out: *i32, value: i32) void @kernel {
     while (value > 0) { out[0] = value; }
 }
 fn main() void { print_i32(0); }
 ZAG
 rm -f "$tmp/bad.glsl"
-if ! (cd "$tmp" && "$ZNC" bad.zag --target opengl-compat -o bad.glsl >/dev/null 2>&1) && \
+if ! (cd "$tmp" && "$ZNC" bad.syl --target opengl-compat -o bad.glsl >/dev/null 2>&1) && \
    [ ! -e "$tmp/bad.glsl" ]; then
     ok "opengl-compat rejects unsafe pointers, loops, and unsupported kernel forms"
 else
@@ -92,7 +92,7 @@ fi
 
 # ── 5. Default output extension is .glsl ────────────────────────────────────
 rm -f "$tmp/fill.glsl"
-if (cd "$tmp" && "$ZNC" fill.zag --target opengl-compat >/dev/null 2>&1) && \
+if (cd "$tmp" && "$ZNC" fill.syl --target opengl-compat >/dev/null 2>&1) && \
    [ -f "$tmp/fill.glsl" ]; then
     ok "opengl-compat default output extension is .glsl"
 else

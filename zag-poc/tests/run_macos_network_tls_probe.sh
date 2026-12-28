@@ -25,7 +25,7 @@ cleanup() {
 trap cleanup EXIT
 
 build() {
-    zag_run_bounded 240 "$compiler" tests/fixtures/macos_network_tls_probe/main.zag \
+    zag_run_bounded 240 "$compiler" tests/fixtures/macos_network_tls_probe/main.syl \
         --target macos-arm64 --dynamic -framework Network -framework Security \
         --no-zagd --no-analyze --no-foreground-cache -o "$1"
 }

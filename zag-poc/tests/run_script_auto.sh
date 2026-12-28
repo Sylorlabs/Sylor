@@ -5,7 +5,7 @@ source "$root/tests/portable.sh"
 compiler=${ZNC:-$(zag_native_compiler "$root")}
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/zag-script-auto.XXXXXX")
 trap 'rm -rf "$tmp"' EXIT
-"$compiler" "$root/tests/script_auto.zag" -o "$tmp/unit" \
+"$compiler" "$root/tests/script_auto.syl" -o "$tmp/unit" \
     --no-zagd --no-analyze --no-foreground-cache >"$tmp/build.log" 2>&1 || {
     cat "$tmp/build.log" >&2; exit 1;
 }
@@ -13,11 +13,11 @@ trap 'rm -rf "$tmp"' EXIT
 "$tmp/unit" --record 'x 0 + y 0 + *' >"$tmp/record1"
 "$tmp/unit" --record 'x 0 + y 0 + *' >"$tmp/record2"
 cmp "$tmp/record1" "$tmp/record2"
-# Independently compile generated ordinary Zag and compare every input against
+# Independently compile generated ordinary Sylor and compare every input against
 # Python's separately implemented modular arithmetic, not the engine evaluator.
 for expr in 'x 0 + y 0 + *' 'x y -' 'x y &' 'x y |' 'x y ^' '15 1 +' 'x x * y +'; do
-    "$tmp/unit" --emit "$expr" >"$tmp/generated.zag"
-    cat >>"$tmp/generated.zag" <<'ZAG'
+    "$tmp/unit" --emit "$expr" >"$tmp/generated.syl"
+    cat >>"$tmp/generated.syl" <<'ZAG'
 fn main() i32 {
     let y:i64=0;
     while(y<16){let x:i64=0;while(x<16){_zag_println(script_auto_selected(x,y));x=x+1;}y=y+1;}
@@ -25,9 +25,9 @@ fn main() i32 {
     return 0;
 }
 ZAG
-    "$compiler" "$tmp/generated.zag" -o "$tmp/generated" \
+    "$compiler" "$tmp/generated.syl" -o "$tmp/generated" \
         --no-zagd --no-analyze --no-foreground-cache >"$tmp/generated.log" 2>&1 || {
-        cat "$tmp/generated.zag" "$tmp/generated.log" >&2; exit 1;
+        cat "$tmp/generated.syl" "$tmp/generated.log" >&2; exit 1;
     }
     "$tmp/generated" >"$tmp/actual"
     "$tmp/unit" --record "$expr" >"$tmp/selection"

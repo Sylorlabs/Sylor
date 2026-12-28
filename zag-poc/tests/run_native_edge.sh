@@ -6,7 +6,7 @@ pass=0; fail=0
 
 ZNC=${ZNC:-}
 if [ -z "$ZNC" ] || [ ! -x "$ZNC" ]; then
-    if ! ./znc selfhost/native/znc.zag -o /tmp/znc_drv >/tmp/zne_build 2>&1; then
+    if ! ./znc selfhost/native/znc.syl -o /tmp/znc_drv >/tmp/zne_build 2>&1; then
         echo "  XX  znc driver build"; sed -n '1,20p' /tmp/zne_build
         echo "════ native-edge pass=0 fail=1 ════"; exit 1
     fi
@@ -15,8 +15,8 @@ fi
 
 # nt <name> <source> <expected-exit>
 nt(){
-    printf '%s' "$2" > nt_edge.zag
-    "$ZNC" nt_edge.zag -o /tmp/nt_edge_bin >/tmp/nt_edge_out 2>&1
+    printf '%s' "$2" > nt_edge.syl
+    "$ZNC" nt_edge.syl -o /tmp/nt_edge_bin >/tmp/nt_edge_out 2>&1
     if [ ! -x /tmp/nt_edge_bin ]; then echo "  XX  $1 (compile failed)"; sed -n '1,8p' /tmp/nt_edge_out; fail=$((fail+1)); return; fi
     /tmp/nt_edge_bin; local got=$?
     if [ "$got" = "$3" ]; then echo "  ok  $1 (exit $got)"; pass=$((pass+1));
@@ -26,8 +26,8 @@ nt(){
 
 # nto <name> <source> <expected-stdout> <expected-exit>
 nto(){
-    printf '%s' "$2" > nt_edge.zag
-    "$ZNC" nt_edge.zag -o /tmp/nt_edge_bin >/tmp/nt_edge_out 2>&1
+    printf '%s' "$2" > nt_edge.syl
+    "$ZNC" nt_edge.syl -o /tmp/nt_edge_bin >/tmp/nt_edge_out 2>&1
     if [ ! -x /tmp/nt_edge_bin ]; then echo "  XX  $1 (compile failed)"; sed -n '1,6p' /tmp/nt_edge_out; fail=$((fail+1)); return; fi
     local got; got=$(/tmp/nt_edge_bin); local ec=$?
     if [ "$got" = "$3" ] && [ "$ec" = "$4" ]; then echo "  ok  $1 (stdout='$got' exit=$ec)"; pass=$((pass+1));
@@ -37,9 +37,9 @@ nto(){
 
 # reject <name> <source> <grep-pattern>
 reject(){
-    printf '%s' "$2" > nt_edge.zag
+    printf '%s' "$2" > nt_edge.syl
     rm -f /tmp/nt_edge_bin
-    "$ZNC" nt_edge.zag -o /tmp/nt_edge_bin >/tmp/nt_edge_out 2>&1
+    "$ZNC" nt_edge.syl -o /tmp/nt_edge_bin >/tmp/nt_edge_out 2>&1
     if [ ! -x /tmp/nt_edge_bin ] && grep -qiE "$3" /tmp/nt_edge_out; then
         echo "  ok  $1 (rejected)"; pass=$((pass+1));
     else
@@ -117,7 +117,7 @@ reject "reject generic inference fail (unbound T)" \
 
 echo "── edge: modules (pub/private, circular import) ──"
 rm -f /tmp/nt_edge_bin
-"$ZNC" tests/module_system/main.zag -o /tmp/nt_edge_bin >/tmp/nt_edge_out 2>&1
+"$ZNC" tests/module_system/main.syl -o /tmp/nt_edge_bin >/tmp/nt_edge_out 2>&1
 if [ -x /tmp/nt_edge_bin ]; then
     got=$(/tmp/nt_edge_bin)
     if [ "$got" = "7" ]; then echo "  ok  module pub fn accessible"; pass=$((pass+1));
@@ -126,13 +126,13 @@ else echo "  XX  module pub fn compile failed"; sed -n '1,6p' /tmp/nt_edge_out; 
 rm -f /tmp/nt_edge_bin
 
 rm -f /tmp/nt_edge_bin
-"$ZNC" tests/module_system/private_access.zag -o /tmp/nt_edge_bin >/tmp/nt_edge_out 2>&1
+"$ZNC" tests/module_system/private_access.syl -o /tmp/nt_edge_bin >/tmp/nt_edge_out 2>&1
 if [ ! -x /tmp/nt_edge_bin ]; then echo "  ok  module private symbol rejected"; pass=$((pass+1));
 else echo "  XX  module private symbol should reject"; fail=$((fail+1)); fi
 rm -f /tmp/nt_edge_bin
 
 rm -f /tmp/nt_edge_bin
-"$ZNC" tests/module_system/circ_main.zag -o /tmp/nt_edge_bin >/tmp/nt_edge_out 2>&1
+"$ZNC" tests/module_system/circ_main.syl -o /tmp/nt_edge_bin >/tmp/nt_edge_out 2>&1
 if grep -qiE 'circular.*import|E0011' /tmp/nt_edge_out && [ ! -x /tmp/nt_edge_bin ]; then
     echo "  ok  circular import rejected"; pass=$((pass+1));
 else echo "  XX  circular import should reject"; sed -n '1,6p' /tmp/nt_edge_out; fail=$((fail+1)); fi
@@ -148,6 +148,6 @@ nt  "forward decl chain a→b→c" \
 nt  "mutual recursion fib-like" \
     'fn bar() i32; fn foo() i32 { return bar(); } fn bar() i32 { return 42; } fn main() i32 { return foo(); }' 42
 
-rm -f nt_edge.zag
+rm -f nt_edge.syl
 echo "════ native-edge pass=$pass fail=$fail ════"
 [ "$fail" -eq 0 ]

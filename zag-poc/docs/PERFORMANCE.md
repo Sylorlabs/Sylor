@@ -1,6 +1,6 @@
 # Compiler performance
 
-Measured on an Apple-Silicon host with `znc` compiling `selfhost/native/znc.zag`
+Measured on an Apple-Silicon host with `znc` compiling `selfhost/native/znc.syl`
 (4.26 MB import closure, ~4150 top-level functions). Unless stated otherwise,
 numbers are `--target macos-arm64 --no-analyze --no-zagd --no-foreground-cache`.
 
@@ -35,7 +35,7 @@ Same source, same text section, only the data segment grows:
 
 Every one of these outputs is byte-identical before and after.
 
-**A 32-bit rotate was built from a divide.** `sh_ror` in `macho_arm64.zag` was
+**A 32-bit rotate was built from a divide.** `sh_ror` in `macho_arm64.syl` was
 `(x / 2^n) + (x % 2^n) * 2^(32-n)` — two loops totalling 32 iterations plus a
 64-bit divide and remainder, 181 ns per call. SHA-256 calls it 384 times per 64
 bytes. It is now `(x >> n) | (x << (32 - n))`.
@@ -55,7 +55,7 @@ re-attempted on the strength of a plausible-sounding estimate.
 
   It was then reverted, because it made the compiler **segfault** on
   `--safety=checked` programs. The index was the first thing to import
-  `selfhost/std/hashmap.zag`, a module nothing in the repository had ever
+  `selfhost/std/hashmap.syl`, a module nothing in the repository had ever
   compiled, so adopting it meant being the first user of never-exercised code.
   The revert is byte-identical to the pre-attempt binary.
 
@@ -74,12 +74,12 @@ re-attempted on the strength of a plausible-sounding estimate.
   is not an available speedup on this target.
 - **The optimization passes do not run on the macOS path.** `regalloc`,
   `optimize`, `peephole` and the vector stage are invoked only from the x86
-  build. `optimize.zag` exists specifically to delete the stack-machine
-  push/pop traffic that `ncodegen.zag` emits, and the emitted AArch64 code is
+  build. `optimize.syl` exists specifically to delete the stack-machine
+  push/pop traffic that `ncodegen.syl` emits, and the emitted AArch64 code is
   still a stack machine: 42.3% of its instructions are memory operations, and the
   hottest single pattern in a profile is `sub x28,x28,#8 / ldr x0,[x28] / str
   x0,[x28] / add x28,x28,#8` — a pop followed by pushing the identical value.
-  Porting `optimize.zag` to `AInstr` is the largest remaining lever on
+  Porting `optimize.syl` to `AInstr` is the largest remaining lever on
   *generated* code quality; it is a port, not an optimization pass.
 
 ## Generated code
@@ -97,9 +97,9 @@ Whole-binary analysis of the emitted `__text` (3,641,968 instructions):
 
 ## The AArch64 backend was an unoptimized stack machine
 
-`acodegen.zag` emits `ArrayList[AInstr]`, a flat list that encodes a stack
+`acodegen.syl` emits `ArrayList[AInstr]`, a flat list that encodes a stack
 machine: expression temporaries are shuttled through a stack region via
-`AK_PUSH`/`AK_POP` around `x28`. The x86-64 backend has had `optimize.zag` for
+`AK_PUSH`/`AK_POP` around `x28`. The x86-64 backend has had `optimize.syl` for
 some time, but it operates on the x86 `Instr` type and was never run on the
 macOS path.
 
@@ -118,7 +118,7 @@ by pushing the identical value straight back.
 
 ### What the port does
 
-`selfhost/native/aoptimize.zag` is the AArch64 counterpart, run by
+`selfhost/native/aoptimize.syl` is the AArch64 counterpart, run by
 `znc_macos_lower_code` between `aload_program_macos_mode` and the encoder:
 
 1. **Constant-stack elimination.** A push of a register holding a known constant
@@ -165,7 +165,7 @@ register therefore looked dead, a rematerialized `mov x1, 5000` in front of the
 add was deleted, and the add read an unwritten `x1`.
 
 It type-checked, assembled, and ran. `b = b + 5000` evaluated to `b`, and
-`programs/sort_bench.zag` sorted incorrectly with no crash and no diagnostic.
+`programs/sort_bench.syl` sorted incorrectly with no crash and no diagnostic.
 
 Two things are worth recording about how it was caught:
 

@@ -1,0 +1,4 @@
+// circ_b.syl — imports circ_a.syl to close the circular dependency loop.
+@import("circ_a.syl") as circ_a
+
+pub fn b_fn() i32 { return 2; }

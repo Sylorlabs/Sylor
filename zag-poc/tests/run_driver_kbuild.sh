@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build one pure-Zag driver payload through the real kernel Kbuild pipeline.
+# Build one pure-Sylor driver payload through the real kernel Kbuild pipeline.
 # The input is a compiler-produced ET_REL; Kbuild owns the composite link,
 # modpost, generated module metadata, and final .ko link.
 set -eu
@@ -32,13 +32,13 @@ esac
 mkdir -p "$artifact_dir"
 tmp=$(mktemp -d /tmp/zag-driver-kbuild.XXXXXX)
 trap 'rm -rf "$tmp"' EXIT
-printf 'name = "driver-kbuild"\nversion = "0"\nedition = "2027"\n' >"$tmp/zag.mod"
-cp tests/fixtures/driver_module_kernel.zag "$tmp/main.zag"
+printf 'name = "driver-kbuild"\nversion = "0"\nedition = "2027"\n' >"$tmp/sylor.mod"
+cp tests/fixtures/driver_module_kernel.syl "$tmp/main.syl"
 cp tests/fixtures/driver.Kbuild "$tmp/Kbuild"
 
 compile_payload() {
   local output=$1
-  (cd "$tmp" && "$ZNC" main.zag --emit-driver-module \
+  (cd "$tmp" && "$ZNC" main.syl --emit-driver-module \
       --driver-kernel "$compiler_series" --target "$target" -o "$output" \
       --no-zagd --no-analyze --no-foreground-cache)
 }

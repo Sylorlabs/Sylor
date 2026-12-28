@@ -26,13 +26,13 @@ record() {
 }
 
 record "flat configuration module type-checks" \
-    zag_run_bounded 120 "$znc_bin" check "$root/std/config_flat.zag" \
+    zag_run_bounded 120 "$znc_bin" check "$root/std/config_flat.syl" \
         --no-zagd --no-analyze --no-foreground-cache
 record "structured logging module type-checks" \
-    zag_run_bounded 120 "$znc_bin" check "$root/std/log_json.zag" \
+    zag_run_bounded 120 "$znc_bin" check "$root/std/log_json.syl" \
         --no-zagd --no-analyze --no-foreground-cache
 
-if zag_run_bounded 180 "$znc_bin" "$root/tests/config_log_services.zag" \
+if zag_run_bounded 180 "$znc_bin" "$root/tests/config_log_services.syl" \
         -o "$work_dir/config-log" \
         --no-zagd --no-analyze --no-foreground-cache >/dev/null; then
     expected='{"ts_sec":1700000000,"ts_nsec":123456789,"level":"info","event":"service.start","message":"hello\n\"zag\""}'

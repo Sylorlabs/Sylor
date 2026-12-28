@@ -19,10 +19,10 @@ daemon_log="$tmp/zagd.log"
 trap 'if [ -n "$daemon_pid" ]; then kill "$daemon_pid" 2>/dev/null || true; wait "$daemon_pid" 2>/dev/null || true; fi; find "$tmp" -depth -delete 2>/dev/null || true' EXIT HUP INT TERM
 
 mkdir -p "$project"
-printf '[package]\nname = "zagd-memory-stress"\nversion = "0.0.1"\n' >"$project/zag.mod"
-printf 'fn main() i32 { return 0; }\n' >"$project/main.zag"
+printf '[package]\nname = "zagd-memory-stress"\nversion = "0.0.1"\n' >"$project/sylor.mod"
+printf 'fn main() i32 { return 0; }\n' >"$project/main.syl"
 
-"$daemon" --root "$project" --root-source "$project/main.zag" \
+"$daemon" --root "$project" --root-source "$project/main.syl" \
     --mode light --window-ms 5 --max-memory-bytes "$memory_bytes" \
     --max-cache-bytes 16777216 --notifications errors_only \
     >"$daemon_log" 2>&1 &
@@ -95,8 +95,8 @@ run_wave() {
     while [ "$index" -le "$last" ]; do
         # Atomic-save shape used by editors, formatters, and patch agents.
         printf 'fn main() i32 { return %s - %s; }\n// stable edit %s\n' \
-            "$index" "$index" "$index" >"$project/.main.zag.tmp"
-        mv "$project/.main.zag.tmp" "$project/main.zag"
+            "$index" "$index" "$index" >"$project/.main.syl.tmp"
+        mv "$project/.main.syl.tmp" "$project/main.syl"
         # Give the watcher enough time to process many distinct valid states;
         # occasional event coalescing is allowed and correctness uses hashes.
         sleep 0.007

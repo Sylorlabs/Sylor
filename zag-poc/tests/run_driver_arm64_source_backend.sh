@@ -22,7 +22,7 @@ fi
 tmp=$(mktemp -d /tmp/zag-driver-arm64-source.XXXXXX)
 trap 'rm -rf "$tmp"' EXIT
 
-if ! "$compiler" selfhost/native/acodegen_source_test.zag \
+if ! "$compiler" selfhost/native/acodegen_source_test.syl \
     -o "$tmp/harness" --no-zagd --no-analyze --no-foreground-cache \
     >"$tmp/harness.log" 2>&1; then
   echo 'driver arm64 source backend: BLOCKED — isolated source harness did not compile'
@@ -30,7 +30,7 @@ if ! "$compiler" selfhost/native/acodegen_source_test.zag \
   exit 1
 fi
 
-if ! "$tmp/harness" tests/fixtures/driver_arm64_source_backend.zag \
+if ! "$tmp/harness" tests/fixtures/driver_arm64_source_backend.syl \
     "$tmp/driver-arm64" >"$tmp/lower.log" 2>&1; then
   echo 'driver arm64 source backend: BLOCKED — source lowering failed'
   sed -n '1,100p' "$tmp/lower.log"

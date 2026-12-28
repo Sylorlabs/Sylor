@@ -8,14 +8,14 @@ case "$ZNC_BIN" in
 esac
 tmp=$(mktemp -d /tmp/zagd-benchmark.XXXXXX)
 trap 'rm -rf "$tmp"' EXIT
-"$ZNC_BIN" tests/zagd_benchmark_policy.zag -o "$tmp/test" --no-zagd --no-analyze >/dev/null
+"$ZNC_BIN" tests/zagd_benchmark_policy.syl -o "$tmp/test" --no-zagd --no-analyze >/dev/null
 "$tmp/test"
 
 # Production authority must use the same checked selector on every daemon host,
 # persist the complete v3 evidence vectors, and stay advisory to foreground
 # compilation. Source guards catch accidental policy drift before the slower
 # product integration suite runs.
-for daemon in selfhost/zagd_daemon.zag selfhost/zagd_macos_daemon.zag; do
+for daemon in selfhost/zagd_daemon.syl selfhost/zagd_macos_daemon.syl; do
     grep -q 'zagd_benchmark_select_99' "$daemon"
     grep -q 'zagd-deep-measurement-v3' "$daemon"
     grep -q 'foreground_consumption=false' "$daemon"

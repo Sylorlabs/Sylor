@@ -14,7 +14,7 @@ test -x "$compiler"
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/zag-macos-dyld.XXXXXX")
 trap 'rm -rf "$tmp"' EXIT
 
-"$compiler" tests/macos_dyld_getpid.zag --target macos-arm64 --dynamic \
+"$compiler" tests/macos_dyld_getpid.syl --target macos-arm64 --dynamic \
     --no-zagd --no-analyze --no-foreground-cache -o "$tmp/getpid"
 file "$tmp/getpid" | grep -q 'Mach-O 64-bit executable arm64'
 codesign --verify --deep --strict "$tmp/getpid"
@@ -26,11 +26,11 @@ status=$?
 set -e
 test "$status" -eq 42
 
-# Single-precision uses the same independent FP/GPR banks, but the Zag backend
+# Single-precision uses the same independent FP/GPR banks, but the Sylor backend
 # converts its internal f32-as-f64 representation at the C boundary.
 mkdir "$tmp/f64-project"
-printf 'name = "macos-dyld-float"\nversion = "0"\nedition = "2027"\n' >"$tmp/f64-project/zag.mod"
-cat >"$tmp/f64-project/f32.zag" <<'ZAG'
+printf 'name = "macos-dyld-float"\nversion = "0"\nedition = "2027"\n' >"$tmp/f64-project/sylor.mod"
+cat >"$tmp/f64-project/f32.syl" <<'ZAG'
 extern fn cosf(x: f32) f32 @cabi;
 extern fn powf(x: f32, y: f32) f32 @cabi;
 extern fn ldexpf(x: f32, n: i32) f32 @cabi;
@@ -44,7 +44,7 @@ fn main() i32 {
     return 1;
 }
 ZAG
-"$compiler" "$tmp/f64-project/f32.zag" --target macos-arm64 --dynamic \
+"$compiler" "$tmp/f64-project/f32.syl" --target macos-arm64 --dynamic \
     --no-zagd --no-analyze --no-foreground-cache -o "$tmp/f32"
 file "$tmp/f32" | grep -q 'Mach-O 64-bit executable arm64'
 codesign --verify --deep --strict "$tmp/f32"
@@ -57,7 +57,7 @@ test "$status" -eq 42
 # Apple Silicon uses independent general-purpose and floating-point argument
 # banks. Exercise one/two f64 arguments, an f64 result, and a mixed d0/x0 call
 # through libSystem without involving a host linker.
-cat >"$tmp/f64-project/main.zag" <<'ZAG'
+cat >"$tmp/f64-project/main.syl" <<'ZAG'
 extern fn cos(x: f64) f64 @cabi;
 extern fn pow(x: f64, y: f64) f64 @cabi;
 extern fn ldexp(x: f64, n: i32) f64 @cabi;
@@ -71,7 +71,7 @@ fn main() i32 {
     return 1;
 }
 ZAG
-"$compiler" "$tmp/f64-project/main.zag" --target macos-arm64 --dynamic \
+"$compiler" "$tmp/f64-project/main.syl" --target macos-arm64 --dynamic \
     --no-zagd --no-analyze --no-foreground-cache -o "$tmp/f64"
 file "$tmp/f64" | grep -q 'Mach-O 64-bit executable arm64'
 codesign --verify --deep --strict "$tmp/f64"
@@ -82,10 +82,10 @@ status=$?
 set -e
 test "$status" -eq 42
 
-# Match the bounded Linux callback surface: a direct, captureless Zag function
+# Match the bounded Linux callback surface: a direct, captureless Sylor function
 # crosses the C ABI as one raw code pointer. libc qsort then calls back into the
 # signed Mach-O image using the ordinary scalar/pointer AAPCS64 convention.
-cat >"$tmp/f64-project/callback.zag" <<'ZAG'
+cat >"$tmp/f64-project/callback.syl" <<'ZAG'
 extern fn qsort(base: *i64, n: i64, size: i64, cmp: fn(*i64,*i64)i32) void @cabi @borrows_mut;
 fn compare(a: *i64, b: *i64) i32 {
     unsafe {
@@ -106,7 +106,7 @@ fn main() i32 {
     return 1;
 }
 ZAG
-"$compiler" "$tmp/f64-project/callback.zag" --target macos-arm64 --dynamic \
+"$compiler" "$tmp/f64-project/callback.syl" --target macos-arm64 --dynamic \
     --no-zagd --no-analyze --no-foreground-cache -o "$tmp/callback"
 codesign --verify --deep --strict "$tmp/callback"
 set +e
@@ -115,9 +115,9 @@ status=$?
 set -e
 test "$status" -eq 42
 
-# Aliases remain Zag fat-function values and must never be mistaken for a raw
+# Aliases remain Sylor fat-function values and must never be mistaken for a raw
 # C callback pointer.
-cat >"$tmp/f64-project/callback-alias.zag" <<'ZAG'
+cat >"$tmp/f64-project/callback-alias.syl" <<'ZAG'
 extern fn qsort(base: *i64, n: i64, size: i64, cmp: fn(*i64,*i64)i32) void @cabi @borrows_mut;
 fn compare(a: *i64, b: *i64) i32 { return 0; }
 fn main() i32 {
@@ -130,7 +130,7 @@ fn main() i32 {
     return 0;
 }
 ZAG
-if "$compiler" "$tmp/f64-project/callback-alias.zag" --target macos-arm64 --dynamic \
+if "$compiler" "$tmp/f64-project/callback-alias.syl" --target macos-arm64 --dynamic \
     --no-zagd --no-analyze --no-foreground-cache -o "$tmp/callback-alias" \
     >"$tmp/callback-alias.log" 2>&1; then
     echo 'macOS dyld import: callback alias unexpectedly accepted' >&2
@@ -139,7 +139,7 @@ fi
 test ! -e "$tmp/callback-alias"
 grep -Eq 'direct captureless function with an exact (scalar/pointer|supported) signature' "$tmp/callback-alias.log"
 
-cat >"$tmp/f64-project/callback-captured.zag" <<'ZAG'
+cat >"$tmp/f64-project/callback-captured.syl" <<'ZAG'
 extern fn qsort(base: *i64, n: i64, size: i64, cmp: fn(*i64,*i64)i32) void @cabi @borrows_mut;
 fn main() i32 {
     unsafe {
@@ -152,7 +152,7 @@ fn main() i32 {
     return 0;
 }
 ZAG
-if "$compiler" "$tmp/f64-project/callback-captured.zag" --target macos-arm64 --dynamic \
+if "$compiler" "$tmp/f64-project/callback-captured.syl" --target macos-arm64 --dynamic \
     --no-zagd --no-analyze --no-foreground-cache -o "$tmp/callback-captured" \
     >"$tmp/callback-captured.log" 2>&1; then
     echo 'macOS dyld import: capturing callback unexpectedly accepted' >&2

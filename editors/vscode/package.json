@@ -1,13 +1,13 @@
 {
-  "name": "zag-lang",
-  "displayName": "Zag Language",
-  "description": "Zag language support: syntax highlighting, diagnostics, completion, hover, and go-to-definition via the Zag LSP server.",
+  "name": "sylor-lang",
+  "displayName": "Sylor Language",
+  "description": "Sylor language support: syntax highlighting, diagnostics, completion, hover, and go-to-definition via the Sylor LSP server.",
   "version": "0.1.0",
   "publisher": "sylorlabs",
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
-    "url": "https://github.com/Sylorlabs/zag.git"
+    "url": "https://github.com/Sylorlabs/Sylor.git"
   },
   "files": [
     "out/**",
@@ -24,37 +24,47 @@
     "Linters"
   ],
   "activationEvents": [
-    "onLanguage:zag"
+    "onLanguage:sylor"
   ],
   "main": "./out/extension.js",
   "contributes": {
     "languages": [
       {
-        "id": "zag",
-        "aliases": ["Zag", "zag"],
-        "extensions": [".zag"],
+        "id": "sylor",
+        "aliases": [
+          "Sylor",
+          "sylor"
+        ],
+        "extensions": [
+          ".syl",
+          ".syls"
+        ],
         "configuration": "./language-configuration.json"
       }
     ],
     "grammars": [
       {
-        "language": "zag",
-        "scopeName": "source.zag",
-        "path": "./syntaxes/zag.tmLanguage.json"
+        "language": "sylor",
+        "scopeName": "source.sylor",
+        "path": "./syntaxes/sylor.tmLanguage.json"
       }
     ],
     "configuration": {
       "type": "object",
-      "title": "Zag",
+      "title": "Sylor",
       "properties": {
-        "zag.serverPath": {
+        "sylor.serverPath": {
           "type": "string",
           "default": "zag-lsp",
-          "description": "Path to the Zag LSP server binary."
+          "description": "Path to the Sylor LSP server binary."
         },
-        "zag.trace.server": {
+        "sylor.trace.server": {
           "type": "string",
-          "enum": ["off", "messages", "verbose"],
+          "enum": [
+            "off",
+            "messages",
+            "verbose"
+          ],
           "default": "off",
           "description": "Trace LSP communication in the Output panel."
         }
@@ -66,7 +76,7 @@
     "check": "tsc --noEmit -p ./",
     "compile": "npm run check && esbuild extension.ts --bundle --outfile=out/extension.js --external:vscode --format=cjs --platform=node --target=node18 --sourcemap",
     "watch": "esbuild extension.ts --bundle --outfile=out/extension.js --external:vscode --format=cjs --platform=node --target=node18 --sourcemap --watch",
-    "package": "SOURCE_DATE_EPOCH=946684800 vsce package --out zag-lang.vsix",
+    "package": "SOURCE_DATE_EPOCH=946684800 vsce package --out sylor-lang.vsix",
     "pretest": "npm run compile"
   },
   "dependencies": {

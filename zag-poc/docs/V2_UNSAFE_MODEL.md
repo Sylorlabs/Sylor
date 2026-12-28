@@ -1,4 +1,4 @@
-# Zag v2 unsafe model (draft)
+# Sylor v2 unsafe model (draft)
 
 Unsafe is lexical and compositional.  `unsafe {}` permits only the operations
 listed by the language; it does not suppress type errors, effect errors,

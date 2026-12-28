@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Execute the focused authorities behind currently non-green ZagScript 1.0
+# Execute the focused authorities behind currently non-green SylorScript 1.0
 # matrix rows. This is diagnostic evidence, never a release self-authorizer.
 set -u
 cd "$(dirname "$0")/.."

@@ -1,4 +1,4 @@
-# Zag v2 effect model (draft)
+# Sylor v2 effect model (draft)
 
 Effects are inferred across the typed call graph. The implemented lattice is
 `Alloc`, `Panic`, `IO`, `Lock`, `Raises`, `Unsafe`, `Atomic`, `FFI`, `Device`,

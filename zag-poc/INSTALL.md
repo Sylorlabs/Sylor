@@ -1,4 +1,4 @@
-# Installing Zag
+# Installing Sylor
 
 ## Prerequisites
 
@@ -28,7 +28,7 @@ backend parity.
 ## Quick start (pre-built binaries)
 
 ```sh
-git clone https://github.com/Sylorlabs/zag zag
+git clone https://github.com/Sylorlabs/Sylor zag
 cd zag/zag-poc
 chmod +x znc bootstrap.sh tests/*.sh
 sudo make install
@@ -43,20 +43,20 @@ Create a project:
 ```sh
 mkdir my-zag-app && cd my-zag-app
 znc init --name my-zag-app
-znc src/main.zag -o app --run
-znc tests/smoke.zag -o smoke --run
+znc src/main.syl -o app --run
+znc tests/smoke.syl -o smoke --run
 ```
 
-Compile and run a Zag program:
+Compile and run a Sylor program:
 
 ```sh
-./znc examples/numeric.zag -o numeric && ./numeric
+./znc examples/numeric.syl -o numeric && ./numeric
 ```
 
 Build and run in one native step:
 
 ```sh
-./znc examples/numeric.zag -o numeric --run
+./znc examples/numeric.syl -o numeric --run
 ```
 
 ### Apple Silicon macOS
@@ -98,19 +98,19 @@ native gate can certify that later source.
 Exercise the scoped native path directly:
 
 ```sh
-./znc-macos-arm64 examples/numeric.zag -o numeric --run
+./znc-macos-arm64 examples/numeric.syl -o numeric --run
 ```
 
 A macOS-hosted compiler defaults to signed `macos-arm64` executable output.
 The explicit spelling is useful for cross-compilation and reproducible scripts:
 
 ```sh
-./znc-macos-arm64 examples/numeric.zag --target macos-arm64 -o numeric
+./znc-macos-arm64 examples/numeric.syl --target macos-arm64 -o numeric
 ./numeric
 ```
 
 The Mach-O writer, PIE address lowering, SHA-256 ad-hoc signer, Darwin entry ABI,
-and syscall runtime are all implemented in Zag. No Xcode, system assembler,
+and syscall runtime are all implemented in Sylor. No Xcode, system assembler,
 linker, `codesign`, C, Python, or Zig is invoked to produce the executable.
 The ordinary import-bearing executable path retains the writer's closed
 libSystem/Metal/libobjc `extern fn` map; the generated executable contains its
@@ -128,17 +128,17 @@ ordinary non-generic structs within the bounded recursive classifier. One- and t
 Darwin's INTEGER aggregate class (`X` registers when they completely fit,
 otherwise the whole value on the stack; `X0`/`X1` results). Larger values use
 the caller-owned indirect copy and `X8` result convention. Object tests execute
-both C-to-Zag and Zag-to-C directions, cover flat/nested small and large values,
+both C-to-Sylor and Sylor-to-C directions, cover flat/nested small and large values,
 and force the small-value stack-spill path.
 Apple Silicon also accepts flat ordinary structs made only from naturally aligned
 integer/`bool`/raw-pointer leaves when their Darwin C layout is at most 16 bytes.
-The compiler explicitly packs/unpacks that byte layout from Zag's eight-byte
+The compiler explicitly packs/unpacks that byte layout from Sylor's eight-byte
 internal field slots. Native object and dylib/custom-link tests cover signed and
 unsigned subword fields, padding, `bool`, raw pointers, one/two-register
 arguments/results, and complete-value stack spill. Nested narrow/mixed-width
 structs, mixed-layout structs larger than 16 bytes, HFA/HVA structs, unions, and
 by-value `@repr(C)` remain rejected.
-The native tests link and execute these forms with Apple's toolchain. Zag itself does not invoke that
+The native tests link and execute these forms with Apple's toolchain. Sylor itself does not invoke that
 external linker.
 
 The same strict edition-2027 scalar/bounded-`f32`/`f64` plus both bounded struct import/export slices support
@@ -148,25 +148,25 @@ links also accept SDK `libNAME.tbd` fallback plus `-framework NAME` and `-F PATH
 `pub @cabi_export` definitions and an application with matching `@cabi` imports:
 
 ```sh
-./znc-macos-arm64 library.zag --emit-dylib --install-name @rpath/libexample.dylib -o libexample.dylib
-./znc-macos-arm64 app.zag --dynamic -L . -l example --rpath @loader_path -o app
+./znc-macos-arm64 library.syl --emit-dylib --install-name @rpath/libexample.dylib -o libexample.dylib
+./znc-macos-arm64 app.syl --dynamic -L . -l example --rpath @loader_path -o app
 ./app
 ```
 
 `--emit-shared` aliases `--emit-dylib`. `--needed path/to/libexample.dylib`,
-source `@link`, and linked dependencies in the nearest/imported `zag.mod` use
+source `@link`, and linked dependencies in the nearest/imported `sylor.mod` use
 the same bounded native dependency reader. Install names are taken from the
 library; user-specified runtime paths precede discovered build directories.
 Versioned symlinks and ARM64 slices in universal dylibs are tested. These
-images are linked and signed by Zag itself, with no host linker or signer.
+images are linked and signed by Sylor itself, with no host linker or signer.
 
 The same native linker accepts explicit ARM64 Mach-O object and BSD archive
 inputs on dylib or custom-executable builds. Inputs can be positional or use
 `--static-input`:
 
 ```sh
-./znc-macos-arm64 library.zag helper.o --emit-dylib -o libexample.dylib
-./znc-macos-arm64 app.zag --static-input libhelper.a --dynamic -o app
+./znc-macos-arm64 library.syl helper.o --emit-dylib -o libexample.dylib
+./znc-macos-arm64 app.syl --static-input libhelper.a --dynamic -o app
 ```
 
 The static-input reader is bounded to 64 MiB regular-file snapshots and the
@@ -191,11 +191,11 @@ or computed numbers return `ENOSYS`.
 
 ### VS Code extension
 
-Native release archives include `zag-lang.vsix` at the archive root. After
+Native release archives include `sylor-lang.vsix` at the archive root. After
 installing `zag-lsp`, install the client without Node.js tooling:
 
 ```sh
-code --install-extension zag-lang.vsix
+code --install-extension sylor-lang.vsix
 ```
 
 To rebuild the VSIX from a source checkout, use Node.js 22+ and the committed
@@ -206,19 +206,19 @@ and release archives:
 cd ../editors/vscode
 npm ci
 npm run package
-code --install-extension zag-lang.vsix
+code --install-extension sylor-lang.vsix
 ```
 
 ---
 
 ## Build from source (bootstrap)
 
-The bootstrap rebuilds `./znc` from its own Zag source using the committed seed
+The bootstrap rebuilds `./znc` from its own Sylor source using the committed seed
 binary.  No host C compiler or assembler is invoked.
 
 ```sh
 ./bootstrap.sh
-# Rebuilds: ./znc and builds sibling ./zagd in pure Zag
+# Rebuilds: ./znc and builds sibling ./zagd in pure Sylor
 ```
 
 After bootstrap, verify the fixpoint (znc compiling itself produces an
@@ -263,7 +263,7 @@ bash tests/run_arm64_selfhost.sh
 ```
 
 On x86-64 these use qemu-user only to execute ARM64 output. The compiler remains
-pure Zag and does not use Python, C, or Zig.
+pure Sylor and does not use Python, C, or Zig.
 
 ### Native Apple Silicon macOS gate
 
@@ -297,22 +297,22 @@ use `make install`, which selects and renames the platform-qualified compiler,
 daemon, and LSP artifacts correctly:
 
 ```sh
-./znc selfhost/lsp/zag-lsp.zag -o zag-lsp --no-zagd
+./znc selfhost/lsp/zag-lsp.syl -o zag-lsp --no-zagd
 sudo install -m755 znc zagd zag-lsp /usr/local/bin/
 sudo install -m755 tools/zagd-user-service.sh /usr/local/bin/zagd-user-service
 sudo install -m755 tools/zagd-launchd-service.sh /usr/local/bin/zagd-launchd-service
 sudo install -d /usr/local/lib/zag/std
-sudo install -m644 std/*.zag /usr/local/lib/zag/std/
-sudo install -m644 selfhost/std/process.zag selfhost/std/script_*.zag \
+sudo install -m644 std/*.syl /usr/local/lib/zag/std/
+sudo install -m644 selfhost/std/process.syl selfhost/std/script_*.syl \
   /usr/local/lib/zag/std/
 sudo install -d /usr/local/share/zag
 sudo install -m644 examples/zagd.conf /usr/local/share/zag/zagd.conf.example
 ```
 
-After installing, you can compile Zag programs from anywhere:
+After installing, you can compile Sylor programs from anywhere:
 
 ```sh
-znc myprogram.zag -o myprogram
+znc myprogram.syl -o myprogram
 ./myprogram
 ```
 
@@ -320,7 +320,7 @@ Ordinary source commands attempt to start one `zagd` per project. Planner
 failure only emits a warning and never blocks foreground correctness. Control it
 explicitly with `znc watch --mode light|adaptive|deep|off`, `znc status`,
 `znc suggest`, and `znc shutdown`. A project may set `mode=off` (or another
-mode) in `.zagd.conf`. The daemon never rewrites source and regular Zag
+mode) in `.zagd.conf`. The daemon never rewrites source and regular Sylor
 suggestions are advisory.
 
 On Apple Silicon macOS, `zagd` uses a native Darwin `kqueue` vnode watch for
@@ -341,20 +341,20 @@ cp /usr/local/share/zag/zagd.conf.example .zagd.conf
 The default `mode=adaptive` keeps one bounded daemon resident and permits
 deeper analysis only under the configured policy. Change `mode=off` to make a
 persistent opt-out. Explicit compiler choices still override Script defaults,
-normal Zag remains review-only, and the capability matrix—not the policy
+normal Sylor remains review-only, and the capability matrix—not the policy
 setting—is the authority on which optimizer behaviors are implemented.
 
 To keep a project planner active across login and restart it after an
 unexpected exit, use the native service manager:
 
 ```sh
-zagd-user-service install myprogram.zag adaptive
+zagd-user-service install myprogram.syl adaptive
 ```
 
 On Apple Silicon macOS, use the equivalent `launchd` adapter:
 
 ```sh
-zagd-launchd-service install myprogram.zag adaptive
+zagd-launchd-service install myprogram.syl adaptive
 ```
 
 Both services are per project, use the same `.zagd.conf` policy, and are never
@@ -376,34 +376,34 @@ a foreground build correctness dependency.
 
 ```sh
 # Compile to ELF (native backend):
-./znc source.zag -o output
+./znc source.syl -o output
 
 # Compile and run (native backend):
-./znc source.zag -o output --run
+./znc source.syl -o output --run
 
 # Format source or update it in place:
-./znc fmt source.zag
-./znc fmt --in-place source.zag
+./znc fmt source.syl
+./znc fmt --in-place source.syl
 
 # Emit DWARF debug sections:
-./znc source.zag -o output --debug
+./znc source.syl -o output --debug
 ```
 
 ---
 
 ## What `./znc` is
 
-`znc` (Zag Native Compiler) performs the full compilation pipeline in Zag.
+`znc` (Sylor Native Compiler) performs the full compilation pipeline in Sylor.
 On Linux x86-64 the default path is:
 
 ```
-source.zag
-  → lex (selfhost/lex.zag)
-  → parse (selfhost/parse.zag)
-  → semantic analysis + effect proof (selfhost/sema.zag)
-  → native codegen + register allocation + optimizer (selfhost/native/ncodegen.zag)
-  → x86-64 encoding (selfhost/native/x86.zag)
-  → ELF writer (selfhost/native/elf.zag)
+source.syl
+  → lex (selfhost/lex.syl)
+  → parse (selfhost/parse.syl)
+  → semantic analysis + effect proof (selfhost/sema.syl)
+  → native codegen + register allocation + optimizer (selfhost/native/ncodegen.syl)
+  → x86-64 encoding (selfhost/native/x86.syl)
+  → ELF writer (selfhost/native/elf.syl)
   → static ELF binary (no libc, no dynamic loader)
 ```
 
@@ -414,7 +414,7 @@ embedded ad-hoc signature, and loads through macOS dyld. Supported `extern fn`
 fixtures use the writer's closed dyld-import map unless custom library inputs
 select the separate bounded C-ABI native linker. Fixed `f32`/`f64` imports use
 Darwin's independent FP/GPR argument banks; bounded exports use the same
-independent banks on entry and return `f32` in `S0` or `f64` in `D0`. Zag's
+independent banks on entry and return `f32` in `S0` or `f64` in `D0`. Sylor's
 internal f32 values are converted explicitly at this boundary. Ordinary
 64-bit-leaf structs, including bounded ordinary nesting, use Darwin's small
 INTEGER register/stack class or, when larger than 16 bytes, caller-copy/`X8`

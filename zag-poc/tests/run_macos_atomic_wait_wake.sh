@@ -24,12 +24,12 @@ trap 'rm -rf "$tmp"' EXIT
 
 project() {
     mkdir -p "$tmp/$1"
-    printf 'name = "wait-%s"\nversion = "0"\nedition = "2027"\n' "$1" >"$tmp/$1/zag.mod"
+    printf 'name = "wait-%s"\nversion = "0"\nedition = "2027"\n' "$1" >"$tmp/$1/sylor.mod"
 }
 
 project valid
-cp tests/macos_atomic_wait_wake.zag "$tmp/valid/main.zag"
-(cd "$tmp/valid" && zag_run_bounded 180 "$ZNC" main.zag --target macos-arm64 --dynamic \
+cp tests/macos_atomic_wait_wake.syl "$tmp/valid/main.syl"
+(cd "$tmp/valid" && zag_run_bounded 180 "$ZNC" main.syl --target macos-arm64 --dynamic \
     --safety=checked --no-zagd --no-analyze --no-foreground-cache -o app >log 2>&1)
 zag_assert_native_executable "$tmp/valid/app"
 codesign --verify --strict "$tmp/valid/app"
@@ -47,36 +47,36 @@ if [ "$rc" -ne 42 ]; then
 fi
 
 project unsafe
-printf 'fn main() i32 { let x:i32=0; let p:*const i32=(&x) as *const i32; return @atomicWake32(p,1) as i32; }\n' >"$tmp/unsafe/main.zag"
-if (cd "$tmp/unsafe" && "$ZNC" main.zag --target macos-arm64 --dynamic --no-zagd --no-analyze --no-foreground-cache -o out) >"$tmp/unsafe/log" 2>&1 || [ -e "$tmp/unsafe/out" ]; then
+printf 'fn main() i32 { let x:i32=0; let p:*const i32=(&x) as *const i32; return @atomicWake32(p,1) as i32; }\n' >"$tmp/unsafe/main.syl"
+if (cd "$tmp/unsafe" && "$ZNC" main.syl --target macos-arm64 --dynamic --no-zagd --no-analyze --no-foreground-cache -o out) >"$tmp/unsafe/log" 2>&1 || [ -e "$tmp/unsafe/out" ]; then
     echo "wait/wake outside unsafe unexpectedly compiled" >&2; exit 1
 fi
 grep -q 'atomic wait/wake operation requires unsafe' "$tmp/unsafe/log"
 
 project type
-printf 'fn main() i32 { unsafe { let x:i64=0; let p:*const i64=(&x) as *const i64; return @atomicWait32(p,0) as i32; } }\n' >"$tmp/type/main.zag"
-if (cd "$tmp/type" && "$ZNC" main.zag --target macos-arm64 --dynamic --no-zagd --no-analyze --no-foreground-cache -o out) >"$tmp/type/log" 2>&1 || [ -e "$tmp/type/out" ]; then
+printf 'fn main() i32 { unsafe { let x:i64=0; let p:*const i64=(&x) as *const i64; return @atomicWait32(p,0) as i32; } }\n' >"$tmp/type/main.syl"
+if (cd "$tmp/type" && "$ZNC" main.syl --target macos-arm64 --dynamic --no-zagd --no-analyze --no-foreground-cache -o out) >"$tmp/type/log" 2>&1 || [ -e "$tmp/type/out" ]; then
     echo "non-i32 wait pointer unexpectedly compiled" >&2; exit 1
 fi
 grep -q 'wait/wake operation requires an explicitly aligned' "$tmp/type/log"
 
 project value
-printf 'fn main() i32 { unsafe { let x:i32=0; let p:*const i32=(&x) as *const i32; let wrong:i64=0; return @atomicWait32(p,wrong) as i32; } }\n' >"$tmp/value/main.zag"
-if (cd "$tmp/value" && "$ZNC" main.zag --target macos-arm64 --dynamic --no-zagd --no-analyze --no-foreground-cache -o out) >"$tmp/value/log" 2>&1 || [ -e "$tmp/value/out" ]; then
+printf 'fn main() i32 { unsafe { let x:i32=0; let p:*const i32=(&x) as *const i32; let wrong:i64=0; return @atomicWait32(p,wrong) as i32; } }\n' >"$tmp/value/main.syl"
+if (cd "$tmp/value" && "$ZNC" main.syl --target macos-arm64 --dynamic --no-zagd --no-analyze --no-foreground-cache -o out) >"$tmp/value/log" 2>&1 || [ -e "$tmp/value/out" ]; then
     echo "non-i32 wait value unexpectedly compiled" >&2; exit 1
 fi
 grep -q 'wait/wake expected value/count must be i32' "$tmp/value/log"
 
 project pure
-printf 'fn bad() i64 @pure { unsafe { let x:i32=0; let p:*const i32=(&x) as *const i32; return @atomicWake32(p,1); } } fn main() i32 { return 0; }\n' >"$tmp/pure/main.zag"
-if (cd "$tmp/pure" && "$ZNC" main.zag --target macos-arm64 --dynamic --no-zagd --no-analyze --no-foreground-cache -o out) >"$tmp/pure/log" 2>&1 || [ -e "$tmp/pure/out" ]; then
+printf 'fn bad() i64 @pure { unsafe { let x:i32=0; let p:*const i32=(&x) as *const i32; return @atomicWake32(p,1); } } fn main() i32 { return 0; }\n' >"$tmp/pure/main.syl"
+if (cd "$tmp/pure" && "$ZNC" main.syl --target macos-arm64 --dynamic --no-zagd --no-analyze --no-foreground-cache -o out) >"$tmp/pure/log" 2>&1 || [ -e "$tmp/pure/out" ]; then
     echo "pure wait/wake unexpectedly compiled" >&2; exit 1
 fi
 grep -q 'capability violation.*pure' "$tmp/pure/log"
 
 project null
-printf 'fn main() i32 { unsafe { let p:*const i32=0 as *const i32; return @atomicWake32(p,1) as i32; } }\n' >"$tmp/null/main.zag"
-(cd "$tmp/null" && "$ZNC" main.zag --target macos-arm64 --dynamic --safety=checked --no-zagd --no-analyze --no-foreground-cache -o app >log 2>&1)
+printf 'fn main() i32 { unsafe { let p:*const i32=0 as *const i32; return @atomicWake32(p,1) as i32; } }\n' >"$tmp/null/main.syl"
+(cd "$tmp/null" && "$ZNC" main.syl --target macos-arm64 --dynamic --safety=checked --no-zagd --no-analyze --no-foreground-cache -o app >log 2>&1)
 set +e
 "$tmp/null/app" >"$tmp/null/stdout" 2>"$tmp/null/stderr"
 rc=$?
@@ -86,8 +86,8 @@ if [ "$rc" -eq 0 ] || ! grep -q 'zag safety: null raw pointer access' "$tmp/null
 fi
 
 project misaligned
-printf 'fn main() i32 { unsafe { let bytes:*i8=_zag_malloc(8) as *i8; let p:*const i32=(&bytes[1]) as *const i32; let rc:i64=@atomicWake32(p,1); _zag_free(bytes); return rc as i32; } }\n' >"$tmp/misaligned/main.zag"
-(cd "$tmp/misaligned" && "$ZNC" main.zag --target macos-arm64 --dynamic --safety=checked --no-zagd --no-analyze --no-foreground-cache -o app >log 2>&1)
+printf 'fn main() i32 { unsafe { let bytes:*i8=_zag_malloc(8) as *i8; let p:*const i32=(&bytes[1]) as *const i32; let rc:i64=@atomicWake32(p,1); _zag_free(bytes); return rc as i32; } }\n' >"$tmp/misaligned/main.syl"
+(cd "$tmp/misaligned" && "$ZNC" main.syl --target macos-arm64 --dynamic --safety=checked --no-zagd --no-analyze --no-foreground-cache -o app >log 2>&1)
 set +e
 "$tmp/misaligned/app" >"$tmp/misaligned/stdout" 2>"$tmp/misaligned/stderr"
 rc=$?

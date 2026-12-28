@@ -8,15 +8,15 @@ case "$ZNC" in /*) ;; *) ZNC="$PWD/${ZNC#./}" ;; esac
 tmp=$(mktemp -d /tmp/zag-driver-userspace.XXXXXX)
 trap 'rm -rf "$tmp"' EXIT
 mkdir -p "$tmp/project"
-printf 'name = "driver-userspace"\nversion = "0"\nedition = "2027"\n' >"$tmp/project/zag.mod"
-cp tests/fixtures/driver_userspace_adapter.zag "$tmp/project/main.zag"
+printf 'name = "driver-userspace"\nversion = "0"\nedition = "2027"\n' >"$tmp/project/sylor.mod"
+cp tests/fixtures/driver_userspace_adapter.syl "$tmp/project/main.syl"
 
 for target in x86_64 arm64 i686; do
   out="$tmp/$target.out"
   case "$target" in
-    x86_64) args=(main.zag -o "$out" --safety=checked --no-zagd) ;;
-    arm64) args=(main.zag -o "$out" --target arm64 --safety=checked --no-zagd) ;;
-    i686) args=(main.zag -o "$out" --target i686 --no-zagd) ;;
+    x86_64) args=(main.syl -o "$out" --safety=checked --no-zagd) ;;
+    arm64) args=(main.syl -o "$out" --target arm64 --safety=checked --no-zagd) ;;
+    i686) args=(main.syl -o "$out" --target i686 --no-zagd) ;;
   esac
   if ! (cd "$tmp/project" && "$ZNC" "${args[@]}") >"$tmp/$target.build.log" 2>&1; then
     echo "driver userspace: BLOCKED — $target adapter lowering failed"

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Strict evidence check for a generated pure-Zag Linux kernel object.
+# Strict evidence check for a generated pure-Sylor Linux kernel object.
 #
 # This script never manufactures a module or treats an executable as one.  A
 # row is evidence-bearing only when the object is an ET_REL file with kernel
@@ -54,7 +54,7 @@ if [ -n "$series" ]; then
     *) echo "driver kernel object: BLOCKED — unsupported Linux series metadata: $series"; exit 1 ;;
   esac
   if ! printf '%s\n' "$modinfo" | rg -q "$series_tag"; then
-    echo "driver kernel object: BLOCKED — .modinfo lacks the explicit Zag Linux $series provenance tag"
+    echo "driver kernel object: BLOCKED — .modinfo lacks the explicit Sylor Linux $series provenance tag"
     exit 1
   fi
   case "$target" in
@@ -67,8 +67,8 @@ if [ -n "$target_tag" ] && ! printf '%s\n' "$modinfo" | rg -q "$target_tag"; the
   echo "driver kernel object: BLOCKED — .modinfo target tag does not match $target"
   exit 1
 fi
-if ! printf '%s\n' "$modinfo" | rg -q 'description=Pure-Zag Linux driver module'; then
-  echo 'driver kernel object: BLOCKED — .modinfo lacks the explicit pure-Zag module description'
+if ! printf '%s\n' "$modinfo" | rg -q 'description=Pure-Sylor Linux driver module'; then
+  echo 'driver kernel object: BLOCKED — .modinfo lacks the explicit pure-Sylor module description'
   exit 1
 fi
 fi

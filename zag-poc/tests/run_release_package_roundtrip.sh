@@ -12,7 +12,7 @@ case "$(uname -s):$(uname -m)" in
     Linux:aarch64|Linux:arm64) platform=linux-arm64; daemon=${ZAGD:-./zagd-linux-arm64} ;;
     *) echo 'release package roundtrip: unsupported native host' >&2; exit 2 ;;
 esac
-vsix=${ZAG_VSIX:-../editors/vscode/zag-lang.vsix}
+vsix=${ZAG_VSIX:-../editors/vscode/sylor-lang.vsix}
 if [ ! -x "$compiler" ] || [ ! -x "$daemon" ] || [ ! -f "$vsix" ]; then
     echo 'release package roundtrip: supply native ZNC, ZAGD, and a built ZAG_VSIX' >&2
     exit 2

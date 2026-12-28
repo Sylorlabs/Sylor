@@ -1,19 +1,19 @@
-# Zag and ZagScript Cross-Language Design Audit
+# Sylor and SylorScript Cross-Language Design Audit
 
-This document is a release-design contract, not a feature wish list. Zag and
-ZagScript share a compiler core, but they serve different jobs:
+This document is a release-design contract, not a feature wish list. Sylor and
+SylorScript share a compiler core, but they serve different jobs:
 
-- **Zag** is the explicit systems language. ABI, allocation, ownership,
+- **Sylor** is the explicit systems language. ABI, allocation, ownership,
   concurrency, effects, layout, target policy, and unsafe operations must stay
   visible and compiler-checkable.
-- **ZagScript** is the prototype language. It may infer routine policy and
+- **SylorScript** is the prototype language. It may infer routine policy and
   synthesize bounded helpers, but every convenience must lower into ordinary
-  typed Zag/compiler IR with inspectable provenance and a path to an explicit
-  Zag representation.
+  typed Sylor/compiler IR with inspectable provenance and a path to an explicit
+  Sylor representation.
 
 The design target is not feature parity with another language. The target is
 to keep the strongest ideas from mature ecosystems while preventing their
-well-known migration and complexity traps from becoming Zag defaults.
+well-known migration and complexity traps from becoming Sylor defaults.
 
 ## C and C++
 
@@ -32,8 +32,8 @@ Reject as safe-language defaults:
 - preprocessor-style semantic rewriting outside the parser/type system
 - ownership that exists only in programmer convention
 
-Zag rule: unsafe machine contracts must be explicit and locally reviewable.
-ZagScript rule: prototype convenience may never create an implicit unsafe
+Sylor rule: unsafe machine contracts must be explicit and locally reviewable.
+SylorScript rule: prototype convenience may never create an implicit unsafe
 boundary.
 
 ## Rust
@@ -54,9 +54,9 @@ Avoid:
   rules when a safe local mechanism is possible
 - making build-time procedural code an invisible second execution environment
 
-Zag rule: ownership facts belong in the compiler and IR. ZagScript rule:
+Sylor rule: ownership facts belong in the compiler and IR. SylorScript rule:
 ownership should be inferred for ordinary code, with diagnostics that explain
-the inferred contract and an explicit Zag form available when needed.
+the inferred contract and an explicit Sylor form available when needed.
 
 ## Zig
 
@@ -74,8 +74,8 @@ Avoid:
 - allowing compile-time execution to become unbounded or nondeterministic
 - making metaprogramming output difficult to audit after compilation
 
-Zag rule: explicit allocator ownership remains available everywhere.
-ZagScript rule: the default allocator is a bounded ScriptContext contract;
+Sylor rule: explicit allocator ownership remains available everywhere.
+SylorScript rule: the default allocator is a bounded ScriptContext contract;
 hidden unbounded allocation is forbidden. Compile-time/`auto` work has a
 deterministic budget and evidence record.
 
@@ -96,7 +96,7 @@ Avoid:
   convention
 - adding core abstraction/safety concepts only after ecosystem patterns harden
 
-Zag rule: optionality is explicit in the type. ZagScript rule: no hidden
+Sylor rule: optionality is explicit in the type. SylorScript rule: no hidden
 nullable interface payloads. Task handles are affine and structured lifetime
 is the default.
 
@@ -116,8 +116,8 @@ Avoid:
 - implicit actor/executor behavior that is difficult to see in performance
   critical code
 
-Zag rule: sendability and ownership transfer belong in the type/effect model
-from the start. ZagScript rule: inferred concurrency must still be visible in
+Sylor rule: sendability and ownership transfer belong in the type/effect model
+from the start. SylorScript rule: inferred concurrency must still be visible in
 `explain`/explicit views.
 
 ## Python
@@ -136,8 +136,8 @@ Avoid:
 - a language runtime architecture that prevents ordinary native parallelism
 - hidden, unbounded allocations behind innocent-looking operations
 
-ZagScript's reason to exist is specifically to avoid the rewrite cliff: the
-prototype already uses Zag's parser/type/IR/runtime authority and can be
+SylorScript's reason to exist is specifically to avoid the rewrite cliff: the
+prototype already uses Sylor's parser/type/IR/runtime authority and can be
 progressively made explicit.
 
 ## Java and Kotlin
@@ -154,15 +154,15 @@ Avoid:
 - ambient nullability
 - large hidden runtime requirements for otherwise simple native programs
 
-Zag rule: generic type/layout identity must remain available to native code and
-optimization. ZagScript rule: inference may omit spelling, not type identity.
+Sylor rule: generic type/layout identity must remain available to native code and
+optimization. SylorScript rule: inference may omit spelling, not type identity.
 
 ## Non-negotiable design guards
 
-Every new ZagScript convenience must satisfy all of these before release:
+Every new SylorScript convenience must satisfy all of these before release:
 
-1. **Profile isolation** — strict Zag does not change meaning because a
-   ZagScript feature exists.
+1. **Profile isolation** — strict Sylor does not change meaning because a
+   SylorScript feature exists.
 2. **Typed lowering** — convenience syntax lowers to the shared typed compiler
    representation, not a parallel interpreter semantics.
 3. **Explicit projection** — `view/expand/promote` can explain or materialize
@@ -196,7 +196,7 @@ The release test suite should keep permanent negative/positive cases for:
 - nondeterministic or over-budget compile-time/`auto` work
 - generated code that crosses an unsafe boundary
 - package resolution that changes without lock/provenance changes
-- Script conveniences accidentally activating in strict Zag
+- Script conveniences accidentally activating in strict Sylor
 
 These are language-level regression categories. A feature is not complete
 merely because its positive syntax works; its failure modes must be explicit,

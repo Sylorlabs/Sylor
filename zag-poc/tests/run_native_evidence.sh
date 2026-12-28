@@ -65,57 +65,57 @@ artifact_mode() {
 }
 shopt -s nullglob
 
-run_ok "$work/verifier-build.log" "$compiler" "$root/tests/native_evidence_verify.zag" \
+run_ok "$work/verifier-build.log" "$compiler" "$root/tests/native_evidence_verify.syl" \
     -o "$work/verify" --target "$target" --no-zagd --no-foreground-cache --no-analyze
 zag_assert_native_executable "$work/verify"
 # External SHA is only the independent test oracle. Production evidence is
-# issued by the compiler and decoded/verified by the pure Zag executable below.
+# issued by the compiler and decoded/verified by the pure Sylor executable below.
 compiler_sha=$(zag_sha256_file "$compiler")
 bad_pin=0000000000000000000000000000000000000000000000000000000000000000
 test "$compiler_sha" != "$bad_pin" || fail 'bad-pin fixture matches compiler'
 mkdir -p "$work/project/lib/nested" "$work/store"
 project="$work/project"
-cat >"$project/zag.mod" <<EOF
+cat >"$project/sylor.mod" <<EOF
 name = "native-evidence-test"
 version = "0"
 edition = "2026"
 [toolchain]
 compiler = "sha256:$compiler_sha"
 EOF
-cat >"$project/main.zag" <<'EOF'
-@import("lib/answer.zag")
+cat >"$project/main.syl" <<'EOF'
+@import("lib/answer.syl")
 fn main() i32 { return answer() - 42; }
 EOF
-cat >"$project/lib/answer.zag" <<'EOF'
-@import("nested/value.zag")
+cat >"$project/lib/answer.syl" <<'EOF'
+@import("nested/value.syl")
 pub fn answer() i32 { return nested_value() + 2; }
 EOF
-printf 'pub fn nested_value() i32 { return 40; }\n' >"$project/lib/nested/value.zag"
+printf 'pub fn nested_value() i32 { return 40; }\n' >"$project/lib/nested/value.syl"
 
-run_ok "$work/closure.log" "$compiler" --emit-closure "$project/main.zag" -o "$work/closure"
-run_ok "$work/closure.stdout" "$compiler" --emit-closure "$project/main.zag"
+run_ok "$work/closure.log" "$compiler" --emit-closure "$project/main.syl" -o "$work/closure"
+run_ok "$work/closure.stdout" "$compiler" --emit-closure "$project/main.syl"
 cmp "$work/closure" "$work/closure.stdout"
-run_ok "$work/closure.source-first.stdout" "$compiler" "$project/main.zag" --emit-closure
+run_ok "$work/closure.source-first.stdout" "$compiler" "$project/main.syl" --emit-closure
 cmp "$work/closure" "$work/closure.source-first.stdout"
-run_ok "$work/closure.source-first.log" "$compiler" "$project/main.zag" --emit-closure -o "$work/closure.source-first"
+run_ok "$work/closure.source-first.log" "$compiler" "$project/main.syl" --emit-closure -o "$work/closure.source-first"
 cmp "$work/closure" "$work/closure.source-first"
 grep -Fxq 'format=zag-source-closure-v1' "$work/closure"
 tab=$(printf '\t')
-for name in main.zag lib/answer.zag lib/nested/value.zag; do
+for name in main.syl lib/answer.syl lib/nested/value.syl; do
     digest=$(zag_sha256_file "$project/$name")
     grep -Fq "source=$project/$name${tab}sha256:$digest${tab}" "$work/closure"
     test "$(grep -Fc "source=$project/$name${tab}" "$work/closure")" -eq 1
 done
-grep -Fxq "import=$project/main.zag${tab}$project/lib/answer.zag${tab}lib/answer.zag" "$work/closure"
-grep -Fxq "import=$project/lib/answer.zag${tab}$project/lib/nested/value.zag${tab}nested/value.zag" "$work/closure"
-digest=$(zag_sha256_file "$project/zag.mod")
-grep -Fq "manifest=$project/zag.mod${tab}sha256:$digest${tab}" "$work/closure"
-grep -Fxq "pin=$project/zag.mod${tab}sha256:$compiler_sha" "$work/closure"
+grep -Fxq "import=$project/main.syl${tab}$project/lib/answer.syl${tab}lib/answer.syl" "$work/closure"
+grep -Fxq "import=$project/lib/answer.syl${tab}$project/lib/nested/value.syl${tab}nested/value.syl" "$work/closure"
+digest=$(zag_sha256_file "$project/sylor.mod")
+grep -Fq "manifest=$project/sylor.mod${tab}sha256:$digest${tab}" "$work/closure"
+grep -Fxq "pin=$project/sylor.mod${tab}sha256:$compiler_sha" "$work/closure"
 echo 'ok  flag-first and source-first CLI closure agree on nested sources, edges, hashes and pin'
 
 # Keep this argument order in sync with the verifier's exact invocation check.
 build() {
-    "$compiler" "$project/main.zag" -o "$work/program" \
+    "$compiler" "$project/main.syl" -o "$work/program" \
         --build-receipt "$1" --compiler-pin "$compiler_sha" --content-store "$work/store" \
         --no-zagd --no-foreground-cache --no-analyze --target "$target"
 }
@@ -142,7 +142,7 @@ mkdir -p "$work/existing-output/store"
 cp "$work/program" "$work/existing-output/program"
 cp "$work/existing-output/program" "$work/existing-output.saved"
 mode_before=$(artifact_mode "$work/existing-output/program")
-reject "$work/existing-output/log" 'artifact output must be new' "$compiler" "$project/main.zag" \
+reject "$work/existing-output/log" 'artifact output must be new' "$compiler" "$project/main.syl" \
     -o "$work/existing-output/program" --build-receipt "$work/existing-output/receipt.ev" \
     --compiler-pin "$compiler_sha" --content-store "$work/existing-output/store" \
     --no-zagd --no-foreground-cache --no-analyze --target "$target"
@@ -183,27 +183,27 @@ test "$(zag_sha256_file "$work/program")" = "$artifact_sha"
 echo 'ok  content-store identity mismatch refuses publication and preserves conflicting bytes'
 
 mkdir -p "$work/bad-cli/store" "$work/bad-manifest/store"
-reject "$work/bad-cli.log" 'compiler pin mismatch' "$compiler" "$project/main.zag" \
+reject "$work/bad-cli.log" 'compiler pin mismatch' "$compiler" "$project/main.syl" \
     -o "$work/bad-cli/program" --build-receipt "$work/bad-cli/receipt.ev" \
     --compiler-pin "$bad_pin" --content-store "$work/bad-cli/store" \
     --no-zagd --no-foreground-cache --no-analyze --target "$target"
 no_outputs "$work/bad-cli"
 mkdir -p "$work/duplicate-option/store"
-reject "$work/duplicate-option.log" 'duplicate evidence build option' "$compiler" "$project/main.zag" \
+reject "$work/duplicate-option.log" 'duplicate evidence build option' "$compiler" "$project/main.syl" \
     -o "$work/duplicate-option/program" --build-receipt "$work/duplicate-option/receipt.ev" \
     --build-receipt "$work/duplicate-option/second.ev" --compiler-pin "$compiler_sha" \
     --content-store "$work/duplicate-option/store" --no-zagd --no-foreground-cache --no-analyze
 no_outputs "$work/duplicate-option"
 for suffix in '' .inputs .provenance; do test ! -e "$work/duplicate-option/second.ev$suffix"; done
 # Exercise the real driver, not the shell manifest identity helper.
-cp "$project/zag.mod" "$work/manifest.saved"
-printf 'name = "bad-pin"\n[toolchain]\ncompiler = "sha256:%s"\n' "$bad_pin" >"$project/zag.mod"
-reject "$work/bad-manifest.log" 'toolchain identity mismatch' "$compiler" "$project/main.zag" \
+cp "$project/sylor.mod" "$work/manifest.saved"
+printf 'name = "bad-pin"\n[toolchain]\ncompiler = "sha256:%s"\n' "$bad_pin" >"$project/sylor.mod"
+reject "$work/bad-manifest.log" 'toolchain identity mismatch' "$compiler" "$project/main.syl" \
     -o "$work/bad-manifest/program" --build-receipt "$work/bad-manifest/receipt.ev" \
     --compiler-pin "$compiler_sha" --content-store "$work/bad-manifest/store" \
     --no-zagd --no-foreground-cache --no-analyze --target "$target"
 no_outputs "$work/bad-manifest"
-mv "$work/manifest.saved" "$project/zag.mod"
+mv "$work/manifest.saved" "$project/sylor.mod"
 echo 'ok  wrong CLI pin, duplicate receipt option and manifest toolchain pin fail before outputs'
 
 # A paired value must not be reinterpreted as a global flag/subcommand. Run in
@@ -213,7 +213,7 @@ for value in --emit-closure --target=wasm; do
     mkdir -p "$dir/store"
     (
         cd "$dir"
-        reject "$dir/log" 'flag-shaped evidence option value refused' "$compiler" "$project/main.zag" \
+        reject "$dir/log" 'flag-shaped evidence option value refused' "$compiler" "$project/main.syl" \
             -o "$dir/program" --build-receipt "$value" --compiler-pin "$compiler_sha" \
             --content-store "$dir/store" --no-zagd --no-foreground-cache --no-analyze --target "$target"
     )
@@ -245,7 +245,7 @@ for suffix in '' .inputs .provenance; do
         done
         output="$dir/receipt.ev$suffix"
         if test "$spelling" = normalized; then output="$dir/nested/.././receipt.ev$suffix"; fi
-        reject "$dir/log" 'artifact and evidence output paths conflict' "$compiler" "$project/main.zag" \
+        reject "$dir/log" 'artifact and evidence output paths conflict' "$compiler" "$project/main.syl" \
             -o "$output" --build-receipt "$dir/receipt.ev" --compiler-pin "$compiler_sha" \
             --content-store "$dir/store" --no-zagd --no-foreground-cache --no-analyze --target "$target"
         for saved_suffix in '' .inputs .provenance; do
@@ -265,7 +265,7 @@ for kind in hard symlink; do
     if test "$kind" = hard; then ln "$dir/protected.ev" "$dir/program"
     else ln -s "$dir/protected.ev" "$dir/program"; fi
     mode_before=$(artifact_mode "$dir/protected.ev")
-    reject "$dir/log" 'artifact output must be new' "$compiler" "$project/main.zag" \
+    reject "$dir/log" 'artifact output must be new' "$compiler" "$project/main.syl" \
         -o "$dir/program" --build-receipt "$dir/receipt.ev" --compiler-pin "$compiler_sha" \
         --content-store "$dir/store" --no-zagd --no-foreground-cache --no-analyze --target "$target"
     cmp "$dir/protected.ev" "$work/saved"
@@ -280,7 +280,7 @@ echo 'ok  existing hard/symlink artifact targets and their links preserved'
 for mode in --emit-obj --emit-static --dynamic --hot --emit-closure --script --debug; do
     dir="$work/rejected-${mode#--}"
     mkdir -p "$dir/store"
-    reject "$dir/log" 'unsupported evidence build option' "$compiler" "$project/main.zag" \
+    reject "$dir/log" 'unsupported evidence build option' "$compiler" "$project/main.syl" \
         -o "$dir/program" --build-receipt "$dir/receipt.ev" --compiler-pin "$compiler_sha" \
         --content-store "$dir/store" --no-zagd --no-foreground-cache --no-analyze \
         --target "$target" "$mode"

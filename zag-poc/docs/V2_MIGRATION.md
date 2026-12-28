@@ -1,6 +1,6 @@
-# Migrating from Zag v1 to v2 (draft)
+# Migrating from Sylor v1 to v2 (draft)
 
-v1 is frozen.  A project remains v1 unless its nearest `zag.mod` selects
+v1 is frozen.  A project remains v1 unless its nearest `sylor.mod` selects
 `edition = "2027"`; no existing source changes meaning merely because a newer
 compiler is used.  The current compiler recognizes that edition boundary but
 does not implement v2 machine-control operations yet, so moving a production

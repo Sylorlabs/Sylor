@@ -1,7 +1,7 @@
 # Bounded dynamic-plugin contract
 
 `std:dynamic_plugin` is the Linux x86-64 runtime-loading slice used by the
-ZagScript reference application suite. It opens a caller-selected shared
+SylorScript reference application suite. It opens a caller-selected shared
 object with `dlopen(RTLD_NOW)`, resolves one named symbol with `dlsym`, invokes
 that symbol, and closes the handle with `dlclose`.
 

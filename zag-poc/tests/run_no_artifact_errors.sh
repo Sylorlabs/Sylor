@@ -15,10 +15,10 @@ pass=0 fail=0
 check() {
   name=$1
   source=$2
-  printf '%s\n' "$source" >"$tmp/$name.zag"
+  printf '%s\n' "$source" >"$tmp/$name.syl"
   out="$tmp/$name.out"
   set +e
-  timeout 5 "$ZNC" "$tmp/$name.zag" -o "$out" >"$tmp/$name.log" 2>&1
+  timeout 5 "$ZNC" "$tmp/$name.syl" -o "$out" >"$tmp/$name.log" 2>&1
   status=$?
   set -e
   if [ "$status" -ne 0 ] && [ "$status" -ne 124 ] && [ "$status" -lt 128 ] && [ ! -e "$out" ]; then
@@ -42,9 +42,9 @@ check unknown_identifier 'fn main() i32 { return does_not_exist; }'
 # replace it with a partial executable nor delete it; successful output should
 # eventually be written atomically by the driver.
 printf 'caller-owned sentinel\n' >"$tmp/existing.out"
-printf '%s\n' 'fn main() i32 { return does_not_exist; }' >"$tmp/existing.zag"
+printf '%s\n' 'fn main() i32 { return does_not_exist; }' >"$tmp/existing.syl"
 set +e
-timeout 5 "$ZNC" "$tmp/existing.zag" -o "$tmp/existing.out" >"$tmp/existing.log" 2>&1
+timeout 5 "$ZNC" "$tmp/existing.syl" -o "$tmp/existing.out" >"$tmp/existing.log" 2>&1
 status=$?
 set -e
 if [ "$status" -ne 0 ] && [ "$status" -ne 124 ] && [ "$status" -lt 128 ] && \

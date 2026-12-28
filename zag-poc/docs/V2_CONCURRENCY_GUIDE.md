@@ -1,4 +1,4 @@
-# Zag v2 concurrency guide (draft)
+# Sylor v2 concurrency guide (draft)
 
 The current v2 public atomic slice has compiler-reserved `AtomicI64` storage
 plus intentionally bounded raw-pointer operations. `AtomicI64` is opaque,
@@ -83,7 +83,7 @@ before launch, so it never borrows a parent frame. Linux maps a separate guarded
 flags, branches the child directly to the worker, then uses `SYS_exit`; join
 waits on the kernel-cleared aligned TID with `FUTEX_WAIT` before cleanup.
 macOS uses compiler-owned `pthread_create`/`pthread_join` imports and an ARM64
-start trampoline that restores Zag's process/runtime context before directly
+start trampoline that restores Sylor's process/runtime context before directly
 calling the same validated worker shape. The handle is affine in the current
 ownership pass: it must be joined or returned, and a joined handle cannot be
 used again. `tests/run_x86_thread_spawn.sh` observes actual Linux clone/futex
@@ -94,7 +94,7 @@ rejections. `tests/run_macos_atomic_wait_wake.sh` separately executes two
 pthread-backed waiters, exact wake-one behavior, mismatch/empty-wake results,
 checked null/alignment traps, and the same unsafe/effect/type boundary.
 
-`async` and `await` are reserved spellings in the ZagScript 1.0 lexer and are
+`async` and `await` are reserved spellings in the SylorScript 1.0 lexer and are
 rejected with a focused unsupported-surface diagnostic. They are not aliases
 for ordinary identifiers or calls, so introducing a future lowering cannot
 silently change the meaning of an existing program. The reservation does not

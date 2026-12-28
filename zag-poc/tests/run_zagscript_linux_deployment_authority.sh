@@ -6,8 +6,8 @@ source tests/portable.sh
 mkdir -p build/zagscript-linux-deployment
 source_fingerprint() {
   {
-    find selfhost std -type f -name '*.zag' -print0
-    printf '%s\0' zag.mod
+    find selfhost std -type f -name '*.syl' -print0
+    printf '%s\0' sylor.mod
   } | zag_sort_nul | while IFS= read -r -d '' p; do
     d=$(zag_sha256_file "$p") || exit 1
     printf '%s\0%s\0' "$d" "$p"
@@ -43,11 +43,11 @@ elif [[ ! -x "$seed" ]]; then
       macos-arm64)
         compiler=${ZNC:-$(zag_native_compiler "$root")}
         [[ -x "$compiler" ]] || { echo "Linux deployment authority: native macOS compiler missing" >&2; exit 1; }
-        "$compiler" selfhost/native/znc.zag --target linux-x86_64 -o "$seed" --no-analyze --no-zagd --no-foreground-cache
+        "$compiler" selfhost/native/znc.syl --target linux-x86_64 -o "$seed" --no-analyze --no-zagd --no-foreground-cache
         ;;
       linux-x86_64)
         compiler=${ZNC:-$root/znc}
-        "$compiler" selfhost/native/znc.zag -o "$seed" --no-analyze --no-zagd --no-foreground-cache
+        "$compiler" selfhost/native/znc.syl -o "$seed" --no-analyze --no-zagd --no-foreground-cache
         ;;
       *) echo "Linux deployment authority: unsupported build host $host" >&2; exit 1 ;;
     esac
@@ -82,7 +82,7 @@ stage=1
 while [ "$stage" -le 3 ]; do
   out="$cache/znc-stage$stage"
   echo "deployment rebuild stage $stage"
-  /usr/bin/env -i PATH="$cache/empty-path" "$prev" selfhost/native/znc.zag -o "$out" --no-analyze --no-zagd --no-foreground-cache
+  /usr/bin/env -i PATH="$cache/empty-path" "$prev" selfhost/native/znc.syl -o "$out" --no-analyze --no-zagd --no-foreground-cache
   chmod +x "$out"
   file "$out" | grep -q 'ELF 64-bit.*x86-64'
   if readelf -l "$out" | grep -q 'INTERP'; then echo "Linux deployment authority: stage $stage is dynamically linked" >&2; exit 1; fi
@@ -96,12 +96,12 @@ while [ "$stage" -le 3 ]; do
   stage=$((stage+1))
 done
 [ -n "$fixed" ] || { echo 'Linux deployment authority: no byte-identical fixpoint within 3 rebuilds' >&2; exit 1; }
-printf 'fn main() i32 { print_int(42); return 0; }\n' >"$cache/smoke.zag"
-/usr/bin/env -i PATH="$cache/empty-path" "$fixed" "$cache/smoke.zag" -o "$cache/smoke" --no-analyze --no-zagd --no-foreground-cache
+printf 'fn main() i32 { print_int(42); return 0; }\n' >"$cache/smoke.syl"
+/usr/bin/env -i PATH="$cache/empty-path" "$fixed" "$cache/smoke.syl" -o "$cache/smoke" --no-analyze --no-zagd --no-foreground-cache
 [ "$("$cache/smoke")" = 42 ]
 file "$cache/smoke" | grep -q 'ELF 64-bit.*x86-64'
 if readelf -l "$cache/smoke" | grep -q 'INTERP'; then echo 'Linux deployment authority: smoke executable is dynamically linked' >&2; exit 1; fi
-PATH="$cache/poison:$PATH" strace -f -qq -e trace=execve -o "$cache/exec.trace" "$fixed" "$cache/smoke.zag" -o "$cache/smoke-traced" --no-analyze --no-zagd --no-foreground-cache >/dev/null
+PATH="$cache/poison:$PATH" strace -f -qq -e trace=execve -o "$cache/exec.trace" "$fixed" "$cache/smoke.syl" -o "$cache/smoke-traced" --no-analyze --no-zagd --no-foreground-cache >/dev/null
 [ "$(grep -c 'execve(' "$cache/exec.trace")" -eq 1 ]
 [ "$("$cache/smoke-traced")" = 42 ]
 echo 'Linux deployment native/fixpoint authority: PASS'
@@ -122,9 +122,9 @@ cmp -s "$prev" "$fixed"
 file "$fixed" | grep -q 'ELF 64-bit.*x86-64'
 if readelf -l "$fixed" | grep -q 'INTERP'; then exit 1; fi
 "$fixed" version >/dev/null
-printf 'fn main() i32 { print_int(42); return 0; }\n' >"$cache/smoke-recheck.zag"
+printf 'fn main() i32 { print_int(42); return 0; }\n' >"$cache/smoke-recheck.syl"
 mkdir -p "$cache/empty-path"
-/usr/bin/env -i PATH="$cache/empty-path" "$fixed" "$cache/smoke-recheck.zag" -o "$cache/smoke-recheck" --no-analyze --no-zagd --no-foreground-cache
+/usr/bin/env -i PATH="$cache/empty-path" "$fixed" "$cache/smoke-recheck.syl" -o "$cache/smoke-recheck" --no-analyze --no-zagd --no-foreground-cache
 [ "$("$cache/smoke-recheck")" = 42 ]
 echo 'Linux deployment cached revalidation: PASS'
 EOS
@@ -134,4 +134,4 @@ run_linux "$linux_check"
 source_after=$(source_fingerprint)
 [[ "$source_after" == "$source_before" ]] || { echo 'Linux deployment authority: source changed during qualification' >&2; exit 1; }
 echo "Linux deployment source snapshot sha256=$source_before"
-echo 'ZagScript Linux deployment authority: PASS static x86-64 + empty-PATH fixpoint + native smoke'
+echo 'SylorScript Linux deployment authority: PASS static x86-64 + empty-PATH fixpoint + native smoke'

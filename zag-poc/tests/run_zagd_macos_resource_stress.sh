@@ -33,7 +33,7 @@ test -x "$compiler"
 # guaranteed string-leak diagnostics release evidence. Other advisory lints
 # are allowed to evolve independently of this ownership regression.
 analysis_log="$tmp/analyze.log"
-"$compiler" selfhost/zagd_macos_daemon.zag --target macos-arm64 --no-zagd \
+"$compiler" selfhost/zagd_macos_daemon.syl --target macos-arm64 --no-zagd \
     -o "$tmp/zagd-analyzed" >"$analysis_log" 2>&1
 if grep -Eq 'warning\[L0010\]|warning\[L0012\]' "$analysis_log"; then
     cat "$analysis_log" >&2
@@ -50,9 +50,9 @@ mkdir "$bin_dir" "$tmp/project"
 cp "$tmp/zagd-analyzed" "$bin_dir/zagd"
 printf '#!/bin/sh\nexit 0\n' >"$bin_dir/znc"
 chmod +x "$bin_dir/znc"
-source_name="$(printf 's%.0s' $(seq 1 180)).zag"
+source_name="$(printf 's%.0s' $(seq 1 180)).syl"
 printf 'fn main() i32 { return 0; }\n' >"$tmp/project/$source_name"
-printf '[package]\nname = "resource-stress"\nversion = "0.0.1"\n' >"$tmp/project/zag.mod"
+printf '[package]\nname = "resource-stress"\nversion = "0.0.1"\n' >"$tmp/project/sylor.mod"
 
 (
     cd "$tmp/project"

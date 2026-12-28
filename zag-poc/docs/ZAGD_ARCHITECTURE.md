@@ -14,8 +14,8 @@ analysis and planning service driven by filesystem state. Editors are not part
 of the protocol. A foreground `znc` build always remains authoritative and works
 when the daemon is absent, stopped, stale, or has a corrupt cache.
 
-The daemon never rewrites source. Regular Zag receives facts and suggestions.
-Zag Script currently applies only the documented allocator policies, CPU,
+The daemon never rewrites source. Regular Sylor receives facts and suggestions.
+Sylor Script currently applies only the documented allocator policies, CPU,
 device, and compiler-owned-layout defaults selected directly from configuration
 when the corresponding CLI choice is unspecified. Foreground compilation does not consume
 daemon candidate or deep-measurement records; doing so remains blocked until a
@@ -23,7 +23,7 @@ real transformation and end-to-end equivalence revalidation exist.
 
 ## Stable generation metadata boundary
 
-`selfhost/zagd_generation.zag` is a standalone, checked storage/state-machine
+`selfhost/zagd_generation.syl` is a standalone, checked storage/state-machine
 foundation, not part of the production daemon lifecycle. It defines strict
 checksummed records for immutable flat content-addressed manifests, current and
 last-known-good pointers, a bounded three-success canary, and three-consecutive-
@@ -232,7 +232,7 @@ Default operation is one low-priority adaptive worker, no network, no GPU,
 prompt cancellation. Idle-deep scheduling reaches only the existing
 advisory/deep measurement path; it is not evidence that an unavailable
 transformation, foreground winner, or optimizer generation is implemented.
-Projects may opt down to `notifications=errors_only`; normal Zag gets one
+Projects may opt down to `notifications=errors_only`; normal Sylor gets one
 unobtrusive warning only when a supported human-review suggestion exists.
 Rejected or unsupported planner scaffolding remains silent. The event loop
 blocks in the kernel when no eligible work exists, so idle CPU should approach
@@ -262,7 +262,7 @@ The separate `proven-buffer-lifetimes` item is supported only for the narrow
 AST proof above and reports the largest exact shared pair capacity without
 claiming a realized saving. Every JSON item
 states `supported`, `automatic`, confidence, evidence basis, evidence, action,
-validity, and rejection reason. Regular Zag always remains `automatic=false`
+validity, and rejection reason. Regular Sylor always remains `automatic=false`
 and `source_changes=false`; Script allocator/CPU/device/layout defaults are
 automatic only where the corresponding structured CLI choice is absent and the
 configured value is implemented.
@@ -332,7 +332,7 @@ kernel tuning are not profile candidates in this release.
 
 Every suggestion identifies evidence, confidence, estimated benefit/cost,
 rejected alternatives and invalidation conditions. Automatic script choices
-use the same report format. Regular Zag plans remain advisory except existing
+use the same report format. Regular Sylor plans remain advisory except existing
 semantics-preserving backend optimization.
 
 ## Initial implementation order
@@ -443,7 +443,7 @@ a losing concurrent starter cannot modify the active daemon's advisory state.
 
 ## Deep finalist execution audit
 
-`zagd_benchmark.zag` contains the shared bounded finalist executor used by the
+`zagd_benchmark.syl` contains the shared bounded finalist executor used by the
 Linux x86-64 and macOS ARM64 daemons. It calls `execve` on the reviewed
 executable path directly (never `/bin/sh`), places the child in a separate
 process group, applies the host resource limits available through the audited

@@ -1,13 +1,13 @@
-# Zag Script hardening
+# Sylor Script hardening
 
 Status: conservative explicit-runtime candidate preview; reversible-ledger
 promotion is unavailable until its foreground prepared-evidence integration is
 ownership-safe and release-tested.
 
-Hardening is the path from concise Zag Script to reviewable explicit
-Zag. It is not a rewrite into another language. `znc harden` can currently
+Hardening is the path from concise Sylor Script to reviewable explicit
+Sylor. It is not a rewrite into another language. `znc harden` can currently
 preserve a leading block of imports/declarations and move following executable
-statements into an explicit strict-Zag body and `fn main() i32`. The candidate
+statements into an explicit strict-Sylor body and `fn main() i32`. The candidate
 makes the Script memory limit, selected allocator name and stable policy id,
 filesystem/process capability policy, packed execution policy, context
 initialization/shutdown, and status-return boundary visible.
@@ -15,7 +15,7 @@ initialization/shutdown, and status-return boundary visible.
 The public reversible-view spelling is now `znc expand <file> --to explicit`.
 `harden` remains a compatibility alias for this conservative expansion for one
 edition cycle. `znc promote` adds the stronger human-owned-source contract: it
-requires a parity command and publishes `<output>.zsledger`, which contains
+requires a parity command and publishes `<output>.sylsledger`, which contains
 checksummed exact compact and baseline-derived bytes and does not depend on
 daemon caches. `znc unexpand` restores unchanged promotions exactly. For an
 edited promotion it performs a structural three-way projection when the edited
@@ -51,16 +51,16 @@ replaces compact source and never creates a rollback copy. A separate
 provenance. Use `znc promote <source> --to explicit --output <path>
 --test-command <command>` when the expanded file is intended to become
 human-owned source; successful promotion is the only path that publishes its
-portable `.zsledger` provenance.
+portable `.sylsledger` provenance.
 
 The maintained hardenable example is intentionally small, but compiler-bound
 prelude calls are now materialized from the already-bound AST when their
 standard-library imports and context ABI are bounded:
 
 ```sh
-./znc harden examples/script_harden.zag
-./znc harden examples/script_harden.zag --format json
-./znc harden examples/script_harden.zag --output /tmp/script_hardened.zag
+./znc harden examples/script_harden.syl
+./znc harden examples/script_harden.syl --format json
+./znc harden examples/script_harden.syl --output /tmp/script_hardened.syl
 ```
 
 ## Required hardening output
@@ -73,7 +73,7 @@ facts as proven, derived, measured, estimated, or unknown. Unsupported conversio
 must remain an explicit unsupported item rather than generated code presented as
 equivalent.
 
-`--output` publishes a separate `.zag` file through a per-process sibling
+`--output` publishes a separate `.syl` file through a per-process sibling
 staging file opened with `O_EXCL|O_NOFOLLOW`, followed by
 `renameat2(RENAME_NOREPLACE)`; neither a pre-existing staging entry nor a final
 entry is overwritten. Source is never overwritten by default, and naming the
@@ -106,6 +106,6 @@ the candidate check alone does not establish behavioral parity.
 `check --strict` rejects the generated entry point and an implicit allocator.
 When `--script-allocator` selected a supported explicit Script policy, strict
 checking reports that choice as resolved but still rejects promotion until the
-Script-only contract is expanded to an ordinary strict-Zag allocator. It also
+Script-only contract is expanded to an ordinary strict-Sylor allocator. It also
 adds focused filesystem and script-context allocation diagnostics when present.
 `--analyze-strict` is separate and only controls analyzer findings.

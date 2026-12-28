@@ -1,4 +1,4 @@
-name: Zag CI
+name: Sylor CI
 
 on:
   workflow_dispatch:
@@ -25,18 +25,18 @@ jobs:
       - name: Build byte-reproducible VSIX
         run: |
           npm run package
-          cp zag-lang.vsix "$RUNNER_TEMP/zag-lang-first.vsix"
+          cp sylor-lang.vsix "$RUNNER_TEMP/sylor-lang-first.vsix"
           npm run package
-          cmp "$RUNNER_TEMP/zag-lang-first.vsix" zag-lang.vsix
-          unzip -tq zag-lang.vsix
-          unzip -p zag-lang.vsix extension/out/extension.js | \
+          cmp "$RUNNER_TEMP/sylor-lang-first.vsix" sylor-lang.vsix
+          unzip -tq sylor-lang.vsix
+          unzip -p sylor-lang.vsix extension/out/extension.js | \
             awk 'index($0, "vscode-languageclient") { found=1 } END { exit !found }'
-          unzip -p zag-lang.vsix extension/out/extension.js | \
+          unzip -p sylor-lang.vsix extension/out/extension.js | \
             awk 'index($0, "zag-lsp") { found=1 } END { exit !found }'
       - uses: actions/upload-artifact@v4
         with:
           name: zag-vscode-${{ github.sha }}
-          path: editors/vscode/zag-lang.vsix
+          path: editors/vscode/sylor-lang.vsix
           if-no-files-found: error
 
   test:
@@ -94,10 +94,10 @@ jobs:
       # The frozen matrix is intentionally allowed to describe partial and
       # unavailable capabilities during development. The strict zero-gap
       # release gate is run explicitly by release workflows, not every PR.
-      - name: ZagScript matrix validator self-tests
+      - name: SylorScript matrix validator self-tests
         run: bash tests/run_zagscript_1_0_matrix_selftest.sh
 
-      - name: ZagScript 1.0 capability matrix validation
+      - name: SylorScript 1.0 capability matrix validation
         run: bash tests/run_zagscript_1_0_matrix.sh
 
       - name: Install release-evidence tracing
@@ -180,7 +180,7 @@ jobs:
 
       # ── Cross-compile the arm64 compiler for the native-hardware job ──────
       - name: Cross-compile znc → arm64
-        run: ./znc selfhost/native/znc.zag --target arm64 -o znc-arm64
+        run: ./znc selfhost/native/znc.syl --target arm64 -o znc-arm64
 
       - name: Upload arm64 compiler
         uses: actions/upload-artifact@v4
@@ -212,7 +212,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Verify pure-Zag source tree
+      - name: Verify pure-Sylor source tree
         run: bash tests/check_pure_zag_tree.sh
 
       - name: Build current Linux compiler from seed
@@ -221,16 +221,16 @@ jobs:
           test -x "$seed" || seed=./znc
           file -b "$seed" | grep -Eq '^ELF 64-bit.*x86-64.*statically linked'
           chmod +x "$seed"
-          "$seed" selfhost/native/znc.zag --no-zagd --no-analyze --no-foreground-cache -o /tmp/znc-current
+          "$seed" selfhost/native/znc.syl --no-zagd --no-analyze --no-foreground-cache -o /tmp/znc-current
 
       - name: Verify Mach-O signing SHA-256
         run: |
-          /tmp/znc-current selfhost/native/macho_arm64_test.zag --no-zagd -o /tmp/macho_arm64_test
+          /tmp/znc-current selfhost/native/macho_arm64_test.syl --no-zagd -o /tmp/macho_arm64_test
           /tmp/macho_arm64_test
 
       - name: Cross-compile signed compiler for macOS arm64
         run: |
-          /tmp/znc-current selfhost/native/znc.zag --target macos-arm64 --no-zagd --no-analyze --no-foreground-cache -o znc-macos-arm64
+          /tmp/znc-current selfhost/native/znc.syl --target macos-arm64 --no-zagd --no-analyze --no-foreground-cache -o znc-macos-arm64
           kind="$(file -b znc-macos-arm64)"
           printf 'cross-target artifact: %s\n' "$kind"
           case "$kind" in
@@ -269,7 +269,7 @@ jobs:
           test "$(uname -s)" = Darwin
           test "$(uname -m)" = arm64
 
-      - name: Verify pure-Zag source tree
+      - name: Verify pure-Sylor source tree
         run: bash tests/check_pure_zag_tree.sh
 
       - name: Download cross-built macOS arm64 compiler
@@ -372,7 +372,7 @@ jobs:
             throw 'A Windows compiler binary appeared without a support-contract update'
           }
 
-      - name: Validate pure-Zag tree with Git Bash
+      - name: Validate pure-Sylor tree with Git Bash
         shell: bash
         run: bash zag-poc/tests/check_pure_zag_tree.sh
 

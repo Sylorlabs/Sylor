@@ -29,8 +29,8 @@ fail=0
 # abi <name> <source> <expected-exit>
 abi() {
     local name=$1 src=$2 want=$3
-    printf '%s' "$src" > "$tmp/src.zag"
-    if ! "$ZNC" "$tmp/src.zag" -o "$tmp/bin" >"$tmp/out" 2>&1; then
+    printf '%s' "$src" > "$tmp/src.syl"
+    if ! "$ZNC" "$tmp/src.syl" -o "$tmp/bin" >"$tmp/out" 2>&1; then
         echo "  XX  $name (compile failed)"
         sed -n '1,6p' "$tmp/out"
         fail=$((fail + 1))
@@ -142,8 +142,8 @@ abi "optional between scalars (?i32 inline → 32)" \
 echo ""
 echo "── runtime field offsets & aggregate behavior ──"
 
-if ! "$ZNC" tests/abi/offsets.zag -o "$tmp/offsets" >"$tmp/out" 2>&1; then
-    echo "  XX  offsets.zag (compile failed)"
+if ! "$ZNC" tests/abi/offsets.syl -o "$tmp/offsets" >"$tmp/out" 2>&1; then
+    echo "  XX  offsets.syl (compile failed)"
     sed -n '1,8p' "$tmp/out"
     fail=$((fail + 1))
 else
@@ -152,10 +152,10 @@ else
     off_ec=$?
     set -e
     if [ "$off_ec" = 0 ]; then
-        echo "  ok  offsets.zag (13 runtime checks)"
+        echo "  ok  offsets.syl (13 runtime checks)"
         pass=$((pass + 1))
     else
-        echo "  XX  offsets.zag (failed check #$off_ec)"
+        echo "  XX  offsets.syl (failed check #$off_ec)"
         fail=$((fail + 1))
     fi
 fi

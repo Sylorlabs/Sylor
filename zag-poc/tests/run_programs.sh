@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Integration gate: compile and run every programs/*.zag example, checking exit
+# Integration gate: compile and run every programs/*.syl example, checking exit
 # codes and expected stdout substrings (not just "ran without crashing").
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -21,7 +21,7 @@ run_prog() {
     local want_exit=$2
     shift 2
 
-    if ! "$ZNC" "programs/$name.zag" -o "$tmp/$name" >/dev/null 2>&1; then
+    if ! "$ZNC" "programs/$name.syl" -o "$tmp/$name" >/dev/null 2>&1; then
         echo "  XX  $name (compile failed)"
         fail=$((fail + 1))
         return

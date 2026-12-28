@@ -1,23 +1,23 @@
-# Zag v2 ABI and linking (draft)
+# Sylor v2 ABI and linking (draft)
 
 ABI is versioned separately from the language edition.  `extern "C"` selects
 the target C ABI and requires C-compatible scalar/layout declarations; ordinary
-Zag declarations keep a Zag ABI.  `export` and `import` control symbols and
+Sylor declarations keep a Sylor ABI.  `export` and `import` control symbols and
 visibility.  A C declaration with raw pointers, variadics, callbacks, errno,
 or unverified ownership is unsafe.  ABI lowering must validate layout,
 alignment, register classification, stack alignment, sret, and callback
-trampolines with executable C↔Zag tests.
+trampolines with executable C↔Sylor tests.
 
 ## Direction and compatibility boundary
 
-Zag is a native compiler: Zag source is compiled directly to its own target
-machine code.  C ABI support is **not** a Zag-to-C translation mode, a C
+Sylor is a native compiler: Sylor source is compiled directly to its own target
+machine code.  C ABI support is **not** a Sylor-to-C translation mode, a C
 backend, or a host-C-toolchain dependency.  Its only purpose is incremental
-adoption: a Zag program may replace a legacy C component while still calling
+adoption: a Sylor program may replace a legacy C component while still calling
 the platform and library interfaces that have not yet been replaced, and
-existing C programs may call a deliberately exported Zag boundary.  A
+existing C programs may call a deliberately exported Sylor boundary.  A
 relocation-bearing object, when implemented, is likewise a linker input/output
-format for that bridge—not a request to re-express Zag source as C.
+format for that bridge—not a request to re-express Sylor source as C.
 
 The default path remains direct static ELF without external tools.  Relocatable
 objects, static archives, shared libraries, dynamic loading, and symbol lookup
@@ -28,7 +28,7 @@ after conformance tests pass.
 ## Declaration contract
 
 Each import names its library/symbol and calling convention; each export names
-its public symbol and visibility.  The Zag ABI is never silently treated as C.
+its public symbol and visibility.  The Sylor ABI is never silently treated as C.
 Every FFI boundary declares integer widths, pointer mutability, nullability,
 ownership, and aggregate representation.  `@repr(C)` does not make a language
 enum, optional, slice, or error union C compatible unless that representation
@@ -38,7 +38,7 @@ is selected explicitly.
 
 Edition 2027 accepts `@repr(C) struct Name { ... }` and
 `pub @repr(C) struct Name { ... }` on Linux x86-64 and Apple Silicon macOS.
-This is an explicit representation choice; an ordinary `struct` keeps Zag's
+This is an explicit representation choice; an ordinary `struct` keeps Sylor's
 word-oriented layout. The implemented fields are `bool`, exact-width
 8/16/32/64-bit integers, `isize`/`usize`, and raw pointers. Fields follow
 declaration order and the target C ABI's natural scalar alignment, inter-field
@@ -51,7 +51,7 @@ proves offsets 64 (`x`), 68 (`y`), 84 (`button`), total size/stride 96, reads
 known foreign byte patterns, and places sentinels around narrow writes to catch
 accidental eight-byte stores. The same corpus executes as native Linux x86-64
 and signed ARM64 Mach-O output; it also proves qualified imports preserve the
-representation and ordinary Zag structs do not change.
+representation and ordinary Sylor structs do not change.
 
 This slice is a pointer-only layout bridge, not general by-value aggregate or C
 calling-convention support. Direct aggregate literals, locals, assignments,
@@ -90,7 +90,7 @@ argument layout. Native C witnesses exercise ten `f32` and ten `f64` parameters
 in both directions. The closed macOS executable writer exposes only
 its audited libSystem names; custom Mach-O links resolve the declared symbol
 from the selected dylib. Darwin FP exports receive parameters from that
-independent register bank and return `f32` in `S0` or `f64` in `D0`; Zag keeps
+independent register bank and return `f32` in `S0` or `f64` in `D0`; Sylor keeps
 both float types internally as f64 bits, so the f32 boundary performs explicit
 single/double conversion. Apple Silicon also has two bounded aggregate transports.
 The recursive 64-bit-leaf slice accepts
@@ -106,7 +106,7 @@ The second slice accepts flat ordinary non-generic structs made only from
 naturally aligned integer/`bool`/raw-pointer leaves when their Darwin C layout
 is at most 16 bytes. Those values use the same small INTEGER-class complete-fit
 register/stack rule, but the compiler explicitly packs/unpacks the C byte layout
-because ordinary Zag keeps one eight-byte internal slot per field. Native object
+because ordinary Sylor keeps one eight-byte internal slot per field. Native object
 and dylib/custom-link witnesses cover signed/unsigned subword fields, padding,
 `bool`, raw pointers, one/two-register arguments/results, and whole-aggregate
 stack spill. Nested narrow/mixed-width values, mixed-layout values larger than
@@ -114,9 +114,9 @@ stack spill. Nested narrow/mixed-width values, mixed-layout values larger than
 remain unsupported, so this is not a general aggregate ABI.
 Apple Silicon shares the
 tightly bounded direct callback form below: the callback crosses as one raw
-function address rather than Zag's ordinary `{code, environment}` function value.
+function address rather than Sylor's ordinary `{code, environment}` function value.
 A foreign parameter written as `fn(P...) R` may receive only a direct, non-generic,
-captureless named Zag function with the exact same supported signature. Scalar/pointer
+captureless named Sylor function with the exact same supported signature. Scalar/pointer
 callbacks may target an ordinary function. If any callback parameter or result is
 `f32`/`f64`, the direct target must be `pub @cabi_export` so its entry and return use
 the proven Darwin C FP adapter. Mixed `f32`/integer/`f64` callback entry, scalar FP
@@ -138,13 +138,13 @@ Linux x86-64 executable evidence covers a no-argument integer import, a six-regi
 mixed integer/pointer `mmap` import followed by pointer-return `munmap`, a
 one/two/mixed-register `f64` libm import, and a
 fixed seven-word scalar call whose seventh `mmap` offset is consumed from the
-SysV stack, plus libc `qsort` calling a Zag comparator. Apple-Silicon evidence
-covers fixed `f32`/`f64` imports in Mach-O objects linked by Apple's linker, Zag-owned
+SysV stack, plus libc `qsort` calling a Sylor comparator. Apple-Silicon evidence
+covers fixed `f32`/`f64` imports in Mach-O objects linked by Apple's linker, Sylor-owned
 custom dylib linking, and the closed libSystem `cos`/`pow`/`ldexp` plus
 `cosf`/`powf`/`ldexpf` paths, with both `ldexp(f64, i32)` and
 `ldexpf(f32, i32)` proving independent FP/GPR assignment. The same Apple-Silicon
 evidence includes mixed FP/X-register `f32`/`f64` exports called from C, a direct
-Zag callback through libSystem `qsort`, bounded explicit-export f32/f64 callbacks,
+Sylor callback through libSystem `qsort`, bounded explicit-export f32/f64 callbacks,
 and flat/nested small register/stack plus large indirect 64-bit-leaf struct imports/exports,
 plus flat small integer/bool/raw-pointer struct byte-layout adaptation,
 through object/custom-library interoperability. This does not extend the supported
@@ -167,14 +167,14 @@ The following minimal-object description applies specifically to the Linux
 x86-64/AArch64 ET_REL slice. A self-contained Linux object is relocation-free
 and contains `.text`, `.symtab`, `.strtab`, and `.shstrtab`; the annotated
 function is a global `STT_FUNC` symbol. Its supported import form is a direct
-call from an `unsafe` Zag body to a declared scalar/pointer/`bool`/`void`
+call from an `unsafe` Sylor body to a declared scalar/pointer/`bool`/`void`
 `extern fn @cabi`. That object adds `.rela.text`, an undefined global
 `STT_FUNC` symbol, and one target call relocation for each immediate:
 `R_X86_64_PLT32` with addend `-4`, or `R_AARCH64_CALL26` with addend `0`.
-The compiler still emits Zag machine code directly; a system linker resolves
+The compiler still emits Sylor machine code directly; a system linker resolves
 only the named legacy boundary.
 `tests/run_x86_64_cabi_object.sh` and `tests/run_arm64_cabi_object.sh` inspect
-both forms and link C callers/implementations that execute Zag exports and
+both forms and link C callers/implementations that execute Sylor exports and
 imports on their native architectures. The accepted object has no data
 section, dynamic libraries, archive inputs, GOT/TLS/data relocations, or any
 relocation form other than that target's direct call. ARM64 rejects both

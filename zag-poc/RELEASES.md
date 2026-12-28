@@ -1,4 +1,4 @@
-# Zag Release Process
+# Sylor Release Process
 
 This is the authoritative release checklist. Every step must pass before a
 release tag is pushed. Steps marked **BLOCKING** abort the release if they fail.
@@ -24,10 +24,10 @@ archive before it can be published.
   eligible. No Python, C, or Zig compiler is accepted as a fallback.
 - Node.js 22+ and npm are release-packaging dependencies for the locked,
   byte-reproducible VS Code extension. They are checked before compiler work or
-  release mutation and are not dependencies of the Zag compiler.
+  release mutation and are not dependencies of the Sylor compiler.
 - `release.sh` validates the seed identity and selects the matching native
   target. The GPU MLIR (`--target gpu-*`) and WASM (`--target wasm`) backends
-  remain integrated compiler targets; `selfhost/native/znc_target.zag` is
+  remain integrated compiler targets; `selfhost/native/znc_target.syl` is
   optional differential-test infrastructure.
 - The working tree is clean (`git status` shows no uncommitted changes).
 
@@ -53,7 +53,7 @@ git checkout -b release/2026.06.0 native-self-hosting-no-zig
 
 ### 2. Update version constants
 
-Edit `selfhost/version.zag`:
+Edit `selfhost/version.syl`:
 
 ```zag
 fn zag_version() []u8 { return "2026.06.0"; }   // remove the -dev suffix
@@ -63,7 +63,7 @@ fn zag_edition() []u8 { return "2026"; }
 Commit:
 
 ```sh
-git add selfhost/version.zag
+git add selfhost/version.syl
 git commit -m "release: bump version to 2026.06.0"
 ```
 
@@ -136,7 +136,7 @@ captures documented-current behavior only.
 
 These are Linux x86-64 cross-target rows, not Apple Silicon substitutes. On
 Linux x86-64, qemu-user executes Linux ARM64 binaries for validation. It is
-test infrastructure only; compilation and self-hosting remain pure Zag.
+test infrastructure only; compilation and self-hosting remain pure Sylor.
 
 ```sh
 ZNC=./znc bash tests/run_native_arm64.sh
@@ -215,7 +215,7 @@ standalone archive contains:
 - native `znc`, `zagd`, and `zag-lsp` executables;
 - `znc.sha256`, binding the normalized compiler used by clean-checkout seed
   intake after the release archive itself has been verified;
-- `bootstrap.sh`, `Makefile`, and `zag.mod` as one coherent bootstrap/install
+- `bootstrap.sh`, `Makefile`, and `sylor.mod` as one coherent bootstrap/install
   surface;
 - the `selfhost`, `std`, `examples`, `programs`, `tests`, `tools`, `docs`, and `editors`
   trees plus the packaged VS Code extension;
@@ -225,7 +225,7 @@ standalone archive contains:
 Before writing the checksum, the release flow validates the staged tree,
 extracts the tarball into a fresh directory, compares it with staging, and
 validates the extracted tree again. Validation includes required content and
-permissions, native executable identity, `zag.mod`/compiler version agreement,
+permissions, native executable identity, `sylor.mod`/compiler version agreement,
 a non-writing `make install` expansion, the actual production install recipe
 in a temporary prefix, installed standard-library and native compile/run
 smoke tests, and a
@@ -248,7 +248,7 @@ package_dir=$(mktemp -d "${TMPDIR:-/tmp}/zag-package-check.XXXXXX")
 . ./tests/portable.sh
 package_version=$(zag_compiler_version ./znc-macos-arm64)
 bash tools/package-release.sh "$package_version" macos-arm64 \
-  ./znc-macos-arm64 ./zagd-macos-arm64 ../editors/vscode/zag-lang.vsix \
+  ./znc-macos-arm64 ./zagd-macos-arm64 ../editors/vscode/sylor-lang.vsix \
   "$package_dir"
 ```
 
@@ -302,8 +302,8 @@ The announcement must cover:
 
 ## Post-Release
 
-- Bump `selfhost/version.zag` back to `"2026.07.0-dev"` on the main branch.
-- Update `zag-poc/zag.mod` to `version = "2026.07.0-dev"`.
+- Bump `selfhost/version.syl` back to `"2026.07.0-dev"` on the main branch.
+- Update `zag-poc/sylor.mod` to `version = "2026.07.0-dev"`.
 - Commit: `git commit -m "post-release: start 2026.07.0-dev cycle"`.
 
 ---

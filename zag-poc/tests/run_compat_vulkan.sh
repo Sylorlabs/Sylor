@@ -22,7 +22,7 @@ ok() { echo "  ok  $1"; pass=$((pass + 1)); }
 xx() { echo "  XX  $1"; fail=$((fail + 1)); }
 
 # ── 1. SPIR-V binary emission for the fill kernel ───────────────────────────
-cat >"$tmp/fill.zag" <<'ZAG'
+cat >"$tmp/fill.syl" <<'ZAG'
 fn fillKernel(out: []i32, value: i32, count: i32) void @kernel {
     let i: i32 = @gpuBlockIdx(0) * @gpuBlockDim(0) + @gpuThreadIdx(0);
     if (i < count) { out[i] = value; }
@@ -30,7 +30,7 @@ fn fillKernel(out: []i32, value: i32, count: i32) void @kernel {
 fn main() void { print_i32(0); }
 ZAG
 
-if (cd "$tmp" && "$ZNC" fill.zag --target vulkan-compat -o fill.spv >/dev/null 2>&1) && \
+if (cd "$tmp" && "$ZNC" fill.syl --target vulkan-compat -o fill.spv >/dev/null 2>&1) && \
    [ -f "$tmp/fill.spv" ]; then
     ok "vulkan-compat emits a SPIR-V binary for the fill kernel"
 else
@@ -65,8 +65,8 @@ else
 fi
 
 # ── 3. Deterministic emission ───────────────────────────────────────────────
-if (cd "$tmp" && "$ZNC" fill.zag --target vulkan-compat -o fill-a.spv >/dev/null 2>&1) && \
-   (cd "$tmp" && "$ZNC" fill.zag --target vulkan-compat -o fill-b.spv >/dev/null 2>&1) && \
+if (cd "$tmp" && "$ZNC" fill.syl --target vulkan-compat -o fill-a.spv >/dev/null 2>&1) && \
+   (cd "$tmp" && "$ZNC" fill.syl --target vulkan-compat -o fill-b.spv >/dev/null 2>&1) && \
    cmp -s "$tmp/fill-a.spv" "$tmp/fill-b.spv"; then
     ok "vulkan-compat SPIR-V emission is deterministic"
 else
@@ -74,14 +74,14 @@ else
 fi
 
 # ── 4. Reject unsupported kernel forms ─────────────────────────────────────
-cat >"$tmp/bad.zag" <<'ZAG'
+cat >"$tmp/bad.syl" <<'ZAG'
 fn unsafeKernel(out: *i32, value: i32) void @kernel {
     while (value > 0) { out[0] = value; }
 }
 fn main() void { print_i32(0); }
 ZAG
 rm -f "$tmp/bad.spv"
-if ! (cd "$tmp" && "$ZNC" bad.zag --target vulkan-compat -o bad.spv >/dev/null 2>&1) && \
+if ! (cd "$tmp" && "$ZNC" bad.syl --target vulkan-compat -o bad.spv >/dev/null 2>&1) && \
    [ ! -e "$tmp/bad.spv" ]; then
     ok "vulkan-compat rejects unsafe pointers, loops, and unsupported kernel forms"
 else
@@ -89,14 +89,14 @@ else
 fi
 
 # ── 5. Reject host effects in @kernel ──────────────────────────────────────
-cat >"$tmp/io_kernel.zag" <<'ZAG'
+cat >"$tmp/io_kernel.syl" <<'ZAG'
 fn badKernel(out: []i32, value: i32, count: i32) void @kernel {
     print_i32(value);
 }
 fn main() void { print_i32(0); }
 ZAG
 rm -f "$tmp/io_kernel.spv"
-if ! (cd "$tmp" && "$ZNC" io_kernel.zag --target vulkan-compat -o io.spv >/dev/null 2>&1) && \
+if ! (cd "$tmp" && "$ZNC" io_kernel.syl --target vulkan-compat -o io.spv >/dev/null 2>&1) && \
    [ ! -e "$tmp/io.spv" ]; then
     ok "vulkan-compat rejects host I/O in @kernel"
 else
@@ -105,7 +105,7 @@ fi
 
 # ── 6. Default output extension is .spv ─────────────────────────────────────
 rm -f "$tmp/fill.spv"
-if (cd "$tmp" && "$ZNC" fill.zag --target vulkan-compat >/dev/null 2>&1) && \
+if (cd "$tmp" && "$ZNC" fill.syl --target vulkan-compat >/dev/null 2>&1) && \
    [ -f "$tmp/fill.spv" ]; then
     ok "vulkan-compat default output extension is .spv"
 else
@@ -114,7 +114,7 @@ fi
 
 # ── 7. --target=vulkan-compat syntax works ─────────────────────────────────
 rm -f "$tmp/fill.spv"
-if (cd "$tmp" && "$ZNC" fill.zag --target=vulkan-compat -o fill2.spv >/dev/null 2>&1) && \
+if (cd "$tmp" && "$ZNC" fill.syl --target=vulkan-compat -o fill2.spv >/dev/null 2>&1) && \
    [ -f "$tmp/fill2.spv" ]; then
     ok "vulkan-compat accepts --target=vulkan-compat syntax"
 else
@@ -134,7 +134,7 @@ else
 fi
 
 # ── 9. OpenCL produces different SPIR-V (separate encoders) ─────────────────
-if (cd "$tmp" && "$ZNC" fill.zag --target opencl-compat -o fill-cl.spv >/dev/null 2>&1) && \
+if (cd "$tmp" && "$ZNC" fill.syl --target opencl-compat -o fill-cl.spv >/dev/null 2>&1) && \
    [ -f "$tmp/fill-cl.spv" ]; then
     if ! cmp -s "$tmp/fill2.spv" "$tmp/fill-cl.spv"; then
         ok "opencl-compat produces different SPIR-V from vulkan-compat (separate encoders)"

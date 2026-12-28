@@ -32,8 +32,8 @@ pass=0
 # artifact after its source graph changes underneath the later runtime checks.
 macos_source_fingerprint() {
     {
-        printf '%s\0' zag.mod
-        find selfhost std -type f -name '*.zag' -print0
+        printf '%s\0' sylor.mod
+        find selfhost std -type f -name '*.syl' -print0
     } | zag_sort_nul | while IFS= read -r -d '' source_path; do
         source_digest=$(zag_sha256_file "$source_path") || exit 1
         printf '%s\0%s\0' "$source_digest" "$source_path"
@@ -61,7 +61,7 @@ echo "── native macOS arm64 release gate ──"
 
 # Build the compiler with an explicit Darwin target.  Do not rely solely on
 # the host-default rule: this catches target selection regressions too.
-zag_run_bounded 3600 "$ZNC" selfhost/native/znc.zag --target macos-arm64 --no-zagd --no-analyze --no-foreground-cache -o "$tmpdir/znc-gen1"
+zag_run_bounded 3600 "$ZNC" selfhost/native/znc.syl --target macos-arm64 --no-zagd --no-analyze --no-foreground-cache -o "$tmpdir/znc-gen1"
 require_unchanged_source
 require_macho_arm64 "$tmpdir/znc-gen1"
 require_signed "$tmpdir/znc-gen1"
@@ -72,14 +72,14 @@ echo "  ok  signed Mach-O arm64 self-host compiler"; pass=$((pass + 1))
 # stage 2 are already byte-identical, that pair itself proves the fixed point
 # and a third identical rebuild adds no evidence. Otherwise retain the original
 # stage-2 -> stage-3 byte-identical criterion used by bootstrap.sh.
-zag_run_bounded 3600 "$tmpdir/znc-gen1" selfhost/native/znc.zag --target macos-arm64 --no-zagd --no-analyze --no-foreground-cache -o "$tmpdir/znc-gen2"
+zag_run_bounded 3600 "$tmpdir/znc-gen1" selfhost/native/znc.syl --target macos-arm64 --no-zagd --no-analyze --no-foreground-cache -o "$tmpdir/znc-gen2"
 require_unchanged_source
 require_macho_arm64 "$tmpdir/znc-gen2"
 require_signed "$tmpdir/znc-gen2"
 if cmp -s "$tmpdir/znc-gen1" "$tmpdir/znc-gen2"; then
     echo "  ok  native Darwin self-host fixpoint at stage 2"
 else
-    zag_run_bounded 3600 "$tmpdir/znc-gen2" selfhost/native/znc.zag --target macos-arm64 --no-zagd --no-analyze --no-foreground-cache -o "$tmpdir/znc-gen3"
+    zag_run_bounded 3600 "$tmpdir/znc-gen2" selfhost/native/znc.syl --target macos-arm64 --no-zagd --no-analyze --no-foreground-cache -o "$tmpdir/znc-gen3"
     require_unchanged_source
     require_macho_arm64 "$tmpdir/znc-gen3"
     require_signed "$tmpdir/znc-gen3"
@@ -90,7 +90,7 @@ test_compiler="$tmpdir/znc-gen2"
 pass=$((pass + 1))
 
 # Exercise the signer independently of the compiler-sized artifact.
-"$test_compiler" selfhost/native/macho_arm64_test.zag --target macos-arm64 --no-zagd --no-analyze -o "$tmpdir/macho-sign-test"
+"$test_compiler" selfhost/native/macho_arm64_test.syl --target macos-arm64 --no-zagd --no-analyze -o "$tmpdir/macho-sign-test"
 require_macho_arm64 "$tmpdir/macho-sign-test"
 require_signed "$tmpdir/macho-sign-test"
 "$tmpdir/macho-sign-test"
@@ -99,9 +99,9 @@ echo "  ok  Mach-O SHA-256 signer regression"; pass=$((pass + 1))
 # CPU selection on Apple Silicon must be native arm64 policy, not the Linux
 # x86 /proc/CPUID path. Named Apple profiles currently share the proven arm64
 # baseline; unrelated profiles fail before an artifact is produced.
-"$test_compiler" examples/numeric.zag --target macos-arm64 --cpu=native --no-zagd --no-analyze -o "$tmpdir/cpu-native"
+"$test_compiler" examples/numeric.syl --target macos-arm64 --cpu=native --no-zagd --no-analyze -o "$tmpdir/cpu-native"
 require_macho_arm64 "$tmpdir/cpu-native"
-if "$test_compiler" examples/numeric.zag --target macos-arm64 --cpu=x86-64-v1 --no-zagd --no-analyze -o "$tmpdir/cpu-invalid" >/dev/null 2>&1; then
+if "$test_compiler" examples/numeric.syl --target macos-arm64 --cpu=x86-64-v1 --no-zagd --no-analyze -o "$tmpdir/cpu-invalid" >/dev/null 2>&1; then
     echo "XX  macOS target accepted an x86 CPU profile" >&2
     exit 1
 fi
@@ -111,7 +111,7 @@ echo "  ok  Apple Silicon CPU policy: native baseline and x86 rejection"; pass=$
 # A real libSystem call verifies LC_DYLD_INFO_ONLY, the dyld bind stream, the
 # ARM64 import stub, and the externally resolved C ABI rather than merely
 # accepting `--dynamic` as a command-line option.
-"$test_compiler" tests/macos_dyld_getpid.zag --target macos-arm64 --dynamic --no-zagd --no-analyze -o "$tmpdir/dyld-getpid"
+"$test_compiler" tests/macos_dyld_getpid.syl --target macos-arm64 --dynamic --no-zagd --no-analyze -o "$tmpdir/dyld-getpid"
 require_macho_arm64 "$tmpdir/dyld-getpid"
 require_signed "$tmpdir/dyld-getpid"
 otool -l "$tmpdir/dyld-getpid" | grep -q 'LC_DYLD_INFO_ONLY'
@@ -127,12 +127,12 @@ echo "  ok  native dyld libSystem import and ARM64 stub"; pass=$((pass + 1))
 # the selected target is Mach-O.
 mkdir "$tmpdir/v2-dyld"
 printf 'name = "macos-v2-dyld"\nversion = "0"\nedition = "2027"\n' \
-    >"$tmpdir/v2-dyld/zag.mod"
-cat >"$tmpdir/v2-dyld/main.zag" <<'EOF'
+    >"$tmpdir/v2-dyld/sylor.mod"
+cat >"$tmpdir/v2-dyld/main.syl" <<'EOF'
 extern fn getpid() i64 @cabi;
 fn main() i32 { unsafe { if (getpid() > 0) { return 42; } } return 1; }
 EOF
-"$test_compiler" "$tmpdir/v2-dyld/main.zag" --target macos-arm64 \
+"$test_compiler" "$tmpdir/v2-dyld/main.syl" --target macos-arm64 \
     --dynamic --no-zagd --no-analyze -o "$tmpdir/v2-dyld/app"
 require_macho_arm64 "$tmpdir/v2-dyld/app"
 require_signed "$tmpdir/v2-dyld/app"
@@ -146,7 +146,7 @@ echo "  ok  edition-2027 @cabi closed dyld import"; pass=$((pass + 1))
 # Fixed f64 imports use Darwin's independent d0-d7 and x0-x7 argument banks.
 # cos/pow cover one and two FP arguments/results; ldexp proves a mixed d0/x0
 # call through the compiler-owned libSystem binding path.
-cat >"$tmpdir/v2-dyld/f64.zag" <<'EOF'
+cat >"$tmpdir/v2-dyld/f64.syl" <<'EOF'
 extern fn cos(x: f64) f64 @cabi;
 extern fn pow(x: f64, y: f64) f64 @cabi;
 extern fn ldexp(x: f64, n: i32) f64 @cabi;
@@ -160,7 +160,7 @@ fn main() i32 {
     return 1;
 }
 EOF
-"$test_compiler" "$tmpdir/v2-dyld/f64.zag" --target macos-arm64 \
+"$test_compiler" "$tmpdir/v2-dyld/f64.syl" --target macos-arm64 \
     --dynamic --no-zagd --no-analyze -o "$tmpdir/v2-dyld/f64"
 require_macho_arm64 "$tmpdir/v2-dyld/f64"
 require_signed "$tmpdir/v2-dyld/f64"
@@ -173,8 +173,8 @@ echo "  ok  edition-2027 @cabi fixed f64/mixed-register libSystem imports"; pass
 
 # The same closed libSystem writer also exercises the single-precision C ABI.
 # cosf/powf prove S-register arguments/results; ldexpf proves independent
-# S0/X0 argument assignment while Zag converts its internal f32-as-f64 bits.
-cat >"$tmpdir/v2-dyld/f32.zag" <<'EOF'
+# S0/X0 argument assignment while Sylor converts its internal f32-as-f64 bits.
+cat >"$tmpdir/v2-dyld/f32.syl" <<'EOF'
 extern fn cosf(x: f32) f32 @cabi;
 extern fn powf(x: f32, y: f32) f32 @cabi;
 extern fn ldexpf(x: f32, n: i32) f32 @cabi;
@@ -188,7 +188,7 @@ fn main() i32 {
     return 1;
 }
 EOF
-"$test_compiler" "$tmpdir/v2-dyld/f32.zag" --target macos-arm64 \
+"$test_compiler" "$tmpdir/v2-dyld/f32.syl" --target macos-arm64 \
     --dynamic --no-zagd --no-analyze -o "$tmpdir/v2-dyld/f32"
 require_macho_arm64 "$tmpdir/v2-dyld/f32"
 require_signed "$tmpdir/v2-dyld/f32"
@@ -199,7 +199,7 @@ set -e
 [ "$v2_f32_status" -eq 42 ]
 echo "  ok  edition-2027 @cabi fixed f32/mixed-register libSystem imports"; pass=$((pass + 1))
 
-cat >"$tmpdir/v2-dyld/callback.zag" <<'EOF'
+cat >"$tmpdir/v2-dyld/callback.syl" <<'EOF'
 extern fn qsort(base: *i64, n: i64, size: i64, cmp: fn(*i64,*i64)i32) void @cabi @borrows_mut;
 fn compare(a: *i64, b: *i64) i32 {
     unsafe { if (a.* < b.*) { return -1; } if (a.* > b.*) { return 1; } }
@@ -217,7 +217,7 @@ fn main() i32 {
     return 1;
 }
 EOF
-"$test_compiler" "$tmpdir/v2-dyld/callback.zag" --target macos-arm64 \
+"$test_compiler" "$tmpdir/v2-dyld/callback.syl" --target macos-arm64 \
     --dynamic --no-zagd --no-analyze -o "$tmpdir/v2-dyld/callback"
 require_macho_arm64 "$tmpdir/v2-dyld/callback"
 require_signed "$tmpdir/v2-dyld/callback"
@@ -230,7 +230,7 @@ echo "  ok  edition-2027 @cabi direct captureless callback through libSystem qso
 
 # The dyld writer is deliberately not a general linker. Unknown names and a
 # known symbol declared with the wrong ABI must fail before any artifact exists.
-if "$test_compiler" tests/macos_import_allowlist_negative.zag --target macos-arm64 --dynamic --no-zagd --no-analyze -o "$tmpdir/import-invalid" >"$tmpdir/import-invalid.log" 2>&1; then
+if "$test_compiler" tests/macos_import_allowlist_negative.syl --target macos-arm64 --dynamic --no-zagd --no-analyze -o "$tmpdir/import-invalid" >"$tmpdir/import-invalid.log" 2>&1; then
     echo "XX  macOS target accepted imports outside its audited ABI allowlist" >&2
     exit 1
 fi
@@ -241,7 +241,7 @@ grep -q 'unsupported external symbol or ABI: sys_icache_invalidate' "$tmpdir/imp
 grep -q 'unsupported external symbol or ABI: cosf' "$tmpdir/import-invalid.log"
 echo "  ok  dyld import allowlist rejects unknown symbols and ABI mismatches"; pass=$((pass + 1))
 
-"$test_compiler" tests/macos_objc_selector_u8.zag --target macos-arm64 --dynamic --no-zagd --no-analyze -o "$tmpdir/objc-selector-u8"
+"$test_compiler" tests/macos_objc_selector_u8.syl --target macos-arm64 --dynamic --no-zagd --no-analyze -o "$tmpdir/objc-selector-u8"
 require_macho_arm64 "$tmpdir/objc-selector-u8"
 require_signed "$tmpdir/objc-selector-u8"
 set +e
@@ -254,7 +254,7 @@ echo "  ok  Objective-C char-pointer ABI admits audited u8 spelling"; pass=$((pa
 env ZNC="$test_compiler" bash tests/run_macos_hot_reload.sh
 echo "  ok  Apple Silicon live text replacement and layout guard"; pass=$((pass + 1))
 
-if "$test_compiler" examples/numeric.zag --target macos-arm64 --emit-obj --no-zagd --no-analyze -o "$tmpdir/not-an-object" >/dev/null 2>&1; then
+if "$test_compiler" examples/numeric.syl --target macos-arm64 --emit-obj --no-zagd --no-analyze -o "$tmpdir/not-an-object" >/dev/null 2>&1; then
     echo "XX  macOS target substituted an executable for an object request" >&2
     exit 1
 fi
@@ -281,11 +281,11 @@ echo "  ok  native DWARF execution, dyld imports, and cache equivalence"; pass=$
 
 # GPU policy must preserve the platform boundary on macOS: Metal is identified
 # explicitly and native physical execution must never select Linux DRM.
-"$test_compiler" tests/gpu_platform.zag --target macos-arm64 --no-zagd --no-analyze -o "$tmpdir/gpu-platform"
+"$test_compiler" tests/gpu_platform.syl --target macos-arm64 --no-zagd --no-analyze -o "$tmpdir/gpu-platform"
 require_macho_arm64 "$tmpdir/gpu-platform"
 require_signed "$tmpdir/gpu-platform"
 "$tmpdir/gpu-platform" | grep -q 'GPU PLATFORM: ALL PASS'
-"$test_compiler" tests/gfx1010_vm_fill.zag --target gpu-metal --no-zagd --no-analyze \
+"$test_compiler" tests/gfx1010_vm_fill.syl --target gpu-metal --no-zagd --no-analyze \
     -o "$tmpdir/gpu-metal-fill.metal"
 grep -q 'kernel void fillKernel' "$tmpdir/gpu-metal-fill.metal"
 test ! -e "$tmpdir/gpu_platform.mlir"
@@ -303,7 +303,7 @@ echo "  ok  first-class gpu-metal fill/depth/blend compiler and physical runtime
 # shared-buffer data reaches the CPU.  An exit status of 42 is the fixture's
 # success sentinel, not a generic process-success substitute.
 for metal_test in macos_metal_device macos_metal_queue macos_metal_shader macos_metal_readback; do
-    "$test_compiler" "$repo_root/tests/$metal_test.zag" --target macos-arm64 --dynamic --no-zagd --no-analyze -o "$tmpdir/$metal_test"
+    "$test_compiler" "$repo_root/tests/$metal_test.syl" --target macos-arm64 --dynamic --no-zagd --no-analyze -o "$tmpdir/$metal_test"
     require_macho_arm64 "$tmpdir/$metal_test"
     require_signed "$tmpdir/$metal_test"
     set +e
@@ -319,7 +319,7 @@ echo "  ok  physical Metal: device, queue, shader, compute/readback"; pass=$((pa
 
 # Edition-2027 unsafe atomic fences lower directly to ARM64 DMB. This is a
 # native memory-order witness, separate from Linux futex/thread adapters.
-"$test_compiler" "$repo_root/tests/macos_v2/atomic_fence.zag" --target macos-arm64 --no-zagd --no-analyze -o "$tmpdir/atomic-fence"
+"$test_compiler" "$repo_root/tests/macos_v2/atomic_fence.syl" --target macos-arm64 --no-zagd --no-analyze -o "$tmpdir/atomic-fence"
 require_macho_arm64 "$tmpdir/atomic-fence"
 require_signed "$tmpdir/atomic-fence"
 set +e
@@ -332,7 +332,7 @@ echo "  ok  ARM64 native atomic and memory fences"; pass=$((pass + 1))
 
 # RMW uses ARMv8 baseline LL/SC (not optional LSE): exchange, arithmetic,
 # bitwise, CAS, ordered load/store, and seq_cst DMB boundaries all execute.
-"$test_compiler" "$repo_root/tests/macos_v2/atomic_rmw.zag" --target macos-arm64 --no-zagd --no-analyze -o "$tmpdir/atomic-rmw"
+"$test_compiler" "$repo_root/tests/macos_v2/atomic_rmw.syl" --target macos-arm64 --no-zagd --no-analyze -o "$tmpdir/atomic-rmw"
 require_macho_arm64 "$tmpdir/atomic-rmw"
 require_signed "$tmpdir/atomic-rmw"
 set +e
@@ -363,7 +363,7 @@ echo "  ok  ARM64 native atomic RMW/CAS (LL/SC)"; pass=$((pass + 1))
 
 # This fixture covers Darwin entry arguments, PIE data addresses, heap,
 # write/read/exists, process execution, stdout, and exit status.
-"$test_compiler" tests/macos_arm64_runtime.zag --target macos-arm64 --no-zagd --no-analyze -o "$tmpdir/runtime"
+"$test_compiler" tests/macos_arm64_runtime.syl --target macos-arm64 --no-zagd --no-analyze -o "$tmpdir/runtime"
 require_macho_arm64 "$tmpdir/runtime"
 require_signed "$tmpdir/runtime"
 runtime_file="$tmpdir/runtime-roundtrip.txt"
@@ -374,7 +374,7 @@ echo "  ok  Darwin runtime: argv, heap, file I/O, process, stdout"; pass=$((pass
 
 # XNU requires a non-null envp for execve. Exercise the bounded stdlib path,
 # including its raw fork/pipe/exec/wait adapter, rather than only _zag_exec_cmd.
-"$test_compiler" tests/macos_process_bounded_probe.zag --target macos-arm64 --no-zagd --no-analyze -o "$tmpdir/process-bounded"
+"$test_compiler" tests/macos_process_bounded_probe.syl --target macos-arm64 --no-zagd --no-analyze -o "$tmpdir/process-bounded"
 require_macho_arm64 "$tmpdir/process-bounded"
 require_signed "$tmpdir/process-bounded"
 set +e
@@ -384,11 +384,11 @@ set -e
 [ "$process_status" -eq 42 ]
 echo "  ok  Darwin bounded process: non-null envp and captured output"; pass=$((pass + 1))
 
-"$test_compiler" script examples/script_hello.zag --target macos-arm64 --no-zagd --no-analyze -o "$tmpdir/script-hello"
+"$test_compiler" script examples/script_hello.syl --target macos-arm64 --no-zagd --no-analyze -o "$tmpdir/script-hello"
 require_macho_arm64 "$tmpdir/script-hello"
 require_signed "$tmpdir/script-hello"
-[ "$("$tmpdir/script-hello")" = "Hello from Zag Script" ]
-"$test_compiler" tests/macos_v2/script_context_policies.zag --target macos-arm64 --no-zagd --no-analyze -o "$tmpdir/script-context"
+[ "$("$tmpdir/script-hello")" = "Hello from Sylor Script" ]
+"$test_compiler" tests/macos_v2/script_context_policies.syl --target macos-arm64 --no-zagd --no-analyze -o "$tmpdir/script-context"
 require_macho_arm64 "$tmpdir/script-context"
 require_signed "$tmpdir/script-context"
 set +e
@@ -413,7 +413,7 @@ for raw_case in \
     macos_raw_oversized_reject:42; do
     raw_name=${raw_case%:*}
     raw_expected=${raw_case#*:}
-    "$test_compiler" "tests/$raw_name.zag" --target macos-arm64 --no-zagd --no-analyze -o "$tmpdir/$raw_name"
+    "$test_compiler" "tests/$raw_name.syl" --target macos-arm64 --no-zagd --no-analyze -o "$tmpdir/$raw_name"
     require_macho_arm64 "$tmpdir/$raw_name"
     require_signed "$tmpdir/$raw_name"
     set +e
@@ -427,7 +427,7 @@ echo "  ok  Darwin raw process subset and fail-closed syscall IDs"; pass=$((pass
 env ZNC="$test_compiler" bash tests/run_macos_filesystem_abi.sh
 echo "  ok  Darwin filesystem layouts, no-follow reads, executable identity"; pass=$((pass + 1))
 
-if "$test_compiler" tests/macos_darwin_syscall_invalid.zag --target macos-arm64 --no-zagd --no-analyze -o "$tmpdir/darwin-invalid" >"$tmpdir/darwin-invalid.log" 2>&1; then
+if "$test_compiler" tests/macos_darwin_syscall_invalid.syl --target macos-arm64 --no-zagd --no-analyze -o "$tmpdir/darwin-invalid" >"$tmpdir/darwin-invalid.log" 2>&1; then
     echo "XX  macOS target accepted an out-of-range Darwin syscall literal" >&2
     exit 1
 fi
@@ -439,8 +439,8 @@ echo "  ok  explicit Darwin syscall boundary rejects negative and oversized IDs"
 # numbers merely because the compiler itself was self-hosted on Darwin.
 cli_project="$tmpdir/znc-portability"
 mkdir -p "$cli_project/.zag-cache/zagd/nested" "$cli_project/.zag-cache/foreground"
-printf 'name = "znc-portability"\nversion = "0"\nedition = "2027"\n' >"$cli_project/zag.mod"
-cp examples/script_hello.zag "$cli_project/app.zag"
+printf 'name = "znc-portability"\nversion = "0"\nedition = "2027"\n' >"$cli_project/sylor.mod"
+cp examples/script_hello.syl "$cli_project/app.syl"
 printf 'zagd-cache\n' >"$cli_project/.zag-cache/zagd/nested/semantic.record"
 printf 'foreground-cache\n' >"$cli_project/.zag-cache/foreground/machine.record"
 printf 'profile\n' >"$cli_project/.zagd.profile"
@@ -453,32 +453,32 @@ test ! -e "$cli_project/.zagd.profile"
 test -f "$cli_project/unrelated-sentinel"
 
 # Explicit expansion uses the module roots installed beside every generation.
-published="$cli_project/output with ' quote.zag"
-"$test_compiler" expand "$cli_project/app.zag" --to explicit --output "$published" \
+published="$cli_project/output with ' quote.syl"
+"$test_compiler" expand "$cli_project/app.syl" --to explicit --output "$published" \
     --no-zagd --no-analyze --no-foreground-cache >"$tmpdir/expand-create.log" 2>&1
 test -s "$published"
 test -z "$(find "$cli_project" -maxdepth 1 -name '*.tmp.*' -print -quit)"
 
-printf 'foreign-content\n' >"$cli_project/existing.zag"
-if "$test_compiler" expand "$cli_project/app.zag" --to explicit \
-    --output "$cli_project/existing.zag" --no-zagd --no-analyze --no-foreground-cache \
+printf 'foreign-content\n' >"$cli_project/existing.syl"
+if "$test_compiler" expand "$cli_project/app.syl" --to explicit \
+    --output "$cli_project/existing.syl" --no-zagd --no-analyze --no-foreground-cache \
     >"$tmpdir/expand-existing.log" 2>&1; then
     echo "XX  Darwin explicit expansion replaced an existing output" >&2
     exit 1
 fi
 grep -q 'output already exists or is not safe' "$tmpdir/expand-existing.log"
-test "$(cat "$cli_project/existing.zag")" = 'foreign-content'
+test "$(cat "$cli_project/existing.syl")" = 'foreign-content'
 
 dangling_target="$cli_project/dangling-target-must-not-exist"
-ln -s "$dangling_target" "$cli_project/dangling-output.zag"
-if "$test_compiler" expand "$cli_project/app.zag" --to explicit \
-    --output "$cli_project/dangling-output.zag" --no-zagd --no-analyze --no-foreground-cache \
+ln -s "$dangling_target" "$cli_project/dangling-output.syl"
+if "$test_compiler" expand "$cli_project/app.syl" --to explicit \
+    --output "$cli_project/dangling-output.syl" --no-zagd --no-analyze --no-foreground-cache \
     >"$tmpdir/expand-dangling.log" 2>&1; then
     echo "XX  Darwin explicit expansion replaced a dangling symlink" >&2
     exit 1
 fi
-test -L "$cli_project/dangling-output.zag"
-test "$(readlink "$cli_project/dangling-output.zag")" = "$dangling_target"
+test -L "$cli_project/dangling-output.syl"
+test "$(readlink "$cli_project/dangling-output.syl")" = "$dangling_target"
 test ! -e "$dangling_target"
 
 printf 'advisory=true\ntarget=macos-arm64\npid=999999999\nstate=idle\n' >"$cli_project/.zagd.status"
@@ -498,18 +498,18 @@ echo "  ok  Darwin compiler file adapters: purge, create-only output, stale stat
 # correctness, but its platform adapter must not quietly regress to Linux
 # inotify assumptions.
 cp "$test_compiler" "$tmpdir/znc-macos-arm64"
-"$tmpdir/znc-macos-arm64" selfhost/zagd_macos_daemon.zag --target macos-arm64 --no-zagd --no-analyze -o "$tmpdir/zagd-macos-arm64"
+"$tmpdir/znc-macos-arm64" selfhost/zagd_macos_daemon.syl --target macos-arm64 --no-zagd --no-analyze -o "$tmpdir/zagd-macos-arm64"
 require_macho_arm64 "$tmpdir/zagd-macos-arm64"
 require_signed "$tmpdir/zagd-macos-arm64"
 mkdir "$tmpdir/zagd-project"
 # Keep watcher state inside this fixture even when the gate lives beneath
 # the checkout; ancestor manifest discovery must not select the repository.
 printf 'name = "macos-gate-watcher"\nversion = "0"\nedition = "2026"\n' \
-    >"$tmpdir/zagd-project/zag.mod"
-cp examples/numeric.zag "$tmpdir/zagd-project/main.zag"
+    >"$tmpdir/zagd-project/sylor.mod"
+cp examples/numeric.syl "$tmpdir/zagd-project/main.syl"
 (
     cd "$tmpdir/zagd-project"
-    PATH="$tmpdir:$PATH" znc-macos-arm64 watch main.zag --mode light
+    PATH="$tmpdir:$PATH" znc-macos-arm64 watch main.syl --mode light
     # Daemon startup includes the first foreground check and semantic-manifest
     # publication. A fixed sleep made this release gate depend on scheduler and
     # filesystem timing, so wait for the actual ready state instead.
@@ -535,7 +535,7 @@ cp examples/numeric.zag "$tmpdir/zagd-project/main.zag"
 
     # Prove that the suffixed daemon locates the suffixed compiler: one invalid
     # mutation must produce a failed check, then restoring the file must pass.
-    printf '\nfn intentionally_broken(\n' >>main.zag
+    printf '\nfn intentionally_broken(\n' >>main.syl
     attempt=0
     while [ "$attempt" -lt 100 ]; do
         status="$(PATH="$tmpdir:$PATH" znc-macos-arm64 status)"
@@ -549,7 +549,7 @@ cp examples/numeric.zag "$tmpdir/zagd-project/main.zag"
     [ "${check_status:-0}" -ne 0 ]
     [[ "$status" == *"semantic_manifest=false"* ]]
 
-    cp "$repo_root/examples/numeric.zag" main.zag
+    cp "$repo_root/examples/numeric.syl" main.syl
     attempt=0
     while [ "$attempt" -lt 100 ]; do
         status="$(PATH="$tmpdir:$PATH" znc-macos-arm64 status)"
@@ -583,7 +583,7 @@ env ZNC="$test_compiler" bash tests/run_reference_sqlite_kv.sh
 env ZNC="$test_compiler" bash tests/run_reference_sqlite_http_service.sh
 echo "  ok  Darwin native bounded SQLite KV and HTTP reference services"; pass=$((pass + 1))
 
-# Configuration parsing is pure Zag and structured logging uses the audited
+# Configuration parsing is pure Sylor and structured logging uses the audited
 # cross-platform write contract. Exercise the exact stderr record on Darwin,
 # including allocation accounting and signed-artifact validation.
 env ZNC="$test_compiler" bash tests/run_config_log_services.sh
@@ -642,7 +642,7 @@ for component in \
     fi
 done
 
-"$test_compiler" selfhost/lsp/zag-lsp.zag --target macos-arm64 \
+"$test_compiler" selfhost/lsp/zag-lsp.syl --target macos-arm64 \
     --no-zagd --no-analyze --no-foreground-cache -o "$tmpdir/zag-lsp-macos-arm64"
 require_macho_arm64 "$tmpdir/zag-lsp-macos-arm64"
 require_signed "$tmpdir/zag-lsp-macos-arm64"

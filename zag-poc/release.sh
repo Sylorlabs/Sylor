@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
-# release.sh — cut a validated Zag release
+# release.sh — cut a validated Sylor release
 #
 # Usage:  ./release.sh 2026.06.0
 #
 # What this does:
-#   Preflight. Checks the frozen ZagScript 1.0 matrix (aborts quickly)
+#   Preflight. Checks the frozen SylorScript 1.0 matrix (aborts quickly)
 #   1. Rebuilds znc from the committed seed (bootstrap)
 #   1b. Verifies the rebuilt compiler is a byte-identical fixpoint
 #   2. Runs the authoritative v1 release gate (MUST pass — aborts if not)
-#   2b. Runs the strict ZagScript 1.0 gate (MUST pass — aborts if not)
+#   2b. Runs the strict SylorScript 1.0 gate (MUST pass — aborts if not)
 #   3. Runs the authoritative host-scoped `make test` release matrix
 #   5. Optionally stamps CHANGELOG.md with the version + date
 #   6. Commits + creates a signed release tag
@@ -74,8 +74,8 @@ if [ -z "$release_seed" ]; then
     echo "ERROR: no executable $RELEASE_PLATFORM release seed found" >&2
     exit 1
 fi
-if ! zag_verify_manifest_toolchain "$release_seed" "$PWD/zag.mod"; then
-    echo "ERROR: release seed does not match the zag.mod toolchain identity pin." >&2
+if ! zag_verify_manifest_toolchain "$release_seed" "$PWD/sylor.mod"; then
+    echo "ERROR: release seed does not match the sylor.mod toolchain identity pin." >&2
     exit 1
 fi
 export ZNC="$release_seed"
@@ -102,7 +102,7 @@ fi
 echo "════════════════════════════════════════════════════════════════"
 
 bash tests/check_pure_zag_tree.sh
-echo "  Zag release: $VERSION"
+echo "  Sylor release: $VERSION"
 if [ "$RELEASE_PLATFORM" = macos-arm64 ]; then
     echo "  Scope: Apple-Silicon development archive (ad-hoc signed; not notarized)"
 fi
@@ -113,8 +113,8 @@ if [ -n "$(git status --porcelain --untracked-files=all)" ]; then
     exit 1
 fi
 
-if ! grep -Fq "return \"$VERSION\"" selfhost/version.zag; then
-    echo "ERROR: selfhost/version.zag does not report $VERSION." >&2
+if ! grep -Fq "return \"$VERSION\"" selfhost/version.syl; then
+    echo "ERROR: selfhost/version.syl does not report $VERSION." >&2
     exit 1
 fi
 
@@ -124,42 +124,42 @@ fi
 echo ""
 echo "── preflight: locked VS Code extension package ──"
 (cd ../editors/vscode && npm ci && npm run package)
-release_vsix_first=$(zag_sha256_file ../editors/vscode/zag-lang.vsix)
+release_vsix_first=$(zag_sha256_file ../editors/vscode/sylor-lang.vsix)
 (cd ../editors/vscode && npm run package)
-release_vsix_second=$(zag_sha256_file ../editors/vscode/zag-lang.vsix)
+release_vsix_second=$(zag_sha256_file ../editors/vscode/sylor-lang.vsix)
 if [ "$release_vsix_first" != "$release_vsix_second" ]; then
     echo "ERROR: repeated VS Code packages are not byte-identical." >&2
     exit 1
 fi
 echo "  VSIX sha256: $release_vsix_second"
-if ! unzip -tq ../editors/vscode/zag-lang.vsix >/dev/null ||
-   ! unzip -p ../editors/vscode/zag-lang.vsix extension/out/extension.js |
+if ! unzip -tq ../editors/vscode/sylor-lang.vsix >/dev/null ||
+   ! unzip -p ../editors/vscode/sylor-lang.vsix extension/out/extension.js |
        awk 'index($0, "vscode-languageclient") { found=1 } END { exit !found }' ||
-   ! unzip -p ../editors/vscode/zag-lang.vsix extension/out/extension.js |
+   ! unzip -p ../editors/vscode/sylor-lang.vsix extension/out/extension.js |
        awk 'index($0, "zag-lsp") { found=1 } END { exit !found }'; then
     echo "ERROR: VS Code package is corrupt or missing its bundled client/server default." >&2
     exit 1
 fi
 release_manifest_version=$(sed -n \
     's/^[[:space:]]*version[[:space:]]*=[[:space:]]*"\([^"]*\)"[[:space:]]*$/\1/p' \
-    zag.mod | sed -n '1p')
+    sylor.mod | sed -n '1p')
 if [ "$release_manifest_version" != "$VERSION" ]; then
-    echo "ERROR: zag.mod reports $release_manifest_version, not $VERSION." >&2
+    echo "ERROR: sylor.mod reports $release_manifest_version, not $VERSION." >&2
     exit 1
 fi
 
 # Fail before any expensive self-host work while the frozen capability matrix
 # still contains partial or unavailable rows.
 echo ""
-echo "── preflight: ZagScript 1.0 capability matrix ──"
+echo "── preflight: SylorScript 1.0 capability matrix ──"
 if ! bash tests/run_zagscript_1_0_matrix_selftest.sh; then
     echo "" >&2
-    echo "ERROR: ZagScript matrix validator self-test failed — release aborted." >&2
+    echo "ERROR: SylorScript matrix validator self-test failed — release aborted." >&2
     exit 1
 fi
 if ! bash tests/run_zagscript_1_0_matrix.sh --release; then
     echo "" >&2
-    echo "ERROR: ZagScript 1.0 capability matrix is incomplete — release aborted." >&2
+    echo "ERROR: SylorScript 1.0 capability matrix is incomplete — release aborted." >&2
     exit 1
 fi
 
@@ -192,19 +192,19 @@ if ! bash tests/run_native_authority.sh; then
 fi
 
 # Once the matrix and checked-in compiler authority are proven, the aggregate
-# executable ZagScript authority remains mandatory. Matrix status alone never
+# executable SylorScript authority remains mandatory. Matrix status alone never
 # certifies a release.
 echo ""
 if [ "$RELEASE_PLATFORM" = linux-x86_64 ]; then
-    echo "── step 2b: strict ZagScript 1.0 Linux x86-64 release gate ──"
+    echo "── step 2b: strict SylorScript 1.0 Linux x86-64 release gate ──"
     if ! bash tests/run_zagscript_release_gate.sh; then
         echo "" >&2
         echo "ERROR: run_zagscript_release_gate.sh FAILED — release aborted." >&2
-        echo "       Complete every frozen ZagScript 1.0 capability before release." >&2
+        echo "       Complete every frozen SylorScript 1.0 capability before release." >&2
         exit 1
     fi
 else
-    echo "── step 2b: strict ZagScript Linux-only aggregate: not applicable to $RELEASE_PLATFORM ──"
+    echo "── step 2b: strict SylorScript Linux-only aggregate: not applicable to $RELEASE_PLATFORM ──"
 fi
 
 # ── 3. Authoritative host-scoped release matrix ──────────────────────────────
@@ -236,7 +236,7 @@ fi
 # ── 5. Commit and tag ────────────────────────────────────────────────────────
 echo ""
 echo "── step 6: commit + tag v$VERSION ──"
-release_git_paths=(CHANGELOG.md selfhost/version.zag zag.mod)
+release_git_paths=(CHANGELOG.md selfhost/version.syl sylor.mod)
 if [ "$RELEASE_PLATFORM" = linux-x86_64 ]; then
     release_git_paths+=(znc)
 fi
@@ -257,7 +257,7 @@ TARNAME="zag-$VERSION-$RELEASE_PLATFORM"
 # The exact production recipe is independently exercisable on a development
 # tree. This helper performs no Git writes and refuses existing artifacts.
 bash tools/package-release.sh "$VERSION" "$RELEASE_PLATFORM" \
-    "$release_compiler" "$release_daemon" ../editors/vscode/zag-lang.vsix "$PWD"
+    "$release_compiler" "$release_daemon" ../editors/vscode/sylor-lang.vsix "$PWD"
 
 echo ""
 echo "════════════════════════════════════════════════════════════════"

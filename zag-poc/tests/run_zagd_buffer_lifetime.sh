@@ -16,8 +16,8 @@ trap cleanup EXIT
 compiler=${ZNC_LIFETIME_TEST:-"$(pwd)/znc"}
 daemon=${ZAGD_LIFETIME_TEST:-"$(pwd)/zagd"}
 mkdir "$tmp/project"
-printf '[package]\nname = "buffer-lifetime"\nversion = "0.0.1"\n' > "$tmp/project/zag.mod"
-cat > "$tmp/project/app.zag" <<'ZAG'
+printf '[package]\nname = "buffer-lifetime"\nversion = "0.0.1"\n' > "$tmp/project/sylor.mod"
+cat > "$tmp/project/app.syl" <<'ZAG'
 fn main() i32 {
     let first: []f32 = zalloc(4);
     zfree(first);
@@ -27,7 +27,7 @@ fn main() i32 {
 }
 ZAG
 
-(cd "$tmp/project" && "$compiler" check app.zag --no-zagd --no-analyze >/dev/null)
+(cd "$tmp/project" && "$compiler" check app.syl --no-zagd --no-analyze >/dev/null)
 record="$tmp/project/.zag-cache/zagd/semantic.record"
 grep -q $'^buffer_pair=main\tfirst=first\tfirst_bytes=32\tfirst_alloc_stmt=0\tfirst_free_stmt=1\tsecond=second\tsecond_bytes=64\tsecond_alloc_stmt=2\tsecond_free_stmt=3\treuse_bytes=32\tword_bytes=8\tnon_overlap=1\tbasis=proven-foreground-ast\tautomatic=0\tsource_changes=0\texecutable_authority=0\t' "$record"
 before_source=$(sed -n 's/^source=//p' "$record")
@@ -59,7 +59,7 @@ grep -q '"source_changes":false' "$tmp/suggest.json"
 
 # A filesystem event is only a hint. Until the foreground compiler publishes a
 # checksum-bound record for the new bytes, the old record must be rejected.
-printf '\n// comment-only stable edit\n' >> "$tmp/project/app.zag"
+printf '\n// comment-only stable edit\n' >> "$tmp/project/app.syl"
 (cd "$tmp/project" && "$compiler" suggest --format json > "$tmp/stale.json")
 grep -q '"available":false,"reason":"stale-module-graph"' "$tmp/stale.json"
 
@@ -67,7 +67,7 @@ printf stop > "$tmp/project/.zagd.stop"
 wait "$daemon_pid"
 daemon_pid=
 rm -f "$tmp/project/.zagd.stop"
-(cd "$tmp/project" && "$compiler" check app.zag --no-zagd --no-analyze >/dev/null)
+(cd "$tmp/project" && "$compiler" check app.syl --no-zagd --no-analyze >/dev/null)
 after_source=$(sed -n 's/^source=//p' "$record")
 after_graph=$(sed -n 's/^graph=//p' "$record")
 after_fact=$(grep '^buffer_pair=' "$record")

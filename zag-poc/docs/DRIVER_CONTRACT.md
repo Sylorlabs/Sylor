@@ -1,6 +1,6 @@
-# Zag driver foundation
+# Sylor driver foundation
 
-`std:driver` is the single source-level contract for a pure-Zag driver core.
+`std:driver` is the single source-level contract for a pure-Sylor driver core.
 Userspace and kernel adapters are selected outside the core and must preserve
 the same handle, layout, effect, DMA, interrupt, and teardown rules.
 
@@ -108,10 +108,10 @@ architecture, context, effects, ownership, and availability.  An unknown
 series or API returns a precise unsupported result.  The kernel-owned final
 module link remains a separate adapter/linker step; the common core does not
 include C driver logic. Each matrix row also requires a Kbuild handoff that
-declares only a generated pure-Zag object as `obj-m`; the checker rejects
+declares only a generated pure-Sylor object as `obj-m`; the checker rejects
 C/C++/assembly driver sources, compares two independently supplied object
 generations byte-for-byte, and leaves the final link to the kernel. The
-`selfhost/native/driver_elf.zag` implementation is a separate deterministic
+`selfhost/native/driver_elf.syl` implementation is a separate deterministic
 ET_REL writer: it consumes target encoder text and explicit text/data
 relocations, emits `.text`, `.data`, `.modinfo`, `.rela.text`/`.rel.text`,
 `.rela.data`/`.rel.data`, symbols, and DWARF sections, and has source-level
@@ -119,13 +119,13 @@ writer proof for x86-64, ARM64, and i686. The ordinary compiler's executable
 and narrow C-ABI object paths are not driver module output and are rejected by
 the driver-object checker.
 
-`tests/run_driver_cli.sh` additionally compiles one minimal pure-Zag module
+`tests/run_driver_cli.sh` additionally compiles one minimal pure-Sylor module
 through a freshly rebuilt foreground compiler for all three targets, checks
 the architecture relocation families and metadata, reruns each output for
 byte determinism, and rejects an unsupported kernel series. This proves the
 compiler integration boundary only; it does not replace Kbuild or QEMU.
 
-`std:driver_linux_6_1` and `std:driver_linux_6_6` are series-pinned pure-Zag
+`std:driver_linux_6_1` and `std:driver_linux_6_6` are series-pinned pure-Sylor
 facades.  They do not imply that a loadable module row exists.  The object gate
 requires one ET_REL object per matrix row with `.modinfo`, symbols, text/data
 relocations, the architecture relocation family, and retained DWARF. Kbuild

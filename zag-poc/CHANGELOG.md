@@ -1,6 +1,6 @@
 # Changelog
 
-All notable changes to Zag are documented here. Dates are commit dates in
+All notable changes to Sylor are documented here. Dates are commit dates in
 Pacific Time. Tags are listed in chronological order; all tags preceded
 `2026.06.0-dev` — the CalVer scheme begins with the first formal release.
 
@@ -9,8 +9,8 @@ Pacific Time. Tags are listed in chronological order; all tags preceded
 ## [Unreleased]
 
 ### Added
-- **AArch64 stack-machine optimizer** (`selfhost/native/aoptimize.zag`), the
-  counterpart of the x86-64 `optimize.zag`, wired into `znc_macos_lower_code`
+- **AArch64 stack-machine optimizer** (`selfhost/native/aoptimize.syl`), the
+  counterpart of the x86-64 `optimize.syl`, wired into `znc_macos_lower_code`
   and into `znc_hot_patch_macos`. The AArch64 backend emitted expression
   temporaries through a stack region around `x28` and nothing ever removed them:
   42.3% of the emitted `__text` was memory operations and the hottest pattern in
@@ -83,7 +83,7 @@ Pacific Time. Tags are listed in chronological order; all tags preceded
   **neutral** — 247.7 s to 247.6 s on the self-compile, inside noise, so the
   rescan is evidently short-circuited for nearly every callee. It then
   **segfaulted** the compiler on `--safety=checked` programs, because it was the
-  first thing to import `selfhost/std/hashmap.zag`, which nothing had ever
+  first thing to import `selfhost/std/hashmap.syl`, which nothing had ever
   compiled: wiring up never-exercised code surfaced latent defects in it. Reverted
   — the binary is byte-identical to before the attempt. The lesson is recorded
   rather than the code: dead code is not free to adopt, and a plausible-sounding
@@ -100,8 +100,8 @@ Pacific Time. Tags are listed in chronological order; all tags preceded
 - **`zvec_ty_valid` counted elements where the ceiling is in 32-bit units.** The
   width ladder is expressed in 32-bit-equivalent lanes, but this check passed the
   raw element count, so `vector<i64,16>` (256 bytes, two registers) validated as
-  a single-register type. It now converts exactly as `vectorize.zag` and
-  `ncodegen.zag` do.
+  a single-register type. It now converts exactly as `vectorize.syl` and
+  `ncodegen.syl` do.
 - **The ZIR-to-C printer could read past the end of an operand list.** Its
   fallback branch indexed `operands[1]` and `results[0]` unconditionally, which
   is out of bounds for every `vector.*` op (one operand, no result) — reachable
@@ -125,17 +125,17 @@ Pacific Time. Tags are listed in chronological order; all tags preceded
   count: **2.37x** at 2 lanes, **4.22x** at 4. See `docs/VECTOR_PIPELINE.md`.
 - **Vector pipeline** — a target-independent vector IR, an opt-in auto-vectorizer,
   a vector register allocator, and CPU-width lowering, layered so no layer can
-  guess at another's decision. `selfhost/vector_contract.zag` is the single
+  guess at another's decision. `selfhost/vector_contract.syl` is the single
   source of truth for the `vector<ELEM,LANES>` spelling, the op set, the
   width-class ladder, and the target lane ceilings.
-  - **Vector IR** (`selfhost/zir_vector.zag`): `vector.splat`,
+  - **Vector IR** (`selfhost/zir_vector.syl`): `vector.splat`,
     `vector.broadcast`, `vector.extract`, `vector.insert`, `vector.add/sub/mul`,
     `vector.bit_and/bit_or/bit_xor`, `vector.shl/shr`, `vector.icmp`,
     `vector.select`, `vector.reduction_add`, `vector.shuffle`; an 11-fault-class
     verifier wired additively into the existing def-before-use sweep, a
     fixpoint vector-aware DCE that never removes a memory-reading op, an MLIR
     printer, and module statistics.
-  - **Auto-vectorizer** (`selfhost/vectorize.zag`): natural-loop analysis,
+  - **Auto-vectorizer** (`selfhost/vectorize.syl`): natural-loop analysis,
     induction-variable detection, and an alias/dependency proof with twelve
     documented reject codes. The sound design is a memory-resident induction
     variable, so the pass inserts a *vector main loop* guarded by
@@ -143,14 +143,14 @@ Pacific Time. Tags are listed in chronological order; all tags preceded
     epilogue — no phi, no peeling, any trip count. A floating-point accumulator
     is refused because wrapping integer addition is associative and float
     addition is not.
-  - **CPU-width lowering** (`selfhost/native/vecwidth.zag`): realizes the ladder
+  - **CPU-width lowering** (`selfhost/native/vecwidth.syl`): realizes the ladder
     in 32-bit-equivalent units, splitting a wider logical vector into
     independent per-piece operations with distinct virtual registers, and failing
     closed rather than emitting an unencodable form. The ladder is
     stride-derived: an element is a whole 8-byte word, so the target ceilings of
     16/8/4 units are 8/4/**2** elements, and 2 `*i32` lanes is what the generic
     128-bit baseline actually carries.
-  - **Vector register allocation** (`selfhost/native/vregalloc.zag`): a real
+  - **Vector register allocation** (`selfhost/native/vregalloc.syl`): a real
     backward liveness pass, live intervals, and linear scan over a pool that
     starts above whatever the scalar float lowering and existing SIMD scratch
     already use. An unrecognised instruction kind clobbers every vector
@@ -160,7 +160,7 @@ Pacific Time. Tags are listed in chronological order; all tags preceded
     AArch64 a packed width/element descriptor replaces the hardcoded `.4S` plus
     23 new Advanced SIMD opcodes including `bsl`/`bit` select and `ld1`/`st1`
     element-scaled addressing.
-  - **AVX-512 feature detection** (`x86_cpu_profile.zag`): AVX512F
+  - **AVX-512 feature detection** (`x86_cpu_profile.syl`): AVX512F
     (CPUID.7.0:ECX bit 16) *and* the opmask/ZMM state components (XCR0 bits
     5,6,7). Both halves are required; either alone can `#UD`. This is what
     makes the 16-lane rung reachable rather than aspirational.
@@ -191,8 +191,8 @@ Pacific Time. Tags are listed in chronological order; all tags preceded
   and flat small integer/bool/pointer struct import/export and direct-callback
   C-ABI `--emit-dylib`/`--emit-shared`, custom `--dynamic`
   executables, `-l`/`-L`/`--needed`, bounded TAPI-v4 SDK-library and `-framework`/`-F` lookup, source/manifest dependencies, install names
-  and runtime paths now use a Zag-owned linker and deterministic signer.
-  Native CLI and format suites cover checked C/Zag/C calls, independent
+  and runtime paths now use a Sylor-owned linker and deterministic signer.
+  Native CLI and format suites cover checked C/Sylor/C calls, independent
   Darwin FP/X-register `f32`/`f64` imports and exports with explicit f32 single/double conversion, direct scalar callbacks, and bounded
   f32/f64 callbacks through explicit `pub @cabi_export` callback targets,
   including closed libSystem `cosf`/`powf`/`ldexpf` execution without a host linker,
@@ -209,7 +209,7 @@ Pacific Time. Tags are listed in chronological order; all tags preceded
   gate; this does not add a general C ABI, Intel Mac support or whole-target
   Linux parity.
 - **Native Apple-Silicon static object/archive input linking** — explicit ARM64
-  Mach-O `.o` and BSD `.a` inputs now merge into Zag-owned dylib and custom
+  Mach-O `.o` and BSD `.a` inputs now merge into Sylor-owned dylib and custom
   executable output through positional operands or `--static-input`. The native
   gate covers deterministic CLI forms, bounded/symlinked inputs, selective and
   transitive archive extraction, COMMON plus strong/weak resolution,
@@ -250,7 +250,7 @@ Pacific Time. Tags are listed in chronological order; all tags preceded
   host, device, and workgroup pointer spaces now fail before lowering and leave
   no artifact. Provenance identity, bounds, aliasing, lifetime, and alignment
   instrumentation remain incomplete.
-- **Shared declared-type authority** (`selfhost/typed.zag`) — native x86-64,
+- **Shared declared-type authority** (`selfhost/typed.syl`) — native x86-64,
   AArch64, WASM, GPU MLIR, and restricted gfx1010 builds now reject unknown
   signature, generic-argument, cast, struct-literal, and explicit-local types
   before backend lowering. The new E0202 path leaves no target artifact and is
@@ -258,17 +258,17 @@ Pacific Time. Tags are listed in chronological order; all tags preceded
   typing also rejects wrong-category returns, call arguments, assignments, and
   arithmetic with E0203 while preserving existing numeric/generic extensions.
   Backend IR unification and complete expression typing remain incomplete.
-- **Exact GPU IP/ring certification tuples** (`std/gpu.zag`) — certification
+- **Exact GPU IP/ring certification tuples** (`std/gpu.syl`) — certification
   identity now includes both kernel HW-IP versions and IP-discovery revisions,
   plus the available GFX and compute ring masks. A discovery revision or ring
   topology change invalidates promotion instead of hiding behind an unchanged
   device ID and firmware pair.
-- **Non-promotable virtual GPU certification** (`std/gpu.zag`) — a distinct
+- **Non-promotable virtual GPU certification** (`std/gpu.syl`) — a distinct
   evidence type enforces compiler manifests, ownership/fences, 10,000 fills,
   10,000 transfers, one million submissions, 86,400 logical soak ticks, raster
   differentials, and zero anomalies. Its success code is explicitly virtual and
   the type cannot be passed to physical automatic-promotion policy.
-- **User-selectable GPU backends** (`std/gpu.zag`) — applications can expose
+- **User-selectable GPU backends** (`std/gpu.syl`) — applications can expose
   `auto`, `cpu`, `virtual`, and `physical` without a language-mandated mode.
   Auto chooses certified isolated hardware when available, otherwise the strict
   virtual GPU or CPU; explicit physical selection retains the acknowledgement
@@ -279,11 +279,11 @@ Pacific Time. Tags are listed in chronological order; all tags preceded
   fail closed, the semantic decoder derives the same sequence, and the emitted
   ZGK1 bundle remains byte-for-byte stable.
 - **Fail-closed Linux GPU isolation discovery**
-  (`std/linux_gpu_isolation.zag`) — distinguishes shared GPUVM/process-cleaner
+  (`std/linux_gpu_isolation.syl`) — distinguishes shared GPUVM/process-cleaner
   and partition-control configurations from a probed SR-IOV VF with its own
   IOMMU group and FLR reset support. Only the latter authorizes destructive GPU
   testing. Includes fixture regressions and a live sysfs reporting example.
-- **Strict virtual GFX10.1 command processor** (`std/gfx1010_vm.zag`) — loads
+- **Strict virtual GFX10.1 command processor** (`std/gfx1010_vm.syl`) — loads
   compiler-owned ZGK1 bundles, decodes the complete supported instruction
   sequence and PM4 register stream, verifies resource metadata, reserved bits,
   and virtual addresses, then executes against bounded virtual GPU memory.
@@ -294,11 +294,11 @@ Pacific Time. Tags are listed in chronological order; all tags preceded
 - **Compiler-owned `std:` imports** — `@import("std:gfx1010_vm")` resolves from
   the standard library shipped beside/with `znc`, cannot be shadowed by a
   project's local `std/`, and rejects traversal syntax. `make install` now
-  installs the pure-Zag standard library alongside the self-hosted compiler.
+  installs the pure-Sylor standard library alongside the self-hosted compiler.
 - **`continue` control flow** — the lexer, parser, AST, semantic walk, generic
   cloning, and both native backends now support `continue;` with the correct
   innermost-loop target. Nested-loop regressions run on x86-64 and AArch64.
-- **Static analyzer** (`selfhost/analyze.zag`) — a second analysis pass that runs
+- **Static analyzer** (`selfhost/analyze.syl`) — a second analysis pass that runs
   by default on every `znc` build/check, printing warnings to stderr:
   - **Memory-leak detection**: `L0001` (a value from a manual allocator —
     `zalloc`/`zalloc_i`/`_zag_malloc`/`_zag_realloc`/`@cacheAlignedAlloc` — that
@@ -312,14 +312,14 @@ Pacific Time. Tags are listed in chronological order; all tags preceded
     build on findings; `--analyze-pedantic` enables `E0103`. Analysis never
     changes the emitted binary (self-hosting fixpoint unaffected).
   - Tests: `tests/run_analyzer.sh` / `make test-analyzer`.
-- **Native live code hot-reload** (`selfhost/native/hot_rt.zag` + `znc hot-patch`)
+- **Native live code hot-reload** (`selfhost/native/hot_rt.syl` + `znc hot-patch`)
   — swap a running program's machine code without restarting; in-memory state
   survives. Build with `znc build --hot <src>`, drive the loop with
   `zag_hot_should_continue()` / `zag_hot_wait()`, then after a layout-preserving
   edit run `znc hot-patch <src>`; the process memcpy's the re-assembled `.text`
   over its live code in place (guarded so a size-changing edit asks for a rebuild
-  instead of corrupting the process). Pure-Zag runtime, raw syscalls only, no
-  codegen changes. Demo: `examples/hot_demo.zag`. Tests: `tests/run_hot_reload.sh`
+  instead of corrupting the process). Pure-Sylor runtime, raw syscalls only, no
+  codegen changes. Demo: `examples/hot_demo.syl`. Tests: `tests/run_hot_reload.sh`
   / `make test-hot-reload`.
 
 ### Fixed
@@ -379,9 +379,9 @@ Pacific Time. Tags are listed in chronological order; all tags preceded
   subset — so the first "no speedup" measurement was measuring scalar code.
 
 ### Removed
-- **Non-Zag WASM execution oracles** — removed the Rust/Cargo Wasmtime host,
+- **Non-Sylor WASM execution oracles** — removed the Rust/Cargo Wasmtime host,
   JavaScript/Node fallback, and compiler `--run` shell-out. WASM emission stays
-  pure Zag; execution now fails closed with `E0800` until a pure-Zag runtime is
+  pure Sylor; execution now fails closed with `E0800` until a pure-Sylor runtime is
   implemented.
 
 ---
@@ -393,11 +393,11 @@ x86-64 ELF, GPU MLIR (`--target gpu-*`), WebAssembly (`--target wasm`), and
 in-process `@total` SMT proofs — all from one seed binary.
 
 ### Added
-- **GPU MLIR and WASM on `./znc`**: lean `mlir.zag` (no `codegen.zag` import)
-  and `wasm.zag` merged into `znc.zag`; single `./bootstrap.sh` fixpoint.
-- **In-process SMT solver** (`smt_solve.zag`): QF_LIA/QF_NIA discharge for
+- **GPU MLIR and WASM on `./znc`**: lean `mlir.syl` (no `codegen.syl` import)
+  and `wasm.syl` merged into `znc.syl`; single `./bootstrap.sh` fixpoint.
+- **In-process SMT solver** (`smt_solve.syl`): QF_LIA/QF_NIA discharge for
   `@total` without shelling out to external tools on the normal path.
-- **WASM tagged-union/enum switch** lowering (`examples/wasm_op.zag`).
+- **WASM tagged-union/enum switch** lowering (`examples/wasm_op.syl`).
 - **vsa_b\<N\> bitwidth vector operators**: XOR, OR, AND on `vsa_b<N>` types;
   per-program dimension scan so `ZAG_VSA_DEFINE` macros are emitted once per
   unique width.
@@ -407,11 +407,11 @@ in-process `@total` SMT proofs — all from one seed binary.
   non-`!T` binding without `catch`/`try` are now a hard semantic error.
 - **Closure pointer captures**: closures can capture by pointer (`*T`) in
   addition to by value; `fat_fn` struct layout extended accordingly.
-- **LSP server**: a Language Server Protocol implementation self-hosted in Zag
+- **LSP server**: a Language Server Protocol implementation self-hosted in Sylor
   (`selfhost/lsp/`); supports completion and rename; reads source via
   `_zag_read_fd`.
-- **Module system** (`@import` with qualified paths, `zag.mod` dependency
-  resolution via `zagmod.zag`).
+- **Module system** (`@import` with qualified paths, `sylor.mod` dependency
+  resolution via `zagmod.syl`).
 - **Stdlib additions**: `sort`, `hashmap`, `strbuf` modules added to `std/`.
 - **`!T` error propagation** (`try`/`catch`/`!T` type syntax) across the full
   pipeline (parse → sema → ncodegen).
@@ -430,7 +430,7 @@ in-process `@total` SMT proofs — all from one seed binary.
   support; `while let` syntax.
 - **`let x: T;`** (let without initialiser): `has_init` field added to the
   `Let` AST node.
-- **ZIR**: a lightweight MLIR-shaped in-memory IR (`selfhost/zir.zag`); `znc
+- **ZIR**: a lightweight MLIR-shaped in-memory IR (`selfhost/zir.syl`); `znc
   zir`/`znc zirc` sub-commands dump or compile via it.
 - **Sensor pipeline demo** and hot-reload (`--hot` flag).
 - **`zagc` demoted to differential oracle**: `./zagc` (C-emitting backend) is
@@ -470,12 +470,12 @@ no `cc`, `as`, `ld`, `libc`, `Zig`, or `LLVM`.
 - **RNS and 512-bit quire in the native backend** (Track 2 round 3):
   `rns_N` residue-number-system types and the 512-bit quire accumulator for
   exact posit dot-products.
-- `native/numeric_rt.zag`: runtime helpers for numeric types compiled into the
+- `native/numeric_rt.syl`: runtime helpers for numeric types compiled into the
   ELF text segment (no external library).
 
 ### Changed
-- `native/ncodegen.zag`: extended to handle all numeric type nodes from
-  `parse.zag`.
+- `native/ncodegen.syl`: extended to handle all numeric type nodes from
+  `parse.syl`.
 - `native/print_i32`/`print_u32` correctly truncate to 32 bits (matching C
   `printf %d/%u` behaviour in differential tests).
 
@@ -509,12 +509,12 @@ Phase D: the native optimizer. Three passes added on top of the Phase C stack
 machine; collectively they close most of the performance gap with the C backend.
 
 ### Added
-- **Register-promotion pass** (`native/regalloc.zag`): promotes frequently used
+- **Register-promotion pass** (`native/regalloc.syl`): promotes frequently used
   stack slots to caller-saved registers (`r10`..`r15`) where live-range allows.
-- **Constant-folding + stack-temp elimination** (`native/optimize.zag`): folds
+- **Constant-folding + stack-temp elimination** (`native/optimize.syl`): folds
   arithmetic on immediates at compile time; eliminates push/pop pairs for
   expression temporaries that never alias.
-- **Immediate-selection pass** (`native/peephole.zag`): converts `mov rN, imm64`
+- **Immediate-selection pass** (`native/peephole.syl`): converts `mov rN, imm64`
   + `op rN, rM` to `op rN, imm32` where the constant fits, reducing code size.
 - Phase C round 1: floating-point (`f64`/`f32`) in the native backend; `f32` is
   promoted to `f64` internally; `sinf`/`cosf`/`sqrtf` via SSE2 instructions.
@@ -529,23 +529,23 @@ machine; collectively they close most of the performance gap with the C backend.
 
 Tag: `v0.1-native-selfhost`
 
-**Zag builds Zag.** The Zig bootstrap (`src/*.zig`, `build.zig`, ~10 500 lines)
+**Sylor builds Sylor.** The Zig bootstrap (`src/*.zig`, `build.zig`, ~10 500 lines)
 is deleted. The toolchain now bootstraps from a committed seed binary (`./znc`).
 
 ### Added
-- `selfhost/native/znc.zag`: CLI driver for the native backend.
-- `selfhost/native/ncodegen.zag`: AST → x86-64 instruction lowering.
-- `selfhost/native/x86.zag`: x86-64 instruction encoder.
-- `selfhost/native/elf.zag`: ELF executable writer (no linker).
-- `selfhost/native/isa.zag`: instruction set abstraction (`Instr` type).
-- `selfhost/native/regalloc.zag`: register allocator skeleton (Phase D).
-- `selfhost/native/elf_obj.zag`: static library reader (`ar` format, ELF `.o`).
-- `selfhost/native/ar.zag`: GNU `ar` archive symbol-table reader.
-- `selfhost/native/zagmod.zag`: `zag.mod` manifest parser.
-- `selfhost/mlir.zag`: MLIR/GPU backend written entirely in Zag (Python and Zig
+- `selfhost/native/znc.syl`: CLI driver for the native backend.
+- `selfhost/native/ncodegen.syl`: AST → x86-64 instruction lowering.
+- `selfhost/native/x86.syl`: x86-64 instruction encoder.
+- `selfhost/native/elf.syl`: ELF executable writer (no linker).
+- `selfhost/native/isa.syl`: instruction set abstraction (`Instr` type).
+- `selfhost/native/regalloc.syl`: register allocator skeleton (Phase D).
+- `selfhost/native/elf_obj.syl`: static library reader (`ar` format, ELF `.o`).
+- `selfhost/native/ar.syl`: GNU `ar` archive symbol-table reader.
+- `selfhost/native/zagmod.syl`: `sylor.mod` manifest parser.
+- `selfhost/mlir.syl`: MLIR/GPU backend written entirely in Sylor (Python and Zig
   GPU middlemen deleted).
-- `selfhost/zir.zag`: lightweight MLIR-shaped in-memory IR; no LLVM.
-- Self-hosting fixpoint: `znc` compiles `znc.zag` to produce a byte-identical
+- `selfhost/zir.syl`: lightweight MLIR-shaped in-memory IR; no LLVM.
+- Self-hosting fixpoint: `znc` compiles `znc.syl` to produce a byte-identical
   copy of itself.
 
 ### Removed
@@ -565,9 +565,9 @@ The last state with the Zig bootstrap. The seed compiler.
 
 This tag marks the state immediately before the native-self-hosting transition.
 The full compiler is a ~10 500-line Zig program (`src/*.zig`) that emits C code,
-which `cc` then compiles. The self-hosted Zag stages were already developed
-(`selfhost/lex.zag`, `parse.zag`, `sema.zag`, `codegen.zag`, `zagc.zag`,
-`astjson.zag`, `mlir.zag`) and had reached fixpoint (the C-backend Zag compiler
+which `cc` then compiles. The self-hosted Sylor stages were already developed
+(`selfhost/lex.syl`, `parse.syl`, `sema.syl`, `codegen.syl`, `zagc.syl`,
+`astjson.syl`, `mlir.syl`) and had reached fixpoint (the C-backend Sylor compiler
 compiled itself and reproduced identical C output). The native backend existed in
 skeleton form but had not yet reached full parity.
 
@@ -576,22 +576,22 @@ skeleton form but had not yet reached full parity.
 ```
 Python (zagc.py, retired)
   → Zig bootstrap (src/*.zig)
-    → self-hosted C-backend (selfhost/*.zag → cc → binary)
-      → native backend (selfhost/native/*.zag, not yet fully self-hosting)
+    → self-hosted C-backend (selfhost/*.syl → cc → binary)
+      → native backend (selfhost/native/*.syl, not yet fully self-hosting)
 ```
 
 ### Notable features already present at v0.0
 
 - Effect / capability system: `@realtime`, `@noalloc`, `@pure`, `@total`
-  annotations checked by `selfhost/sema.zag`.
+  annotations checked by `selfhost/sema.syl`.
 - Generic functions and structs with type-argument inference.
 - Heterogeneous numeric type system: `posit32`, `posit16`, `posit8`, `quire`,
   `sat_i8`..`sat_u64`, `fixed_I_F`, `u3`..`u127`, `rns_N`, `u_any` bignum;
   `vsa_b<N>` vector-superaccumulator bitwidth types.
-- GPU / MLIR backend (NVIDIA, AMD, Vulkan) via `selfhost/mlir.zag`.
+- GPU / MLIR backend (NVIDIA, AMD, Vulkan) via `selfhost/mlir.syl`.
 - Structural interfaces, `interface` keyword, vtable synthesis.
 - Hot-reload (`--hot` flag), AI-native JSON (`--json`/`ast`/`deps`).
-- `zag.mod` lockfile (`init`, `version`, `--locked`).
+- `sylor.mod` lockfile (`init`, `version`, `--locked`).
 - 46/46 C-backend self-hosting tests passing; 28/28 semantic tests passing.
 
 ---
@@ -601,13 +601,13 @@ Python (zagc.py, retired)
 | Commit    | Date       | What happened                                                   |
 |-----------|------------|-----------------------------------------------------------------|
 | `d881ff6` | 2026-06-?? | Initial commit                                                  |
-| `192c4db` | 2026-06-?? | Add Zag PoC compiler: effect system, GPU/MLIR backend, numerics |
+| `192c4db` | 2026-06-?? | Add Sylor PoC compiler: effect system, GPU/MLIR backend, numerics |
 | `bc2410c` | 2026-06-?? | Comprehensive README; install / quick-start / how it works      |
-| `d0d4b34` | 2026-06-?? | Rewrite Zag compiler from Python (`zagc.py`) to Zig 0.14       |
+| `d0d4b34` | 2026-06-?? | Rewrite Sylor compiler from Python (`zagc.py`) to Zig 0.14       |
 | `2644278` | 2026-06-?? | Add `*T` pointer types + stdlib foundation for self-hosting     |
-| `1347b29` | 2026-06-?? | Self-hosted lexer (`lex.zag`) + enabling language features      |
-| `793085e` | 2026-06-?? | Self-hosted AST + recursive-descent parser (`ast.zag`, `parse.zag`) |
-| `5eba184` | 2026-06-?? | Self-hosted effect checker (`sema.zag`)                         |
-| `9bd4b8b` | 2026-06-?? | Self-hosted C backend (`codegen.zag`)                           |
-| `9cfce47` | 2026-06-?? | Self-hosted driver (`zagc.zag`) — Zag compiling Zag end-to-end  |
-| `928fac2` | 2026-06-?? | FIXPOINT — Zag C-backend compiler reproduces identical C output |
+| `1347b29` | 2026-06-?? | Self-hosted lexer (`lex.syl`) + enabling language features      |
+| `793085e` | 2026-06-?? | Self-hosted AST + recursive-descent parser (`ast.syl`, `parse.syl`) |
+| `5eba184` | 2026-06-?? | Self-hosted effect checker (`sema.syl`)                         |
+| `9bd4b8b` | 2026-06-?? | Self-hosted C backend (`codegen.syl`)                           |
+| `9cfce47` | 2026-06-?? | Self-hosted driver (`zagc.syl`) — Sylor compiling Sylor end-to-end  |
+| `928fac2` | 2026-06-?? | FIXPOINT — Sylor C-backend compiler reproduces identical C output |

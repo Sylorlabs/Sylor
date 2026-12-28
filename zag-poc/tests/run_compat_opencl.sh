@@ -28,7 +28,7 @@ ok() { echo "  ok  $1"; pass=$((pass + 1)); }
 xx() { echo "  XX  $1"; fail=$((fail + 1)); }
 
 # ── 1. SPIR-V binary emission for the fill kernel ───────────────────────────
-cat >"$tmp/fill.zag" <<'ZAG'
+cat >"$tmp/fill.syl" <<'ZAG'
 fn fillKernel(out: []i32, value: i32, count: i32) void @kernel {
     let i: i32 = @gpuBlockIdx(0) * @gpuBlockDim(0) + @gpuThreadIdx(0);
     if (i < count) { out[i] = value; }
@@ -36,7 +36,7 @@ fn fillKernel(out: []i32, value: i32, count: i32) void @kernel {
 fn main() void { print_i32(0); }
 ZAG
 
-if (cd "$tmp" && "$ZNC" fill.zag --target opencl-compat -o fill.spv >/dev/null 2>&1) && \
+if (cd "$tmp" && "$ZNC" fill.syl --target opencl-compat -o fill.spv >/dev/null 2>&1) && \
    [ -f "$tmp/fill.spv" ]; then
     ok "opencl-compat emits a SPIR-V binary for the fill kernel"
 else
@@ -60,8 +60,8 @@ if [ -f "$tmp/fill.spv" ]; then
 fi
 
 # ── 3. Deterministic emission ───────────────────────────────────────────────
-if (cd "$tmp" && "$ZNC" fill.zag --target opencl-compat -o fill-a.spv >/dev/null 2>&1) && \
-   (cd "$tmp" && "$ZNC" fill.zag --target opencl-compat -o fill-b.spv >/dev/null 2>&1) && \
+if (cd "$tmp" && "$ZNC" fill.syl --target opencl-compat -o fill-a.spv >/dev/null 2>&1) && \
+   (cd "$tmp" && "$ZNC" fill.syl --target opencl-compat -o fill-b.spv >/dev/null 2>&1) && \
    cmp -s "$tmp/fill-a.spv" "$tmp/fill-b.spv"; then
     ok "opencl-compat SPIR-V emission is deterministic"
 else
@@ -69,7 +69,7 @@ else
 fi
 
 # ── 4. OpenCL SPIR-V differs from Vulkan SPIR-V (separate encoders) ─────────
-if (cd "$tmp" && "$ZNC" fill.zag --target vulkan-compat -o fill-vk.spv >/dev/null 2>&1) && \
+if (cd "$tmp" && "$ZNC" fill.syl --target vulkan-compat -o fill-vk.spv >/dev/null 2>&1) && \
    [ -f "$tmp/fill.spv" ] && [ -f "$tmp/fill-vk.spv" ]; then
     if ! cmp -s "$tmp/fill.spv" "$tmp/fill-vk.spv"; then
         ok "opencl-compat and vulkan-compat produce different SPIR-V (separate encoders)"
@@ -93,14 +93,14 @@ else
 fi
 
 # ── 6. Reject unsupported kernel forms ─────────────────────────────────────
-cat >"$tmp/bad.zag" <<'ZAG'
+cat >"$tmp/bad.syl" <<'ZAG'
 fn unsafeKernel(out: *i32, value: i32) void @kernel {
     while (value > 0) { out[0] = value; }
 }
 fn main() void { print_i32(0); }
 ZAG
 rm -f "$tmp/bad.spv"
-if ! (cd "$tmp" && "$ZNC" bad.zag --target opencl-compat -o bad.spv >/dev/null 2>&1) && \
+if ! (cd "$tmp" && "$ZNC" bad.syl --target opencl-compat -o bad.spv >/dev/null 2>&1) && \
    [ ! -e "$tmp/bad.spv" ]; then
     ok "opencl-compat rejects unsafe pointers, loops, and unsupported kernel forms"
 else
@@ -109,7 +109,7 @@ fi
 
 # ── 7. Default output extension is .spv ─────────────────────────────────────
 rm -f "$tmp/fill.spv"
-if (cd "$tmp" && "$ZNC" fill.zag --target opencl-compat >/dev/null 2>&1) && \
+if (cd "$tmp" && "$ZNC" fill.syl --target opencl-compat >/dev/null 2>&1) && \
    [ -f "$tmp/fill.spv" ]; then
     ok "opencl-compat default output extension is .spv"
 else
@@ -129,22 +129,22 @@ else
 fi
 
 # ── 9. OpenCL C source fallback emission ────────────────────────────────────
-if "$ZNC" "$PWD/tests/opencl_c_emit.zag" --no-analyze --no-zagd -o "$tmp/opencl_c_emit" >/dev/null 2>&1 &&
-   "$tmp/opencl_c_emit" "$tmp/fill.zag" "$tmp/fill.cl" >/dev/null 2>&1 &&
+if "$ZNC" "$PWD/tests/opencl_c_emit.syl" --no-analyze --no-zagd -o "$tmp/opencl_c_emit" >/dev/null 2>&1 &&
+   "$tmp/opencl_c_emit" "$tmp/fill.syl" "$tmp/fill.cl" >/dev/null 2>&1 &&
    [ -f "$tmp/fill.cl" ] && grep -q '^__kernel void fillKernel' "$tmp/fill.cl" &&
    grep -q 'get_global_id(0)' "$tmp/fill.cl"; then
-    ok "pure-Zag OpenCL C emitter emits a bounded fallback kernel"
+    ok "pure-Sylor OpenCL C emitter emits a bounded fallback kernel"
 else
-    xx "pure-Zag OpenCL C emitter failed to emit the fallback kernel"
+    xx "pure-Sylor OpenCL C emitter failed to emit the fallback kernel"
 fi
 
 if [ -x "$tmp/opencl_c_emit" ] &&
-   "$tmp/opencl_c_emit" "$tmp/fill.zag" "$tmp/fill-c-a.cl" >/dev/null 2>&1 &&
-   "$tmp/opencl_c_emit" "$tmp/fill.zag" "$tmp/fill-c-b.cl" >/dev/null 2>&1 &&
+   "$tmp/opencl_c_emit" "$tmp/fill.syl" "$tmp/fill-c-a.cl" >/dev/null 2>&1 &&
+   "$tmp/opencl_c_emit" "$tmp/fill.syl" "$tmp/fill-c-b.cl" >/dev/null 2>&1 &&
    cmp -s "$tmp/fill-c-a.cl" "$tmp/fill-c-b.cl"; then
-    ok "pure-Zag OpenCL C source emission is deterministic"
+    ok "pure-Sylor OpenCL C source emission is deterministic"
 else
-    xx "pure-Zag OpenCL C source emission is not deterministic"
+    xx "pure-Sylor OpenCL C source emission is not deterministic"
 fi
 
 echo "════ compat-opencl pass=$pass fail=$fail ════"

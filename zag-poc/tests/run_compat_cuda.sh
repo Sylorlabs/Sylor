@@ -22,7 +22,7 @@ ok() { echo "  ok  $1"; pass=$((pass + 1)); }
 xx() { echo "  XX  $1"; fail=$((fail + 1)); }
 
 # ── 1. PTX source emission for the fill kernel ──────────────────────────────
-cat >"$tmp/fill.zag" <<'ZAG'
+cat >"$tmp/fill.syl" <<'ZAG'
 fn fillKernel(out: []i32, value: i32, count: i32) void @kernel {
     let i: i32 = @gpuBlockIdx(0) * @gpuBlockDim(0) + @gpuThreadIdx(0);
     if (i < count) { out[i] = value; }
@@ -30,7 +30,7 @@ fn fillKernel(out: []i32, value: i32, count: i32) void @kernel {
 fn main() void { print_i32(0); }
 ZAG
 
-if (cd "$tmp" && "$ZNC" fill.zag --target cuda-compat -o fill.ptx >/dev/null 2>&1) && \
+if (cd "$tmp" && "$ZNC" fill.syl --target cuda-compat -o fill.ptx >/dev/null 2>&1) && \
    [ -f "$tmp/fill.ptx" ]; then
     ok "cuda-compat emits PTX source for the fill kernel"
 else
@@ -77,8 +77,8 @@ if [ -f "$tmp/fill.ptx" ]; then
 fi
 
 # ── 3. Deterministic emission ───────────────────────────────────────────────
-if (cd "$tmp" && "$ZNC" fill.zag --target cuda-compat -o fill-a.ptx >/dev/null 2>&1) && \
-   (cd "$tmp" && "$ZNC" fill.zag --target cuda-compat -o fill-b.ptx >/dev/null 2>&1) && \
+if (cd "$tmp" && "$ZNC" fill.syl --target cuda-compat -o fill-a.ptx >/dev/null 2>&1) && \
+   (cd "$tmp" && "$ZNC" fill.syl --target cuda-compat -o fill-b.ptx >/dev/null 2>&1) && \
    cmp -s "$tmp/fill-a.ptx" "$tmp/fill-b.ptx"; then
     ok "cuda-compat PTX emission is deterministic"
 else
@@ -86,14 +86,14 @@ else
 fi
 
 # ── 4. Reject unsupported kernel forms ─────────────────────────────────────
-cat >"$tmp/bad.zag" <<'ZAG'
+cat >"$tmp/bad.syl" <<'ZAG'
 fn unsafeKernel(out: *i32, value: i32) void @kernel {
     while (value > 0) { out[0] = value; }
 }
 fn main() void { print_i32(0); }
 ZAG
 rm -f "$tmp/bad.ptx"
-if ! (cd "$tmp" && "$ZNC" bad.zag --target cuda-compat -o bad.ptx >/dev/null 2>&1) && \
+if ! (cd "$tmp" && "$ZNC" bad.syl --target cuda-compat -o bad.ptx >/dev/null 2>&1) && \
    [ ! -e "$tmp/bad.ptx" ]; then
     ok "cuda-compat rejects unsafe pointers, loops, and unsupported kernel forms"
 else
@@ -102,7 +102,7 @@ fi
 
 # ── 5. Default output extension is .ptx ─────────────────────────────────────
 rm -f "$tmp/fill.ptx"
-if (cd "$tmp" && "$ZNC" fill.zag --target cuda-compat >/dev/null 2>&1) && \
+if (cd "$tmp" && "$ZNC" fill.syl --target cuda-compat >/dev/null 2>&1) && \
    [ -f "$tmp/fill.ptx" ]; then
     ok "cuda-compat default output extension is .ptx"
 else

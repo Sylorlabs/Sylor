@@ -6,7 +6,7 @@
 set -eu
 
 root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
-source_file="$root/selfhost/native/znc.zag"
+source_file="$root/selfhost/native/znc.syl"
 requested_limit_bytes=${ZAG_SELFHOST_MEMORY_MAX_BYTES:-17179869184}
 requested_budget_kib=${ZAG_SELFHOST_MEMORY_BUDGET_KIB:-14680064}
 swap_limit_bytes=${ZAG_SELFHOST_SWAP_MAX_BYTES:-0}

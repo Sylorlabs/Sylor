@@ -53,7 +53,7 @@ run_plugin_host() {
     test ! -s "$tmp/$label.err"
 }
 
-"$compiler" "$fixture/main.zag" --dynamic --needed libdl.so.2 \
+"$compiler" "$fixture/main.syl" --dynamic --needed libdl.so.2 \
     --no-zagd --no-analyze --no-foreground-cache -o "$app" \
     >"$tmp/build.out" 2>&1
 test -x "$app"
@@ -86,7 +86,7 @@ test ! -s "$tmp/args.out"
 pass=$((pass + 1))
 
 rm -f "$tmp/no-dynamic" "$tmp/no-needed"
-if "$compiler" "$fixture/main.zag" --needed libdl.so.2 \
+if "$compiler" "$fixture/main.syl" --needed libdl.so.2 \
     --no-zagd --no-analyze --no-foreground-cache -o "$tmp/no-dynamic" \
     >"$tmp/no-dynamic.log" 2>&1; then
     echo 'dynamic plugin host compiled without --dynamic' >&2
@@ -96,7 +96,7 @@ grep -q 'requires explicit --dynamic mode' "$tmp/no-dynamic.log"
 test ! -e "$tmp/no-dynamic"
 pass=$((pass + 1))
 
-if "$compiler" "$fixture/main.zag" --dynamic \
+if "$compiler" "$fixture/main.syl" --dynamic \
     --no-zagd --no-analyze --no-foreground-cache -o "$tmp/no-needed" \
     >"$tmp/no-needed.log" 2>&1; then
     echo 'dynamic plugin host compiled without an explicit SONAME' >&2
@@ -106,7 +106,7 @@ grep -q 'dynamic requires at least one --needed SONAME' "$tmp/no-needed.log"
 test ! -e "$tmp/no-needed"
 pass=$((pass + 1))
 
-(cd /tmp && "$compiler" "$fixture/main.zag" --dynamic \
+(cd /tmp && "$compiler" "$fixture/main.syl" --dynamic \
     --needed libdl.so.2 --no-zagd --no-analyze --no-foreground-cache \
     -o "$app_repro") >"$tmp/repro.log" 2>&1
 assert_plugin_host_elf "$app_repro"

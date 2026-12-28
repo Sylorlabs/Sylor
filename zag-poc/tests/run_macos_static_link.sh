@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Production macOS ARM64 static-input linker qualification. Apple clang/libtool
-# create independent object/archive fixtures; Zag owns parsing, selection,
+# create independent object/archive fixtures; Sylor owns parsing, selection,
 # relocation, dylib/executable linking, signing, and dynamic-symbol resolution.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -24,7 +24,7 @@ trap cleanup EXIT
 trap 'exit 130' HUP INT TERM
 
 mkdir -p "$work/project" "$work/obj" "$work/lib" "$work/out"
-printf 'name = "static-link"\nversion = "0"\nedition = "2027"\n' >"$work/project/zag.mod"
+printf 'name = "static-link"\nversion = "0"\nedition = "2027"\n' >"$work/project/sylor.mod"
 
 build() {
     zag_run_bounded 240 "$compiler" "$@" --target macos-arm64 \
@@ -39,13 +39,13 @@ cat >"$work/static-add.c" <<'C'
 int64_t static_add(int64_t value) { return value + 30; }
 C
 cc_obj "$work/static-add.c" "$work/obj/static-add.o"
-cat >"$work/project/static-add.zag" <<'ZAG'
+cat >"$work/project/static-add.syl" <<'ZAG'
 extern fn static_add(value: i64) i64 @cabi;
 pub fn zag_static_add(value: i64) i64 @cabi_export {
     unsafe { return static_add(value); }
 }
 ZAG
-cat >"$work/project/static-app.zag" <<'ZAG'
+cat >"$work/project/static-app.syl" <<'ZAG'
 extern fn static_add(value: i64) i64 @cabi;
 fn main() i32 {
     unsafe { if (static_add(12) == 42) { return 0; } }
@@ -71,9 +71,9 @@ xcrun clang -arch arm64 -Wall -Wextra -Werror "$work/add-loader.c" -o "$work/add
 # deterministic request. Keep an explicit install name so output filenames do
 # not intentionally perturb Mach-O load-command bytes.
 common=(--emit-dylib --install-name @rpath/libstatic-cli.dylib)
-build "$work/obj/static-add.o" "$work/project/static-add.zag" "${common[@]}" -o "$work/out/positional.dylib"
-build "$work/project/static-add.zag" --static-input "$work/obj/static-add.o" "${common[@]}" -o "$work/out/option.dylib"
-build "$work/project/static-add.zag" --static-input="$work/obj/static-add.o" "${common[@]}" -o "$work/out/equal.dylib"
+build "$work/obj/static-add.o" "$work/project/static-add.syl" "${common[@]}" -o "$work/out/positional.dylib"
+build "$work/project/static-add.syl" --static-input "$work/obj/static-add.o" "${common[@]}" -o "$work/out/option.dylib"
+build "$work/project/static-add.syl" --static-input="$work/obj/static-add.o" "${common[@]}" -o "$work/out/equal.dylib"
 cmp "$work/out/positional.dylib" "$work/out/option.dylib"
 cmp "$work/out/option.dylib" "$work/out/equal.dylib"
 file -b "$work/out/option.dylib" | grep -q 'Mach-O 64-bit dynamically linked shared library arm64'
@@ -81,14 +81,14 @@ codesign --verify --deep --strict "$work/out/option.dylib"
 zag_run_bounded 30 "$work/add-loader" "$work/out/option.dylib"
 
 # Explicit static input also composes with the native custom executable path.
-build "$work/project/static-app.zag" "$work/obj/static-add.o" --dynamic -o "$work/out/static-app"
+build "$work/project/static-app.syl" "$work/obj/static-add.o" --dynamic -o "$work/out/static-app"
 zag_assert_native_executable "$work/out/static-app"
 zag_run_bounded 30 "$work/out/static-app"
 
 # A selected static leaf symlink follows the same bounded regular-file policy
 # as an explicitly selected dylib input.
 ln -s static-add.o "$work/obj/static-add-link.o"
-build "$work/project/static-add.zag" "$work/obj/static-add-link.o" "${common[@]}" -o "$work/out/symlink.dylib"
+build "$work/project/static-add.syl" "$work/obj/static-add-link.o" "${common[@]}" -o "$work/out/symlink.dylib"
 zag_run_bounded 30 "$work/add-loader" "$work/out/symlink.dylib"
 
 # Apple-Clang globals/string literals exercise load/store PAGEOFF12 in addition
@@ -101,7 +101,7 @@ const char *c_literal(void) { return "static-data-ok"; }
 int64_t *c_pointer(void) { return &c_global; }
 C
 cc_obj "$work/static-data.c" "$work/obj/static-data.o"
-cat >"$work/project/static-data.zag" <<'ZAG'
+cat >"$work/project/static-data.syl" <<'ZAG'
 extern fn c_value() i64 @cabi;
 extern fn c_literal() *u8 @cabi;
 extern fn c_pointer() *i64 @cabi;
@@ -127,17 +127,17 @@ int main(int argc, char **argv) {
 }
 C
 xcrun clang -arch arm64 -Wall -Wextra -Werror "$work/data-loader.c" -o "$work/data-loader"
-build "$work/project/static-data.zag" "$work/obj/static-data.o" --emit-dylib -o "$work/out/static-data.dylib"
+build "$work/project/static-data.syl" "$work/obj/static-data.o" --emit-dylib -o "$work/out/static-data.dylib"
 zag_run_bounded 30 "$work/data-loader" "$work/out/static-data.dylib"
 
-# Absolute data pointers are rebased by the final Zag-owned Mach-O image.
+# Absolute data pointers are rebased by the final Sylor-owned Mach-O image.
 cat >"$work/static-pointer.c" <<'C'
 #include <stdint.h>
 static int64_t local_add(int64_t value) { return value + 30; }
 int64_t (*c_function_pointer)(int64_t) = local_add;
 C
 cc_obj "$work/static-pointer.c" "$work/obj/static-pointer.o"
-cat >"$work/project/dummy.zag" <<'ZAG'
+cat >"$work/project/dummy.syl" <<'ZAG'
 pub fn zag_static_dummy() i64 @cabi_export { return 42; }
 ZAG
 cat >"$work/pointer-loader.c" <<'C'
@@ -155,7 +155,7 @@ int main(int argc, char **argv) {
 }
 C
 xcrun clang -arch arm64 -Wall -Wextra -Werror "$work/pointer-loader.c" -o "$work/pointer-loader"
-build "$work/project/dummy.zag" "$work/obj/static-pointer.o" --emit-dylib -o "$work/out/static-pointer.dylib"
+build "$work/project/dummy.syl" "$work/obj/static-pointer.o" --emit-dylib -o "$work/out/static-pointer.dylib"
 zag_run_bounded 30 "$work/pointer-loader" "$work/out/static-pointer.dylib"
 
 # Demand-driven archive extraction: unused members stay out, and extraction
@@ -171,7 +171,7 @@ C
 cc_obj "$work/wanted.c" "$work/obj/wanted.o"
 cc_obj "$work/unused.c" "$work/obj/unused.o"
 xcrun libtool -static -o "$work/lib/libselect.a" "$work/obj/wanted.o" "$work/obj/unused.o"
-cat >"$work/project/archive.zag" <<'ZAG'
+cat >"$work/project/archive.syl" <<'ZAG'
 extern fn wanted(value: i64) i64 @cabi;
 pub fn zag_archive_answer(value: i64) i64 @cabi_export { unsafe { return wanted(value); } }
 ZAG
@@ -189,7 +189,7 @@ int main(int argc, char **argv) {
 }
 C
 xcrun clang -arch arm64 -Wall -Wextra -Werror "$work/archive-loader.c" -o "$work/archive-loader"
-build "$work/project/archive.zag" "$work/lib/libselect.a" --emit-dylib -o "$work/out/archive.dylib"
+build "$work/project/archive.syl" "$work/lib/libselect.a" --emit-dylib -o "$work/out/archive.dylib"
 zag_run_bounded 30 "$work/archive-loader" "$work/out/archive.dylib"
 
 cat >"$work/stage1.c" <<'C'
@@ -204,7 +204,7 @@ C
 cc_obj "$work/stage1.c" "$work/obj/stage1.o"
 cc_obj "$work/stage2.c" "$work/obj/stage2.o"
 xcrun libtool -static -o "$work/lib/libtransitive.a" "$work/obj/stage1.o" "$work/obj/stage2.o" "$work/obj/unused.o"
-cat >"$work/project/transitive.zag" <<'ZAG'
+cat >"$work/project/transitive.syl" <<'ZAG'
 extern fn first_stage(value: i64) i64 @cabi;
 pub fn zag_archive_transitive(value: i64) i64 @cabi_export { unsafe { return first_stage(value); } }
 ZAG
@@ -220,7 +220,7 @@ int main(int argc, char **argv) {
 }
 C
 xcrun clang -arch arm64 -Wall -Wextra -Werror "$work/transitive-loader.c" -o "$work/transitive-loader"
-build "$work/project/transitive.zag" "$work/lib/libtransitive.a" --emit-dylib -o "$work/out/transitive.dylib"
+build "$work/project/transitive.syl" "$work/lib/libtransitive.a" --emit-dylib -o "$work/out/transitive.dylib"
 zag_run_bounded 30 "$work/transitive-loader" "$work/out/transitive.dylib"
 
 # A selected archive member may still need dyld. Its unresolved getpid import
@@ -232,7 +232,7 @@ int64_t archive_pid(void) { return (int64_t)getpid(); }
 C
 cc_obj "$work/archive-dynamic.c" "$work/obj/archive-dynamic.o"
 xcrun libtool -static -o "$work/lib/libdynamic.a" "$work/obj/archive-dynamic.o"
-cat >"$work/project/archive-dynamic.zag" <<'ZAG'
+cat >"$work/project/archive-dynamic.syl" <<'ZAG'
 extern fn archive_pid() i64 @cabi;
 pub fn zag_archive_pid() i64 @cabi_export { unsafe { return archive_pid(); } }
 ZAG
@@ -249,7 +249,7 @@ int main(int argc, char **argv) {
 }
 C
 xcrun clang -arch arm64 -Wall -Wextra -Werror "$work/dynamic-loader.c" -o "$work/dynamic-loader"
-build "$work/project/archive-dynamic.zag" "$work/lib/libdynamic.a" --emit-dylib -o "$work/out/archive-dynamic.dylib"
+build "$work/project/archive-dynamic.syl" "$work/lib/libdynamic.a" --emit-dylib -o "$work/out/archive-dynamic.dylib"
 zag_run_bounded 30 "$work/dynamic-loader" "$work/out/archive-dynamic.dylib"
 
 # Resolution follows the native static-link hierarchy: regular strong > COMMON
@@ -287,7 +287,7 @@ int main(int argc, char **argv) {
 }
 C
 xcrun clang -arch arm64 -Wall -Wextra -Werror "$work/common-loader.c" -o "$work/common-loader"
-build "$work/project/dummy.zag" "$work/obj/common-small.o" "$work/obj/common-large.o" \
+build "$work/project/dummy.syl" "$work/obj/common-small.o" "$work/obj/common-large.o" \
     "$work/obj/weak.o" "$work/obj/strong.o" --emit-dylib -o "$work/out/common-weak.dylib"
 zag_run_bounded 30 "$work/common-loader" "$work/out/common-weak.dylib"
 
@@ -312,11 +312,11 @@ int main(int argc, char **argv) {
 }
 C
 xcrun clang -arch arm64 -Wall -Wextra -Werror "$work/common-archive-loader.c" -o "$work/common-archive-loader"
-build "$work/project/dummy.zag" "$work/obj/common-ref.o" "$work/lib/libcommon.a" \
+build "$work/project/dummy.syl" "$work/obj/common-ref.o" "$work/lib/libcommon.a" \
     --emit-dylib -o "$work/out/common-archive.dylib"
 zag_run_bounded 30 "$work/common-archive-loader" "$work/out/common-archive.dylib"
 xcrun libtool -static -o "$work/lib/libweak.a" "$work/obj/weak.o"
-cat >"$work/project/weak-demand.zag" <<'ZAG'
+cat >"$work/project/weak-demand.syl" <<'ZAG'
 extern fn weak_answer() i64 @cabi;
 pub fn zag_weak_demand() i64 @cabi_export { unsafe { return weak_answer(); } }
 ZAG
@@ -359,7 +359,7 @@ int64_t optional_value(void) { return 42; }
 C
 cc_obj "$work/weak-import.c" "$work/obj/weak-import.o"
 cc_obj "$work/optional-value.c" "$work/obj/optional-value.o"
-cat >"$work/project/weak-import.zag" <<'ZAG'
+cat >"$work/project/weak-import.syl" <<'ZAG'
 extern fn weak_import_call() i64 @cabi;
 pub fn zag_weak_import_call() i64 @cabi_export { unsafe { return weak_import_call(); } }
 ZAG
@@ -377,7 +377,7 @@ int main(int argc, char **argv) {
 }
 C
 xcrun clang -arch arm64 -Wall -Wextra -Werror "$work/weak-import-loader.c" -o "$work/weak-import-loader"
-build "$work/project/weak-import.zag" "$work/obj/weak-import.o" "$work/obj/optional-value.o" \
+build "$work/project/weak-import.syl" "$work/obj/weak-import.o" "$work/obj/optional-value.o" \
     --emit-dylib -o "$work/out/weak-import-resolved.dylib"
 zag_run_bounded 30 "$work/weak-import-loader" "$work/out/weak-import-resolved.dylib"
 cat >"$work/weak-import-missing-loader.c" <<'C'
@@ -394,7 +394,7 @@ int main(int argc, char **argv) {
 }
 C
 xcrun clang -arch arm64 -Wall -Wextra -Werror "$work/weak-import-missing-loader.c" -o "$work/weak-import-missing-loader"
-build "$work/project/weak-import.zag" "$work/obj/weak-import.o" --emit-dylib -o "$work/out/weak-import-missing.dylib"
+build "$work/project/weak-import.syl" "$work/obj/weak-import.o" --emit-dylib -o "$work/out/weak-import-missing.dylib"
 zag_run_bounded 30 "$work/weak-import-missing-loader" "$work/out/weak-import-missing.dylib"
 nm -m "$work/out/weak-import-missing.dylib" | grep -q '(undefined) weak external _optional_value (dynamically looked up)'
 
@@ -424,26 +424,26 @@ int main(int argc, char **argv) {
 }
 C
 xcrun clang -arch arm64 -Wall -Wextra -Werror "$work/tlvp-loader.c" -o "$work/tlvp-loader"
-build "$work/project/dummy.zag" "$work/obj/tlvp.o" --emit-dylib \
+build "$work/project/dummy.syl" "$work/obj/tlvp.o" --emit-dylib \
     -L "$work/lib" -l tlvp-provider --rpath "$work/lib" -o "$work/out/tlvp.dylib"
 zag_run_bounded 30 "$work/tlvp-loader" "$work/out/tlvp.dylib"
 
-reject weak-archive "$work/project/weak-demand.zag" "$work/lib/libweak.a" --emit-dylib
+reject weak-archive "$work/project/weak-demand.syl" "$work/lib/libweak.a" --emit-dylib
 cat >"$work/duplicate.c" <<'C'
 #include <stdint.h>
 int64_t weak_answer(void) { return 99; }
 C
 cc_obj "$work/duplicate.c" "$work/obj/duplicate.o"
-reject duplicate-strong "$work/project/dummy.zag" "$work/obj/strong.o" "$work/obj/duplicate.o" --emit-dylib
+reject duplicate-strong "$work/project/dummy.syl" "$work/obj/strong.o" "$work/obj/duplicate.o" --emit-dylib
 
 printf 'not a Mach-O object\n' >"$work/obj/malformed.o"
 printf '!<arch>\ntruncated' >"$work/lib/malformed.a"
-reject malformed-object "$work/project/dummy.zag" "$work/obj/malformed.o" --emit-dylib
-reject malformed-archive "$work/project/dummy.zag" "$work/lib/malformed.a" --emit-dylib
-reject missing-static-input "$work/project/dummy.zag" --emit-dylib --static-input
-reject invalid-static-suffix "$work/project/dummy.zag" --emit-dylib --static-input "$work/static-add.c"
-reject no-linked-mode "$work/project/static-add.zag" "$work/obj/static-add.o"
-reject object-output-conflict "$work/project/static-add.zag" "$work/obj/static-add.o" --emit-obj
+reject malformed-object "$work/project/dummy.syl" "$work/obj/malformed.o" --emit-dylib
+reject malformed-archive "$work/project/dummy.syl" "$work/lib/malformed.a" --emit-dylib
+reject missing-static-input "$work/project/dummy.syl" --emit-dylib --static-input
+reject invalid-static-suffix "$work/project/dummy.syl" --emit-dylib --static-input "$work/static-add.c"
+reject no-linked-mode "$work/project/static-add.syl" "$work/obj/static-add.o"
+reject object-output-conflict "$work/project/static-add.syl" "$work/obj/static-add.o" --emit-obj
 
 # PIC access to an unresolved external data object produces the standard
 # GOT_LOAD_PAGE21/PAGEOFF12 pair. The static merger keeps that import unresolved
@@ -460,7 +460,7 @@ int64_t external_slot = 42;
 C
 xcrun clang -arch arm64 -Wall -Wextra -Werror -dynamiclib "$work/got-provider.c" \
     -Wl,-install_name,@rpath/libgot-provider.dylib -o "$work/lib/libgot-provider.dylib"
-cat >"$work/project/got.zag" <<'ZAG'
+cat >"$work/project/got.syl" <<'ZAG'
 extern fn got_reader() i64 @cabi;
 pub fn zag_got_reader() i64 @cabi_export { unsafe { return got_reader(); } }
 ZAG
@@ -478,7 +478,7 @@ int main(int argc, char **argv) {
 }
 C
 xcrun clang -arch arm64 -Wall -Wextra -Werror "$work/got-loader.c" -o "$work/got-loader"
-build "$work/project/got.zag" "$work/obj/got.o" --emit-dylib \
+build "$work/project/got.syl" "$work/obj/got.o" --emit-dylib \
     -L "$work/lib" -l got-provider --rpath "$work/lib" -o "$work/out/got.dylib"
 zag_run_bounded 30 "$work/got-loader" "$work/out/got.dylib"
 
@@ -486,7 +486,7 @@ zag_run_bounded 30 "$work/got-loader" "$work/out/got.dylib"
 # the final writer allocates a local GOT slot containing a rebased pointer to
 # the retained definition rather than changing the two-instruction load shape.
 cc_obj "$work/got-provider.c" "$work/obj/got-provider.o"
-build "$work/project/got.zag" "$work/obj/got.o" "$work/obj/got-provider.o" \
+build "$work/project/got.syl" "$work/obj/got.o" "$work/obj/got-provider.o" \
     --emit-dylib -o "$work/out/got-static.dylib"
 zag_run_bounded 30 "$work/got-loader" "$work/out/got-static.dylib"
 
@@ -517,10 +517,10 @@ int main(int argc, char **argv) {
 }
 C
 xcrun clang -arch arm64 -Wall -Wextra -Werror "$work/pointer-got-loader.c" -o "$work/pointer-got-loader"
-build "$work/project/dummy.zag" "$work/obj/pointer-got.o" --emit-dylib \
+build "$work/project/dummy.syl" "$work/obj/pointer-got.o" --emit-dylib \
     -L "$work/lib" -l got-provider --rpath "$work/lib" -o "$work/out/pointer-got-import.dylib"
 zag_run_bounded 30 "$work/pointer-got-loader" "$work/out/pointer-got-import.dylib"
-build "$work/project/dummy.zag" "$work/obj/pointer-got.o" "$work/obj/got-provider.o" \
+build "$work/project/dummy.syl" "$work/obj/pointer-got.o" "$work/obj/got-provider.o" \
     --emit-dylib -o "$work/out/pointer-got-local.dylib"
 zag_run_bounded 30 "$work/pointer-got-loader" "$work/out/pointer-got-local.dylib"
 
@@ -550,10 +550,10 @@ int main(int argc, char **argv) {
 }
 C
 xcrun clang -arch arm64 -Wall -Wextra -Werror "$work/pointer-got64-loader.c" -o "$work/pointer-got64-loader"
-build "$work/project/dummy.zag" "$work/obj/pointer-got64.o" --emit-dylib \
+build "$work/project/dummy.syl" "$work/obj/pointer-got64.o" --emit-dylib \
     -L "$work/lib" -l got-provider --rpath "$work/lib" -o "$work/out/pointer-got64-import.dylib"
 zag_run_bounded 30 "$work/pointer-got64-loader" "$work/out/pointer-got64-import.dylib"
-build "$work/project/dummy.zag" "$work/obj/pointer-got64.o" "$work/obj/got-provider.o" \
+build "$work/project/dummy.syl" "$work/obj/pointer-got64.o" "$work/obj/got-provider.o" \
     --emit-dylib -o "$work/out/pointer-got64-local.dylib"
 zag_run_bounded 30 "$work/pointer-got64-loader" "$work/out/pointer-got64-local.dylib"
 
@@ -602,7 +602,7 @@ int main(int argc, char **argv) {
 }
 C
 xcrun clang -arch arm64 -Wall -Wextra -Werror "$work/subtractor-loader.c" -o "$work/subtractor-loader"
-build "$work/project/dummy.zag" "$work/obj/subtractor.o" "$work/obj/left-marker.o" \
+build "$work/project/dummy.syl" "$work/obj/subtractor.o" "$work/obj/left-marker.o" \
     "$work/obj/right-marker.o" --emit-dylib -o "$work/out/subtractor.dylib"
 zag_run_bounded 30 "$work/subtractor-loader" "$work/out/subtractor.dylib"
 
@@ -656,7 +656,7 @@ int main(int argc, char **argv) {
 }
 C
 xcrun clang -arch arm64 -Wall -Wextra -Werror "$work/cross-subtractor-loader.c" -o "$work/cross-subtractor-loader"
-build "$work/project/dummy.zag" "$work/obj/cross-subtractor.o" \
+build "$work/project/dummy.syl" "$work/obj/cross-subtractor.o" \
     "$work/obj/left-marker.o" "$work/obj/text-marker.o" --emit-dylib -o "$work/out/cross-subtractor.dylib"
 zag_run_bounded 30 "$work/cross-subtractor-loader" "$work/out/cross-subtractor.dylib"
 
@@ -684,7 +684,7 @@ int main(int argc, char **argv) {
 }
 C
 xcrun clang -arch arm64 -Wall -Wextra -Werror "$work/hidden-loader.c" -o "$work/hidden-loader"
-build "$work/project/dummy.zag" "$work/obj/hidden.o" --emit-dylib -o "$work/out/hidden.dylib"
+build "$work/project/dummy.syl" "$work/obj/hidden.o" --emit-dylib -o "$work/out/hidden.dylib"
 zag_run_bounded 30 "$work/hidden-loader" "$work/out/hidden.dylib"
 
 printf 'macOS static link: PASS production CLI, direct objects, executable/static dylib, deterministic forms, symlink input, PAGEOFF12 globals/strings, data rebases, selective/transitive archives, libSystem composition, resolved/unresolved weak imports, imported/local GOT loads, imported TLVP, both POINTER_TO_GOT forms, same/cross-section SUBTRACTOR, private-external visibility, COMMON/weak resolution, and %s negative cases\n' "$rejections"

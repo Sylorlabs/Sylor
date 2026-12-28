@@ -26,7 +26,7 @@ skip_reason() {
         test-dynamic-abi)            echo "Linux dynamic linking; needs libc.so.6/libm.so.6" ;;
         test-linux-drm)              echo "needs a live /dev/dri AMDGPU render node" ;;
         # A Linux kernel-module gate. Its source-level ELF writer harness
-        # (selfhost/native/driver_elf_source_test.zag) lowers for x86-64 but not
+        # (selfhost/native/driver_elf_source_test.syl) lowers for x86-64 but not
         # for macos-arm64: acodegen rejects an address-of an identifier it cannot
         # resolve. That is a real AArch64 backend gap, not a host limitation, but
         # it is unrelated to the default-target lowering this sweep exercises.

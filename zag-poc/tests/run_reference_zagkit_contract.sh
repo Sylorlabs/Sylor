@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Native reference application: a frozen copy of the small compiler/runtime
-# contract Zagkit consumes.  This does not import or certify Zagkit GUI code.
+# contract Kintsura consumes.  This does not import or certify Kintsura GUI code.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 . tests/portable.sh
@@ -9,7 +9,7 @@ root=$(pwd)
 znc_bin=${ZNC:-./znc}
 case "$znc_bin" in /*) ;; *) znc_bin="$root/${znc_bin#./}" ;; esac
 
-source_file="$root/tests/reference_apps/zagkit_contract/main.zag"
+source_file="$root/tests/reference_apps/zagkit_contract/main.syl"
 fixture_dir="$root/tests/reference_apps/zagkit_contract"
 provenance="$fixture_dir/provenance.tsv"
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/zag-reference-zagkit.XXXXXX")
@@ -33,14 +33,14 @@ awk -F '\t' 'NF != 2 || $1 == "" || $2 == "" || seen[$1]++ { exit 1 }' \
 test "$(provenance_value schema_version)" = 1
 test "$(provenance_value contract_id)" = zagkit-platform-capabilities-v1
 test "$(provenance_value upstream_repository)" = \
-    https://github.com/Sylorlabs/zagkit
+    https://github.com/Sylorlabs/kintsura
 test "$(provenance_value upstream_contract_path)" = \
     src/platform/capabilities.zag
 test "$(provenance_value upstream_test_path)" = \
     tests/platform_capabilities_contract.zag
-test "$(provenance_value fixture_contract_path)" = platform_capabilities_v1.zag
-test "$(provenance_value fixture_test_path)" = main.zag
-test "$(zag_sha256_file "$fixture_dir/platform_capabilities_v1.zag")" = \
+test "$(provenance_value fixture_contract_path)" = platform_capabilities_v1.syl
+test "$(provenance_value fixture_test_path)" = main.syl
+test "$(zag_sha256_file "$fixture_dir/platform_capabilities_v1.syl")" = \
     "$(provenance_value fixture_contract_sha256)"
 test "$(zag_sha256_file "$source_file")" = \
     "$(provenance_value fixture_test_sha256)"
@@ -62,7 +62,7 @@ run_contract() {
     local artifact=$1
     local label=$2
     "$artifact" >"$tmp/$label.out" 2>"$tmp/$label.err"
-    printf '%s\n' 'Zagkit capability contract: pass=5 fail=0 schema=1' | \
+    printf '%s\n' 'Kintsura capability contract: pass=5 fail=0 schema=1' | \
         cmp -s - "$tmp/$label.out"
     test ! -s "$tmp/$label.err"
 }
@@ -90,5 +90,5 @@ run_contract "$relocated" relocated
 pass=$((pass + 1))
 
 test "$pass" -eq "$expected_pass"
-printf 'Zagkit capability contract reference app: pass=%d fail=0 provenance=checked\n' \
+printf 'Kintsura capability contract reference app: pass=%d fail=0 provenance=checked\n' \
     "$pass"

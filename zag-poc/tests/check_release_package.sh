@@ -57,7 +57,7 @@ release_require_executable() {
 
 release_required_files=(
     Makefile
-    zag.mod
+    sylor.mod
     LICENSE
     README.md
     BOOTSTRAP.md
@@ -68,20 +68,20 @@ release_required_files=(
     RELEASES.md
     VERSIONING.md
     znc.sha256
-    examples/numeric.zag
+    examples/numeric.syl
     examples/zagd.conf
     programs/GAPS.md
-    programs/arena.zag
-    programs/csv_parser.zag
-    programs/hash_map.zag
-    programs/json_parser.zag
-    programs/sort_bench.zag
-    programs/state_machine.zag
-    selfhost/native/znc.zag
-    selfhost/zagd_daemon.zag
-    selfhost/zagd_macos_daemon.zag
-    selfhost/lsp/zag-lsp.zag
-    std/checksum.zag
+    programs/arena.syl
+    programs/csv_parser.syl
+    programs/hash_map.syl
+    programs/json_parser.syl
+    programs/sort_bench.syl
+    programs/state_machine.syl
+    selfhost/native/znc.syl
+    selfhost/zagd_daemon.syl
+    selfhost/zagd_macos_daemon.syl
+    selfhost/lsp/zag-lsp.syl
+    std/checksum.syl
     tests/portable.sh
     tests/check_release_package.sh
     tests/run_zagscript_install_layout.sh
@@ -91,7 +91,7 @@ release_required_files=(
     editors/vscode/LICENSE
     editors/vscode/package.json
     editors/vscode/package-lock.json
-    zag-lang.vsix
+    sylor-lang.vsix
 )
 for release_required_file in "${release_required_files[@]}"; do
     release_require_file "$release_required_file"
@@ -116,20 +116,20 @@ for release_required_executable in "${release_required_executables[@]}"; do
 done
 
 manifest_version=""
-if [ -f "$package_root/zag.mod" ]; then
+if [ -f "$package_root/sylor.mod" ]; then
     manifest_version=$(sed -n \
         's/^[[:space:]]*version[[:space:]]*=[[:space:]]*"\([^"]*\)"[[:space:]]*$/\1/p' \
-        "$package_root/zag.mod" | sed -n '1p')
+        "$package_root/sylor.mod" | sed -n '1p')
 fi
 if [ "$manifest_version" != "$release_version" ]; then
-    echo "release package: zag.mod version '$manifest_version' does not match '$release_version'" >&2
+    echo "release package: sylor.mod version '$manifest_version' does not match '$release_version'" >&2
     release_package_fail=1
 fi
 
 forbidden_artifact=$(find "$package_root" \( \
-    -name '*.zag.c' -o \
+    -name '*.syl.c' -o \
     -name '*.out' -o \
-    -name '*.zag.zir.c' -o \
+    -name '*.syl.zir.c' -o \
     -name '*.o' -o \
     -name '*.a' -o \
     -name '*.a.o' -o \
@@ -142,7 +142,7 @@ if [ -n "$forbidden_artifact" ]; then
     echo "release package: forbidden generated artifact: $forbidden_artifact" >&2
     release_package_fail=1
 fi
-for retired_compiler_path in zagc selfhost/zagc selfhost/zagc.zag selfhost/codegen.zag; do
+for retired_compiler_path in zagc selfhost/zagc selfhost/zagc.syl selfhost/codegen.syl; do
     if [ -e "$package_root/$retired_compiler_path" ]; then
         echo "release package: retired compiler artifact: $retired_compiler_path" >&2
         release_package_fail=1
@@ -179,7 +179,7 @@ if [ -e "$package_root/editors/vscode/out" ]; then
     echo "release package: stale editor build output must not be archived" >&2
     release_package_fail=1
 fi
-if [ -e "$package_root/editors/vscode/zag-lang.vsix" ]; then
+if [ -e "$package_root/editors/vscode/sylor-lang.vsix" ]; then
     echo "release package: stale nested VSIX must not be archived" >&2
     release_package_fail=1
 fi
@@ -221,10 +221,10 @@ if [ "$package_compiler_checksum_records" -ne 1 ] ||
 fi
 
 if ! command -v unzip >/dev/null 2>&1 ||
-   ! unzip -tq "$package_root/zag-lang.vsix" >/dev/null ||
-   ! unzip -p "$package_root/zag-lang.vsix" extension/out/extension.js |
+   ! unzip -tq "$package_root/sylor-lang.vsix" >/dev/null ||
+   ! unzip -p "$package_root/sylor-lang.vsix" extension/out/extension.js |
        awk 'index($0, "vscode-languageclient") { found=1 } END { exit !found }' ||
-   ! unzip -p "$package_root/zag-lang.vsix" extension/out/extension.js |
+   ! unzip -p "$package_root/sylor-lang.vsix" extension/out/extension.js |
        awk 'index($0, "zag-lsp") { found=1 } END { exit !found }'; then
     echo "release package: VSIX is corrupt or missing its bundled client/server default" >&2
     exit 1
@@ -282,11 +282,11 @@ case "$release_platform" in
 esac
 # Keep even advisory semantic publication outside the package. The compiler's
 # --no-foreground-cache option disables machine reuse, not those records.
-cp "$package_root/examples/numeric.zag" "$release_validation_tmp/numeric.zag"
-cp "$package_root/zag.mod" "$release_validation_tmp/zag.mod"
+cp "$package_root/examples/numeric.syl" "$release_validation_tmp/numeric.syl"
+cp "$package_root/sylor.mod" "$release_validation_tmp/sylor.mod"
 (
     cd "$release_validation_tmp"
-    "$package_root/znc" numeric.zag ${release_smoke_target_args[@]+"${release_smoke_target_args[@]}"} \
+    "$package_root/znc" numeric.syl ${release_smoke_target_args[@]+"${release_smoke_target_args[@]}"} \
         --no-zagd --no-analyze --no-foreground-cache -o "$release_validation_tmp/numeric"
 )
 if ! zag_assert_native_executable "$release_validation_tmp/numeric"; then

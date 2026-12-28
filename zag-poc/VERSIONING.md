@@ -1,8 +1,8 @@
-# Zag Versioning Policy
+# Sylor Versioning Policy
 
 ## Version Scheme
 
-Zag uses **CalVer**: `YYYY.MM.PATCH`
+Sylor uses **CalVer**: `YYYY.MM.PATCH`
 
 ```
 2026.06.0
@@ -11,7 +11,7 @@ year  |  patch within the month (0-based)
       month
 ```
 
-**Rationale.** Zag's v1 language core is frozen while the implementation is
+**Rationale.** Sylor's v1 language core is frozen while the implementation is
 still evolving rapidly. Tying releases to the calendar makes the temporal distance
 between two releases immediately legible without consulting a changelog. SemVer's
 MAJOR signal is replaced by the **edition** mechanism (see below). Within a
@@ -28,7 +28,7 @@ promise.
 
 ### 1. Language Tier (syntax + semantics)
 
-The grammar of Zag source code and the meaning of every syntactic construct,
+The grammar of Sylor source code and the meaning of every syntactic construct,
 including effects (`@realtime`, `@noalloc`, `@pure`, `@total`), operator
 contracts, structural interfaces, and module imports.
 
@@ -41,7 +41,7 @@ will continue to compile forever under a compiler that supports that edition.
 
 ### 2. ABI Tier (struct layout, calling convention, ELF symbol names)
 
-The binary interface between separately compiled Zag translation units and the
+The binary interface between separately compiled Sylor translation units and the
 host OS: struct field layout, the calling convention used for function calls, and
 the mangled names of exported ELF symbols.
 
@@ -74,7 +74,7 @@ New functions may be added to existing modules in any release.
 
 ## Editions
 
-The `edition` field in `zag.mod` pins the language version a source tree was
+The `edition` field in `sylor.mod` pins the language version a source tree was
 written against:
 
 ```
@@ -89,7 +89,7 @@ makes a breaking language change, it introduces a new edition string (e.g.,
 `"2027"`). Code without an edition field defaults to the oldest supported
 edition.
 
-The compiler itself is declared with `edition = "2026"` in its own `zag.mod`.
+The compiler itself is declared with `edition = "2026"` in its own `sylor.mod`.
 
 ## Deprecation Policy
 

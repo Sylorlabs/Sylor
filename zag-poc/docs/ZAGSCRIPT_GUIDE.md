@@ -1,10 +1,10 @@
-# Zag Script guide
+# Sylor Script guide
 
-Zag Script is Zag's built-in low-friction profile. It provides concise safe
+Sylor Script is Sylor's built-in low-friction profile. It provides concise safe
 defaults for short programs and experiments while preserving a direct path into
-explicit native Zag through inspection and hardening. “Safe defaults” here
+explicit native Sylor through inspection and hardening. “Safe defaults” here
 means bounded, documented, and fail-closed behavior at the implemented Script
-boundary. It does not mean that Zag has a complete ownership or borrowing
+boundary. It does not mean that Sylor has a complete ownership or borrowing
 system; the exact gaps are listed below and in `ZAGSCRIPT_SEMANTICS.md`.
 
 ## Current implementation status
@@ -23,14 +23,14 @@ and the reserved portable exact `unexpand` contract (currently unavailable),
 plus `check --strict`. Both activation forms
 are supported:
 
-- `script;` in an ordinary `.zag` file;
-- `znc script program.zag`; or
-- the optional `.zs` suffix.
+- `script;` in an ordinary `.syl` file;
+- `znc script program.syl`; or
+- the optional `.syls` suffix.
 
 `znc harden` remains a compatibility alias for explicit expansion during the
 current edition cycle and is deliberately conservative. For a root body with
 no propagated `try`, it renders the already-bound AST into a reviewable
-strict-Zag candidate with explicit memory/capability policy constants, context
+strict-Sylor candidate with explicit memory/capability policy constants, context
 init/shutdown, and a status boundary. Compiler-bound Script conveniences are
 materialized with explicit standard-library imports and an explicit context
 parameter; unsupported cases remain structured diagnostics rather than guessed
@@ -41,9 +41,9 @@ publication. Use provenance-backed `promote` for human-owned expanded source. Se
 `ZAGSCRIPT_HARDENING.md` for the exact supported boundary.
 
 All three select the same `ModuleProfile.script`, parser, AST, semantic
-analysis, runtime, and native backend. `.zs` is a convenience, not a second
+analysis, runtime, and native backend. `.syls` is a convenience, not a second
 language or a claim that arbitrary Python files are source-compatible. The
-current `.zs` frontend preserves compact bytes and bounded line-oriented
+current `.syls` frontend preserves compact bytes and bounded line-oriented
 origin records through Script normalization; it is not yet a full
 token/trivia/layout CST shared with the regular lexer. Normalized output has
 generated-range coverage back to the available compact origins. Parser nodes
@@ -80,7 +80,7 @@ is capped at 64 entries and excludes imported strict-library implementation
 details.
 
 ```sh
-./znc examples/script_hello.zag -o /tmp/script_hello
+./znc examples/script_hello.syl -o /tmp/script_hello
 /tmp/script_hello
 ```
 
@@ -91,7 +91,7 @@ of the supported path.
 
 ### Structured async and cancellation
 
-Zag Script `async` creates an affine task handle and `await` consumes that
+Sylor Script `async` creates an affine task handle and `await` consumes that
 handle while joining the worker. If the owning scope exits without an `await`,
 the compiler requests cooperative cancellation and joins the task before the
 scope completes. A worker observes that request with `cancelled()`.
@@ -99,7 +99,7 @@ scope completes. A worker observes that request with `cancelled()`.
 Task handles cannot be copied, returned, or passed through unrelated calls.
 Async task declarations inside repeating loop scopes currently fail closed
 until per-iteration cleanup is implemented. Raw `@threadSpawn` remains an
-unsafe Zag primitive and does not participate in Zag Script structured
+unsafe Sylor primitive and does not participate in Sylor Script structured
 cancellation. `tests/run_zagscript_async.sh` is the executable authority for
 the supported surface, including explicit join, automatic cancellation and
 join, raw-thread separation, and the rejected escape/copy/double-await shapes.
@@ -109,37 +109,37 @@ join, raw-thread separation, and the rejected escape/copy/double-await shapes.
 The profile declaration and command form reach the same compilation path:
 
 ```sh
-./znc script app.zag
-./znc script app.zag --run
-./znc script app.zag -o app
-./znc app.zag -o app --run
+./znc script app.syl
+./znc script app.syl --run
+./znc script app.syl -o app
+./znc app.syl -o app --run
 ```
 
 A source containing `script;` activates Script lowering in the direct build
 form. Inspection and promotion commands never require the daemon:
 
 ```sh
-./znc explain app.zag
-./znc explain app.zag --format text
-./znc explain app.zag --format json
-./znc harden app.zag
-./znc harden app.zag --format json
-./znc harden app.zag --output app.hardened.zag
-./znc view app.zag --level simple
-./znc view app.zag --level explained
-./znc view app.zag --level explicit
-./znc view app.zag --level native
-./znc expand app.zag --to explicit --output app.derived.zag
-./znc promote app.zag --to explicit --output app.promoted.zag \
-    --test-command 'test -s app.promoted.zag'
-./znc unexpand app.promoted.zag --output app.restored.zag
-./znc check app.zag
-./znc check app.zag --strict
+./znc explain app.syl
+./znc explain app.syl --format text
+./znc explain app.syl --format json
+./znc harden app.syl
+./znc harden app.syl --format json
+./znc harden app.syl --output app.hardened.syl
+./znc view app.syl --level simple
+./znc view app.syl --level explained
+./znc view app.syl --level explicit
+./znc view app.syl --level native
+./znc expand app.syl --to explicit --output app.derived.syl
+./znc promote app.syl --to explicit --output app.promoted.syl \
+    --test-command 'test -s app.promoted.syl'
+./znc unexpand app.promoted.syl --output app.restored.syl
+./znc check app.syl
+./znc check app.syl --strict
 ```
 
 `view` and output-less `expand` do not modify source. `promote` is the path for
 human-owned expanded source: it checks the explicit candidate, requires a
-caller-selected parity command, and publishes a portable `.zsledger` sidecar.
+caller-selected parity command, and publishes a portable `.sylsledger` sidecar.
 Both human-owned paths are create-only. A failure after parity starts publishes
 no ledger and leaves the output in place as ownership-uncertain, because the
 parity command may have replaced its inode and a path-only rollback could delete
@@ -174,7 +174,7 @@ operations as typed authority.
 
 The only foreground semantic transform currently exposed is an explicit,
 bounded opt-in: `--foreground-transform const-i32-add-v1`. It requires regular
-unsanitized Linux x86-64 Zag, binds the source context and arithmetic policy,
+unsanitized Linux x86-64 Sylor, binds the source context and arithmetic policy,
 and refuses to emit an artifact when the checked rule does not match. The
 default build and every daemon path remain raw/no-transform; this narrow opt-in
 does not make the general certificate or differential-validation capability
@@ -227,14 +227,14 @@ print("Hello")
 print(name)
 ```
 
-In `.zs`, a first assignment declares a statically typed local, indentation
+In `.syls`, a first assignment declares a statically typed local, indentation
 forms blocks, and line-ending semicolons are optional. `print` includes a
-newline. The same profile can be written in canonical Zag:
+newline. The same profile can be written in canonical Sylor:
 
 ```zag
 script;
 
-println("Hello from Zag Script");
+println("Hello from Sylor Script");
 return 0;
 ```
 
@@ -245,13 +245,13 @@ The implemented indentation surface includes assignment and reassignment,
 `pass`, `True`, `False`, `None`, `not`, homogeneous list literals,
 `.append`, indexing, `len`, `print`, and bounded `input`. Function parameters
 without annotations currently default to `i64`; annotations may use `int`,
-`float`, `str`, and `bool`. This is a deliberately typed Zag surface, not
+`float`, `str`, and `bool`. This is a deliberately typed Sylor surface, not
 Python emulation. Classes, decorators, generators, comprehensions, arbitrary
 Python modules, and dynamic mixed-type containers are not accepted.
 
 The compact surface also accepts `and`/`or`, assignment without
 mandatory surrounding spaces, `+=`, `-=`, `*=`, `/=`, `%=`, and inline `#`
-comments. These spellings normalize deterministically to ordinary Zag
+comments. These spellings normalize deterministically to ordinary Sylor
 operators and statements before entering the shared parser; they do not add
 Python runtime semantics or a dynamic identity model. `is` and `is not` are
 rejected; use `==` or `!=` for the supported types’ value equality.
@@ -271,7 +271,7 @@ println(files_checked);
 
 ## First programs
 
-Zag Script is ordinary Zag with the low-friction profile selected by `script;`.
+Sylor Script is ordinary Sylor with the low-friction profile selected by `script;`.
 For a first program, use values, `if`, `while`, functions, and the small
 prelude. You do not need `main`, allocator arguments, effects, or type
 annotations unless a program benefits from making one explicit.
@@ -289,7 +289,7 @@ println(item_at(numbers, 0));
 root conveniences for typed lists. They lower to the ordinary explicit
 `script_list_append(&list, value)`, `script_list_len(list)`, and
 `script_list_get(list, index)` APIs. They do not introduce dynamic values or
-change strict Zag. If `append`, `length`, or `item_at` is declared by the user,
+change strict Sylor. If `append`, `length`, or `item_at` is declared by the user,
 the user declaration wins.
 
 The beginner rule is simple: values have a kind, functions do work, `if`
@@ -302,7 +302,7 @@ The intentionally small implemented prelude is `print`, `println`, `say`,
 `input`, `env`, `read_file`, `write_file`, `args_len`, `arg`, `args`,
 `path_join`, `path_basename`, `path_dirname`, `path_extension`,
 `string_concat`, `script_alloc`, `script_alloc_used`, `process_run_timeout`,
-`string_builder`, and `list`. The ordinary strict-Zag mappings are
+`string_builder`, and `list`. The ordinary strict-Sylor mappings are
 `_zag_print`, `_zag_println` (`say` uses `_zag_println`),
 `_zag_script_env_get`, `_zag_read_file`, `_zag_write_file`, `_zag_argc`,
 `_zag_arg`, `script_args`, the `script_path_*` helpers, `_zag_str_concat`, and
@@ -338,8 +338,8 @@ failure retains its charged Script allocation until generated shutdown.
 - Put it before executable root statements.
 - Do not also declare `main`.
 - Only the selected root's executable statements run.
-- A `.zag` suffix alone does not activate the profile; `.zs` does.
-- A source file without `script;` keeps regular Zag semantics.
+- A `.syl` suffix alone does not activate the profile; `.syls` does.
+- A source file without `script;` keeps regular Sylor semantics.
 
 `args()` materializes a typed `ScriptList[[]u8]`; its backing array is charged
 to the Script allocator while argument string bytes remain immutable process
@@ -347,7 +347,7 @@ storage. `path_join`, `path_basename`, `path_dirname`, and `path_extension` are
 lexical path helpers. `path_join` allocates from the bounded Script context; the
 other helpers return input slices and never access the filesystem.
 
-Root Zag Script code can use the checked `script_json_*` facade without an
+Root Sylor Script code can use the checked `script_json_*` facade without an
 explicit import. The compiler adds only the documented facade declarations and
 preserves user-defined or explicitly imported declarations with the same names.
 Ordinary `std:json` remains available when direct ownership control is wanted.
@@ -356,7 +356,7 @@ memory budget are resolved by foreground compilation; command-line
 `--script-allocator`, `--cpu`, `--device`, and `--layout` choices win. This is
 configuration of supported choices, not arbitrary allocator/capability
 synthesis. Use
-ordinary explicit Zag APIs where available; the compiler does not pretend those
+ordinary explicit Sylor APIs where available; the compiler does not pretend those
 APIs are script defaults.
 
 Two native Script allocator policies are currently supported:
@@ -374,7 +374,7 @@ Two native Script allocator policies are currently supported:
 For example:
 
 ```sh
-./znc script app.zag --script-allocator script_bounded_heap --run
+./znc script app.syl --script-allocator script_bounded_heap --run
 ```
 
 or in `.zagd.conf`:
@@ -403,7 +403,7 @@ generic x86-64 baseline (including its aliases) or `native`; runtime-dispatch
 metadata is not yet part of this Script policy.
 
 `process_run_timeout(command, timeout_ms, max_output)` is the root-only Script
-name for the ordinary strict-Zag `std:process.process_run_bounded` declaration.
+name for the ordinary strict-Sylor `std:process.process_run_bounded` declaration.
 It invokes `/bin/sh -c`, captures stdout, uses a monotonic deadline, caps output
 at 1 MiB, kills the complete child process group on timeout/overflow, and reaps
 the shell. Its typed `ProcessResult` reports `status`, `state`, and `output`
@@ -415,15 +415,15 @@ before being exposed. The output capacity is
 reserved up front, making its maximum charged cost deterministic. The result
 handle is 32 bytes under `script_process_arena`; `script_bounded_heap` charges
 48 bytes because its tracked native block includes the same 16-byte ownership
-header as other heap-policy allocations. Strict Zag's ordinary
+header as other heap-policy allocations. Strict Sylor's ordinary
 `process_run_bounded` retains its allocator behavior.
 
 `string_builder(capacity)` creates a fixed-capacity `ScriptStringBuilder` from
 the bounded Script allocator. `string_builder_append`, `string_builder_len`,
-`string_builder_failed`, and `string_builder_output` are ordinary Zag
+`string_builder_failed`, and `string_builder_output` are ordinary Sylor
 declarations. Appends never grow or reallocate the buffer: successful total copy
 work equals the number of appended bytes, overflow leaves existing contents and
-length unchanged, and marks the builder failed. Strict Zag imports
+length unchanged, and marks the builder failed. Strict Sylor imports
 `std:script_string_builder` and calls `string_builder_from_buffer` with explicitly
 allocated storage. It is not a dynamic value system.
 
@@ -434,10 +434,10 @@ geometrically through the bounded Script allocator, so successful append
 sequences copy linear total data. Superseded Script buffers remain until
 shutdown and count toward `script_alloc_used()` under the selected policy.
 
-Root-level `make[T]` is intentionally rejected in Zag Script because its storage
+Root-level `make[T]` is intentionally rejected in Sylor Script because its storage
 does not pass through `ScriptContext` and therefore cannot satisfy the configured
 memory limit. Use `list`, `string_builder`, `script_alloc`, or write an explicit
-strict-Zag function with its own allocator policy. Ordinary Zag and imported
+strict-Sylor function with its own allocator policy. Ordinary Sylor and imported
 strict libraries retain their existing allocator semantics; their allocation is
 not charged to `script_alloc_used()` and must be bounded by their explicit API
 contract. This separation prevents Script defaults from silently changing a
@@ -470,15 +470,15 @@ infer or validate a character encoding or require uniform row widths. Call `csv_
 `csv_encode_result_free` for owned results.
 
 The JSON and CSV modules expose ownership contracts on their document/table,
-view, encoder, and release APIs. ZagScript therefore uses the same explicit
-ownership boundary as strict Zag: parsing returns an owned aggregate, read and
+view, encoder, and release APIs. SylorScript therefore uses the same explicit
+ownership boundary as strict Sylor: parsing returns an owned aggregate, read and
 encode operations borrow it, returned field/key slices retain the aggregate's
 lifetime, and the matching `*_free` call consumes it. These ordinary codec
 allocations are released explicitly rather than being charged to the hidden
 Script context; context-accounted JSON encoding remains available through the
 `script_json_*_context` facade when that accounting is required.
 
-Zag Script can import both modules and inspect their typed aggregate results:
+Sylor Script can import both modules and inspect their typed aggregate results:
 
 ```zag
 @import("std:json") as json
@@ -493,23 +493,23 @@ Document and ordinary encoded-result cleanup stays explicit and consuming.
 
 ## Explicit context-backed formatting and JSON strings
 
-The internal `selfhost/std/script_format.zag` module provides the checked
-string, boolean, and signed-integer conversions used by Zag Script
+The internal `selfhost/std/script_format.syl` module provides the checked
+string, boolean, and signed-integer conversions used by Sylor Script
 interpolation. Interpolated expressions are evaluated once in source order and
 the bounded result is allocated through the Script context. Unsupported scalar
 types fail during checking instead of acquiring a dynamic stringification rule.
 
-The internal `selfhost/std/script_json.zag` module provides
+The internal `selfhost/std/script_json.syl` module provides
 `script_json_stringify_string_bounded(context, value, max_bytes)` and a wrapper
 using the ordinary JSON output limit. It validates UTF-8, escapes a single JSON
 string, and allocates its exact output through the context. Inspect the returned
 `JsonEncodeResult.ok`. The bound includes quotes and escapes; allocator overhead
 is charged separately by the context policy. This scalar helper is separate
-from the document encoder exposed by `script_json_document.zag` and the root
+from the document encoder exposed by `script_json_document.syl` and the root
 facade.
 
 The root Script JSON conveniences insert the hidden context only for their
-documented unqualified facade calls. Explicit imports and strict Zag calls keep
+documented unqualified facade calls. Explicit imports and strict Sylor calls keep
 their explicit ownership and context contracts. Context-backed returned bytes
 live until context shutdown.
 
@@ -532,7 +532,7 @@ concatenation, returned file data, bounded-process storage, and compiler-owned
 bounded heap also charges its 16-byte ownership header per allocation. Ordinary
 `make`, native allocator size-class slack, the bounded file-reader path bridge,
 and `new` inside imported strict functions remain outside it. `read_file`
-never stages whole-file contents outside the Script allocator. Normal Zag
+never stages whole-file contents outside the Script allocator. Normal Sylor
 effects and runtime behavior remain authoritative.
 
 Native allocation diagnostics and telemetry cover the implemented allocator

@@ -64,7 +64,7 @@ require docs/MACOS_NATIVE_PARITY.md "mkdir (Linux 83 to Darwin 136)"
 require docs/MACOS_NATIVE_PARITY.md 'zag-znc-macos-arm64-cross-<commit>'
 require docs/MACOS_NATIVE_PARITY.md 'zag-znc-macos-arm64-verified-<commit>'
 require docs/SUPPORT.md 'tools/bootstrap-macos-seed.sh'
-require docs/SUPPORT.md 'ready-to-install `zag-lang.vsix`'
+require docs/SUPPORT.md 'ready-to-install `sylor-lang.vsix`'
 require INSTALL.md 'znc-macos-arm64.sha256'
 require docs/SUPPORT.md "package registry"
 require docs/SUPPORT.md "destructors and RAII | unavailable"

@@ -12,9 +12,9 @@ tmp=$(mktemp -d /tmp/zag-channel-cancel.XXXXXX)
 trap 'rm -rf "$tmp"' EXIT
 project="$tmp/project"
 mkdir -p "$project"
-printf '%s\n' 'name = "channel-cancel"' 'version = "0"' 'edition = "2027"' >"$project/zag.mod"
-cp "$root/tests/channel_i64_cancel.zag" "$project/main.zag"
-(cd "$project" && "$compiler" main.zag --safety=checked --analyze-strict \
+printf '%s\n' 'name = "channel-cancel"' 'version = "0"' 'edition = "2027"' >"$project/sylor.mod"
+cp "$root/tests/channel_i64_cancel.syl" "$project/main.syl"
+(cd "$project" && "$compiler" main.syl --safety=checked --analyze-strict \
     --no-zagd --no-foreground-cache -o "$tmp/app") >"$tmp/build.log" 2>&1
 test -x "$tmp/app"
 file "$tmp/app" | grep -q 'ELF 64-bit LSB executable, x86-64'

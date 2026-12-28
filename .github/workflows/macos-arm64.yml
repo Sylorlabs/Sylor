@@ -12,7 +12,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Verify pure-Zag source tree
+      - name: Verify pure-Sylor source tree
         run: bash tests/check_pure_zag_tree.sh
 
       - name: Build current Linux compiler from seed
@@ -21,16 +21,16 @@ jobs:
           test -x "$seed" || seed=./znc
           file -b "$seed" | grep -Eq '^ELF 64-bit.*x86-64.*statically linked'
           chmod +x "$seed"
-          "$seed" selfhost/native/znc.zag --no-zagd --no-analyze --no-foreground-cache -o /tmp/znc-current
+          "$seed" selfhost/native/znc.syl --no-zagd --no-analyze --no-foreground-cache -o /tmp/znc-current
 
       - name: Verify Mach-O signing SHA-256
         run: |
-          /tmp/znc-current selfhost/native/macho_arm64_test.zag --no-zagd -o /tmp/macho_arm64_test
+          /tmp/znc-current selfhost/native/macho_arm64_test.syl --no-zagd -o /tmp/macho_arm64_test
           /tmp/macho_arm64_test
 
       - name: Cross-compile signed compiler for macOS arm64
         run: |
-          /tmp/znc-current selfhost/native/znc.zag --target macos-arm64 --no-zagd --no-analyze --no-foreground-cache -o znc-macos-arm64
+          /tmp/znc-current selfhost/native/znc.syl --target macos-arm64 --no-zagd --no-analyze --no-foreground-cache -o znc-macos-arm64
           kind="$(file -b znc-macos-arm64)"
           printf 'cross-target artifact: %s\n' "$kind"
           case "$kind" in
@@ -91,19 +91,19 @@ jobs:
         run: |
           npm ci
           npm run package
-          first=$(shasum -a 256 zag-lang.vsix | awk '{ print $1 }')
+          first=$(shasum -a 256 sylor-lang.vsix | awk '{ print $1 }')
           npm run package
-          test "$first" = "$(shasum -a 256 zag-lang.vsix | awk '{ print $1 }')"
+          test "$first" = "$(shasum -a 256 sylor-lang.vsix | awk '{ print $1 }')"
 
       - name: Validate the actual native archive and installation
         run: |
           verified_dir="$RUNNER_TEMP/zag-macos-arm64-verified"
-          "$verified_dir/znc-macos-arm64" selfhost/zagd_macos_daemon.zag \
+          "$verified_dir/znc-macos-arm64" selfhost/zagd_macos_daemon.syl \
             --target macos-arm64 --no-zagd --no-analyze --no-foreground-cache \
             -o "$verified_dir/zagd-macos-arm64"
           ZNC="$verified_dir/znc-macos-arm64" \
           ZAGD="$verified_dir/zagd-macos-arm64" \
-          ZAG_VSIX="$GITHUB_WORKSPACE/editors/vscode/zag-lang.vsix" \
+          ZAG_VSIX="$GITHUB_WORKSPACE/editors/vscode/sylor-lang.vsix" \
             bash tests/run_release_package_roundtrip.sh
 
       - uses: actions/upload-artifact@v4

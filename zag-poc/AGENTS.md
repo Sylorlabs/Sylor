@@ -1,4 +1,4 @@
-# Zag Compiler — Agent Working Rules
+# Sylor Compiler — Agent Working Rules
 
 ## Platform Support
 
@@ -30,11 +30,11 @@ register, or an ELF wrapper whose entry maps to the ELF header, also produces
 ARM64 is supported for the exact static, object, dynamic, safety, qemu-user,
 and native-CI rows below. This is not a claim that every x86-64 v2 feature has
 ARM64 parity. The ARM64 codegen
-(`acodegen.zag`) translates x86-64 syscall numbers to ARM64 asm-generic
+(`acodegen.syl`) translates x86-64 syscall numbers to ARM64 asm-generic
 syscall numbers at compile time via `ac_emit_syscall_xlate`. This is a
 compare-and-remap sequence emitted before each `svc #0` instruction.
 
-**Syscall translation**: Zag source code uses x86-64 syscall numbers
+**Syscall translation**: Sylor source code uses x86-64 syscall numbers
 everywhere. The ARM64 backend translates them to asm-generic numbers:
 - 33 simple number remaps (e.g., read 0→63, write 1→64, exit 60→93)
 - 7 arg-rearrangement cases where x86-64 syscalls don't exist on ARM64:
@@ -47,7 +47,7 @@ everywhere. The ARM64 backend translates them to asm-generic numbers:
   - `unlink` → `unlinkat(AT_FDCWD, ..., 0)` (87→35)
 - Unknown syscall numbers pass through unchanged (return -ENOSYS on ARM64)
 
-**ELF entry point**: `AHDRS2 = 232` in `elf_arm64.zag` (64-byte ELF header
+**ELF entry point**: `AHDRS2 = 232` in `elf_arm64.syl` (64-byte ELF header
 + 3×56-byte program headers). Was incorrectly 176 (2 program headers)
 which caused the entry point to land inside the program header table.
 
@@ -56,17 +56,17 @@ which caused the entry point to land inside the program header table.
 kernels with 4K/16K/64K pages. The BSS has no file content (`p_filesz=0`).
 
 **Output modes** (edition-2027 only for object/dynamic):
-- **Static** (default): `znc --target arm64 source.zag -o out` — produces
+- **Static** (default): `znc --target arm64 source.syl -o out` — produces
   a static ELF64 executable via `write_elf_arm64_data`.
-- **Object**: `znc --target arm64 --emit-obj source.zag -o out.o` — produces
+- **Object**: `znc --target arm64 --emit-obj source.syl -o out.o` — produces
   ET_REL with `.text`, `.rela.text`, `.symtab`, `.strtab`, `.shstrtab`.
   Requires `@cabi_export` pub fns and `@cabi` externs. Relocations use
   `R_AARCH64_CALL26 = 283` (BL instruction, addend=0). Emitted by
-  `write_elf_arm64_object_reloc` in `elf_arm64.zag`.
-- **Dynamic**: `znc --target arm64 --dynamic --needed libNAME.so.N source.zag`
+  `write_elf_arm64_object_reloc` in `elf_arm64.syl`.
+- **Dynamic**: `znc --target arm64 --dynamic --needed libNAME.so.N source.syl`
   — produces a dynamic executable with PT_INTERP (`/lib/ld-linux-aarch64.so.1`),
   GOT at `0x9000000`, and `R_AARCH64_GLOB_DAT = 1025` relocations. Emitted
-  by `write_elf_dynamic_arm64` in `elf_dynamic_arm64.zag`.
+  by `write_elf_dynamic_arm64` in `elf_dynamic_arm64.syl`.
 
 **Safety checks** (`--safety=checked` / `--sanitize=memory`):
 - `ac_emit_checked_raw_access` emits null, alignment, use-after-free, and
@@ -90,7 +90,7 @@ directories with `O_RDONLY` (without `O_DIRECTORY`) works under QEMU and
 on real hardware.
 
 ### i686 Linux (limited milestone)
-The i386 backend (`i386_codegen.zag`) is a limited milestone target.
+The i386 backend (`i386_codegen.syl`) is a limited milestone target.
 Supports `--emit-obj` and `--emit-static` (archive) output.
 
 ## Bootstrap
@@ -110,9 +110,9 @@ The `.zag-cache/` directory is flat — no nested subdirectories within
 the cache and stops the daemon. Cache versioning uses `.cache-version`
 files to detect stale caches.
 
-## Bloat + Agent-Bug Lints (analyze.zag)
+## Bloat + Agent-Bug Lints (analyze.syl)
 
-The analyzer (`selfhost/analyze.zag`) includes two lint families beyond the
+The analyzer (`selfhost/analyze.syl`) includes two lint families beyond the
 existing leak (L0xxx) and efficiency (E0xxx) checks:
 
 ### B0xxx — Bloat Lints
@@ -166,8 +166,8 @@ Common mistakes that lead to incorrect runtime behavior.
 
 ### Test Gate
 Run `bash tests/run_native_lint.sh` to verify all lints fire correctly.
-Example files: `examples/lint_bloat.zag`, `examples/lint_agent.zag`,
-`examples/lint_suppression.zag`.
+Example files: `examples/lint_bloat.syl`, `examples/lint_agent.syl`,
+`examples/lint_suppression.syl`.
 
 ## Edition-2027 v2 @cabi
 
@@ -180,18 +180,18 @@ The `@cabi` / `@cabi_export` annotations gate the v2 C ABI contract.
 
 ## Vector Pipeline
 
-Five layers, each owning exactly one decision. `selfhost/vector_contract.zag`
+Five layers, each owning exactly one decision. `selfhost/vector_contract.syl`
 is the shared vocabulary every one of them imports — the `vector<ELEM,LANES>`
 spelling, the op-name set, the width-class ladder, and the target lane
 ceilings. Never re-derive a type spelling or a lane count in a layer; that is
 how the verifier and the producer drift apart.
 
 ```
-vector IR      selfhost/zir_vector.zag      `vector.*` ops, 11-class verifier, DCE, printer
-vectorizer     selfhost/vectorize.zag       loop + IV + alias analysis, main loop + epilogue
-CPU width      selfhost/native/vecwidth.zag logical lanes -> target width, splitting, fail-closed
-vector regalloc selfhost/native/vregalloc.zag backward liveness, linear scan, never spills
-encoders       native/x86.zag (VEX+EVEX) / native/aarch64.zag (NEON)
+vector IR      selfhost/zir_vector.syl      `vector.*` ops, 11-class verifier, DCE, printer
+vectorizer     selfhost/vectorize.syl       loop + IV + alias analysis, main loop + epilogue
+CPU width      selfhost/native/vecwidth.syl logical lanes -> target width, splitting, fail-closed
+vector regalloc selfhost/native/vregalloc.syl backward liveness, linear scan, never spills
+encoders       native/x86.syl (VEX+EVEX) / native/aarch64.syl (NEON)
 ```
 
 **Lane count is logical, not physical.** The IR never says 256-bit, YMM, or ZMM.
@@ -258,27 +258,27 @@ the first speedup number was 6% instead of 150% was that nothing vectorized.
 
 ## Key Files
 
-- `selfhost/vector_contract.zag` — the shared vector vocabulary: types, op set,
+- `selfhost/vector_contract.syl` — the shared vector vocabulary: types, op set,
   width ladder, lane ceilings, cost model
-- `selfhost/zir_vector.zag` — target-independent vector IR: constructors,
+- `selfhost/zir_vector.syl` — target-independent vector IR: constructors,
   verifier, DCE, MLIR printer, stats
-- `selfhost/vectorize.zag` — loop/induction-variable/alias analysis and the
+- `selfhost/vectorize.syl` — loop/induction-variable/alias analysis and the
   vectorization transform
-- `selfhost/native/vecwidth.zag` — CPU-width lowering and register splitting
-- `selfhost/native/vregalloc.zag` — vector liveness and physical assignment
-- `selfhost/native/acodegen.zag` — ARM64 codegen: syscall translation,
+- `selfhost/native/vecwidth.syl` — CPU-width lowering and register splitting
+- `selfhost/native/vregalloc.syl` — vector liveness and physical assignment
+- `selfhost/native/acodegen.syl` — ARM64 codegen: syscall translation,
   safety checks, dynamic/object mode calls, alloc provenance probes
-- `selfhost/native/ncodegen.zag` — x86-64 codegen (defines `BSS_VBASE`)
-- `selfhost/native/elf_arm64.zag` — ARM64 static ELF writer + ET_REL
+- `selfhost/native/ncodegen.syl` — x86-64 codegen (defines `BSS_VBASE`)
+- `selfhost/native/elf_arm64.syl` — ARM64 static ELF writer + ET_REL
   object writer (`write_elf_arm64_object_reloc`)
-- `selfhost/native/elf_dynamic_arm64.zag` — ARM64 dynamic ELF writer
+- `selfhost/native/elf_dynamic_arm64.syl` — ARM64 dynamic ELF writer
   (`write_elf_dynamic_arm64`, GOT, PT_INTERP, R_AARCH64_GLOB_DAT)
-- `selfhost/native/aarch64.zag` — ARM64 instruction encoder +
+- `selfhost/native/aarch64.syl` — ARM64 instruction encoder +
   `aencode_with_labels` (returns `AEncoded` with relocs for object mode)
-- `selfhost/native/aisa.zag` — ARM64 ISA definitions (`A_DATA_VBASE`,
+- `selfhost/native/aisa.syl` — ARM64 ISA definitions (`A_DATA_VBASE`,
   `ai_call_ext`, register constants)
-- `selfhost/native/znc.zag` — CLI driver: `build_arm64` dispatches
+- `selfhost/native/znc.syl` — CLI driver: `build_arm64` dispatches
   static/object/dynamic modes; runs on x86-64
-- `selfhost/analyze.zag` — static analyzer: leak (L0xxx), efficiency
+- `selfhost/analyze.syl` — static analyzer: leak (L0xxx), efficiency
   (E0xxx), bloat (B0xxx), and agent-bug (A0xxx) lints
-- `selfhost/v2_edition.zag` — edition-gated v2 syntax rejection
+- `selfhost/v2_edition.syl` — edition-gated v2 syntax rejection

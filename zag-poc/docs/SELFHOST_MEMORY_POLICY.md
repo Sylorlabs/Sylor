@@ -20,7 +20,7 @@ explicit ceiling is fail-closed: bootstrap rejects it if the user cgroup cannot
 be created. `ZAG_BOOTSTRAP_MEMORY_GUARD=off` is the deliberate escape hatch for
 an environment where the operator has supplied equivalent isolation. When no
 explicit ceiling is requested and user cgroups are unavailable, bootstrap
-reports that fact and preserves the pure-Zag build path without pretending it
+reports that fact and preserves the pure-Sylor build path without pretending it
 was cgroup-protected.
 
 On a memory-constrained interactive host, an operator may explicitly set
@@ -105,7 +105,7 @@ safety, record it and do not present that run as no-swap certification.
 
 ## Native-codegen temporary ownership
 
-`selfhost/native/ncodegen.zag` has a deliberately narrow compiler-memory
+`selfhost/native/ncodegen.syl` has a deliberately narrow compiler-memory
 release boundary. It releases only `ArrayList` backing allocations that are
 created and consumed entirely within native code generation:
 

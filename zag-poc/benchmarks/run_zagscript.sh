@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Reproducible local Zag Script/zagd benchmark recorder.
+# Reproducible local Sylor Script/zagd benchmark recorder.
 set -eu
 cd "$(dirname "$0")/.."
 repo_root=$(pwd)
@@ -14,7 +14,7 @@ csv="$out/$stamp.csv"
 tmp=$(mktemp -d /tmp/zag-bench.XXXXXX)
 trap '(cd "$tmp" && "$repo_root/znc" shutdown >/dev/null 2>&1 || true); find "$tmp" -depth -delete' EXIT HUP INT TERM
 
-cp examples/script_hello.zag "$tmp/app.zag"
+cp examples/script_hello.syl "$tmp/app.syl"
 # The observer calls are compiler-owned BSS reads and allocate no memory. Keep
 # the measured workload identical to script_hello, removing only its early
 # return so the two witness values can be printed afterward.
@@ -23,12 +23,12 @@ cp examples/script_hello.zag "$tmp/app.zag"
       'script;' \
       'extern fn _zag_allocator_allocation_count() i64' \
       'extern fn _zag_allocator_peak_live_bytes() i64'
-    sed '1d; /^return 0;$/d' examples/script_hello.zag
+    sed '1d; /^return 0;$/d' examples/script_hello.syl
     printf '%s\n' \
       'println(_zag_allocator_allocation_count());' \
       'println(_zag_allocator_peak_live_bytes());' \
       'return 0;'
-} >"$tmp/allocation-probe.zag"
+} >"$tmp/allocation-probe.syl"
 {
     echo "timestamp_utc=$stamp"
     echo "compiler_commit=$(git rev-parse HEAD)"
@@ -39,8 +39,8 @@ cp examples/script_hello.zag "$tmp/app.zag"
     echo "cpu_count=$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo unavailable)"
     echo "memory_bytes=$(awk '/MemTotal:/ {print $2 * 1024}' /proc/meminfo 2>/dev/null || echo unavailable)"
     echo "runs=$runs"
-    echo "input_sha256=$(sha256sum "$tmp/app.zag" | awk '{print $1}')"
-    echo "allocation_probe_sha256=$(sha256sum "$tmp/allocation-probe.zag" | awk '{print $1}')"
+    echo "input_sha256=$(sha256sum "$tmp/app.syl" | awk '{print $1}')"
+    echo "allocation_probe_sha256=$(sha256sum "$tmp/allocation-probe.syl" | awk '{print $1}')"
     echo "cold_command=./znc INPUT -o OUTPUT --no-zagd --no-analyze --no-foreground-cache"
     echo "warm_command=./znc INPUT -o OUTPUT --no-zagd --no-analyze --cache-report"
     echo "allocation_command=./znc ALLOCATION_PROBE -o OUTPUT --no-zagd --no-analyze --no-foreground-cache; OUTPUT"
@@ -54,9 +54,9 @@ cp examples/script_hello.zag "$tmp/app.zag"
 } > "$meta"
 
 echo 'metric,run,value,unit' > "$csv"
-./znc "$tmp/allocation-probe.zag" -o "$tmp/allocation-probe" --no-zagd --no-analyze --no-foreground-cache >/dev/null
-(cd "$tmp" && "$repo_root/znc" app.zag -o generic --cpu generic --no-zagd --no-analyze --no-foreground-cache >/dev/null)
-(cd "$tmp" && "$repo_root/znc" app.zag -o native --cpu native --no-zagd --no-analyze --no-foreground-cache >/dev/null)
+./znc "$tmp/allocation-probe.syl" -o "$tmp/allocation-probe" --no-zagd --no-analyze --no-foreground-cache >/dev/null
+(cd "$tmp" && "$repo_root/znc" app.syl -o generic --cpu generic --no-zagd --no-analyze --no-foreground-cache >/dev/null)
+(cd "$tmp" && "$repo_root/znc" app.syl -o native --cpu native --no-zagd --no-analyze --no-foreground-cache >/dev/null)
 (cd "$tmp" && set +e; ./generic > generic.out 2>generic.err; echo $? >generic.status; ./native > native.out 2>native.err; echo $? >native.status; set -e)
 cmp "$tmp/generic.out" "$tmp/native.out"; cmp "$tmp/generic.err" "$tmp/native.err"; cmp "$tmp/generic.status" "$tmp/native.status"
 echo "generic_native_output_equal,1,1,boolean" >> "$csv"
@@ -64,15 +64,15 @@ echo "generic_native_output_equal,1,1,boolean" >> "$csv"
 i=1
 while [ "$i" -le "$runs" ]; do
     start=$(date +%s%N)
-    ./znc "$tmp/app.zag" -o "$tmp/app" --no-zagd --no-analyze --no-foreground-cache >/dev/null
+    ./znc "$tmp/app.syl" -o "$tmp/app" --no-zagd --no-analyze --no-foreground-cache >/dev/null
     end=$(date +%s%N)
     echo "compile_cold,$i,$((end - start)),ns" >> "$csv"
     # Prime once outside the timed interval, then require the timed invocation
     # to prove that it reused checksum-validated machine code.
-    ./znc "$tmp/app.zag" -o "$tmp/app-warm" --no-zagd --no-analyze >/dev/null
+    ./znc "$tmp/app.syl" -o "$tmp/app-warm" --no-zagd --no-analyze >/dev/null
     warm_log="$tmp/warm.$i.log"
     start=$(date +%s%N)
-    ./znc "$tmp/app.zag" -o "$tmp/app-warm" --no-zagd --no-analyze --cache-report >"$warm_log"
+    ./znc "$tmp/app.syl" -o "$tmp/app-warm" --no-zagd --no-analyze --cache-report >"$warm_log"
     end=$(date +%s%N)
     grep -q 'HIT revalidated machine code and data; codegen skipped' "$warm_log"
     echo "compile_warm,$i,$((end - start)),ns" >> "$csv"
@@ -100,7 +100,7 @@ while [ "$i" -le "$runs" ]; do
     echo "peak_live_allocation,$i,$allocation_peak,bytes" >> "$csv"
     if [ -x /usr/bin/time ]; then
         rss_file="$tmp/rss.$i"
-        /usr/bin/time -f '%M' -o "$rss_file" ./znc "$tmp/app.zag" -o "$tmp/rss-app" --no-zagd --no-analyze --no-foreground-cache >/dev/null
+        /usr/bin/time -f '%M' -o "$rss_file" ./znc "$tmp/app.syl" -o "$tmp/rss-app" --no-zagd --no-analyze --no-foreground-cache >/dev/null
         echo "compiler_peak_rss,$i,$(($(cat "$rss_file") * 1024)),bytes" >> "$csv"
     fi
     i=$((i + 1))
@@ -121,7 +121,7 @@ fi
 i=1
 while [ "$i" -le "$runs" ]; do
     before=$(sed -n 's/^content_hash_first=//p' "$tmp/.zagd.status")
-    start=$(date +%s%N); printf '\n// stable benchmark edit %s\n' "$i" >> "$tmp/app.zag"; deadline=$((start + 5000000000))
+    start=$(date +%s%N); printf '\n// stable benchmark edit %s\n' "$i" >> "$tmp/app.syl"; deadline=$((start + 5000000000))
     while :; do
         after=$(sed -n 's/^content_hash_first=//p' "$tmp/.zagd.status" 2>/dev/null || true)
         state=$(sed -n 's/^planner_state=//p' "$tmp/.zagd.status" 2>/dev/null || true)

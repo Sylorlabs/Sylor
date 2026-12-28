@@ -1,20 +1,20 @@
 #!/usr/bin/env bash
-# Native x86-64 backend suite: compiles Zag STRAIGHT to a runnable ELF with
+# Native x86-64 backend suite: compiles Sylor STRAIGHT to a runnable ELF with
 # zero external tools — no cc, no as, no ld, no libc. The whole pipeline
-# (parse → ncodegen → x86 encode → ELF) is Zag (selfhost/native/*.zag).
+# (parse → ncodegen → x86 encode → ELF) is Sylor (selfhost/native/*.syl).
 cd "$(dirname "$0")/.."    # zag-poc root
 pass=0; fail=0
 WORK="/tmp/zag_native_x86_$$"
-SRC="nt_src_x86_$$.zag"
+SRC="nt_src_x86_$$.syl"
 mkdir -p "$WORK"
 trap 'rm -rf "$WORK"; rm -f "$SRC"' EXIT
 
-# A standalone invocation still proves a fresh Zag-native driver rebuild. A
+# A standalone invocation still proves a fresh Sylor-native driver rebuild. A
 # higher-level authority gate that has already established the exact fixed
 # point may pass ZNC explicitly and avoid repeating the largest compiler
 # allocation solely to run the backend corpus.
 if [ -z "${ZNC:-}" ]; then
-    if ! ./znc selfhost/native/znc.zag -o "$WORK/znc_drv" \
+    if ! ./znc selfhost/native/znc.syl -o "$WORK/znc_drv" \
         --no-analyze --no-zagd --no-foreground-cache \
         >"$WORK/zn_build" 2>&1; then
         echo "  XX  znc driver build"; sed -n '1,20p' "$WORK/zn_build"
@@ -45,7 +45,7 @@ nto(){
     rm -f "$WORK/nt_bin"
 }
 
-echo "── native backend: Zag → x86-64 ELF (no cc/as/ld/libc) ──"
+echo "── native backend: Sylor → x86-64 ELF (no cc/as/ld/libc) ──"
 nt "return literal"  'fn main() i32 { return 42; }' 42
 nt "arithmetic"      'fn main() i32 { let a: i32 = 8; let b: i32 = 5; return a * b - 2; }' 38
 nt "function call"   'fn add(a: i32, b: i32) i32 { return a + b; } fn main() i32 { return add(40, 2); }' 42
@@ -92,12 +92,12 @@ nt  "new x3 (frame)"      'struct P { x: i32 } fn main() i32 { let a: *P = new(P
 # A scanner miss must resolve to the lowering pass's larger, aligned high-water
 # mark; an overestimate remains untouched. This guards the prologue patch that
 # prevents a future omitted scratch/capture scan from becoming stack corruption.
-nt  "frame high-water repairs scan miss" '@import("selfhost/native/ncodegen.zag") fn main() i32 { if (cg_resolve_frame_size(16, 9) != 80) { return 1; } if (cg_resolve_frame_size(96, 9) != 96) { return 2; } return 0; }' 0
+nt  "frame high-water repairs scan miss" '@import("selfhost/native/ncodegen.syl") fn main() i32 { if (cg_resolve_frame_size(16, 9) != 80) { return 1; } if (cg_resolve_frame_size(96, 9) != 96) { return 2; } return 0; }' 0
 # Put the final byte of a dedicated mmap directly before a PROT_NONE guard page.
 # A byte access must touch exactly one byte; the former 8-byte load/RMW-store
 # crossed the boundary and deterministically SIGSEGVed here.
-nt  "byte access stops at mapping boundary" '@import("std/list.zag") fn main() i32 { let n:i32 = 528376; let xs:ArrayList[u8] = make[u8](n); let end:i64 = (xs.data as i64) + (n as i64); let guard:i64 = _zag_raw_syscall(10,end,4096,0,0,0,0); if (guard != 0) { return 3; } xs.data[n-1] = 42; return xs.data[n-1]; }' 42
-nt  "gfx1010 named encoder decoder golden" '@import("selfhost/gfx1010.zag") fn main() i32 { let code:ArrayList[u8] = gfx_emit_fill_code(); let depth:ArrayList[u8]=gfx_emit_depth_code(); let blend:ArrayList[u8]=gfx_emit_blend_code(); if (!gfx1010_validate_code(code)||!gfx1010_validate_depth_code(depth)||!gfx1010_validate_blend_code(blend)) { return 1; } if (code.len!=28||depth.len!=60||blend.len!=236||gfx_code_u32(code,0) != 0x7E020203 || gfx_code_u32(code,1) != 0x34040282 || gfx_code_u32(code,4) != 0x00000302 || gfx_code_u32(depth,2)!=0xDC308000 || gfx_code_u32(depth,6)!=0xBF860007 || gfx_code_u32(blend,8)!=0xBF860031 || gfx_code_u32(blend,52)!=0xDC708000) { return 2; } if (gfx_enc_v_mov_b32(256,0) != 0 || gfx_enc_v_lshlrev_b32(0,65,0) != 0 || gfx_enc_global_store_dword_1(0,256,0) != 0 || gfx_enc_global_load_dword_1(0,0,3)!=0) { return 3; } code.data[0] = (code.data[0] + 1) as u8; depth.data[8]=(depth.data[8]+1) as u8; blend.data[32]=(blend.data[32]+1) as u8; if (gfx1010_validate_code(code)||gfx1010_validate_depth_code(depth)||gfx1010_validate_blend_code(blend)) { return 4; } return 42; }' 42
+nt  "byte access stops at mapping boundary" '@import("std/list.syl") fn main() i32 { let n:i32 = 528376; let xs:ArrayList[u8] = make[u8](n); let end:i64 = (xs.data as i64) + (n as i64); let guard:i64 = _zag_raw_syscall(10,end,4096,0,0,0,0); if (guard != 0) { return 3; } xs.data[n-1] = 42; return xs.data[n-1]; }' 42
+nt  "gfx1010 named encoder decoder golden" '@import("selfhost/gfx1010.syl") fn main() i32 { let code:ArrayList[u8] = gfx_emit_fill_code(); let depth:ArrayList[u8]=gfx_emit_depth_code(); let blend:ArrayList[u8]=gfx_emit_blend_code(); if (!gfx1010_validate_code(code)||!gfx1010_validate_depth_code(depth)||!gfx1010_validate_blend_code(blend)) { return 1; } if (code.len!=28||depth.len!=60||blend.len!=236||gfx_code_u32(code,0) != 0x7E020203 || gfx_code_u32(code,1) != 0x34040282 || gfx_code_u32(code,4) != 0x00000302 || gfx_code_u32(depth,2)!=0xDC308000 || gfx_code_u32(depth,6)!=0xBF860007 || gfx_code_u32(blend,8)!=0xBF860031 || gfx_code_u32(blend,52)!=0xDC708000) { return 2; } if (gfx_enc_v_mov_b32(256,0) != 0 || gfx_enc_v_lshlrev_b32(0,65,0) != 0 || gfx_enc_global_store_dword_1(0,256,0) != 0 || gfx_enc_global_load_dword_1(0,0,3)!=0) { return 3; } code.data[0] = (code.data[0] + 1) as u8; depth.data[8]=(depth.data[8]+1) as u8; blend.data[32]=(blend.data[32]+1) as u8; if (gfx1010_validate_code(code)||gfx1010_validate_depth_code(depth)||gfx1010_validate_blend_code(blend)) { return 4; } return 42; }' 42
 nt  "portable memory fence" 'fn main() i32 { let before:i32 = 20; @memoryFence(); let after:i32 = 22; return before + after; }' 42
 nt  "new+delete pair"     'struct P { x: i32 } fn main() i32 { let p: *P = new(P{ .x = 42 }); let v: i32 = p.*.x; delete(p); return v; }' 42
 nt  "delete after use"    'struct P { x: i32, y: i32 } fn main() i32 { let p: *P = new(P{ .x = 10, .y = 32 }); let s: i32 = p.*.x + p.*.y; delete(p); return s; }' 42
@@ -106,18 +106,18 @@ nt  "@sizeOf struct"   'struct P { a: i32, b: i32, c: i32 } fn main() i32 { retu
 nt  "@strEq equal"     'fn main() i32 { if (@strEq("hi", "hi")) { return 1; } return 0; }' 1
 nt  "@strEq differ"    'fn main() i32 { if (@strEq("hi", "ho")) { return 1; } return 0; }' 0
 nt  "generic id[T]"    'fn id[T](x: T) T { return x; } fn main() i32 { return id[i32](42); }' 42
-nt  "ArrayList[i32]"   '@import("std/list.zag") fn main() i32 { let xs: ArrayList[i32] = make[i32](4); push[i32](&xs, 30); push[i32](&xs, 12); return get[i32](xs, 0) + get[i32](xs, 1); }' 42
-nt  "ArrayList realloc" '@import("std/list.zag") fn main() i32 { let xs: ArrayList[i32] = make[i32](2); push[i32](&xs, 1); push[i32](&xs, 2); push[i32](&xs, 3); push[i32](&xs, 4); push[i32](&xs, 5); return len[i32](xs); }' 5
+nt  "ArrayList[i32]"   '@import("std/list.syl") fn main() i32 { let xs: ArrayList[i32] = make[i32](4); push[i32](&xs, 30); push[i32](&xs, 12); return get[i32](xs, 0) + get[i32](xs, 1); }' 42
+nt  "ArrayList realloc" '@import("std/list.syl") fn main() i32 { let xs: ArrayList[i32] = make[i32](2); push[i32](&xs, 1); push[i32](&xs, 2); push[i32](&xs, 3); push[i32](&xs, 4); push[i32](&xs, 5); return len[i32](xs); }' 5
 # Gap 4: nested generic type-args (ArrayList[ArrayList[T]]) must monomorphize.
-nt  "ArrayList nested"  '@import("std/list.zag") fn main() i32 { let outer: ArrayList[ArrayList[i32]] = make[ArrayList[i32]](4); let inner: ArrayList[i32] = make[i32](3); push[i32](&inner, 10); push[i32](&inner, 20); push[ArrayList[i32]](&outer, inner); let row: ArrayList[i32] = get[ArrayList[i32]](outer, 0); return get[i32](row, 0) + get[i32](row, 1); }' 30
+nt  "ArrayList nested"  '@import("std/list.syl") fn main() i32 { let outer: ArrayList[ArrayList[i32]] = make[ArrayList[i32]](4); let inner: ArrayList[i32] = make[i32](3); push[i32](&inner, 10); push[i32](&inner, 20); push[ArrayList[i32]](&outer, inner); let row: ArrayList[i32] = get[ArrayList[i32]](outer, 0); return get[i32](row, 0) + get[i32](row, 1); }' 30
 # 3-deep nested generics: compound type-args monomorphize transitively.
-nt  "ArrayList nested 3" '@import("std/list.zag") fn main() i32 { let outer: ArrayList[ArrayList[ArrayList[i32]]] = make[ArrayList[ArrayList[i32]]](2); let mid: ArrayList[ArrayList[i32]] = make[ArrayList[i32]](2); let inner: ArrayList[i32] = make[i32](2); push[i32](&inner, 10); push[i32](&inner, 20); push[ArrayList[i32]](&mid, inner); push[ArrayList[ArrayList[i32]]](&outer, mid); let row: ArrayList[ArrayList[i32]] = get[ArrayList[ArrayList[i32]]](outer, 0); let col: ArrayList[i32] = get[ArrayList[i32]](row, 0); return get[i32](col, 0) + get[i32](col, 1); }' 30
+nt  "ArrayList nested 3" '@import("std/list.syl") fn main() i32 { let outer: ArrayList[ArrayList[ArrayList[i32]]] = make[ArrayList[ArrayList[i32]]](2); let mid: ArrayList[ArrayList[i32]] = make[ArrayList[i32]](2); let inner: ArrayList[i32] = make[i32](2); push[i32](&inner, 10); push[i32](&inner, 20); push[ArrayList[i32]](&mid, inner); push[ArrayList[ArrayList[i32]]](&outer, mid); let row: ArrayList[ArrayList[i32]] = get[ArrayList[ArrayList[i32]]](outer, 0); let col: ArrayList[i32] = get[ArrayList[i32]](row, 0); return get[i32](col, 0) + get[i32](col, 1); }' 30
 # push[ArrayList[i32]] inference from val type (no explicit targs).
-nt  "ArrayList nested push infer" '@import("std/list.zag") fn main() i32 { let outer: ArrayList[ArrayList[i32]] = make[ArrayList[i32]](4); let inner: ArrayList[i32] = make[i32](3); push[i32](&inner, 10); push[i32](&inner, 20); push(&outer, inner); let row: ArrayList[i32] = get[ArrayList[i32]](outer, 0); return get[i32](row, 0) + get[i32](row, 1); }' 30
+nt  "ArrayList nested push infer" '@import("std/list.syl") fn main() i32 { let outer: ArrayList[ArrayList[i32]] = make[ArrayList[i32]](4); let inner: ArrayList[i32] = make[i32](3); push[i32](&inner, 10); push[i32](&inner, 20); push(&outer, inner); let row: ArrayList[i32] = get[ArrayList[i32]](outer, 0); return get[i32](row, 0) + get[i32](row, 1); }' 30
 # Chained get inference through nested ArrayList layers (untyped lets).
-nt  "ArrayList nested get infer" '@import("std/list.zag") fn main() i32 { let outer: ArrayList[ArrayList[ArrayList[i32]]] = make[ArrayList[ArrayList[i32]]](2); let mid: ArrayList[ArrayList[i32]] = make[ArrayList[i32]](2); let inner: ArrayList[i32] = make[i32](2); push[i32](&inner, 7); push[i32](&inner, 8); push[ArrayList[i32]](&mid, inner); push[ArrayList[ArrayList[i32]]](&outer, mid); let row = get(outer, 0); let col = get(row, 0); return get(col, 0) + get(col, 1); }' 15
+nt  "ArrayList nested get infer" '@import("std/list.syl") fn main() i32 { let outer: ArrayList[ArrayList[ArrayList[i32]]] = make[ArrayList[ArrayList[i32]]](2); let mid: ArrayList[ArrayList[i32]] = make[ArrayList[i32]](2); let inner: ArrayList[i32] = make[i32](2); push[i32](&inner, 7); push[i32](&inner, 8); push[ArrayList[i32]](&mid, inner); push[ArrayList[ArrayList[i32]]](&outer, mid); let row = get(outer, 0); let col = get(row, 0); return get(col, 0) + get(col, 1); }' 15
 # set[i32] on inner row visible through nested get (shared data pointer).
-nt  "ArrayList nested set" '@import("std/list.zag") fn main() i32 { let outer: ArrayList[ArrayList[i32]] = make[ArrayList[i32]](2); let inner: ArrayList[i32] = make[i32](2); push[i32](&inner, 5); push[ArrayList[i32]](&outer, inner); set(&inner, 0, 100); let row = get(outer, 0); return get(row, 0); }' 100
+nt  "ArrayList nested set" '@import("std/list.syl") fn main() i32 { let outer: ArrayList[ArrayList[i32]] = make[ArrayList[i32]](2); let inner: ArrayList[i32] = make[i32](2); push[i32](&inner, 5); push[ArrayList[i32]](&outer, inner); set(&inner, 0, 100); let row = get(outer, 0); return get(row, 0); }' 100
 nt  "union switch"     'union U { a: i32, b: i32 } fn main() i32 { let u: U = U{ .b = 42 }; return switch (u) { .a => |x| 0, .b => |x| x }; }' 42
 nt  "union capture val" 'union Expr { num: i32, neg: i32 } fn eval(e: Expr) i32 { return switch (e) { .num => |v| v, .neg => |v| 0 - v }; } fn main() i32 { let e1: Expr = Expr{ .num = 42 }; let e2: Expr = Expr{ .neg = 5 }; return eval(e1) + eval(e2); }' 37
 # Union-arm capture of a []u8 payload binds as *[]u8 (aggregate); print_str must
@@ -153,9 +153,9 @@ nt  "orelse as call arg"   'fn id(a: i32) i32 { return a; } fn f(b: i32) ?i32 { 
 # overran and a nested call clobbered the copied aggregate (returned 86, not 42).
 # The pre-scan now REFRESHES a reused name's type in place, mirroring lowering's
 # slot shadowing. (This single bug crashed the znc-built native zagc on BOTH
-# examples/methods.zag — via sema's struct_field_type — and examples/patterns.zag
+# examples/methods.syl — via sema's struct_field_type — and examples/patterns.syl
 # — via codegen's gen_expr.)
-nt  "switch capture reuse + agg field" '@import("std/list.zag") struct A { tag: i32 } struct B { items: ArrayList[i32] } union U { a: A, b: B } fn suml(xs: ArrayList[i32]) i32 { let acc: i32 = 0; let i: i32 = 0; while (i < len[i32](xs)) { acc = acc + get[i32](xs, i); i = i + 1; } return acc; } fn eval(u: *U) i32 { return switch (u.*) { .a => |s| s.*.tag, .b => |s| suml(s.*.items) }; } fn main() i32 { let xs: ArrayList[i32] = make[i32](4); push[i32](&xs, 10); push[i32](&xs, 20); push[i32](&xs, 12); let u: *U = new(U{ .b = B{ .items = xs } }); return eval(u); }' 42
+nt  "switch capture reuse + agg field" '@import("std/list.syl") struct A { tag: i32 } struct B { items: ArrayList[i32] } union U { a: A, b: B } fn suml(xs: ArrayList[i32]) i32 { let acc: i32 = 0; let i: i32 = 0; while (i < len[i32](xs)) { acc = acc + get[i32](xs, i); i = i + 1; } return acc; } fn eval(u: *U) i32 { return switch (u.*) { .a => |s| s.*.tag, .b => |s| suml(s.*.items) }; } fn main() i32 { let xs: ArrayList[i32] = make[i32](4); push[i32](&xs, 10); push[i32](&xs, 20); push[i32](&xs, 12); let u: *U = new(U{ .b = B{ .items = xs } }); return eval(u); }' 42
 
 echo "── floating-point (f64/f32 via SSE — no libc) ──"
 nt  "f64 add+cmp"     'fn main() i32 { let x: f64 = 1.5; let y: f64 = 2.5; if (x + y == 4.0) { return 1; } return 0; }' 1
@@ -170,7 +170,7 @@ nto "print_f64 int"   'fn main() i32 { print_f64(440.0); return 0; }' "440" 0
 nto "print_f64 neg"   'fn main() i32 { let x: f64 = 1.5; print_f64(-x); return 0; }' "-1.5" 0
 nto "print_f32"       'fn main() i32 { print_f32(0.25); return 0; }' "0.25" 0
 
-echo "── posits (p8/p16/p32/p64 — Zag posit runtime, native, no libc) ──"
+echo "── posits (p8/p16/p32/p64 — Sylor posit runtime, native, no libc) ──"
 # Round-trip: @floatToPosit then @positToFloat → exact for 0.5.
 nto "p32 round-trip 0.5"  'fn main() i32 { let h: p32 = @floatToPosit(0.5); print_f64(@positToFloat(h)); return 0; }' "0.5" 0
 # Exact posit bit patterns (must match the IEEE/Posit-standard encodings).
@@ -295,7 +295,7 @@ nts(){  # nts <label> <file> <expect-stdout>
     if [ "$got" = "$3" ]; then echo "  ok  $1 (stdout='$got')"; pass=$((pass+1))
     else echo "  XX  $1 (got '$got', want '$3')"; fail=$((fail+1)); fi
 }
-nts "interfaces Square report=75 Rect report=36" examples/interfaces.zag "$(printf '75\n36')"
+nts "interfaces Square report=75 Rect report=36" examples/interfaces.syl "$(printf '75\n36')"
 
 echo "── error unions (!T, try, catch) ──"
 # Basic catch success: safe_div(10,2)=5 returned as !i32, catch -1 → 5 (exit).
@@ -342,29 +342,29 @@ nt "capturing closure"     'fn main() i32 { let g: i32 = 3; let f: fn(i32) i32 =
 nt "capturing closure returns field access" 'struct T { a: i32, b: i32 } fn main() i32 { let t: T = T{ .a = 12, .b = 2 }; let f: fn() i32 = fn[t]() i32 { return t.a; }; return f(); }' 12
 
 # Run the full error-propagation integration test.
-"$ZNC" tests/error_propagation.zag -o $WORK/nt_ep >$WORK/nt_ep_out 2>&1
+"$ZNC" tests/error_propagation.syl -o $WORK/nt_ep >$WORK/nt_ep_out 2>&1
 if [ -x $WORK/nt_ep ]; then
     ep_out=$($WORK/nt_ep); ep_ec=$?
     if [ "$ep_ec" = "0" ] && echo "$ep_out" | grep -q "ALL PASS"; then
-        echo "  ok  error_propagation.zag: all 12 cases pass"; pass=$((pass+1))
+        echo "  ok  error_propagation.syl: all 12 cases pass"; pass=$((pass+1))
     else
-        echo "  XX  error_propagation.zag: failed (exit=$ep_ec)"; fail=$((fail+1))
+        echo "  XX  error_propagation.syl: failed (exit=$ep_ec)"; fail=$((fail+1))
         echo "$ep_out" | grep FAIL | head -5
     fi
 else
-    echo "  XX  error_propagation.zag: compile failed"; fail=$((fail+1))
+    echo "  XX  error_propagation.syl: compile failed"; fail=$((fail+1))
     sed -n '1,6p' $WORK/nt_ep_out
 fi
 rm -f $WORK/nt_ep
 
-# ── module system: pub/private, circular imports, zag.mod dep validation ──────
-echo "── module system: pub/private · circular detection · zag.mod deps ──"
+# ── module system: pub/private, circular imports, sylor.mod dep validation ──────
+echo "── module system: pub/private · circular detection · sylor.mod deps ──"
 
 # An unqualified import may contribute aggregate-returning free functions and
 # methods to a compilation unit whose callers also return aggregates. The frame
 # scan must reserve receiver copies and a distinct sret block at every call;
 # otherwise the imported method call overwrites the outer hidden destination.
-"$ZNC" tests/native_sret_import_graph.zag -o "$WORK/nt_bin" >"$WORK/nt_out" 2>&1
+"$ZNC" tests/native_sret_import_graph.syl -o "$WORK/nt_bin" >"$WORK/nt_out" 2>&1
 if [ -x "$WORK/nt_bin" ]; then
     "$WORK/nt_bin"; import_sret_exit=$?
     if [ "$import_sret_exit" = "42" ]; then
@@ -379,7 +379,7 @@ rm -f "$WORK/nt_bin"
 
 # 1. Qualified import: pub fn is accessible, prints correct result.
 rm -f $WORK/nt_bin
-"$ZNC" tests/module_system/main.zag -o $WORK/nt_bin >$WORK/nt_out 2>&1
+"$ZNC" tests/module_system/main.syl -o $WORK/nt_bin >$WORK/nt_out 2>&1
 if [ -x $WORK/nt_bin ]; then
     got=$($WORK/nt_bin)
     if [ "$got" = "7" ]; then
@@ -394,7 +394,7 @@ rm -f $WORK/nt_bin
 
 # 2. Private symbol access via qualified import must fail (not accessible).
 rm -f $WORK/nt_bin
-"$ZNC" tests/module_system/private_access.zag -o $WORK/nt_bin >$WORK/nt_out 2>&1
+"$ZNC" tests/module_system/private_access.syl -o $WORK/nt_bin >$WORK/nt_out 2>&1
 if [ ! -x $WORK/nt_bin ]; then
     echo "  ok  module private symbol inaccessible (compile rejected)"; pass=$((pass+1))
 else
@@ -404,7 +404,7 @@ rm -f $WORK/nt_bin
 
 # 3. Circular imports must be detected loudly with an error and no binary.
 rm -f $WORK/nt_bin
-"$ZNC" tests/module_system/circ_main.zag -o $WORK/nt_bin >$WORK/nt_out 2>&1
+"$ZNC" tests/module_system/circ_main.syl -o $WORK/nt_bin >$WORK/nt_out 2>&1
 if grep -qi 'circular.*import\|E0011' $WORK/nt_out && [ ! -x $WORK/nt_bin ]; then
     echo "  ok  circular import detected loudly"; pass=$((pass+1))
 else
@@ -412,13 +412,13 @@ else
 fi
 rm -f $WORK/nt_bin
 
-# 4. zag.mod missing dep must be detected loudly.
+# 4. sylor.mod missing dep must be detected loudly.
 rm -f $WORK/nt_bin
-"$ZNC" tests/module_system/missing_dep/main.zag -o $WORK/nt_bin >$WORK/nt_out 2>&1
-if grep -q "dep '.*' declared in zag.mod" $WORK/nt_out && [ ! -x $WORK/nt_bin ]; then
-    echo "  ok  zag.mod missing dep detected loudly"; pass=$((pass+1))
+"$ZNC" tests/module_system/missing_dep/main.syl -o $WORK/nt_bin >$WORK/nt_out 2>&1
+if grep -q "dep '.*' declared in sylor.mod" $WORK/nt_out && [ ! -x $WORK/nt_bin ]; then
+    echo "  ok  sylor.mod missing dep detected loudly"; pass=$((pass+1))
 else
-    echo "  XX  zag.mod missing dep not detected"; cat $WORK/nt_out; fail=$((fail+1))
+    echo "  XX  sylor.mod missing dep not detected"; cat $WORK/nt_out; fail=$((fail+1))
 fi
 rm -f $WORK/nt_bin
 
@@ -426,7 +426,7 @@ rm -f $WORK/nt_bin
 # generic struct instance. The mono pass must register that layout before
 # normalizing the signature, including through a qualified/flat diamond.
 rm -f $WORK/nt_bin
-"$ZNC" tests/module_alias_generic/main.zag -o $WORK/nt_bin >$WORK/nt_out 2>&1
+"$ZNC" tests/module_alias_generic/main.syl -o $WORK/nt_bin >$WORK/nt_out 2>&1
 if [ -x $WORK/nt_bin ]; then
     $WORK/nt_bin
     got=$?
@@ -441,7 +441,7 @@ fi
 rm -f $WORK/nt_bin
 
 echo "── stdlib2 (sort/hashmap/strbuf) ──"
-OUT=$("$ZNC" tests/stdlib2_test.zag -o $WORK/zag_stdlib2_test 2>&1)
+OUT=$("$ZNC" tests/stdlib2_test.syl -o $WORK/zag_stdlib2_test 2>&1)
 if echo "$OUT" | grep -q "error\|aborted"; then
     echo "  XX  stdlib2_test compile failed"; echo "$OUT" | head -8; fail=$((fail+1))
 else
@@ -455,7 +455,7 @@ fi
 rm -f $WORK/zag_stdlib2_test
 
 echo "── v1 standard library (native acceptance) ──"
-OUT=$("$ZNC" tests/stdlib_v1_test.zag -o $WORK/zag_stdlib_v1_test 2>&1)
+OUT=$("$ZNC" tests/stdlib_v1_test.syl -o $WORK/zag_stdlib_v1_test 2>&1)
 if echo "$OUT" | grep -q "error\|aborted"; then
     echo "  XX  v1 stdlib compile failed"; echo "$OUT" | head -8; fail=$((fail+1))
 else
@@ -477,7 +477,7 @@ fi
 
 echo "── #embed compile-time binary file inclusion ──"
 printf 'Hello from embed!' > "$WORK/embed_data.bin"
-cat > "$WORK/embed_test.zag" <<'ZAGEOF'
+cat > "$WORK/embed_test.syl" <<'ZAGEOF'
 extern fn _zag_println(s: []u8) void @io;
 fn main() i32 {
     let data: []u8 = #embed("embed_data.bin");
@@ -485,7 +485,7 @@ fn main() i32 {
     return 0;
 }
 ZAGEOF
-OUT=$("$ZNC" "$WORK/embed_test.zag" -o "$WORK/zag_embed_test" 2>&1)
+OUT=$("$ZNC" "$WORK/embed_test.syl" -o "$WORK/zag_embed_test" 2>&1)
 if echo "$OUT" | grep -q "error\|aborted"; then
     echo "  XX  #embed compile failed: $(echo "$OUT" | head -3)"; fail=$((fail+1))
 else
@@ -496,7 +496,7 @@ else
         echo "  XX  #embed wrong output: $RES"; fail=$((fail+1))
     fi
 fi
-rm -f "$WORK/zag_embed_test" "$WORK/embed_test.zag"
+rm -f "$WORK/zag_embed_test" "$WORK/embed_test.syl"
 
 echo "════ native pass=$pass fail=$fail ════"
 [ "$fail" -eq 0 ]

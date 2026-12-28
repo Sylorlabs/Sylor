@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Normative Zag v1-core semantic checks against the native, no-C compiler.
+# Normative Sylor v1-core semantic checks against the native, no-C compiler.
 set -u
 cd "$(dirname "$0")/.."
 . ./tests/portable.sh
@@ -66,33 +66,33 @@ reject() {
 }
 
 echo "-- v1 core: accepted semantics --"
-ok scoping-import-shadow scoping_import_shadow.zag 42
-ok nested-block-shadow scoping_block_shadow.zag 41
-ok capture-shadow scoping_capture_shadow.zag 42
-ok numeric-types-casts types_numeric.zag 42
-ok cast-followed-by-comparison cast_comparison.zag 42
-ok direct-function-values direct_function_values.zag 42
-ok error-propagation errors_propagation.zag 42
-ok error-union-struct-storage error_union_struct_storage.zag 42
-ok error-union-storage error_union_storage.zag 42
-ok generic-monomorphization generics_monomorphization.zag 42
-ok prefix-declaration-annotations prefix_declaration_annotations.zag 42
-ok prefix-enum-pub-import prefix_enum_pub_import.zag 42
-ok memory-value-pointer memory_value_pointer.zag 42
-ok edge-control-values edge_control_values.zag 42
-ok_strict imported-const-flat import_const_flat.zag 42
-ok_strict imported-const-qualified import_const_qualified.zag 42
+ok scoping-import-shadow scoping_import_shadow.syl 42
+ok nested-block-shadow scoping_block_shadow.syl 41
+ok capture-shadow scoping_capture_shadow.syl 42
+ok numeric-types-casts types_numeric.syl 42
+ok cast-followed-by-comparison cast_comparison.syl 42
+ok direct-function-values direct_function_values.syl 42
+ok error-propagation errors_propagation.syl 42
+ok error-union-struct-storage error_union_struct_storage.syl 42
+ok error-union-storage error_union_storage.syl 42
+ok generic-monomorphization generics_monomorphization.syl 42
+ok prefix-declaration-annotations prefix_declaration_annotations.syl 42
+ok prefix-enum-pub-import prefix_enum_pub_import.syl 42
+ok memory-value-pointer memory_value_pointer.syl 42
+ok edge-control-values edge_control_values.syl 42
+ok_strict imported-const-flat import_const_flat.syl 42
+ok_strict imported-const-qualified import_const_qualified.syl 42
 
 echo "-- v1 core: required rejection --"
-reject unknown-name reject_unknown_name.zag
-reject try-outside-error-function reject_try_non_error.zag
-reject dropped-error-value reject_dropped_error.zag
-reject mixed-posit-arithmetic reject_mixed_posit.zag
-ok hexadecimal-literal accept_hex_literal.zag 42
-reject escaping-capturing-closure reject_closure_escape.zag
-reject general-type-mismatch reject_type_mismatch.zag
-reject prefix-enum-private-filter reject_prefix_enum_private_import.zag
-reject prefix-enum-private-type-filter reject_prefix_enum_private_type.zag
+reject unknown-name reject_unknown_name.syl
+reject try-outside-error-function reject_try_non_error.syl
+reject dropped-error-value reject_dropped_error.syl
+reject mixed-posit-arithmetic reject_mixed_posit.syl
+ok hexadecimal-literal accept_hex_literal.syl 42
+reject escaping-capturing-closure reject_closure_escape.syl
+reject general-type-mismatch reject_type_mismatch.syl
+reject prefix-enum-private-filter reject_prefix_enum_private_import.syl
+reject prefix-enum-private-type-filter reject_prefix_enum_private_type.syl
 
 if ZNC="$ZNC" bash tests/run_generic_metadata.sh; then
     pass=$((pass + 1))

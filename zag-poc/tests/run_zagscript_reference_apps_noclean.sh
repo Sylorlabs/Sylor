@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Frozen ZagScript 1.0 Linux x86-64 native reference-application suite.
+# Frozen SylorScript 1.0 Linux x86-64 native reference-application suite.
 # This is application-row evidence only; it is not a matrix, release, or master
 # gate and does not broaden any component gate's documented support boundary.
 set -uo pipefail
@@ -141,7 +141,7 @@ run_member 'WebSocket service' bash "$root/tests/run_reference_websocket_service
 run_member 'SQLite-backed HTTP service' bash "$root/tests/run_reference_sqlite_http_service.sh"
 run_member 'async worker' bash "$root/tests/run_linux_concurrency_services.sh"
 run_member 'dynamic plugin' bash "$root/tests/run_reference_dynamic_plugin.sh"
-run_member 'pinned Zagkit contract fixture' \
+run_member 'pinned Kintsura contract fixture' \
     bash "$root/tests/run_reference_zagkit_contract.sh"
 
 printf 'zagscript-reference-apps pass=%d fail=%d\n' "$pass" "$fail"

@@ -5,12 +5,12 @@ source "$root/tests/portable.sh"
 compiler=${ZNC:-$(zag_native_compiler "$root")}
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/zag-script-auto-lower.XXXXXX")
 trap 'rm -rf "$tmp"' EXIT
-"$compiler" "$root/tests/script_auto_lower.zag" -o "$tmp/lower" \
+"$compiler" "$root/tests/script_auto_lower.syl" -o "$tmp/lower" \
     --no-zagd --no-analyze --no-foreground-cache >"$tmp/build.log" 2>&1 || {
     cat "$tmp/build.log" >&2; exit 1;
 }
 "$tmp/lower"
-cat >"$tmp/source.zag" <<'ZAG'
+cat >"$tmp/source.syl" <<'ZAG'
 fn input(counter:*i64,value:i64)i64{counter.*=counter.*+1;return value;}
 fn main()i32 {
     let y:i64=0;
@@ -28,28 +28,28 @@ fn main()i32 {
     return 0;
 }
 ZAG
-"$tmp/lower" --lower "$tmp/source.zag" >"$tmp/ordinary.zag"
-"$tmp/lower" --lower "$tmp/source.zag" >"$tmp/repeat.zag"
-cmp "$tmp/ordinary.zag" "$tmp/repeat.zag"
-"$compiler" "$tmp/ordinary.zag" -o "$tmp/ordinary" \
+"$tmp/lower" --lower "$tmp/source.syl" >"$tmp/ordinary.syl"
+"$tmp/lower" --lower "$tmp/source.syl" >"$tmp/repeat.syl"
+cmp "$tmp/ordinary.syl" "$tmp/repeat.syl"
+"$compiler" "$tmp/ordinary.syl" -o "$tmp/ordinary" \
     --no-zagd --no-analyze --no-foreground-cache >"$tmp/native.log" 2>&1 || {
-    cat "$tmp/ordinary.zag" "$tmp/native.log" >&2; exit 1;
+    cat "$tmp/ordinary.syl" "$tmp/native.log" >&2; exit 1;
 }
 "$tmp/ordinary"
-# Evidence-bearing explicit artifacts remain ordinary compilable Zag.
-"$tmp/lower" --artifact "$tmp/source.zag" >"$tmp/artifact.zag"
-"$tmp/lower" --artifact "$tmp/source.zag" >"$tmp/artifact-repeat.zag"
-cmp "$tmp/artifact.zag" "$tmp/artifact-repeat.zag"
-grep -q '^// auto-record: checker=exhaustive-unsigned-modular-v1' "$tmp/artifact.zag"
-grep -q '^// auto-record: optimum=finite-candidate-cost-only' "$tmp/artifact.zag"
-"$compiler" "$tmp/artifact.zag" -o "$tmp/artifact" \
+# Evidence-bearing explicit artifacts remain ordinary compilable Sylor.
+"$tmp/lower" --artifact "$tmp/source.syl" >"$tmp/artifact.syl"
+"$tmp/lower" --artifact "$tmp/source.syl" >"$tmp/artifact-repeat.syl"
+cmp "$tmp/artifact.syl" "$tmp/artifact-repeat.syl"
+grep -q '^// auto-record: checker=exhaustive-unsigned-modular-v1' "$tmp/artifact.syl"
+grep -q '^// auto-record: optimum=finite-candidate-cost-only' "$tmp/artifact.syl"
+"$compiler" "$tmp/artifact.syl" -o "$tmp/artifact" \
     --no-zagd --no-analyze --no-foreground-cache >"$tmp/artifact.log" 2>&1 || {
     cat "$tmp/artifact.log" >&2; exit 1;
 }
 "$tmp/artifact"
 # Verify every record's symbol resolves to a generated function and that
 # removing those dependencies is rejected by the ordinary compiler.
-python3 - "$tmp/artifact.zag" "$tmp/missing.zag" <<'PYDEPEND'
+python3 - "$tmp/artifact.syl" "$tmp/missing.syl" <<'PYDEPEND'
 import re,sys
 source=open(sys.argv[1]).read()
 symbols=re.findall(r'^// auto-symbol: (\w+)$',source,re.M)
@@ -68,7 +68,7 @@ for symbol in symbols:
     plain=plain[:match.start()]+plain[end:]
 open(sys.argv[2],'w').write(plain)
 PYDEPEND
-if "$compiler" "$tmp/missing.zag" -o "$tmp/missing" \
+if "$compiler" "$tmp/missing.syl" -o "$tmp/missing" \
     --no-zagd --no-analyze --no-foreground-cache >"$tmp/missing.log" 2>&1; then
     echo 'auto artifact with missing generated dependencies unexpectedly compiled' >&2; exit 1
 fi

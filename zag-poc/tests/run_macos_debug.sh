@@ -38,8 +38,8 @@ verify_debug() {
     fi
 }
 
-cp tests/macos_debug_runtime.zag "$work/main.zag"
-cp tests/macos_dyld_two_imports.zag "$work/imports.zag"
+cp tests/macos_debug_runtime.syl "$work/main.syl"
+cp tests/macos_dyld_two_imports.syl "$work/imports.syl"
 for source in main imports; do
     for flavor in regular hot; do
         build_flags=(--debug)
@@ -49,13 +49,13 @@ for source in main imports; do
             maximum=0x00000007
         fi
         prefix="$work/$source-$flavor"
-        "$compiler" "$work/$source.zag" --target macos-arm64 "${build_flags[@]}" \
+        "$compiler" "$work/$source.syl" --target macos-arm64 "${build_flags[@]}" \
             --no-zagd --no-analyze --no-foreground-cache -o "$prefix-fresh"
         verify_debug "$prefix-fresh" "$maximum"
-        "$compiler" "$work/$source.zag" --target macos-arm64 "${build_flags[@]}" \
+        "$compiler" "$work/$source.syl" --target macos-arm64 "${build_flags[@]}" \
             --no-zagd --no-analyze --cache-report -o "$prefix-cold" >"$prefix-cold.log"
         verify_debug "$prefix-cold" "$maximum"
-        "$compiler" "$work/$source.zag" --target macos-arm64 "${build_flags[@]}" \
+        "$compiler" "$work/$source.syl" --target macos-arm64 "${build_flags[@]}" \
             --no-zagd --no-analyze --cache-report -o "$prefix-warm" >"$prefix-warm.log"
         grep -q 'lowering_calls=0 payload_substituted=true' "$prefix-warm.log"
         verify_debug "$prefix-warm" "$maximum"

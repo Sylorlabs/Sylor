@@ -27,7 +27,7 @@ lsp=${ZAG_LSP:-$(zag_native_lsp "$PWD")}
 case "$lsp" in /*) ;; *) lsp="$PWD/${lsp#./}" ;; esac
 if [ ! -x "$lsp" ]; then
     lsp="$tmp/zag-lsp"
-    "$compiler" selfhost/lsp/zag-lsp.zag --no-zagd --no-analyze \
+    "$compiler" selfhost/lsp/zag-lsp.syl --no-zagd --no-analyze \
         --no-foreground-cache -o "$lsp"
 fi
 
@@ -41,18 +41,18 @@ for required in \
     /usr/local/bin/zagd-user-service \
     /usr/local/bin/zagd-launchd-service \
     /usr/local/share/zag/zagd.conf.example \
-    selfhost/std/process.zag \
-    selfhost/std/script_io.zag \
-    selfhost/std/script_input.zag \
-    selfhost/std/script_string_builder.zag \
-    selfhost/std/script_list.zag \
-    selfhost/std/script_string.zag \
-    selfhost/std/script_path.zag \
-    selfhost/std/script_format.zag \
-    selfhost/std/script_interpolate.zag \
-    selfhost/std/script_map.zag \
-    selfhost/std/script_json.zag \
-    selfhost/std/script_json_document.zag
+    selfhost/std/process.syl \
+    selfhost/std/script_io.syl \
+    selfhost/std/script_input.syl \
+    selfhost/std/script_string_builder.syl \
+    selfhost/std/script_list.syl \
+    selfhost/std/script_string.syl \
+    selfhost/std/script_path.syl \
+    selfhost/std/script_format.syl \
+    selfhost/std/script_interpolate.syl \
+    selfhost/std/script_map.syl \
+    selfhost/std/script_json.syl \
+    selfhost/std/script_json_document.syl
 do
     grep -Fq "$required" <<<"$install_plan"
 done
@@ -73,7 +73,7 @@ zag_assert_native_executable "$prefix/bin/zagd"
 zag_assert_native_executable "$prefix/bin/zag-lsp"
 cmp examples/zagd.conf "$prefix/share/zag/zagd.conf.example"
 
-cat >"$project/all-prelude.zag" <<'ZAG'
+cat >"$project/all-prelude.syl" <<'ZAG'
 script;
 
 let name = input("name: ");
@@ -90,7 +90,7 @@ println(length(values));
 return process_result_status(result) + contents.len;
 ZAG
 
-cat >"$project/json.zag" <<'ZAG'
+cat >"$project/json.syl" <<'ZAG'
 @import("std:json") as json
 fn main() i32 {
     let parsed: json.JsonIntResult = json.json_parse_int("7");
@@ -99,18 +99,18 @@ fn main() i32 {
 }
 ZAG
 
-cat >"$project/hello.zag" <<'ZAG'
+cat >"$project/hello.syl" <<'ZAG'
 script;
-println("installed Zag Script");
+println("installed Sylor Script");
 ZAG
 
-(cd "$project" && "$prefix/bin/znc" all-prelude.zag -o all-prelude --no-zagd --no-analyze >/dev/null)
-(cd "$project" && "$prefix/bin/znc" json.zag -o json --no-zagd --no-analyze >/dev/null)
-(cd "$project" && "$prefix/bin/znc" hello.zag -o hello --no-zagd --no-analyze >/dev/null)
+(cd "$project" && "$prefix/bin/znc" all-prelude.syl -o all-prelude --no-zagd --no-analyze >/dev/null)
+(cd "$project" && "$prefix/bin/znc" json.syl -o json --no-zagd --no-analyze >/dev/null)
+(cd "$project" && "$prefix/bin/znc" hello.syl -o hello --no-zagd --no-analyze >/dev/null)
 zag_assert_native_executable "$project/all-prelude"
 zag_assert_native_executable "$project/json"
 zag_assert_native_executable "$project/hello"
-test "$("$project/hello")" = "installed Zag Script"
+test "$("$project/hello")" = "installed Sylor Script"
 "$project/json"
 
-echo "Zag Script staged install layout: pass (production recipe, native compiler/daemon/LSP, installed std)"
+echo "Sylor Script staged install layout: pass (production recipe, native compiler/daemon/LSP, installed std)"

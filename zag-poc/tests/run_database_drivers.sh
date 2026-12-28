@@ -19,7 +19,7 @@ ok() { echo "  ok  $1"; pass=$((pass + 1)); }
 bad() { echo "  XX  $1"; fail=$((fail + 1)); }
 
 memory_format_ok=0
-if "$compiler" "$root/tests/database_memory_conformance.zag" \
+if "$compiler" "$root/tests/database_memory_conformance.syl" \
     --no-zagd --no-analyze --no-foreground-cache -o "$tmp/memory" \
     >"$tmp/memory.build" 2>&1 && test -x "$tmp/memory"; then
     case "$host" in
@@ -47,9 +47,9 @@ if "$compiler" "$root/tests/database_memory_conformance.zag" \
     esac
 fi
 if test "$memory_format_ok" -eq 1; then
-    ok 'pure-Zag memory driver builds as the exact native executable format'
+    ok 'pure-Sylor memory driver builds as the exact native executable format'
 else
-    bad 'pure-Zag memory driver native executable metadata'
+    bad 'pure-Sylor memory driver native executable metadata'
     sed -n '1,24p' "$tmp/memory.build"
 fi
 
@@ -57,9 +57,9 @@ if test -x "$tmp/memory" &&
     "$tmp/memory" >"$tmp/memory.out" 2>"$tmp/memory.err" &&
     printf 'database memory conformance: pass=16 fail=0\n' |
         cmp -s - "$tmp/memory.out" && test ! -s "$tmp/memory.err"; then
-    ok 'pure-Zag memory driver passes invalid, missing, limit, update, and cleanup cases'
+    ok 'pure-Sylor memory driver passes invalid, missing, limit, update, and cleanup cases'
 else
-    bad 'pure-Zag memory driver conformance execution'
+    bad 'pure-Sylor memory driver conformance execution'
     sed -n '1,24p' "$tmp/memory.out" 2>/dev/null || true
     sed -n '1,24p' "$tmp/memory.err" 2>/dev/null || true
 fi
@@ -83,7 +83,7 @@ case "$host" in
 esac
 
 if test "$host" = Darwin:arm64; then
-    if "$compiler" "$root/tests/macos_sqlite_writer_contract.zag" \
+    if "$compiler" "$root/tests/macos_sqlite_writer_contract.syl" \
         --target macos-arm64 --no-zagd --no-analyze --no-foreground-cache \
         -o "$tmp/sqlite-writer-contract" >"$tmp/sqlite-writer-contract.build" 2>&1 &&
         file "$tmp/sqlite-writer-contract" | grep -q 'Mach-O 64-bit executable arm64' &&
@@ -121,7 +121,7 @@ if test "$host" = Darwin:arm64; then
     fi
 fi
 
-if "$compiler" "$root/tests/database_sqlite_conformance.zag" \
+if "$compiler" "$root/tests/database_sqlite_conformance.syl" \
     "${sqlite_target_args[@]}" "${sqlite_link_args[@]}" \
     --no-zagd --no-analyze --no-foreground-cache -o "$tmp/sqlite" \
     >"$tmp/sqlite.build" 2>&1 && test -x "$tmp/sqlite"; then
@@ -180,7 +180,7 @@ fi
 case "$host" in
     Linux:x86_64|Linux:amd64)
         rm -f "$tmp/no-dynamic"
-        if "$compiler" "$root/tests/database_sqlite_conformance.zag" \
+        if "$compiler" "$root/tests/database_sqlite_conformance.syl" \
             --needed libsqlite3.so.0 --no-zagd --no-analyze --no-foreground-cache \
             -o "$tmp/no-dynamic" >"$tmp/no-dynamic.log" 2>&1 ||
             test -e "$tmp/no-dynamic"; then
@@ -195,7 +195,7 @@ case "$host" in
         fi
 
         rm -f "$tmp/no-soname"
-        if "$compiler" "$root/tests/database_sqlite_conformance.zag" \
+        if "$compiler" "$root/tests/database_sqlite_conformance.syl" \
             --dynamic --no-zagd --no-analyze --no-foreground-cache \
             -o "$tmp/no-soname" >"$tmp/no-soname.log" 2>&1 ||
             test -e "$tmp/no-soname"; then
@@ -210,7 +210,7 @@ case "$host" in
         fi
 
         rm -f "$tmp/implicit-static"
-        if "$compiler" "$root/tests/database_sqlite_conformance.zag" \
+        if "$compiler" "$root/tests/database_sqlite_conformance.syl" \
             --no-zagd --no-analyze --no-foreground-cache \
             -o "$tmp/implicit-static" >"$tmp/implicit-static.log" 2>&1 ||
             test -e "$tmp/implicit-static"; then
@@ -227,7 +227,7 @@ case "$host" in
         ;;
     Darwin:arm64)
         rm -f "$tmp/implicit-static"
-        if "$compiler" "$root/tests/database_sqlite_conformance.zag" \
+        if "$compiler" "$root/tests/database_sqlite_conformance.syl" \
             --target macos-arm64 --no-zagd --no-analyze --no-foreground-cache \
             -o "$tmp/implicit-static" >"$tmp/implicit-static.log" 2>&1 ||
             test -e "$tmp/implicit-static"; then
@@ -241,7 +241,7 @@ case "$host" in
         fi
 
         rm -f "$tmp/caller-dylib"
-        if "$compiler" "$root/tests/database_sqlite_conformance.zag" \
+        if "$compiler" "$root/tests/database_sqlite_conformance.syl" \
             --target macos-arm64 --dynamic --needed libsqlite3.so.0 \
             --no-zagd --no-analyze --no-foreground-cache -o "$tmp/caller-dylib" \
             >"$tmp/caller-dylib.log" 2>&1 || test -e "$tmp/caller-dylib"; then
@@ -255,7 +255,7 @@ case "$host" in
         fi
 
         rm -f "$tmp/abi-invalid"
-        if "$compiler" "$root/tests/macos_sqlite_import_abi_negative.zag" \
+        if "$compiler" "$root/tests/macos_sqlite_import_abi_negative.syl" \
             --target macos-arm64 --dynamic --no-zagd --no-analyze \
             --no-foreground-cache -o "$tmp/abi-invalid" \
             >"$tmp/abi-invalid.log" 2>&1 || test -e "$tmp/abi-invalid"; then

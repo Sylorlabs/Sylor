@@ -1,4 +1,4 @@
-# Zag Script implementation audit
+# Sylor Script implementation audit
 
 Status: current architecture record, 2026-08-06. This document distinguishes
 implemented behavior from bounded proof slices and unsupported roadmap work.
@@ -16,14 +16,14 @@ The clean `zag-v2-machine-control` worktree used
 
 Those are the gates' actual boundaries. The GPU suite proves frontend/bundle
 structure, not physical GPU execution. The WASM suite proves emission and
-records runtime cases as unsupported where no pure-Zag runtime exists.
+records runtime cases as unsupported where no pure-Sylor runtime exists.
 
 ## Supported compiler path
 
-`selfhost/native/znc.zag` is the supported compiler. It reads source, uses the
+`selfhost/native/znc.syl` is the supported compiler. It reads source, uses the
 shared lexer/parser/typed/effect authorities, lowers native x86-64 instructions,
 encodes them, and writes ELF directly. The supported bootstrap and native path
-uses Zag plus Linux syscalls; it does not require Python, a C compiler, LLVM,
+uses Sylor plus Linux syscalls; it does not require Python, a C compiler, LLVM,
 Zig, an assembler, or a linker.
 
 This describes the implementation boundary, not a current working-tree
@@ -34,14 +34,14 @@ post-edit evidence exists.
 
 ## 1. File-level syntax
 
-`selfhost/lex.zag` produces the shared token stream.
-`parse_compilation_unit_dir` and `resolve_src` in `selfhost/parse.zag` parse
+`selfhost/lex.syl` produces the shared token stream.
+`parse_compilation_unit_dir` and `resolve_src` in `selfhost/parse.syl` parse
 file-level syntax. The root parser recognizes exactly one `script;`, records
 `ModuleProfile.script`, and accepts root executable statements only in that
 profile. It diagnoses duplicates, ordering errors, generated-name collisions,
 and a conflicting user `main`. Comments may precede activation.
 
-CLI activation and the optional `.zs` surface inject profile activation only
+CLI activation and the optional `.syls` surface inject profile activation only
 into the compiler's in-memory source. Indentation-oriented input is represented
 first by a lossless CST with exact raw/content byte spans, indentation, line
 kind, deterministic origin IDs, bounded inconsistent/mixed-indentation and
@@ -83,7 +83,7 @@ structural ZIR.
 
 ## 2. AST declarations and statements
 
-`selfhost/ast.zag` defines the single tagged `Node` union. Declaration variants
+`selfhost/ast.syl` defines the single tagged `Node` union. Declaration variants
 include functions and type declarations. Statement variants include local
 bindings, assignments, expression statements, return, conditional, loop,
 switch, and unsafe blocks.
@@ -97,8 +97,8 @@ a later filename inference.
 
 ## 3. Entry discovery and lowering
 
-Regular Zag still requires the literal user declaration `main`.
-`lower_program_mode_cpu` in `selfhost/native/ncodegen.zag` finds it and emits
+Regular Sylor still requires the literal user declaration `main`.
+`lower_program_mode_cpu` in `selfhost/native/ncodegen.syl` finds it and emits
 Linux `_start`, preserving the initial process stack, calling `main`, and
 exiting through syscall 60.
 
@@ -110,7 +110,7 @@ generated `main`. The wrapper:
    environment policy, project capability bits, limits, validated execution
    policy ids, allocator state, and error-reporter policy;
 2. invokes root statements once, in source order;
-3. catches an uncaught Zag error and reports a nonzero status;
+3. catches an uncaught Sylor error and reports a nonzero status;
 4. reaches the deterministic unbuffered-output flush boundary;
 5. unmaps the default Script arena or frees every tracked bounded-heap block,
    then releases the context; and
@@ -153,9 +153,9 @@ bypass Script accounting.
 
 ## 5. Runtime helpers
 
-`ncodegen.zag` conditionally emits syscall-only helpers for output, arguments,
+`ncodegen.syl` conditionally emits syscall-only helpers for output, arguments,
 allocation, strings, files, time, environment lookup, and bounded process
-execution. Ordinary modules under `selfhost/std/` expose the strict-Zag forms.
+execution. Ordinary modules under `selfhost/std/` expose the strict-Sylor forms.
 Script root `env("NAME")` is a separate compiler-bound wrapper over the
 existing environment primitive: `NAME` must be a literal simple name in the
 exact `environment_allow` project list, defaults deny all names, the returned
@@ -193,7 +193,7 @@ compile-time rejection.
 
 ## 7. Safety properties not implemented
 
-Zag does not yet have a complete language-wide ownership/borrowing system,
+Sylor does not yet have a complete language-wide ownership/borrowing system,
 arbitrary-pointer provenance metadata, automatic reclamation for all explicit
 allocators, a mature concurrency memory model, exception unwinding, or a
 target-complete trap specification. The edition-2027 checker is a conservative
@@ -208,9 +208,9 @@ unsupported and non-automatic instead of fabricating equivalence or speedups.
 
 ## 8. Native x86-64 to ELF
 
-`ncodegen.zag` lowers AST into the `Instr` representation from `isa.zag`.
-`regalloc.zag`, `optimize.zag`, and `peephole.zag` perform deterministic local
-passes. `x86.zag` encodes permitted instructions. `elf.zag` writes little-endian
+`ncodegen.syl` lowers AST into the `Instr` representation from `isa.syl`.
+`regalloc.syl`, `optimize.syl`, and `peephole.syl` perform deterministic local
+passes. `x86.syl` encodes permitted instructions. `elf.syl` writes little-endian
 ELF64 headers, RX code, read-only data, and a zero-filled runtime BSS segment.
 
 CPU profiles are explicit. `generic` permits the conservative baseline.
@@ -224,7 +224,7 @@ ELF assembly; any miss or corruption runs ordinary lowering.
 `@import` resolution remains part of the shared parser. Unqualified imports
 merge declarations; qualified imports receive rewritten internal names.
 `std:` resolves compiler-owned modules. Circular imports and invalid
-`zag.mod` dependencies fail.
+`sylor.mod` dependencies fail.
 
 `CompilationUnit.modules` preserves path/source identity and
 `CompilationUnit.imports` preserves edges even though declarations form one
@@ -259,7 +259,7 @@ archives, DWARF, hot-layout metadata, and final ELF output are still produced
 fresh. The daemon counts and evicts the triplet as one unit. Neither cache is a
 correctness dependency.
 
-## 11. Changes made for Zag Script
+## 11. Changes made for Sylor Script
 
 The implementation added:
 
@@ -280,15 +280,15 @@ The implementation added:
 candidate only where conversion is established and otherwise reports an honest
 partial/unsupported item.
 
-## 12. Regular Zag invariants
+## 12. Regular Sylor invariants
 
 A regular source still has declaration-only file scope, requires its own
 `main`, retains explicit allocation/device/layout choices, and receives no
 Script allocator context or prelude. The daemon never rewrites source and cannot authorize
 an executable. Production backend passes remain independent of `zagd`, but that
-is not a blanket semantics-preservation claim: the experimental `native/zopt.zag`
+is not a blanket semantics-preservation claim: the experimental `native/zopt.syl`
 rewrite prototype is test-only and is not imported by `znc` because its metadata,
-width, and trapping-operation contracts are incomplete. Regular Zag may show a configurable, evidence-backed
+width, and trapping-operation contracts are incomplete. Regular Sylor may show a configurable, evidence-backed
 advisory; unsupported planner scaffolding stays silent. The shipped project
 default is `notifications=advisory`, which emits at most one warning after a
 supported human-review fact exists; `notifications=errors_only` makes routine

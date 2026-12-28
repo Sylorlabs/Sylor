@@ -1,4 +1,4 @@
-# Zag v2 safety tooling (draft)
+# Sylor v2 safety tooling (draft)
 
 Status: `--safety=checked` and the partial `--sanitize=memory` mode are
 implemented for bounded edition-2027 native x86-64 and ARM64 executable
@@ -56,7 +56,7 @@ modes rather than silently downgrading. Other sanitizer modes remain rejected.
   initialize it to `0xD3`, and validate it before reuse or quarantine.
   Linux x86-64 verifies the boundary with a libc `memset` witness; physical
   Apple Silicon macOS verifies it through the already-audited libSystem
-  `qsort` path, which mutates across the logical end without using Zag's
+  `qsort` path, which mutates across the logical end without using Sylor's
   checked raw-access lowering. It does not yet provide leading red zones,
   allocation-site reports, stack/global instrumentation, or custom-allocator
   tracking. Native x86-64 poisons ordinary freed payload bytes with `0xA5`;
@@ -74,7 +74,7 @@ modes rather than silently downgrading. Other sanitizer modes remain rejected.
 - `--sanitize=thread` is not implemented and is rejected; it records no
   synchronization or conflicting accesses.
 - Compiler-style `-fsanitize=...` and `-fno-sanitize...` controls are also
-  rejected. They never silently select, disable, or modify Zag instrumentation.
+  rejected. They never silently select, disable, or modify Sylor instrumentation.
 
 These are selected build modes, not source-level promises.  They compose with
 the effect system: instrumentation itself must not make an `@realtime` or

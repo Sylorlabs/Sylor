@@ -1,0 +1,99 @@
+// std/list.syl — generic growable array ArrayList[T]
+//
+//   @import("std/list.syl") as list
+//   let xs: list.ArrayList[i32] = list.make[i32](4);
+//   list.push[i32](&xs, 10);
+//   let n: i32 = list.get[i32](xs, 0);
+//   list.free[i32](&xs);
+//
+// Effects: make/push are Alloc+Panic (via _zag_malloc/_zag_realloc); the rest
+// are pure. Effects propagate automatically from the rt bindings — no manual
+// annotations needed on these functions.
+
+@import("rt.syl")
+
+@resource
+struct ArrayList[T] {
+    data: @owned(_zag_free) *T,
+    len:  i32,
+    cap:  i32,
+}
+
+// Create a list with room for `cap` elements (cap >= 1 recommended).
+fn make[T](cap: i32) ArrayList[T] {
+    let c: i32 = cap;
+    if (c < 1) { c = 1; }
+    let raw: *i8 = _zag_malloc(c * @sizeOf[T]());
+    return ArrayList[T]{ .data = raw as *T, .len = 0, .cap = c };
+}
+
+// Append a value, doubling capacity when full. `val` is `@consumes` in the
+// generic signature, but resource-valued instantiations are rejected by the
+// type checker until ArrayList has per-element move/drop semantics. Otherwise
+// `free` could release only the backing buffer and leak nested resources.
+fn push[T](xs: @borrows_mut *ArrayList[T], val: @consumes T) void {
+    if (xs.*.len >= xs.*.cap) {
+        let nc: i32 = xs.*.cap * 2;
+        if (nc < 4) { nc = 4; }
+        xs.*.data = _zag_realloc(xs.*.data as *i8, nc * @sizeOf[T]()) as *T;
+        xs.*.cap = nc;
+    }
+    xs.*.data[xs.*.len] = val;
+    xs.*.len = xs.*.len + 1;
+}
+
+// Dispose of a resource-valued ArrayList: visit every live element exactly
+// once, in strictly increasing index order, handing each to `release` by
+// value, then free the backing buffer. Bind the element before passing
+// it to the consuming callback so its ownership is distinct from that
+// of the backing allocation. Each index is visited exactly once.
+fn drain[T](xs: @consumes *ArrayList[T], release: fn(@consumes T) void) void {
+    let i: i32 = 0;
+    while (i < xs.*.len) {
+        let element: T = xs.*.data[i];
+        release(element);
+        i = i + 1;
+    }
+    _zag_free(xs.*.data as *i8);
+}
+
+// Element at index (no bounds check — caller ensures i < len).
+// Reading an element never transfers ownership of the list. If `T` carries a
+// borrowed view, the result remains tied to the list's backing allocation.
+// A resource-bearing T is returned as a retained shared view: it may be read,
+// but cannot be consumed, stored beyond the list, or used after the list dies.
+// push/set/pop remain unavailable for affine T until ArrayList has explicit
+// per-element move and drop semantics.
+fn get[T](xs: @retained_by_return ArrayList[T], i: i32) T {
+    return xs.data[i];
+}
+
+// Overwrite element at index.
+fn set[T](xs: @borrows_mut *ArrayList[T], i: i32, val: T) void {
+    xs.*.data[i] = val;
+}
+
+// Remove and return the last element.
+fn pop[T](xs: @borrows_mut *ArrayList[T]) T {
+    let last: i32 = xs.*.len - 1;
+    let v: T = xs.*.data[last];
+    xs.*.len = last;
+    return v;
+}
+
+fn len[T](xs: @borrows ArrayList[T]) i32 {
+    return xs.len;
+}
+
+fn cap[T](xs: @borrows ArrayList[T]) i32 {
+    return xs.cap;
+}
+
+fn is_empty[T](xs: @borrows ArrayList[T]) bool {
+    return xs.len == 0;
+}
+
+// Release the backing buffer; the list must not be used afterwards.
+fn free[T](xs: @consumes *ArrayList[T]) void {
+    _zag_free(xs.*.data as *i8);
+}

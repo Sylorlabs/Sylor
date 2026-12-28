@@ -6,7 +6,7 @@ cd "$(dirname "$0")/.."
 fail=0
 
 # These two external-loader fixtures provide independent C ABI oracles. Keep
-# the exceptions exact: production compiler and runtime code remains Zag.
+# the exceptions exact: production compiler and runtime code remains Sylor.
 forbidden_files=
 while IFS= read -r file; do
     case "$file" in
@@ -20,14 +20,14 @@ $(find . \( -path './.git' -o -path './build' \) -prune -o -type f \
 EOF
 
 if [ -n "$forbidden_files" ]; then
-    echo "XX forbidden non-Zag implementation/oracle files in the working tree:"
+    echo "XX forbidden non-Sylor implementation/oracle files in the working tree:"
     echo "$forbidden_files"
     fail=1
 else
-    echo "ok no non-Zag implementation files; only the two explicit C ABI fixtures are allowed"
+    echo "ok no non-Sylor implementation files; only the two explicit C ABI fixtures are allowed"
 fi
 
-for path in zagc selfhost/zagc selfhost/zagc.zag selfhost/codegen.zag std/runtime.c \
+for path in zagc selfhost/zagc selfhost/zagc.syl selfhost/codegen.syl std/runtime.c \
     run_tests.sh tests/run_selfhost.sh tests/run_selfhost_features.sh; do
     if [ -e "$path" ]; then
         echo "XX retired compiler path exists: $path"

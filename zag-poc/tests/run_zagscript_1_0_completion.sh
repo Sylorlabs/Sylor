@@ -21,11 +21,11 @@ run() {
     return 0
 }
 
-echo '== ZagScript 1.0: clean self-host bootstrap =='
+echo '== SylorScript 1.0: clean self-host bootstrap =='
 ZAG_BOOTSTRAP_MEMORY_GUARD=off bash bootstrap.sh
 bootstrap_rc=$?
 if [ "$bootstrap_rc" -ne 0 ]; then
-    echo "ZagScript 1.0 completion: bootstrap failed rc=$bootstrap_rc" >&2
+    echo "SylorScript 1.0 completion: bootstrap failed rc=$bootstrap_rc" >&2
     exit "$bootstrap_rc"
 fi
 
@@ -34,7 +34,7 @@ export ZAGD="$PWD/zagd-macos-arm64"
 
 for binary in "$ZNC" "$ZAGD"; do
     if [ ! -x "$binary" ]; then
-        echo "ZagScript 1.0 completion: rebuilt binary missing: $binary" >&2
+        echo "SylorScript 1.0 completion: rebuilt binary missing: $binary" >&2
         exit 1
     fi
 done
@@ -116,8 +116,8 @@ awk -F '\t' 'NR>1{c[$3]++} END{for(k in c) print k,c[k]}' \
     tests/zagscript_1_0_capabilities.tsv | sort
 
 if [ "$fail" -ne 0 ]; then
-    echo 'ZagScript 1.0 completion: FAIL'
+    echo 'SylorScript 1.0 completion: FAIL'
     exit 1
 fi
 
-echo 'ZagScript 1.0 completion: PASS'
+echo 'SylorScript 1.0 completion: PASS'

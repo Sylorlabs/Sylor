@@ -1,4 +1,4 @@
-# Zag compiler (`zag-poc`)
+# Sylor compiler (`zag-poc`)
 
 The supported compiler is `znc`. It writes static Linux ELF binaries,
 WebAssembly (`--target wasm`), or GPU MLIR frontend output (`--target gpu-*`).
@@ -14,32 +14,32 @@ GPU MLIR is not physical GPU execution. No `cc`, no `as`, no `ld`,
 no libc, no Zig, no LLVM is used by these compiler paths.
 
 Platform, package, ownership, concurrency, ABI, and memory-safety claims are
-scoped by the authoritative [support contract](docs/SUPPORT.md). Zag v2 remains
+scoped by the authoritative [support contract](docs/SUPPORT.md). Sylor v2 remains
 a fail-closed development edition even when an individual v2 slice passes.
 
-## Zag Script
+## Sylor Script
 
-Zag Script is Zag's built-in low-friction profile. It provides concise safe
+Sylor Script is Sylor's built-in low-friction profile. It provides concise safe
 defaults for short programs and experiments while preserving a direct path into
-explicit native Zag through inspection and hardening. Here, “safe defaults”
+explicit native Sylor through inspection and hardening. Here, “safe defaults”
 means bounded, documented, and fail-closed defaults for the implemented
 profile; it is not a claim of general ownership, borrowing, or memory safety.
 
 ```sh
-./znc script examples/script_hello.zag --run
-./znc explain examples/script_hello.zag
-./znc harden examples/script_harden.zag
-./znc check examples/script_hello.zag --strict
+./znc script examples/script_hello.syl --run
+./znc explain examples/script_hello.syl
+./znc harden examples/script_harden.syl
+./znc check examples/script_hello.syl --strict
 ```
 
-See [the Zag Script guide](docs/ZAGSCRIPT_GUIDE.md), [its exact semantics and
+See [the Sylor Script guide](docs/ZAGSCRIPT_GUIDE.md), [its exact semantics and
 safety boundary](docs/ZAGSCRIPT_SEMANTICS.md), and [the `zagd`
-guide](docs/ZAGD_GUIDE.md). A `.zag` file containing `script;` selects the same
-compiler profile as `znc script`; Zag Script is not a second compiler or type
+guide](docs/ZAGD_GUIDE.md). A `.syl` file containing `script;` selects the same
+compiler profile as `znc script`; Sylor Script is not a second compiler or type
 system.
 
 ```sh
-./znc examples/numeric.zag -o numeric --run
+./znc examples/numeric.syl -o numeric --run
 ```
 
 Rebuild the compiler from source:
@@ -65,16 +65,16 @@ More detail lives in [INSTALL.md](INSTALL.md) and [BOOTSTRAP.md](BOOTSTRAP.md). 
 ```sh
 ./znc version
 ./znc init
-./znc fmt --in-place source.zag
-./znc source.zag -o program --run
-./znc source.zag -o program --debug
-./znc --emit-closure source.zag -o dependency-closure.manifest
+./znc fmt --in-place source.syl
+./znc source.syl -o program --run
+./znc source.syl -o program --debug
+./znc --emit-closure source.syl -o dependency-closure.manifest
 make test
 ```
 
 `--emit-closure` emits the actual transitive source/import graph, resource and
 manifest snapshots, SHA-256 identities, and declared compiler pins. `znc
-emit-closure source.zag` is the equivalent subcommand spelling; the supported
+emit-closure source.syl` is the equivalent subcommand spelling; the supported
 compiler binary is `znc`, not the retired `zagc`. Manifest toolchain requirements
 are enforced during compilation, including requirements discovered through
 relative imports. Inspection alone does not enforce the recorded pins.
@@ -89,7 +89,7 @@ current bounded DWARF metadata.  `-g`, parameterized/alternate debug spellings,
 strip controls, and assembly/IR-output requests are rejected rather than
 silently writing an ordinary executable.
 
-## Pure-Zag driver foundation
+## Pure-Sylor driver foundation
 
 New driver work starts from the single typed [`std:driver` contract](docs/DRIVER_CONTRACT.md): affine opaque handles, target-aware layouts, typed MMIO, atomics and effects, DMA ownership, interrupts, the generic emulator, and thin Linux adapters. The initial boundary is Linux 6.1/6.6 LTS on x86-64, ARM64, and i686. Run the claim-producing gate with:
 
@@ -127,8 +127,8 @@ them to errors.
 for file-wide suppression.
 
 ```sh
-./znc examples/lint_bloat.zag -o /tmp/lint_bloat      # see B0xxx warnings
-./znc examples/lint_agent.zag -o /tmp/lint_agent      # see A0xxx warnings
+./znc examples/lint_bloat.syl -o /tmp/lint_bloat      # see B0xxx warnings
+./znc examples/lint_agent.syl -o /tmp/lint_agent      # see A0xxx warnings
 bash tests/run_native_lint.sh                          # lint test gate
 ```
 
@@ -137,7 +137,7 @@ bash tests/run_native_lint.sh                          # lint test gate
 Build the language server:
 
 ```sh
-./znc selfhost/lsp/zag-lsp.zag -o zag-lsp
+./znc selfhost/lsp/zag-lsp.syl -o zag-lsp
 ```
 
 The VS Code client is in `../editors/vscode/`.
@@ -145,9 +145,9 @@ The VS Code client is in `../editors/vscode/`.
 ## Examples worth running first
 
 ```sh
-./znc examples/audio_render.zag -o audio_render --run
-./znc examples/audio_render_bad.zag -o /tmp/bad        # fails with E0002 capability diagnostics
-./znc examples/embedded_sensor.zag -o embedded_sensor --run
+./znc examples/audio_render.syl -o audio_render --run
+./znc examples/audio_render_bad.syl -o /tmp/bad        # fails with E0002 capability diagnostics
+./znc examples/embedded_sensor.syl -o embedded_sensor --run
 ```
 
 Larger programs under `programs/` are documented in [programs/GAPS.md](programs/GAPS.md).
@@ -158,10 +158,10 @@ Release gates (these must pass before a release):
 
 ```sh
 make test                              # host-scoped release gates
-bash tests/run_zagscript_release_gate.sh # Zag Script Linux x86-64 first release
+bash tests/run_zagscript_release_gate.sh # Sylor Script Linux x86-64 first release
 bash tests/run_zagscript_master_gate.sh  # expensive sequential local evidence gate
 bash tests/run_i686_release_gate.sh      # authoritative bounded Linux/i686 gate
-bash tests/run_programs.sh             # programs/*.zag integration gate only
+bash tests/run_programs.sh             # programs/*.syl integration gate only
 bash tests/run_native_authority.sh
 bash tests/run_semantics.sh
 bash tests/run_diag.sh
@@ -174,8 +174,8 @@ the Mach-O fixed point, Darwin runtime, dyld/Metal, ARM64 object/dylib and custo
 diagnostic, and program gates. Linux-only ELF, qemu, DRM, and hot-reload rows
 remain explicit targets and are not misreported as macOS failures.
 
-The Zag Script gate fails if any required focused or existing release suite
-fails. It does not certify the separate i686 milestone, the broader Zag v2
+The Sylor Script gate fails if any required focused or existing release suite
+fails. It does not certify the separate i686 milestone, the broader Sylor v2
 roadmap, or physical GPU execution. `run_i686_release_gate.sh` is the single
 authority for the documented bounded Linux/i686 target: mandatory evidence
 uses the compiler's own ELF32 emitter, archive writer, and linker with host
@@ -192,7 +192,7 @@ The master gate is intentionally manual and workstation-only. Hosted CI and
 `release.sh` do not launch its cgroup/earlyoom memory proof or 30-run benchmark
 phase; a release operator records that local evidence separately.
 
-Zag v2 is an active, fail-closed development track rather than a production
+Sylor v2 is an active, fail-closed development track rather than a production
 release. Its matrix and executable gate are in
 [docs/V2_FINAL_VERIFICATION.md](docs/V2_FINAL_VERIFICATION.md) and
 `tests/run_v2_release_gate.sh`; required unsupported rows deliberately keep
@@ -266,13 +266,13 @@ oracle suites are intentionally absent from this tree. They must not be
 restored as a fallback. Use Git history if you need to study them:
 
 ```sh
-git log --all -- zag-poc/selfhost/zagc.zag zag-poc/selfhost/codegen.zag
-git show <commit>:zag-poc/selfhost/codegen.zag
+git log --all -- zag-poc/selfhost/zagc.syl zag-poc/selfhost/codegen.syl
+git show <commit>:zag-poc/selfhost/codegen.syl
 ```
 
 The supported compiler is self-hosted `./znc`; x86-64 and ARM64 machine code,
 Linux ELF, WASM, GPU MLIR frontend output, and the scoped signed macOS Mach-O
-executable slice are emitted by Zag sources without Python, C, or Zig. The
+executable slice are emitted by Sylor sources without Python, C, or Zig. The
 Mach-O slice has the explicit unsupported modes in `docs/SUPPORT.md`; GPU MLIR
 is not physical GPU execution.
 

@@ -21,11 +21,11 @@ cleanup() {
 }
 trap cleanup EXIT
 
-cat >"$work/dep.zag" <<'EOF'
+cat >"$work/dep.syl" <<'EOF'
 fn cached_value() i32 { return 42; }
 EOF
-cat >"$work/main.zag" <<'EOF'
-@import("dep.zag")
+cat >"$work/main.syl" <<'EOF'
+@import("dep.syl")
 fn main() i32 { return cached_value(); }
 EOF
 
@@ -45,19 +45,19 @@ expect_exit() {
 
 expect_miss_equivalent() {
     name=$1
-    "$compiler" main.zag -o "$name" --cache-report --no-zagd >"$name.log"
+    "$compiler" main.syl -o "$name" --cache-report --no-zagd >"$name.log"
     grep -q 'znc cache: MISS stored machine code and data; lowering_calls=1' \
         "$name.log"
     expect_exit 42 "./$name"
     cmp fresh-app "$name"
 }
 
-"$compiler" main.zag -o fresh-app --cache-report --no-zagd \
+"$compiler" main.syl -o fresh-app --cache-report --no-zagd \
     --no-foreground-cache >fresh.log
 grep -q 'znc cache: MISS cache unavailable; lowering_calls=1' fresh.log
 expect_exit 42 ./fresh-app
 
-"$compiler" main.zag -o app --cache-report --no-zagd >cold.log
+"$compiler" main.syl -o app --cache-report --no-zagd >cold.log
 grep -q 'znc cache: MISS stored machine code and data' cold.log
 grep -q 'lowering_calls=1' cold.log
 grep -q '^format=zag-foreground-machine-cache-v4$' \
@@ -69,7 +69,7 @@ grep -q '^policy=' .zag-cache/foreground/machine.record
 expect_exit 42 ./app
 cmp fresh-app app
 
-"$compiler" main.zag -o warm-app --cache-report --no-zagd >warm.log
+"$compiler" main.syl -o warm-app --cache-report --no-zagd >warm.log
 grep -q 'znc cache: HIT revalidated machine code and data; codegen skipped' warm.log
 grep -q 'lowering_calls=0 payload_substituted=true code=' warm.log
 grep -q ' data=' warm.log
@@ -78,9 +78,9 @@ cmp fresh-app warm-app
 
 # Comment/formatting-only rewrites preserve the token identity and therefore
 # reuse the exact validated payload for both root and imported modules.
-printf '\n// root comment-only edit\n' >>main.zag
-printf '\n// dependency comment-only edit\n' >>dep.zag
-"$compiler" main.zag -o comment-app --cache-report --no-zagd >comment.log
+printf '\n// root comment-only edit\n' >>main.syl
+printf '\n// dependency comment-only edit\n' >>dep.syl
+"$compiler" main.syl -o comment-app --cache-report --no-zagd >comment.log
 grep -q 'znc cache: HIT revalidated machine code and data; codegen skipped' comment.log
 grep -q 'lowering_calls=0 payload_substituted=true' comment.log
 expect_exit 42 ./comment-app
@@ -103,16 +103,16 @@ done
 if [ -n "$static_fixture" ]; then
     mkdir -p "$work/lib"
     cp "$static_fixture" "$work/lib/libcachefixture.a"
-    cat >linked-cache.zag <<'EOF'
+    cat >linked-cache.syl <<'EOF'
 @link("cachefixture");
 extern fn feclearexcept(mask: i32) i32;
 fn main() i32 { return 43; }
 EOF
-    "$compiler" linked-cache.zag -o linked-cache --cache-report --no-zagd -L "$work/lib" >link-cold.log
+    "$compiler" linked-cache.syl -o linked-cache --cache-report --no-zagd -L "$work/lib" >link-cold.log
     grep -q 'znc cache: MISS stored machine code and data' link-cold.log
     grep -Eq '\+ [1-9][0-9]* bytes libs' link-cold.log
     expect_exit 43 ./linked-cache
-    "$compiler" linked-cache.zag -o linked-cache --cache-report --no-zagd -L "$work/lib" >link-warm.log
+    "$compiler" linked-cache.syl -o linked-cache --cache-report --no-zagd -L "$work/lib" >link-warm.log
     grep -q 'znc cache: HIT revalidated machine code and data; codegen skipped' link-warm.log
     grep -Eq '\+ [1-9][0-9]* bytes libs' link-warm.log
     expect_exit 43 ./linked-cache
@@ -122,8 +122,8 @@ fi
 
 # Re-establish a validated main entry after the optional link fixture. The
 # second build must consume the triplet that every adversarial case mutates.
-"$compiler" main.zag -o reprime-app --cache-report --no-zagd >reprime.log
-"$compiler" main.zag -o reprime-warm --cache-report --no-zagd >reprime-warm.log
+"$compiler" main.syl -o reprime-app --cache-report --no-zagd >reprime.log
+"$compiler" main.syl -o reprime-warm --cache-report --no-zagd >reprime-warm.log
 grep -q 'znc cache: HIT revalidated machine code and data; codegen skipped' \
     reprime-warm.log
 grep -q 'lowering_calls=0 payload_substituted=true' reprime-warm.log
@@ -180,7 +180,7 @@ test ! -p .zag-cache/foreground/machine.record
 mv .zag-cache/foreground .zag-cache/foreground-real
 ln -s foreground-real .zag-cache/foreground
 before_dir_record=$(zag_sha256_file .zag-cache/foreground-real/machine.record)
-"$compiler" main.zag -o symlink-dir-app --cache-report --no-zagd \
+"$compiler" main.syl -o symlink-dir-app --cache-report --no-zagd \
     >symlink-dir.log
 grep -q 'znc cache: MISS cache unavailable; lowering_calls=1' symlink-dir.log
 expect_exit 42 ./symlink-dir-app
@@ -193,11 +193,11 @@ mv .zag-cache/foreground-real .zag-cache/foreground
 # A copied cache triplet cannot be substituted under another project root even
 # when relative source names and every source byte are identical.
 mkdir -p "$work/other/.zag-cache"
-cp main.zag dep.zag "$work/other/"
+cp main.syl dep.syl "$work/other/"
 cp -R -p .zag-cache/foreground "$work/other/.zag-cache/foreground"
 (
     cd "$work/other"
-    "$compiler" main.zag -o path-substitution-app --cache-report --no-zagd \
+    "$compiler" main.syl -o path-substitution-app --cache-report --no-zagd \
         >path-substitution.log
 )
 grep -q 'znc cache: MISS stored machine code and data; lowering_calls=1' \
@@ -207,18 +207,18 @@ cmp fresh-app "$work/other/path-substitution-app"
 
 # CPU feature identities partition the cache. Native is never allowed to reuse
 # generic code, and a second native build proves the selected profile can hit.
-"$compiler" main.zag -o native-cold-app --cache-report --no-zagd \
+"$compiler" main.syl -o native-cold-app --cache-report --no-zagd \
     --cpu native >native-cold.log
 grep -q 'znc cache: MISS stored machine code and data; lowering_calls=1' \
     native-cold.log
 expect_exit 42 ./native-cold-app
-"$compiler" main.zag -o native-warm-app --cache-report --no-zagd \
+"$compiler" main.syl -o native-warm-app --cache-report --no-zagd \
     --cpu native >native-warm.log
 grep -q 'znc cache: HIT revalidated machine code and data; codegen skipped' \
     native-warm.log
 grep -q 'lowering_calls=0 payload_substituted=true' native-warm.log
 expect_exit 42 ./native-warm-app
-"$compiler" main.zag -o generic-restored-app --cache-report --no-zagd \
+"$compiler" main.syl -o generic-restored-app --cache-report --no-zagd \
     --cpu generic >generic-restored.log
 grep -q 'znc cache: MISS stored machine code and data; lowering_calls=1' \
     generic-restored.log
@@ -228,11 +228,11 @@ cmp fresh-app generic-restored-app
 # Debug artifacts and hot metadata are regenerated by the current invocation.
 # macOS hot mode also changes function-page alignment, so prime each exact
 # mode rather than requiring unsafe reuse of a non-hot code blob.
-"$compiler" main.zag -o debug-fresh-app --debug --cache-report --no-zagd \
+"$compiler" main.syl -o debug-fresh-app --debug --cache-report --no-zagd \
     --no-foreground-cache >debug-fresh.log
-"$compiler" main.zag -o debug-cache-app --debug --cache-report --no-zagd \
+"$compiler" main.syl -o debug-cache-app --debug --cache-report --no-zagd \
     >debug-cache.log
-"$compiler" main.zag -o debug-warm-app --debug --cache-report --no-zagd \
+"$compiler" main.syl -o debug-warm-app --debug --cache-report --no-zagd \
     >debug-warm.log
 grep -q 'znc cache: HIT revalidated machine code and data; codegen skipped' \
     debug-warm.log
@@ -242,13 +242,13 @@ expect_exit 42 ./debug-warm-app
 cmp debug-fresh-app debug-cache-app
 cmp debug-fresh-app debug-warm-app
 
-"$compiler" main.zag -o hot-fresh-app --hot --cache-report --no-zagd \
+"$compiler" main.syl -o hot-fresh-app --hot --cache-report --no-zagd \
     --no-foreground-cache >hot-fresh.log
 cp .zag_hotlen "$work/hot-fresh.code-len"
 cp .zag_hotdlen "$work/hot-fresh.data-len"
-"$compiler" main.zag -o hot-cache-app --hot --cache-report --no-zagd \
+"$compiler" main.syl -o hot-cache-app --hot --cache-report --no-zagd \
     >hot-cache.log
-"$compiler" main.zag -o hot-warm-app --hot --cache-report --no-zagd \
+"$compiler" main.syl -o hot-warm-app --hot --cache-report --no-zagd \
     >hot-warm.log
 grep -q 'znc cache: HIT revalidated machine code and data; codegen skipped' \
     hot-warm.log
@@ -264,9 +264,9 @@ cmp "$work/hot-fresh.data-len" .zag_hotdlen
 # remains the sole authority and is published last. Both foreground outputs
 # must match a no-cache oracle; after repair, the next build must be a hit.
 rm -rf -- .zag-cache/foreground
-"$compiler" main.zag -o race-a-app --cache-report --no-zagd >race-a.log &
+"$compiler" main.syl -o race-a-app --cache-report --no-zagd >race-a.log &
 race_a_pid=$!
-"$compiler" main.zag -o race-b-app --cache-report --no-zagd >race-b.log &
+"$compiler" main.syl -o race-b-app --cache-report --no-zagd >race-b.log &
 race_b_pid=$!
 wait "$race_a_pid"
 wait "$race_b_pid"
@@ -274,10 +274,10 @@ expect_exit 42 ./race-a-app
 expect_exit 42 ./race-b-app
 cmp fresh-app race-a-app
 cmp fresh-app race-b-app
-"$compiler" main.zag -o post-race-app --cache-report --no-zagd >post-race.log
+"$compiler" main.syl -o post-race-app --cache-report --no-zagd >post-race.log
 expect_exit 42 ./post-race-app
 cmp fresh-app post-race-app
-"$compiler" main.zag -o post-race-warm-app --cache-report --no-zagd \
+"$compiler" main.syl -o post-race-warm-app --cache-report --no-zagd \
     >post-race-warm.log
 grep -q 'znc cache: HIT revalidated machine code and data; codegen skipped' \
     post-race-warm.log
@@ -291,8 +291,8 @@ if find .zag-cache/foreground -maxdepth 1 -name '*.tmp.*' -print -quit |
 fi
 
 # Imported-module content participates in the dependency key.
-zag_sed_in_place 's/42/41/' dep.zag
-"$compiler" main.zag -o app --cache-report --no-zagd >stale.log
+zag_sed_in_place 's/42/41/' dep.syl
+"$compiler" main.syl -o app --cache-report --no-zagd >stale.log
 grep -q 'znc cache: MISS stored machine code and data; lowering_calls=1' \
     stale.log
 set +e
@@ -303,18 +303,18 @@ test "$rc" -eq 41
 
 # Script diagnostics contain their source label. Identical token streams under
 # different root names must not reuse data carrying the first file's label.
-cat >first-error.zag <<'EOF'
+cat >first-error.syl <<'EOF'
 script;
 error { CachedFailure }
 fn fail() !i32 { return error.CachedFailure; }
 let value: i32 = try fail();
 return value;
 EOF
-cp first-error.zag second-error.zag
-"$compiler" first-error.zag -o first-error --cache-report --no-zagd >first-error.log
+cp first-error.syl second-error.syl
+"$compiler" first-error.syl -o first-error --cache-report --no-zagd >first-error.log
 grep -q 'znc cache: MISS stored machine code and data; lowering_calls=1' \
     first-error.log
-"$compiler" first-error.zag -o first-error-warm --cache-report --no-zagd \
+"$compiler" first-error.syl -o first-error-warm --cache-report --no-zagd \
     >first-error-warm.log
 grep -q 'znc cache: HIT revalidated machine code and data; codegen skipped' \
     first-error-warm.log
@@ -329,7 +329,7 @@ set -e
 test "$first_rc" -eq 1
 test "$first_warm_rc" -eq 1
 cmp first-error.err first-error-warm.err
-"$compiler" second-error.zag -o second-error --cache-report --no-zagd >second-error.log
+"$compiler" second-error.syl -o second-error --cache-report --no-zagd >second-error.log
 grep -q 'znc cache: MISS stored machine code and data; lowering_calls=1' \
     second-error.log
 set +e
@@ -337,8 +337,8 @@ set +e
 rc=$?
 set -e
 test "$rc" -eq 1
-grep -q 'source: second-error.zag' second-error.err
-if grep -q 'source: first-error.zag' second-error.err; then
+grep -q 'source: second-error.syl' second-error.err
+if grep -q 'source: first-error.syl' second-error.err; then
     echo "foreground cache reused the wrong Script source label" >&2
     exit 1
 fi
@@ -349,7 +349,7 @@ printf 'max_cache_bytes=1048576\n' >.zagd.conf
 zag_truncate_file 536870912 .zag-cache/foreground/machine.code
 test "$(zag_file_size .zag-cache/foreground/machine.code)" -eq 536870912
 if [ "$(uname -s)" = Darwin ]; then
-    /usr/bin/time -l "$compiler" second-error.zag -o second-error \
+    /usr/bin/time -l "$compiler" second-error.syl -o second-error \
         --cache-report --no-zagd >oversized.log 2>oversized-metrics.log
     max_rss=$(awk '/maximum resident set size/ { print $1; exit }' oversized-metrics.log)
     case "$max_rss" in ''|*[!0-9]*) echo 'missing macOS RSS evidence' >&2; exit 1 ;; esac
@@ -358,7 +358,7 @@ if [ "$(uname -s)" = Darwin ]; then
 else
     (
         ulimit -v 131072
-        "$compiler" second-error.zag -o second-error --cache-report --no-zagd >oversized.log
+        "$compiler" second-error.syl -o second-error --cache-report --no-zagd >oversized.log
     )
 fi
 grep -q 'znc cache: MISS stored machine code and data' oversized.log
@@ -368,6 +368,6 @@ set +e
 rc=$?
 set -e
 test "$rc" -eq 1
-grep -q 'source: second-error.zag' oversized.err
+grep -q 'source: second-error.syl' oversized.err
 
 echo 'foreground cache integration: PASS'

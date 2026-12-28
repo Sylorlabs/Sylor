@@ -3,7 +3,7 @@
 #
 # A row is executable only when the exact kernel and initramfs for that row are
 # supplied row-specific object. The initramfs must load/unload the supplied
-# pure-Zag module and
+# pure-Sylor module and
 # write ZAG_DRIVER_QEMU_PASS after its conformance corpus and clean-log
 # assertions complete. No missing row is silently downgraded to emulator
 # evidence.

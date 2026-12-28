@@ -13,8 +13,8 @@ tmp=$(mktemp -d /tmp/zag-crash-corpus.XXXXXX)
 trap 'rm -rf "$tmp"' EXIT
 pass=0 fail=0
 
-for source in tests/crash_corpus/*.zag; do
-  name=$(basename "$source" .zag)
+for source in tests/crash_corpus/*.syl; do
+  name=$(basename "$source" .syl)
   out="$tmp/$name.out"
   log="$tmp/$name.log"
   set +e
@@ -45,7 +45,7 @@ done
 for source in unterminated_string unterminated_char; do
   out="$tmp/$source.literal.out"
   set +e
-  "$ZNC" "tests/crash_corpus/$source.zag" -o "$out" >"$tmp/$source.literal.log" 2>&1
+  "$ZNC" "tests/crash_corpus/$source.syl" -o "$out" >"$tmp/$source.literal.log" 2>&1
   status=$?
   set -e
   if [ "$status" -ne 0 ] && [ ! -e "$out" ] && rg -q 'E0002: unterminated' "$tmp/$source.literal.log"; then

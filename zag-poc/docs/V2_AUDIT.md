@@ -1,4 +1,4 @@
-# Zag v2 machine-control forensic audit
+# Sylor v2 machine-control forensic audit
 
 Status: Phase 0 baseline.  This is an audit, not a claim that v2 exists.
 
@@ -14,17 +14,17 @@ they could not overwrite the user's modified seed or sources.
 ## 1. Current architecture
 
 The supported path is `./znc`, a committed static x86-64 Linux seed.  It
-rebuilds itself from `selfhost/native/znc.zag` without a host compiler.  The
+rebuilds itself from `selfhost/native/znc.syl` without a host compiler.  The
 driver reads a source file, checks it, parses declarations, lowers to the
 native instruction representation, encodes x86-64, and writes an ELF directly.
-The native lowering is concentrated in `selfhost/native/ncodegen.zag`
-(10,400 lines), with instruction encoding in `x86.zag`, ELF writing in
-`elf.zag`, ARM64 lowering in `acodegen.zag`/`aarch64.zag`, and WASM binary
-writing in `wasm.zag`.
+The native lowering is concentrated in `selfhost/native/ncodegen.syl`
+(10,400 lines), with instruction encoding in `x86.syl`, ELF writing in
+`elf.syl`, ARM64 lowering in `acodegen.syl`/`aarch64.syl`, and WASM binary
+writing in `wasm.syl`.
 
-There is also a self-hosted front-end library: `selfhost/lex.zag`, `ast.zag`,
-`parse.zag`, and `sema.zag`.  It represents types principally as strings and
-computes effects as an `i32` bitmask.  `mlir.zag` is a textual MLIR emitter with
+There is also a self-hosted front-end library: `selfhost/lex.syl`, `ast.syl`,
+`parse.syl`, and `sema.syl`.  It represents types principally as strings and
+computes effects as an `i32` bitmask.  `mlir.syl` is a textual MLIR emitter with
 its own lightweight type propagation.  This duplication is an architectural
 risk: native lowering, MLIR emission, and semantic analysis do not consume one
 authoritative typed IR.
@@ -39,15 +39,15 @@ complete feature.
 
 | Area | Evidence | Current truthful status |
 |---|---|---|
-| Native x86-64 ELF | `native/ncodegen.zag`, `x86.zag`, `elf.zag`; authority and native gates | Executable static ELF path, verified by current tests. |
+| Native x86-64 ELF | `native/ncodegen.syl`, `x86.syl`, `elf.syl`; authority and native gates | Executable static ELF path, verified by current tests. |
 | Self-hosting/no host toolchain | `bootstrap.sh`, `tests/run_native_authority.sh` | Verified on the snapshot; stage-2 compiler and smoke ELF passed. |
-| Parser/AST/effect checker | `lex.zag`, `parse.zag`, `ast.zag`, `sema.zag`, `typed.zag` | v1 constructs and existing effect annotations are implemented; v2 now has bounded unsafe/pointer, allocator, volatile-width, and atomic slices, while the complete memory/concurrency model remains incomplete. |
-| Heap allocation | `cg_lower_new`, `_zag_malloc`, `_zag_realloc`, `_zag_free` paths; checked `std/allocator.zag` `SystemAllocator` | Raw allocation remains an incomplete v2 contract, but checked native `SystemAllocator` now exposes fallible allocate/zeroed/resize/deallocate handles with capacity, alignment, runtime allocator identity, and generation validation. General ownership, debug allocation, and raw-allocation safety are still incomplete. |
+| Parser/AST/effect checker | `lex.syl`, `parse.syl`, `ast.syl`, `sema.syl`, `typed.syl` | v1 constructs and existing effect annotations are implemented; v2 now has bounded unsafe/pointer, allocator, volatile-width, and atomic slices, while the complete memory/concurrency model remains incomplete. |
+| Heap allocation | `cg_lower_new`, `_zag_malloc`, `_zag_realloc`, `_zag_free` paths; checked `std/allocator.syl` `SystemAllocator` | Raw allocation remains an incomplete v2 contract, but checked native `SystemAllocator` now exposes fallible allocate/zeroed/resize/deallocate handles with capacity, alignment, runtime allocator identity, and generation validation. General ownership, debug allocation, and raw-allocation safety are still incomplete. |
 | Checked slice indexing | native `cg_lower_expr` emits an OOB panic path | Existing execution tests cover ordinary slices; trap policy is not a complete target-independent memory model. |
-| Current effects | `sema.zag` bitmask: Alloc, Panic, IO, Lock, Raises | Transitive direct-call analysis exists; no formal v2 lattice for unsafe, volatile, atomics, FFI, threads, or GPU runtime actions. |
-| ARM64 | `acodegen.zag`, `aarch64.zag`, separate tests | Supported scoped target for the rows in `SUPPORT.md`; v2 feature parity remains row-specific and fail-closed. |
-| WASM | `native/wasm.zag`, `tests/run_native_wasm.sh` | Pure-Zag binary emission exists; runtime execution is unsupported until implemented in Zag. |
-| GPU frontend | `mlir.zag`, `gfx1010.zag`, `tests/run_native_gpu.sh` | MLIR text and a deterministic restricted bundle are emitted.  No physical GPU execution was performed or implemented. |
+| Current effects | `sema.syl` bitmask: Alloc, Panic, IO, Lock, Raises | Transitive direct-call analysis exists; no formal v2 lattice for unsafe, volatile, atomics, FFI, threads, or GPU runtime actions. |
+| ARM64 | `acodegen.syl`, `aarch64.syl`, separate tests | Supported scoped target for the rows in `SUPPORT.md`; v2 feature parity remains row-specific and fail-closed. |
+| WASM | `native/wasm.syl`, `tests/run_native_wasm.sh` | Pure-Sylor binary emission exists; runtime execution is unsupported until implemented in Sylor. |
+| GPU frontend | `mlir.syl`, `gfx1010.syl`, `tests/run_native_gpu.sh` | MLIR text and a deterministic restricted bundle are emitted.  No physical GPU execution was performed or implemented. |
 
 ## 3. Documented claims that are not completed implementations
 
@@ -57,7 +57,7 @@ complete feature.
    device, creates a context, allocates device memory, dispatches, waits, reads
    output, or validates results.  The README and test label now identify this
    truthfully as frontend emission, not an operational GPU backend.
-2. `thread_rt.zag` contains Linux clone/futex-oriented code, but v1 explicitly
+2. `thread_rt.syl` contains Linux clone/futex-oriented code, but v1 explicitly
    excludes language-level threads, atomics, and a concurrency memory model.
    No public grammar, semantic model, codegen integration, or execution gate
    establishes the requested v2 threading feature.
@@ -79,7 +79,7 @@ complete feature.
 - Native codegen has a syscall-backed runtime surface (`_zag_*`) and intercepts
   it in lowering; the v1 specification does not define its full safety,
   allocation, or ABI contract.
-- `thread_rt.zag`, `net_rt.zag`, and `signal_rt.zag` exist as runtime-oriented
+- `thread_rt.syl`, `net_rt.syl`, and `signal_rt.syl` exist as runtime-oriented
   sources but are outside the frozen portable v1 contract.
 - `--target amdgpu-gfx1010` produces a deliberately restricted bundle.  The
   public docs must label it experimental compilation output, not dispatch.
@@ -92,11 +92,11 @@ complete feature.
   grep for MLIR fragments, marker absence, brace counts, a fixed 100-byte
   bundle size, and a hash.  It does not execute any GPU work.  It is not a
   substitute for runtime validation.
-- `mlir.zag` comments identify the emitter as type-unaware/lightweight;
+- `mlir.syl` comments identify the emitter as type-unaware/lightweight;
   unsupported bases can be emitted as comments, and `mlir_fatal` is used for
   selected unsupported fields.  This cannot be treated as a verified target
   compiler.
-- `ncodegen.zag` deliberately produces a trivial valid exit binary after a
+- `ncodegen.syl` deliberately produces a trivial valid exit binary after a
   missing `main` while returning an error.  The driver must continue to ensure
   no artifact is retained/published after any hard error; v2 gates need an
   explicit no-output assertion for every hard-error class.
@@ -124,8 +124,8 @@ and FFI calls have no defined language semantics.
 
 No maintained malformed-input fuzz corpus was found at baseline.  The v2 work
 now adds `tests/run_crash_corpus.sh` with minimized malformed sources.  It
-initially exposed signal termination for `missing_block_end.zag` and
-`unterminated_string.zag`; the lexer literal checks and parser EOF guard were
+initially exposed signal termination for `missing_block_end.syl` and
+`unterminated_string.syl`; the lexer literal checks and parser EOF guard were
 fixed and the current corpus rejects all ten inputs without an artifact.  This is a small
 regression corpus, not evidence of broad robustness: no systematic parser,
 sema, codegen, object-writer, or GPU-emitter fuzz target exists.
@@ -155,7 +155,7 @@ All logs are preserved in repository-root `artifacts/baseline/`.
 | `bash tests/run_native.sh` | PASS, 132 pass / 0 fail. |
 | `bash tests/run_semantics.sh` | PASS, 14 pass / 0 fail, 0 known gaps. |
 | `bash tests/run_native_gpu.sh` | PASS, 5 pass / 0 fail; compilation/format validation only. |
-| `bash tests/run_native_wasm.sh` | Historical external-runtime result removed; current gate proves emission only and marks pure-Zag runtime execution unsupported. |
+| `bash tests/run_native_wasm.sh` | Historical external-runtime result removed; current gate proves emission only and marks pure-Sylor runtime execution unsupported. |
 | `bash tests/run_native_total.sh` | PASS, 8 pass / 0 fail. |
 | `bash run_tests.sh` | Not run: file is absent.  Recorded as explicit unsupported, not pass. |
 

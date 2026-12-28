@@ -64,8 +64,8 @@ work=$(mktemp -d "${TMPDIR:-/tmp}/zag-native-vsa.XXXXXX")
 trap 'rm -rf "$work"' EXIT HUP INT TERM
 project="$work/project"
 mkdir -p "$project"
-cp tests/native_vsa*.zag "$project/"
-printf 'name = "native_vsa_gate"\nversion = "0"\nedition = "2027"\n' >"$project/zag.mod"
+cp tests/native_vsa*.syl "$project/"
+printf 'name = "native_vsa_gate"\nversion = "0"\nedition = "2027"\n' >"$project/sylor.mod"
 pass=0
 fail=0
 
@@ -73,7 +73,7 @@ record_pass() { echo "  ok  $1"; pass=$((pass + 1)); }
 record_fail() { echo "  XX  $1"; fail=$((fail + 1)); }
 record_skip() { echo "  --  $1"; }
 
-# Zag's minimal ET_EXEC intentionally has no section or symbol table. Isolate
+# Sylor's minimal ET_EXEC intentionally has no section or symbol table. Isolate
 # the executable PT_LOAD payload at its real instruction boundary before using
 # objdump, so headers and read-only data cannot satisfy an instruction check.
 x86_text_disassemble() {
@@ -155,7 +155,7 @@ runtime_reject() {
 
 echo "── native VSA: strict dimensions, packed layout, and exact operations ──"
 if [ "$native_platform" = "linux-x86_64" ]; then
-    if "$compiler" "$project/native_vsa.zag" -o "$work/vsa-x86" \
+    if "$compiler" "$project/native_vsa.syl" -o "$work/vsa-x86" \
         --no-zagd --no-analyze --no-foreground-cache \
         >"$work/x86-build.log" 2>&1; then
         set +e
@@ -180,7 +180,7 @@ if [ "$native_platform" = "linux-x86_64" ]; then
     fi
 
     if grep -Eq '^flags[[:space:]]*:.*[[:space:]]popcnt([[:space:]]|$)' /proc/cpuinfo; then
-        if "$compiler" "$project/native_vsa.zag" -o "$work/vsa-x86-native" \
+        if "$compiler" "$project/native_vsa.syl" -o "$work/vsa-x86-native" \
             --cpu=native --no-zagd --no-analyze --no-foreground-cache \
             >"$work/x86-native-build.log" 2>&1; then
             set +e
@@ -211,7 +211,7 @@ else
     record_skip "x86-64 POPCNT target path on native $native_platform host"
 fi
 
-if "$compiler" "$project/native_vsa_generic_list.zag" -o "$work/vsa-list" \
+if "$compiler" "$project/native_vsa_generic_list.syl" -o "$work/vsa-list" \
     "${native_target_args[@]}" \
     --no-zagd --no-analyze --no-foreground-cache >"$work/list-build.log" 2>&1 &&
     ! grep -Fq 'error[' "$work/list-build.log"; then
@@ -225,15 +225,15 @@ else
     sed -n '1,20p' "$work/list-build.log"
 fi
 
-compile_reject "zero dimension" "$project/native_vsa_dim_zero_bad.zag" "invalid vsa_b<N> dimension"
-compile_reject "noncanonical dimension" "$project/native_vsa_dim_leading_zero_bad.zag" "invalid vsa_b<N> dimension"
-compile_reject "over-limit dimension" "$project/native_vsa_dim_large_bad.zag" "invalid vsa_b<N> dimension"
-compile_reject "dimension mismatch" "$project/native_vsa_mismatch_bad.zag" "expected vsa_b<64>, found vsa_b<65>"
-compile_reject "unsupported VSA operator" "$project/native_vsa_operator_bad.zag" "supports only ^, &, and |"
-runtime_reject "word-count mismatch" "$project/native_vsa_word_count_bad.zag" "imported word count does not match dimension"
-runtime_reject "word index bounds" "$project/native_vsa_word_index_bad.zag" "word index out of bounds"
+compile_reject "zero dimension" "$project/native_vsa_dim_zero_bad.syl" "invalid vsa_b<N> dimension"
+compile_reject "noncanonical dimension" "$project/native_vsa_dim_leading_zero_bad.syl" "invalid vsa_b<N> dimension"
+compile_reject "over-limit dimension" "$project/native_vsa_dim_large_bad.syl" "invalid vsa_b<N> dimension"
+compile_reject "dimension mismatch" "$project/native_vsa_mismatch_bad.syl" "expected vsa_b<64>, found vsa_b<65>"
+compile_reject "unsupported VSA operator" "$project/native_vsa_operator_bad.syl" "supports only ^, &, and |"
+runtime_reject "word-count mismatch" "$project/native_vsa_word_count_bad.syl" "imported word count does not match dimension"
+runtime_reject "word index bounds" "$project/native_vsa_word_index_bad.syl" "word index out of bounds"
 
-if "$compiler" tests/aarch64_vsa_neon_encoder.zag "${native_target_args[@]}" \
+if "$compiler" tests/aarch64_vsa_neon_encoder.syl "${native_target_args[@]}" \
     -o "$work/aarch64-vsa-neon-encoder" --no-zagd --no-analyze \
     --no-foreground-cache >"$work/neon-encoder-build.log" 2>&1; then
     set +e
@@ -254,7 +254,7 @@ fi
 # Silicon and ELF/Linux on Linux ARM64.  It is intentionally not evidence for
 # the distinct Linux ARM cross-target rows below.
 if [ "$native_is_arm64" -eq 1 ]; then
-    if "$compiler" "$project/native_vsa.zag" "${native_target_args[@]}" \
+    if "$compiler" "$project/native_vsa.syl" "${native_target_args[@]}" \
         -o "$work/vsa-native-arm64" --no-zagd --no-analyze \
         --no-foreground-cache >"$work/native-arm-build.log" 2>&1; then
         set +e
@@ -273,7 +273,7 @@ if [ "$native_is_arm64" -eq 1 ]; then
 fi
 
 if [ "$linux_arm_available" -eq 1 ]; then
-    if "$compiler" tests/aarch64_vsa_neon_runtime.zag \
+    if "$compiler" tests/aarch64_vsa_neon_runtime.syl \
         "${native_target_args[@]}" \
         -o "$work/aarch64-vsa-neon-runtime-generator" --no-zagd \
         --no-analyze --no-foreground-cache >"$work/neon-runtime-build.log" 2>&1; then
@@ -292,7 +292,7 @@ if [ "$linux_arm_available" -eq 1 ]; then
         record_fail "AArch64 Advanced SIMD runtime generator compilation"
         sed -n '1,20p' "$work/neon-runtime-build.log"
     fi
-    if "$compiler" "$project/native_vsa.zag" "${linux_arm_target_args[@]}" -o "$work/vsa-arm64" \
+    if "$compiler" "$project/native_vsa.syl" "${linux_arm_target_args[@]}" -o "$work/vsa-arm64" \
         --no-zagd --no-analyze --no-foreground-cache >"$work/arm-build.log" 2>&1; then
         set +e
         run_linux_arm "$work/vsa-arm64"

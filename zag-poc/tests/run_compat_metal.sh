@@ -23,7 +23,7 @@ ok() { echo "  ok  $1"; pass=$((pass + 1)); }
 xx() { echo "  XX  $1"; fail=$((fail + 1)); }
 
 # ── 1. MSL source emission for the fill kernel ──────────────────────────────
-cat >"$tmp/fill.zag" <<'ZAG'
+cat >"$tmp/fill.syl" <<'ZAG'
 fn fillKernel(out: []i32, value: i32, count: i32) void @kernel {
     let i: i32 = @gpuBlockIdx(0) * @gpuBlockDim(0) + @gpuThreadIdx(0);
     if (i < count) { out[i] = value; }
@@ -31,7 +31,7 @@ fn fillKernel(out: []i32, value: i32, count: i32) void @kernel {
 fn main() void { print_i32(0); }
 ZAG
 
-if (cd "$tmp" && "$ZNC" fill.zag --target metal-compat -o fill.metal >/dev/null 2>&1) && \
+if (cd "$tmp" && "$ZNC" fill.syl --target metal-compat -o fill.metal >/dev/null 2>&1) && \
    [ -f "$tmp/fill.metal" ]; then
     ok "metal-compat emits MSL source for the fill kernel"
 else
@@ -68,8 +68,8 @@ if [ -f "$tmp/fill.metal" ]; then
 fi
 
 # ── 3. Deterministic emission ───────────────────────────────────────────────
-if (cd "$tmp" && "$ZNC" fill.zag --target metal-compat -o fill-a.metal >/dev/null 2>&1) && \
-   (cd "$tmp" && "$ZNC" fill.zag --target metal-compat -o fill-b.metal >/dev/null 2>&1) && \
+if (cd "$tmp" && "$ZNC" fill.syl --target metal-compat -o fill-a.metal >/dev/null 2>&1) && \
+   (cd "$tmp" && "$ZNC" fill.syl --target metal-compat -o fill-b.metal >/dev/null 2>&1) && \
    cmp -s "$tmp/fill-a.metal" "$tmp/fill-b.metal"; then
     ok "metal-compat MSL emission is deterministic"
 else
@@ -77,14 +77,14 @@ else
 fi
 
 # ── 4. Reject unsupported kernel forms ─────────────────────────────────────
-cat >"$tmp/bad.zag" <<'ZAG'
+cat >"$tmp/bad.syl" <<'ZAG'
 fn unsafeKernel(out: *i32, value: i32) void @kernel {
     while (value > 0) { out[0] = value; }
 }
 fn main() void { print_i32(0); }
 ZAG
 rm -f "$tmp/bad.metal"
-if ! (cd "$tmp" && "$ZNC" bad.zag --target metal-compat -o bad.metal >/dev/null 2>&1) && \
+if ! (cd "$tmp" && "$ZNC" bad.syl --target metal-compat -o bad.metal >/dev/null 2>&1) && \
    [ ! -e "$tmp/bad.metal" ]; then
     ok "metal-compat rejects unsafe pointers, loops, and unsupported kernel forms"
 else
@@ -93,7 +93,7 @@ fi
 
 # ── 5. Default output extension is .metal ───────────────────────────────────
 rm -f "$tmp/fill.metal"
-if (cd "$tmp" && "$ZNC" fill.zag --target metal-compat >/dev/null 2>&1) && \
+if (cd "$tmp" && "$ZNC" fill.syl --target metal-compat >/dev/null 2>&1) && \
    [ -f "$tmp/fill.metal" ]; then
     ok "metal-compat default output extension is .metal"
 else

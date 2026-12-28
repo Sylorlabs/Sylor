@@ -13,7 +13,7 @@ case "$ZNC" in
 esac
 tmp=$(mktemp -d /tmp/zag-v2-options.XXXXXX)
 trap 'rm -rf "$tmp"' EXIT
-printf 'fn main() i32 { return 0; }\n' >"$tmp/main.zag"
+printf 'fn main() i32 { return 0; }\n' >"$tmp/main.syl"
 pass=0 fail=0
 for option in --sanitize=undefined --sanitize=thread --safety=release --target-feature=avx2 --gpu-runtime=vulkan --edition=2027 \
               -g --debug-info --debug=full --emit-debug --strip --strip-debug --emit-asm -S --emit-ir --emit-llvm \
@@ -22,7 +22,7 @@ for option in --sanitize=undefined --sanitize=thread --safety=release --target-f
               --target-cpu=native --cpu-feature=avx2 --cpu-features=+avx2 --features=avx2 -Ctarget-feature=+avx2; do
   out="$tmp/out"
   rm -f "$out"
-  if "$ZNC" "$tmp/main.zag" -o "$out" "$option" >"$tmp/log" 2>&1 || [ -e "$out" ]; then
+  if "$ZNC" "$tmp/main.syl" -o "$out" "$option" >"$tmp/log" 2>&1 || [ -e "$out" ]; then
     echo "  XX  $option"
     sed -n '1,4p' "$tmp/log"
     fail=$((fail + 1))
@@ -36,7 +36,7 @@ for option in --sanitize=undefined --sanitize=thread --safety=release --target-f
 done
 
 printf 'caller-owned sentinel\n' >"$tmp/existing.out"
-if "$ZNC" "$tmp/main.zag" -o "$tmp/existing.out" --sanitize=thread >"$tmp/existing.log" 2>&1 || \
+if "$ZNC" "$tmp/main.syl" -o "$tmp/existing.out" --sanitize=thread >"$tmp/existing.log" 2>&1 || \
    [ "$(cat "$tmp/existing.out")" != 'caller-owned sentinel' ]; then
   echo "  XX  rejected option preserves existing output"
   sed -n '1,4p' "$tmp/existing.log"
@@ -46,7 +46,7 @@ else
   pass=$((pass + 1))
 fi
 
-if "$ZNC" check "$tmp/main.zag" --sanitize=thread >"$tmp/check.log" 2>&1; then
+if "$ZNC" check "$tmp/main.syl" --sanitize=thread >"$tmp/check.log" 2>&1; then
   echo "  XX  check rejects unimplemented sanitizer option"
   fail=$((fail + 1))
 elif grep -q E0202 "$tmp/check.log"; then

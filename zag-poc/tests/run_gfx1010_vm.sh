@@ -9,11 +9,11 @@ case "$ZNC" in
 esac
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/zag-gfx1010-vm.XXXXXX")
 trap 'rm -rf "$tmp"' EXIT
-"$ZNC" tests/gfx1010_vm_fill.zag --target amdgpu-gfx1010 \
+"$ZNC" tests/gfx1010_vm_fill.syl --target amdgpu-gfx1010 \
     -o "$tmp/fill.zgk"
-"$ZNC" tests/gfx1010_vm_depth.zag --target amdgpu-gfx1010 \
+"$ZNC" tests/gfx1010_vm_depth.syl --target amdgpu-gfx1010 \
     -o "$tmp/depth.zgk"
-"$ZNC" tests/gfx1010_vm_blend.zag --target amdgpu-gfx1010 \
+"$ZNC" tests/gfx1010_vm_blend.syl --target amdgpu-gfx1010 \
     -o "$tmp/blend.zgk"
-"$ZNC" tests/gfx1010_vm.zag -o "$tmp/test"
+"$ZNC" tests/gfx1010_vm.syl -o "$tmp/test"
 "$tmp/test" "$tmp/fill.zgk" "$tmp/depth.zgk" "$tmp/blend.zgk"

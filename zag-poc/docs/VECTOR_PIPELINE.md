@@ -1,48 +1,48 @@
 # The Vector Pipeline
 
-Zag's vector story is five layers deep, and this document is the map. Each
+Sylor's vector story is five layers deep, and this document is the map. Each
 layer owns exactly one decision, and none of them may guess at another's.
 
 ```
-  source .zag
+  source .syl
      │
      ▼
   ┌──────────────────────────────────────────────────────────────────┐
-  │ vector IR          selfhost/zir_vector.zag                       │
+  │ vector IR          selfhost/zir_vector.syl                       │
   │   target-independent `vector.*` ops over `vector<ELEM,LANES>`     │
   │   verifier (11 fault classes) + DCE + MLIR printer + stats       │
   └──────────────────────────────────────────────────────────────────┘
      │  rewritten in place, only for loops whose equivalence is proven
      ▼
   ┌──────────────────────────────────────────────────────────────────┐
-  │ auto-vectorizer   selfhost/vectorize.zag                         │
+  │ auto-vectorizer   selfhost/vectorize.syl                         │
   │   loop analysis → induction-variable detection → alias/dependency │
   │   proof → vector main loop + untouched scalar epilogue           │
   └──────────────────────────────────────────────────────────────────┘
      │  machine ops carrying VIRTUAL vector registers
      ▼
   ┌──────────────────────────────────────────────────────────────────┐
-  │ CPU-width lower   selfhost/native/vecwidth.zag                   │
+  │ CPU-width lower   selfhost/native/vecwidth.syl                   │
   │   logical lanes → the target's widest register; splits when the   │
   │   CPU is narrower than the logical vector                         │
   └──────────────────────────────────────────────────────────────────┘
      │
      ▼
   ┌──────────────────────────────────────────────────────────────────┐
-  │ vector regalloc   selfhost/native/vregalloc.zag                  │
+  │ vector regalloc   selfhost/native/vregalloc.syl                  │
   │   real backward liveness → live intervals → linear scan over a   │
   │   physical pool, with no spilling (it fails closed instead)      │
   └──────────────────────────────────────────────────────────────────┘
      │
      ▼
   ┌──────────────────────────────────────────────────────────────────┐
-  │ machine encoders  native/x86.zag (VEX + EVEX) / native/aarch64.zag│
-  │ ISA contracts    native/isa.zag / native/aisa.zag                │
-  │ ladder + spellings  native/vector_contract.zag  ← single source  │
+  │ machine encoders  native/x86.syl (VEX + EVEX) / native/aarch64.syl│
+  │ ISA contracts    native/isa.syl / native/aisa.syl                │
+  │ ladder + spellings  native/vector_contract.syl  ← single source  │
   └──────────────────────────────────────────────────────────────────┘
 ```
 
-`selfhost/vector_contract.zag` is the shared vocabulary: the `vector<ELEM,LANES>`
+`selfhost/vector_contract.syl` is the shared vocabulary: the `vector<ELEM,LANES>`
 spelling, the op-name set, the predicate set, the width-class ladder, the target
 lane ceilings, and the cost model. Every other file imports it. That is why no
 layer can quietly disagree with another about what a vector is.
@@ -163,7 +163,7 @@ state is a hard requirement.
 
 ## 4. Vector register allocation
 
-`regalloc.zag` originally carried three dead helpers with the comment *"until
+`regalloc.syl` originally carried three dead helpers with the comment *"until
 vector liveness is wired in"*. They are gone, replaced by a real model.
 
 * **Liveness** is a genuine backward dataflow per function. An instruction kind
@@ -245,7 +245,7 @@ constant then reads as zero and the loop never terminates.
 
 ## End to end: vector IR to encoded machine code
 
-For a small enough function the whole chain runs. `tests/vectorize_machine.zag`
+For a small enough function the whole chain runs. `tests/vectorize_machine.syl`
 is the fixture; the shape for a 2-lane `i32` accumulate at the generic x86-64
 baseline is:
 
@@ -312,7 +312,7 @@ language-semantics decision rather than a vector-pipeline one.
 
 ### Runtime proof
 
-`tests/run_vector_equiv_x86_64.sh` builds `tests/vectorize_equiv.zag` twice for
+`tests/run_vector_equiv_x86_64.sh` builds `tests/vectorize_equiv.syl` twice for
 x86-64 and **runs both** under an amd64 emulator. Each build compares its own
 vectorized sum against its own scalar reference over the same memory, across 18
 trip counts chosen at the boundaries that matter (below one vector, exactly one,
@@ -336,7 +336,7 @@ vectorizer still reports success.
 This only works for functions small enough for the **ZIR-direct** route, because
 that route resolves every SSA name through `zir_native_disp`, a linear scan of the
 function's slot table. Its cost is O(words²). `ZIR_NATIVE_MAX_WORDS` in
-`ncodegen.zag` bounds the route by the module's total slot words; a larger module
+`ncodegen.syl` bounds the route by the module's total slot words; a larger module
 falls back to the AST bridge exactly as it did before. Widening the route to
 arbitrary programs needs a real slot map first, not a bigger constant.
 

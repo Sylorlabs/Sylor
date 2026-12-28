@@ -12,11 +12,11 @@ test -x "$compiler"
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/zagd-core.XXXXXX")
 trap 'rm -rf "$tmp"' EXIT
 
-"$compiler" tests/zagd_core.zag -o "$tmp/zagd_core" --no-zagd --no-analyze
+"$compiler" tests/zagd_core.syl -o "$tmp/zagd_core" --no-zagd --no-analyze
 "$tmp/zagd_core"
-"$compiler" selfhost/zagd_store_test.zag -o "$tmp/zagd_store_test" --no-zagd --no-analyze
+"$compiler" selfhost/zagd_store_test.syl -o "$tmp/zagd_store_test" --no-zagd --no-analyze
 "$tmp/zagd_store_test"
-"$compiler" tests/raw_fs_syscall_adapter.zag -o "$tmp/raw_fs_syscall_adapter" --no-zagd --no-analyze
+"$compiler" tests/raw_fs_syscall_adapter.syl -o "$tmp/raw_fs_syscall_adapter" --no-zagd --no-analyze
 set +e
 "$tmp/raw_fs_syscall_adapter"
 raw_fs_status=$?

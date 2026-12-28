@@ -79,7 +79,7 @@ receives runtime multiversioning.
 ## ABI and ELF gate
 
 The x86-64 gate covers integer and floating arguments/returns, aggregate and
-error returns used by Zag, stack alignment at calls and syscalls, caller- and
+error returns used by Sylor, stack alignment at calls and syscalls, caller- and
 callee-saved registers, closures and structural-interface thunks, relocations,
 static library linking, debug sections, raw syscalls, large frames and error
 paths. Signal safety is claimed only for individually audited routines.
@@ -93,14 +93,14 @@ an emulator configured to reject unavailable instructions.
 ## Planner authority
 
 An explicit `.device = .cpu`, CPU profile or layout is authoritative. Regular
-Zag is never silently moved to GPU or retargeted. Zag Script may select a CPU
+Sylor is never silently moved to GPU or retargeted. Sylor Script may select a CPU
 strategy only when source leaves it unspecified. Estimates are labeled as such;
 deep mode may benchmark bounded finalists but cannot waive feature, ABI, effect
 or memory constraints.
 
 ## i686 milestone
 
-i686 remains a separate target, not part of the first Zag Script release and
+i686 remains a separate target, not part of the first Sylor Script release and
 not implied by x86-64 support. The isolated backend now lowers the normal parsed
 AST through a target-neutral integer IR for `i32` constants, initialized locals,
 loads/stores, wrapping addition/subtraction/multiplication, defined signed
@@ -187,7 +187,7 @@ destination and rejects otherwise. `*u8` and `[]u8` remain byte-memory forms
 and are not changed into four-byte elements by this cdecl rule.
 
 Sequential structs may also contain `i8`, `u8`, `i16`, `u16`, and `bool`.
-This bounded Zag aggregate layout deliberately assigns every narrow field one
+This bounded Sylor aggregate layout deliberately assigns every narrow field one
 complete four-byte word in declaration order. Acyclic nested structs recursively
 inline the same checked layout. Struct-literal initialization, nested local
 field assignment/load, whole-local copies, reverse-order cdecl publication,
@@ -300,7 +300,7 @@ Direct executable emission still rejects unresolved externs. `.rel.text`,
 `ld -m elf_i386` linking is an optional test only and is never a compiler
 dependency.
 `--link-i686` accepts multiple ELF32/i386 `ET_REL` inputs and deterministic
-Unix archives. The pure-Zag linker merges allocatable `PROGBITS`/`NOBITS`
+Unix archives. The pure-Sylor linker merges allocatable `PROGBITS`/`NOBITS`
 sections, resolves local, strong global, then weak global definitions, extracts
 archive members on strong-global demand only, and applies `R_386_32` and
 `R_386_PC32` relocations. A strong definition overrides every weak definition;
@@ -311,7 +311,7 @@ Every relocation offset and every section-defined symbol value/size is validated
 against its target input section before layout or patching, so malformed objects
 cannot redirect a relocation or symbol address into an adjacent merged section.
 
-`--emit-static` wraps the deterministic Zag object in a GNU-compatible archive.
+`--emit-static` wraps the deterministic Sylor object in a GNU-compatible archive.
 `--link-i686` emits a runnable ELF32 executable without `ld`, `ar`, a C
 toolchain, or another compiler. Duplicate regular strong definitions and
 unresolved non-weak symbols are hard errors naming the symbol. Bounded global

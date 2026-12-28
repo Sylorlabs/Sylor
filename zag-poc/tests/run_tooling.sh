@@ -12,8 +12,8 @@ tmp=$(mktemp -d "${TMPDIR:-/tmp}/zag-tooling.XXXXXX")
 trap 'rm -rf "$tmp"' EXIT
 pass=0
 fail=0
-expected_version=$(sed -n 's/.*zag_version() \[\]u8 { return "\([^"]*\)"; }.*/\1/p' selfhost/version.zag)
-expected_edition=$(sed -n 's/.*zag_edition() \[\]u8 { return "\([^"]*\)"; }.*/\1/p' selfhost/version.zag)
+expected_version=$(sed -n 's/.*zag_version() \[\]u8 { return "\([^"]*\)"; }.*/\1/p' selfhost/version.syl)
+expected_edition=$(sed -n 's/.*zag_edition() \[\]u8 { return "\([^"]*\)"; }.*/\1/p' selfhost/version.syl)
 test -n "$expected_version"
 test -n "$expected_edition"
 
@@ -34,55 +34,55 @@ check_version() {
 }
 
 check_format() {
-    printf 'fn main() i32{let x:i32=40+2;return x;}\n' >"$tmp/input.zag" || return 1
-    "$ZNC" fmt --in-place "$tmp/input.zag" >/dev/null || return 1
-    cp "$tmp/input.zag" "$tmp/once.zag" || return 1
-    "$ZNC" fmt --in-place "$tmp/input.zag" >/dev/null || return 1
-    cmp -s "$tmp/once.zag" "$tmp/input.zag"
+    printf 'fn main() i32{let x:i32=40+2;return x;}\n' >"$tmp/input.syl" || return 1
+    "$ZNC" fmt --in-place "$tmp/input.syl" >/dev/null || return 1
+    cp "$tmp/input.syl" "$tmp/once.syl" || return 1
+    "$ZNC" fmt --in-place "$tmp/input.syl" >/dev/null || return 1
+    cmp -s "$tmp/once.syl" "$tmp/input.syl"
 }
 
 check_format_prefix_annotations() {
     mkdir "$tmp/annotations-project" || return 1
-    printf 'name = "annotation-test"\nversion = "0.0.0"\nedition = "2027"\n' >"$tmp/annotations-project/zag.mod" || return 1
-    printf '@hot\npub struct Sensor[T] { value: T, }\n@sealed\n@repr(C)\npub struct CSensor { value: i32, }\npub @hot enum Mode { Idle, Active }\n@photonic\nfn read_sensor(s: Sensor[i32]) i32 { return s.value; }\nextern @ffi fn _zag_unused_probe() i32;\n@hot\nunsafe fn raw_probe() i32 { return 0; }\nfn main() i32 { let s: Sensor[i32] = Sensor[i32]{ .value = 42 }; unsafe { if (read_sensor(s) == 42 && raw_probe() == 0) { return 0; } } return 1; }\n' >"$tmp/annotations-project/main.zag" || return 1
-    "$ZNC" fmt --in-place "$tmp/annotations-project/main.zag" >/dev/null || return 1
-    cp "$tmp/annotations-project/main.zag" "$tmp/annotations.once.zag" || return 1
-    "$ZNC" fmt --in-place "$tmp/annotations-project/main.zag" >/dev/null || return 1
-    cmp -s "$tmp/annotations.once.zag" "$tmp/annotations-project/main.zag" || return 1
-    [ "$(grep -c '^@hot$' "$tmp/annotations-project/main.zag")" -eq 2 ] || return 1
-    grep -q '^pub struct Sensor\[T\]' "$tmp/annotations-project/main.zag" || return 1
-    grep -q '^pub @repr(C) struct CSensor' "$tmp/annotations-project/main.zag" || return 1
-    grep -q '^pub enum Mode' "$tmp/annotations-project/main.zag" || return 1
-    grep -q 'fn read_sensor(s: Sensor\[i32\]) i32 @photonic' "$tmp/annotations-project/main.zag" || return 1
-    grep -q 'extern fn _zag_unused_probe() i32 @ffi;' "$tmp/annotations-project/main.zag" || return 1
-    grep -q 'unsafe fn raw_probe() i32 @hot' "$tmp/annotations-project/main.zag" || return 1
-    "$ZNC" "$tmp/annotations-project/main.zag" -o "$tmp/annotations-program" --no-zagd --no-analyze >/dev/null || return 1
+    printf 'name = "annotation-test"\nversion = "0.0.0"\nedition = "2027"\n' >"$tmp/annotations-project/sylor.mod" || return 1
+    printf '@hot\npub struct Sensor[T] { value: T, }\n@sealed\n@repr(C)\npub struct CSensor { value: i32, }\npub @hot enum Mode { Idle, Active }\n@photonic\nfn read_sensor(s: Sensor[i32]) i32 { return s.value; }\nextern @ffi fn _zag_unused_probe() i32;\n@hot\nunsafe fn raw_probe() i32 { return 0; }\nfn main() i32 { let s: Sensor[i32] = Sensor[i32]{ .value = 42 }; unsafe { if (read_sensor(s) == 42 && raw_probe() == 0) { return 0; } } return 1; }\n' >"$tmp/annotations-project/main.syl" || return 1
+    "$ZNC" fmt --in-place "$tmp/annotations-project/main.syl" >/dev/null || return 1
+    cp "$tmp/annotations-project/main.syl" "$tmp/annotations.once.syl" || return 1
+    "$ZNC" fmt --in-place "$tmp/annotations-project/main.syl" >/dev/null || return 1
+    cmp -s "$tmp/annotations.once.syl" "$tmp/annotations-project/main.syl" || return 1
+    [ "$(grep -c '^@hot$' "$tmp/annotations-project/main.syl")" -eq 2 ] || return 1
+    grep -q '^pub struct Sensor\[T\]' "$tmp/annotations-project/main.syl" || return 1
+    grep -q '^pub @repr(C) struct CSensor' "$tmp/annotations-project/main.syl" || return 1
+    grep -q '^pub enum Mode' "$tmp/annotations-project/main.syl" || return 1
+    grep -q 'fn read_sensor(s: Sensor\[i32\]) i32 @photonic' "$tmp/annotations-project/main.syl" || return 1
+    grep -q 'extern fn _zag_unused_probe() i32 @ffi;' "$tmp/annotations-project/main.syl" || return 1
+    grep -q 'unsafe fn raw_probe() i32 @hot' "$tmp/annotations-project/main.syl" || return 1
+    "$ZNC" "$tmp/annotations-project/main.syl" -o "$tmp/annotations-program" --no-zagd --no-analyze >/dev/null || return 1
     "$tmp/annotations-program"
 }
 
 check_init() {
     mkdir "$tmp/project" || return 1
     (cd "$tmp/project" && "$ZNC" init --name tooling-example >"$tmp/init.out") || return 1
-    grep -q 'Run:  znc src/main.zag -o app --run' "$tmp/init.out" || return 1
+    grep -q 'Run:  znc src/main.syl -o app --run' "$tmp/init.out" || return 1
     grep -q 'Note: early systems language' "$tmp/init.out" || return 1
-    grep -q '^name = "tooling-example"$' "$tmp/project/zag.mod" || return 1
-    grep -q '^edition = "2026"$' "$tmp/project/zag.mod" || return 1
-    grep -q '^script;$' "$tmp/project/src/main.zag" || return 1
-    grep -q '^script;$' "$tmp/project/tests/smoke.zag" || return 1
+    grep -q '^name = "tooling-example"$' "$tmp/project/sylor.mod" || return 1
+    grep -q '^edition = "2026"$' "$tmp/project/sylor.mod" || return 1
+    grep -q '^script;$' "$tmp/project/src/main.syl" || return 1
+    grep -q '^script;$' "$tmp/project/tests/smoke.syl" || return 1
     grep -q 'no package registry' "$tmp/project/deps/README.md" || return 1
-    grep -q 'znc src/main.zag -o app --run' "$tmp/project/README.md" || return 1
+    grep -q 'znc src/main.syl -o app --run' "$tmp/project/README.md" || return 1
     grep -q 'Early systems language' "$tmp/project/README.md" || return 1
     grep -q 'RAII/destructors, async/await, and full' "$tmp/project/README.md" || return 1
     grep -q 'docs/SUPPORT.md' "$tmp/project/README.md" || return 1
-    (cd "$tmp/project" && "$ZNC" src/main.zag -o app --run --no-zagd >"$tmp/init-run.out" 2>"$tmp/init-run.err") || return 1
-    grep -q '^Hello from Zag$' "$tmp/init-run.out" || return 1
+    (cd "$tmp/project" && "$ZNC" src/main.syl -o app --run --no-zagd >"$tmp/init-run.out" 2>"$tmp/init-run.err") || return 1
+    grep -q '^Hello from Sylor$' "$tmp/init-run.out" || return 1
     [ ! -s "$tmp/init-run.err" ] || return 1
-    (cd "$tmp/project" && "$ZNC" tests/smoke.zag -o smoke --run --no-zagd >"$tmp/init-test.out" 2>"$tmp/init-test.err") || return 1
+    (cd "$tmp/project" && "$ZNC" tests/smoke.syl -o smoke --run --no-zagd >"$tmp/init-test.out" 2>"$tmp/init-test.err") || return 1
     grep -q '^smoke: ok$' "$tmp/init-test.out" || return 1
     [ ! -s "$tmp/init-test.err" ] || return 1
-    cp tests/tooling/vendor_math.zag "$tmp/project/deps/math.zag" || return 1
-    cp tests/tooling/vendor_main.zag "$tmp/project/src/vendor_main.zag" || return 1
-    (cd "$tmp/project" && "$ZNC" src/vendor_main.zag -o vendor-check --run --no-zagd >"$tmp/vendor.out" 2>"$tmp/vendor.err") || return 1
+    cp tests/tooling/vendor_math.syl "$tmp/project/deps/math.syl" || return 1
+    cp tests/tooling/vendor_main.syl "$tmp/project/src/vendor_main.syl" || return 1
+    (cd "$tmp/project" && "$ZNC" src/vendor_main.syl -o vendor-check --run --no-zagd >"$tmp/vendor.out" 2>"$tmp/vendor.err") || return 1
     [ ! -s "$tmp/vendor.err" ]
 }
 
@@ -101,24 +101,24 @@ check_no_args_help() {
 }
 
 check_script_analyzer_clean() {
-    "$ZNC" script examples/script_hello.zag -o "$tmp/script-hello" --no-zagd >"$tmp/script.out" 2>"$tmp/script.err" || return 1
+    "$ZNC" script examples/script_hello.syl -o "$tmp/script-hello" --no-zagd >"$tmp/script.out" 2>"$tmp/script.err" || return 1
     [ ! -s "$tmp/script.err" ]
 }
 
 check_whitespace_line() {
-    "$ZNC" tests/tooling/whitespace_line.zag -o "$tmp/whitespace" --no-zagd --no-analyze >/dev/null || return 1
+    "$ZNC" tests/tooling/whitespace_line.syl -o "$tmp/whitespace" --no-zagd --no-analyze >/dev/null || return 1
     "$tmp/whitespace"
     local rc=$?
     [ "$rc" -eq 42 ]
 }
 
 check_lsp_clean() {
-    "$ZNC" selfhost/lsp/zag-lsp.zag -o "$tmp/zag-lsp-clean" --no-zagd >"$tmp/lsp-build.out" 2>"$tmp/lsp-build.err" || return 1
+    "$ZNC" selfhost/lsp/zag-lsp.syl -o "$tmp/zag-lsp-clean" --no-zagd >"$tmp/lsp-build.out" 2>"$tmp/lsp-build.err" || return 1
     [ ! -s "$tmp/lsp-build.err" ]
 }
 
 check_dwarf() {
-    "$ZNC" "$tmp/once.zag" -o "$tmp/debug-bin" --debug --no-zagd >/dev/null || return 1
+    "$ZNC" "$tmp/once.syl" -o "$tmp/debug-bin" --debug --no-zagd >/dev/null || return 1
     case "$(uname -s)" in
         Darwin)
             otool -l "$tmp/debug-bin" | grep -q '__DWARF' &&
@@ -131,7 +131,7 @@ check_dwarf() {
 }
 
 check_lsp() {
-    "$ZNC" selfhost/lsp/zag-lsp.zag -o "$tmp/zag-lsp" --no-zagd >/dev/null || return 1
+    "$ZNC" selfhost/lsp/zag-lsp.syl -o "$tmp/zag-lsp" --no-zagd >/dev/null || return 1
     ZAG_LSP="$tmp/zag-lsp" bash tests/test_lsp.sh >/dev/null
 }
 

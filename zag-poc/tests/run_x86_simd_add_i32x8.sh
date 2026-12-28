@@ -8,9 +8,9 @@ tmp=$(mktemp -d /tmp/zag-x86-simd-add8.XXXXXX)
 trap 'rm -rf "$tmp"' EXIT
 
 mkdir -p "$tmp/valid"
-printf 'name = "simdvalid8"\nversion = "0"\nedition = "2027"\n' > "$tmp/valid/zag.mod"
-cp tests/x86_simd_add_i32x8.zag "$tmp/valid/main.zag"
-(cd "$tmp/valid" && "$ZNC" main.zag --cpu=generic --safety=checked -o app --no-zagd --no-analyze >/dev/null)
+printf 'name = "simdvalid8"\nversion = "0"\nedition = "2027"\n' > "$tmp/valid/sylor.mod"
+cp tests/x86_simd_add_i32x8.syl "$tmp/valid/main.syl"
+(cd "$tmp/valid" && "$ZNC" main.syl --cpu=generic --safety=checked -o app --no-zagd --no-analyze >/dev/null)
 "$tmp/valid/app"
 
 bytes=$(xxd -p "$tmp/valid/app" | tr -d '\n')

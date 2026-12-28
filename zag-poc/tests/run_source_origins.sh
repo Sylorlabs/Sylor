@@ -5,6 +5,6 @@ compiler=${ZNC:-./znc}
 tmp=$(mktemp -d /tmp/zag-source-origins.XXXXXX)
 trap 'rm -rf "$tmp"' EXIT
 
-"$compiler" selfhost/source_origin_test.zag -o "$tmp/source_origin_test" \
+"$compiler" selfhost/source_origin_test.syl -o "$tmp/source_origin_test" \
     --no-zagd --no-analyze --no-foreground-cache >/dev/null
 "$tmp/source_origin_test"

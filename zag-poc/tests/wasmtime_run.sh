@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run a Zag-emitted .wasm under wasmtime with env::{print_*} host stubs.
+# Run a Sylor-emitted .wasm under wasmtime with env::{print_*} host stubs.
 # Builds tests/wasm_invoke_host once via cargo when needed.
 #
 # Usage:

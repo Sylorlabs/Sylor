@@ -6,15 +6,15 @@ daemon_pid=
 trap 'if [ -n "$daemon_pid" ]; then kill "$daemon_pid" 2>/dev/null || true; fi; rm -rf "$tmp"' EXIT
 compiler=${ZNC_ZAGD_IDENTITY_TEST:-"$(pwd)/znc"}
 daemon=${ZAGD_IDENTITY_TEST:-"$(pwd)/zagd"}
-"$compiler" selfhost/zagd_identity_test.zag -o "$tmp/zagd_identity" --no-zagd --no-analyze >/dev/null
+"$compiler" selfhost/zagd_identity_test.syl -o "$tmp/zagd_identity" --no-zagd --no-analyze >/dev/null
 "$tmp/zagd_identity"
 
 # An unrelated, live process with a real /proc start token must not block a
 # project daemon. The forged lock is reclaimed without signalling that PID.
 project="$tmp/project with spaces "'$special'
 mkdir -p "$project"
-printf '[package]\nname = "identity"\nversion = "0.0.1"\n' > "$project/zag.mod"
-printf 'fn main() i32 { return 0; }\n' > "$project/main.zag"
+printf '[package]\nname = "identity"\nversion = "0.0.1"\n' > "$project/sylor.mod"
+printf 'fn main() i32 { return 0; }\n' > "$project/main.syl"
 sleep 30 &
 unrelated=$!
 start=$(awk '{ p=index($0,") "); n=split(substr($0,p+2),a," "); print a[20] }' "/proc/$unrelated/stat")

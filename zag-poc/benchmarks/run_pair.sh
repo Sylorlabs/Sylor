@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Paired black-box benchmark runner. The Zag and reference programs are separate
+# Paired black-box benchmark runner. The Sylor and reference programs are separate
 # executables; this harness does not link them together or use a foreign ABI.
 set -euo pipefail
 
@@ -23,7 +23,7 @@ for name in input zag reference out; do
 done
 
 [ -r "$input" ] || { echo "benchmark: input is not readable: $input" >&2; exit 2; }
-[ -x "$zag" ] || { echo "benchmark: Zag executable is not executable: $zag" >&2; exit 2; }
+[ -x "$zag" ] || { echo "benchmark: Sylor executable is not executable: $zag" >&2; exit 2; }
 [ -x "$reference" ] || { echo "benchmark: reference executable is not executable: $reference" >&2; exit 2; }
 [ ! -e "$out" ] || { echo "benchmark: results file already exists: $out" >&2; exit 2; }
 
@@ -78,15 +78,15 @@ check_witness() {
     zag_status=$(cat "$tmp/$zag_tag.status")
     ref_status=$(cat "$tmp/$ref_tag.status")
     if [ "$zag_status" -ne 0 ] || [ "$ref_status" -ne 0 ]; then
-        echo "benchmark: both programs must exit successfully (Zag=$zag_status reference=$ref_status)" >&2
+        echo "benchmark: both programs must exit successfully (Sylor=$zag_status reference=$ref_status)" >&2
         return 1
     fi
     if [ "$(file_hash "$tmp/$zag_tag.out")" != "$(file_hash "$tmp/$ref_tag.out")" ]; then
-        echo "benchmark: stdout differs between Zag and reference" >&2
+        echo "benchmark: stdout differs between Sylor and reference" >&2
         return 1
     fi
     if [ "$(file_hash "$tmp/$zag_tag.err")" != "$(file_hash "$tmp/$ref_tag.err")" ]; then
-        echo "benchmark: stderr differs between Zag and reference" >&2
+        echo "benchmark: stderr differs between Sylor and reference" >&2
         return 1
     fi
 }
@@ -121,7 +121,7 @@ fi
     echo "timing=Bash elapsed-seconds timer; includes process startup and captured output"
     echo "timer_display_resolution=platform dependent; use workloads lasting well over 10 ms"
     echo "comparison=stdout, stderr, and successful exit status must match on every pair"
-    echo "order=alternates Zag-first and reference-first"
+    echo "order=alternates Sylor-first and reference-first"
     echo "note=timing includes process launch; keep output to a small correctness witness"
 } > "$meta_tmp"
 

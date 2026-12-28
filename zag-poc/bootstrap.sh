@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# bootstrap.sh — rebuild the supported Zag v1 compiler seeds from source.
+# bootstrap.sh — rebuild the supported Sylor v1 compiler seeds from source.
 #
 # Produces the compiler and its automatic, correctness-independent planner.
 # Linux x86-64 retains ./znc; ARM hosts use znc-<platform> so a native build
 # never overwrites a seed for another kernel/architecture.
-# Compiler source: selfhost/native/znc.zag.
+# Compiler source: selfhost/native/znc.syl.
 #
-# The selected native compiler reads Zag and writes native code, GPU MLIR, or
+# The selected native compiler reads Sylor and writes native code, GPU MLIR, or
 # WASM directly.
 # No path invokes Python, C, Zig, cc, as, ld, or libc.
 #
@@ -74,7 +74,7 @@ else
 fi
 if [ ! -x "$bootstrap_seed" ]; then
     echo "bootstrap: native seed is missing or not executable: $bootstrap_seed" >&2
-    echo "bootstrap: provide a trusted $bootstrap_platform Zag-built seed via ZAG_BOOTSTRAP_SEED." >&2
+    echo "bootstrap: provide a trusted $bootstrap_platform Sylor-built seed via ZAG_BOOTSTRAP_SEED." >&2
     if [ "$bootstrap_platform" = macos-arm64 ]; then
         echo "bootstrap: for a clean checkout, use tools/bootstrap-macos-seed.sh with the" >&2
         echo "bootstrap: seed and checksum from a successful native-gate-verified CI artifact." >&2
@@ -86,14 +86,14 @@ if ! bootstrap_legacy_seed_compatible "$bootstrap_seed"; then
     echo "bootstrap: seed does not match exact host architecture: $bootstrap_seed" >&2
     exit 1
 fi
-bootstrap_manifest="${ZAG_BOOTSTRAP_MANIFEST:-$PWD/zag.mod}"
+bootstrap_manifest="${ZAG_BOOTSTRAP_MANIFEST:-$PWD/sylor.mod}"
 if [ ! -f "$bootstrap_manifest" ] ||
    ! zag_verify_manifest_toolchain "$bootstrap_seed" "$bootstrap_manifest"; then
     echo "bootstrap: trusted seed is not the compiler identity declared by $bootstrap_manifest" >&2
     exit 1
 fi
 
-echo "== native bootstrap: Zag -> $bootstrap_platform (no cc/as/ld/libc) =="
+echo "== native bootstrap: Sylor -> $bootstrap_platform (no cc/as/ld/libc) =="
 echo "   trusted seed: $bootstrap_seed"
 echo "   generated compiler: $bootstrap_output"
 echo "   generated planner: $bootstrap_daemon_output"
@@ -116,7 +116,7 @@ trap bootstrap_signal HUP INT TERM
 
 # Protect an interactive Linux workstation before starting any compiler stage.
 # The guard is optional infrastructure, not a build dependency: hosts without a
-# usable user cgroup still take the ordinary pure-Zag path. An explicit byte
+# usable user cgroup still take the ordinary pure-Sylor path. An explicit byte
 # limit is fail-closed, while `ZAG_BOOTSTRAP_MEMORY_GUARD=off` disables the
 # automatic 60%-of-RAM / 2-GiB-reserve policy.
 bootstrap_memory_limit=${ZAG_BOOTSTRAP_MEMORY_MAX_BYTES:-}
@@ -232,8 +232,8 @@ bootstrap_compile() {
 # only at the tooling boundary and does not participate in compilation.
 bootstrap_source_fingerprint() {
     {
-        printf '%s\0' zag.mod
-        find selfhost std -type f -name '*.zag' -print0
+        printf '%s\0' sylor.mod
+        find selfhost std -type f -name '*.syl' -print0
     } | zag_sort_nul | while IFS= read -r -d '' bootstrap_source_path; do
         bootstrap_source_digest=$(zag_sha256_file "$bootstrap_source_path") || exit 1
         printf '%s\0%s\0' "$bootstrap_source_digest" "$bootstrap_source_path"
@@ -255,10 +255,10 @@ bootstrap_assert_source_stable() {
 # can legitimately take an extra generation when the compiler source itself
 # contains the construct being repaired. The bound keeps nondeterminism and
 # non-converging miscompilations fail-closed.
-bootstrap_compile "$bootstrap_seed" selfhost/native/znc.zag -o "$bootstrap_tmp/znc-stage1" \
+bootstrap_compile "$bootstrap_seed" selfhost/native/znc.syl -o "$bootstrap_tmp/znc-stage1" \
     "${bootstrap_target_args[@]}" --no-analyze --no-foreground-cache --no-zagd
 bootstrap_assert_source_stable
-bootstrap_compile "$bootstrap_tmp/znc-stage1" selfhost/native/znc.zag \
+bootstrap_compile "$bootstrap_tmp/znc-stage1" selfhost/native/znc.syl \
     -o "$bootstrap_tmp/znc-stage2" "${bootstrap_target_args[@]}" \
     --no-analyze --no-foreground-cache --no-zagd
 bootstrap_assert_source_stable
@@ -267,7 +267,7 @@ bootstrap_fixed=""
 bootstrap_stage=3
 while [ "$bootstrap_stage" -le 6 ]; do
     bootstrap_next="$bootstrap_tmp/znc-stage$bootstrap_stage"
-    bootstrap_compile "$bootstrap_prev" selfhost/native/znc.zag \
+    bootstrap_compile "$bootstrap_prev" selfhost/native/znc.syl \
         -o "$bootstrap_next" "${bootstrap_target_args[@]}" \
         --no-analyze --no-foreground-cache --no-zagd
     bootstrap_assert_source_stable
@@ -283,9 +283,9 @@ if [ -z "$bootstrap_fixed" ]; then
     echo "bootstrap: self-hosting did not reach a byte-identical fixpoint" >&2
     exit 1
 fi
-zagd_source=selfhost/zagd_daemon.zag
+zagd_source=selfhost/zagd_daemon.syl
 if [ "$(uname -s)" = Darwin ] && [ "$(uname -m)" = arm64 ]; then
-    zagd_source=selfhost/zagd_macos_daemon.zag
+    zagd_source=selfhost/zagd_macos_daemon.syl
 fi
 # Build the daemon from the candidate fixed-point compiler before installing
 # either generated artifact. A daemon failure must not leave a new compiler

@@ -10,31 +10,31 @@ mkdir -p "$tmp/bin"
 if [ -n "${ZAGD:-}" ]; then
     cp "$ZAGD" "$tmp/bin/zagd"
 elif [ "$(uname -s):$(uname -m)" = "Darwin:arm64" ]; then
-    "$compiler" selfhost/zagd_macos_daemon.zag --target macos-arm64 \
+    "$compiler" selfhost/zagd_macos_daemon.syl --target macos-arm64 \
         -o "$tmp/bin/zagd" --no-zagd --no-analyze --no-foreground-cache >/dev/null
 else
-    "$compiler" selfhost/zagd_daemon.zag -o "$tmp/bin/zagd" --no-zagd --no-analyze >/dev/null
+    "$compiler" selfhost/zagd_daemon.syl -o "$tmp/bin/zagd" --no-zagd --no-analyze >/dev/null
 fi
 cp "$compiler" "$tmp/bin/znc"
 target_args=()
 if [ "$(uname -s):$(uname -m)" = "Darwin:arm64" ]; then target_args=(--target macos-arm64); fi
-"$compiler" tests/zagd_finalist_witness.zag "${target_args[@]}" -o "$tmp/reference" --no-zagd --no-analyze >/dev/null
+"$compiler" tests/zagd_finalist_witness.syl "${target_args[@]}" -o "$tmp/reference" --no-zagd --no-analyze >/dev/null
 cp "$tmp/reference" "$tmp/equivalent"
-"$compiler" tests/zagd_finalist_mismatch.zag "${target_args[@]}" -o "$tmp/mismatch" --no-zagd --no-analyze >/dev/null
-"$compiler" tests/zagd_finalist_delay.zag "${target_args[@]}" -o "$tmp/delay" --no-zagd --no-analyze >/dev/null
-"$compiler" tests/zagd_finalist_short_delay.zag "${target_args[@]}" -o "$tmp/short-delay" --no-zagd --no-analyze >/dev/null
+"$compiler" tests/zagd_finalist_mismatch.syl "${target_args[@]}" -o "$tmp/mismatch" --no-zagd --no-analyze >/dev/null
+"$compiler" tests/zagd_finalist_delay.syl "${target_args[@]}" -o "$tmp/delay" --no-zagd --no-analyze >/dev/null
+"$compiler" tests/zagd_finalist_short_delay.syl "${target_args[@]}" -o "$tmp/short-delay" --no-zagd --no-analyze >/dev/null
 
 prepare() {
     project=$1 reference=$2 finalist=$3
     mkdir -p "$project"
-    printf 'fn main() i32 { return 0; }\n' >"$project/main.zag"
+    printf 'fn main() i32 { return 0; }\n' >"$project/main.syl"
     printf '%s\n' "$reference" >"$project/.zagd.deep-reference"
     printf '%s\n' "$finalist" >"$project/.zagd.deep-finalist"
-    (cd "$project" && "$tmp/bin/znc" check main.zag --no-zagd --no-analyze >/dev/null)
+    (cd "$project" && "$tmp/bin/znc" check main.syl --no-zagd --no-analyze >/dev/null)
 }
 
 prepare "$tmp/equal" "$tmp/reference" "$tmp/equivalent"
-"$tmp/bin/zagd" --root "$tmp/equal" --root-source main.zag --mode deep --window-ms 10 & daemon_pid=$!
+"$tmp/bin/zagd" --root "$tmp/equal" --root-source main.syl --mode deep --window-ms 10 & daemon_pid=$!
 for _ in $(seq 1 500); do [ -f "$tmp/equal/.zag-cache/zagd/deep-measurement.record" ] && break; sleep .02; done
 record="$tmp/equal/.zag-cache/zagd/deep-measurement.record"
 test -f "$record"
@@ -59,7 +59,7 @@ printf stop >"$tmp/equal/.zagd.stop"; wait "$daemon_pid"; daemon_pid=
 
 # Production selection authority: same behavior, materially faster finalist.
 prepare "$tmp/selected" "$tmp/short-delay" "$tmp/reference"
-"$tmp/bin/zagd" --root "$tmp/selected" --root-source main.zag --mode deep --window-ms 10 & daemon_pid=$!
+"$tmp/bin/zagd" --root "$tmp/selected" --root-source main.syl --mode deep --window-ms 10 & daemon_pid=$!
 for _ in $(seq 1 700); do [ -f "$tmp/selected/.zag-cache/zagd/deep-measurement.record" ] && break; sleep .02; done
 selected="$tmp/selected/.zag-cache/zagd/deep-measurement.record"
 test -f "$selected"
@@ -71,14 +71,14 @@ grep -q '^no_regression=1$' "$selected"
 printf stop >"$tmp/selected/.zagd.stop"; wait "$daemon_pid"; daemon_pid=
 
 prepare "$tmp/mismatch-project" "$tmp/reference" "$tmp/mismatch"
-"$tmp/bin/zagd" --root "$tmp/mismatch-project" --root-source main.zag --mode deep --window-ms 10 & daemon_pid=$!
+"$tmp/bin/zagd" --root "$tmp/mismatch-project" --root-source main.syl --mode deep --window-ms 10 & daemon_pid=$!
 sleep .3
 test ! -e "$tmp/mismatch-project/.zag-cache/zagd/deep-measurement.record"
 printf stop >"$tmp/mismatch-project/.zagd.stop"; wait "$daemon_pid"; daemon_pid=
 
 prepare "$tmp/stale" "$tmp/delay" "$tmp/delay"
-"$tmp/bin/zagd" --root "$tmp/stale" --root-source main.zag --mode deep --window-ms 10 & daemon_pid=$!
-sleep .05; printf '// invalidates finalist snapshot\n' >>"$tmp/stale/main.zag"
+"$tmp/bin/zagd" --root "$tmp/stale" --root-source main.syl --mode deep --window-ms 10 & daemon_pid=$!
+sleep .05; printf '// invalidates finalist snapshot\n' >>"$tmp/stale/main.syl"
 sleep .7
 test ! -e "$tmp/stale/.zag-cache/zagd/deep-measurement.record"
 printf stop >"$tmp/stale/.zagd.stop"; wait "$daemon_pid"; daemon_pid=
@@ -87,17 +87,17 @@ printf stop >"$tmp/stale/.zagd.stop"; wait "$daemon_pid"; daemon_pid=
 # deep result becomes eligible only after the final stable source receives the
 # normal foreground semantic witness; no intermediate save may publish one.
 prepare "$tmp/rapid-final" "$tmp/delay" "$tmp/delay"
-"$tmp/bin/zagd" --root "$tmp/rapid-final" --root-source main.zag --mode deep --window-ms 10 & daemon_pid=$!
+"$tmp/bin/zagd" --root "$tmp/rapid-final" --root-source main.syl --mode deep --window-ms 10 & daemon_pid=$!
 sleep .05
 for i in $(seq 1 20); do
-    printf 'fn main() i32 { return 0; }\n// partial agent edit %s\n' "$i" >"$tmp/rapid-final/.main.zag.tmp"
-    mv "$tmp/rapid-final/.main.zag.tmp" "$tmp/rapid-final/main.zag"
+    printf 'fn main() i32 { return 0; }\n// partial agent edit %s\n' "$i" >"$tmp/rapid-final/.main.syl.tmp"
+    mv "$tmp/rapid-final/.main.syl.tmp" "$tmp/rapid-final/main.syl"
 done
-printf 'fn main() i32 { return 0; }\n// final stable agent edit\n' >"$tmp/rapid-final/.main.zag.final"
-mv "$tmp/rapid-final/.main.zag.final" "$tmp/rapid-final/main.zag"
+printf 'fn main() i32 { return 0; }\n// final stable agent edit\n' >"$tmp/rapid-final/.main.syl.final"
+mv "$tmp/rapid-final/.main.syl.final" "$tmp/rapid-final/main.syl"
 sleep .7
 test ! -e "$tmp/rapid-final/.zag-cache/zagd/deep-measurement.record"
-(cd "$tmp/rapid-final" && "$tmp/bin/znc" check main.zag --no-zagd --no-analyze >/dev/null)
+(cd "$tmp/rapid-final" && "$tmp/bin/znc" check main.syl --no-zagd --no-analyze >/dev/null)
 # v3 collects 3 warmup pairs, 30 reference/reference noise pairs, and 30
 # reference/finalist pairs. This fixture intentionally sleeps 200 ms in both
 # executables, so a valid post-save campaign needs roughly 25 seconds before
@@ -114,20 +114,20 @@ printf stop >"$tmp/rapid-final/.zagd.stop"; wait "$daemon_pid"; daemon_pid=
 # A root-only source check is insufficient: any imported module changed while a
 # finalist is running invalidates the whole semantic/module-graph witness.
 mkdir -p "$tmp/import-stale"
-printf 'pub fn helper() i32 { return 0; }\n' >"$tmp/import-stale/lib.zag"
-printf '@import("lib.zag")\nfn main() i32 { return helper(); }\n' >"$tmp/import-stale/main.zag"
+printf 'pub fn helper() i32 { return 0; }\n' >"$tmp/import-stale/lib.syl"
+printf '@import("lib.syl")\nfn main() i32 { return helper(); }\n' >"$tmp/import-stale/main.syl"
 printf '%s\n' "$tmp/delay" >"$tmp/import-stale/.zagd.deep-reference"
 printf '%s\n' "$tmp/delay" >"$tmp/import-stale/.zagd.deep-finalist"
-(cd "$tmp/import-stale" && "$tmp/bin/znc" check main.zag --no-zagd --no-analyze >/dev/null)
-"$tmp/bin/zagd" --root "$tmp/import-stale" --root-source main.zag --mode deep --window-ms 10 & daemon_pid=$!
+(cd "$tmp/import-stale" && "$tmp/bin/znc" check main.syl --no-zagd --no-analyze >/dev/null)
+"$tmp/bin/zagd" --root "$tmp/import-stale" --root-source main.syl --mode deep --window-ms 10 & daemon_pid=$!
 sleep .05
-printf '// dependency changed during finalist\n' >>"$tmp/import-stale/lib.zag"
+printf '// dependency changed during finalist\n' >>"$tmp/import-stale/lib.syl"
 sleep .7
 test ! -e "$tmp/import-stale/.zag-cache/zagd/deep-measurement.record"
 printf stop >"$tmp/import-stale/.zagd.stop"; wait "$daemon_pid"; daemon_pid=
 
 prepare "$tmp/light" "$tmp/reference" "$tmp/equivalent"
-"$tmp/bin/zagd" --root "$tmp/light" --root-source main.zag --mode light --window-ms 10 & daemon_pid=$!
+"$tmp/bin/zagd" --root "$tmp/light" --root-source main.syl --mode light --window-ms 10 & daemon_pid=$!
 sleep .2
 test ! -e "$tmp/light/.zag-cache/zagd/deep-measurement.record"
 printf stop >"$tmp/light/.zagd.stop"; wait "$daemon_pid"; daemon_pid=
@@ -138,7 +138,7 @@ printf stop >"$tmp/light/.zagd.stop"; wait "$daemon_pid"; daemon_pid=
 # changing the public mode or making the daemon a correctness dependency.
 if [ "${ZAGD_IDLE_DEEP:-0}" = 1 ]; then
     prepare "$tmp/adaptive-idle" "$tmp/reference" "$tmp/equivalent"
-    "$tmp/bin/zagd" --root "$tmp/adaptive-idle" --root-source main.zag \
+    "$tmp/bin/zagd" --root "$tmp/adaptive-idle" --root-source main.syl \
         --mode adaptive --window-ms 10 & daemon_pid=$!
     for _ in $(seq 1 45); do
         test -f "$tmp/adaptive-idle/.zag-cache/zagd/deep-measurement.record" && break

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Prove the native Zag compiler reaches a byte-identical self-hosting fixpoint.
+# Prove the native Sylor compiler reaches a byte-identical self-hosting fixpoint.
 #
 # The compiler invocations run with an empty PATH, so no C compiler, assembler,
 # linker, shell, or other host executable can be resolved by command lookup.
@@ -8,7 +8,7 @@ set -eu
 set -o pipefail
 
 root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
-source_file="$root/selfhost/native/znc.zag"
+source_file="$root/selfhost/native/znc.syl"
 . "$root/tests/portable.sh"
 
 selfhost_heartbeat=${ZAG_SELFHOST_HEARTBEAT_SECONDS:-30}
@@ -72,13 +72,13 @@ mkdir "$tmp/empty-path"
 
 # A multi-generation comparison is meaningful only for one immutable source
 # snapshot. The shared development checkout may be active while this expensive
-# gate runs, so bind the proof to every Zag source path and byte under the
+# gate runs, so bind the proof to every Sylor source path and byte under the
 # compiler/runtime roots. A change fails explicitly instead of being reported
 # as compiler nondeterminism.
 source_fingerprint() {
     {
-        find selfhost std -type f -name '*.zag' -print0
-        printf '%s\0' zag.mod
+        find selfhost std -type f -name '*.syl' -print0
+        printf '%s\0' sylor.mod
     } | zag_sort_nul | while IFS= read -r -d '' source_path; do
         source_digest=$(zag_sha256_file "$source_path") || exit 1
         printf '%s\0%s\0' "$source_digest" "$source_path"
@@ -218,7 +218,7 @@ same_bytes() {
     exit 1
 }
 
-echo "── native bootstrap reproducibility (Zag → $host_platform, empty PATH) ──"
+echo "── native bootstrap reproducibility (Sylor → $host_platform, empty PATH) ──"
 build_stage "$seed" "$tmp/znc-stage1" "seed builds stage 1"
 assert_source_stable "stage 1"
 build_stage "$tmp/znc-stage1" "$tmp/znc-stage2" "stage 1 builds stage 2"

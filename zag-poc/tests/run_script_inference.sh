@@ -4,12 +4,12 @@ cd "$(dirname "$0")/.."
 compiler=${ZNC:-./znc}
 tmp=$(mktemp -d /tmp/zag-script-inference.XXXXXX)
 trap 'rm -rf "$tmp"' EXIT
-"$compiler" selfhost/script_inference_test.zag -o "$tmp/normalizer" \
+"$compiler" selfhost/script_inference_test.syl -o "$tmp/normalizer" \
     --no-zagd --no-analyze --no-foreground-cache >"$tmp/build.log" 2>&1 || {
     cat "$tmp/build.log" >&2; exit 1;
 }
 "$tmp/normalizer"
-cat >"$tmp/runtime.zs" <<'ZAG'
+cat >"$tmp/runtime.syls" <<'ZAG'
 script;
 def first(x):
     return later(x)
@@ -57,16 +57,16 @@ if mutate(9)!=10:
 empty()
 return 0
 ZAG
-"$tmp/normalizer" "$tmp/runtime.zs" >"$tmp/runtime.zag"
-"$compiler" "$tmp/runtime.zag" -o "$tmp/runtime" \
+"$tmp/normalizer" "$tmp/runtime.syls" >"$tmp/runtime.syl"
+"$compiler" "$tmp/runtime.syl" -o "$tmp/runtime" \
     --no-zagd --no-analyze --no-foreground-cache >"$tmp/runtime.log" 2>&1 || {
-    cat "$tmp/runtime.zag" "$tmp/runtime.log" >&2; exit 1;
+    cat "$tmp/runtime.syl" "$tmp/runtime.log" >&2; exit 1;
 }
 "$tmp/runtime"
 negative() {
     local name=$1 diagnostic=$2
-    cat >"$tmp/$name.zs"
-    if "$tmp/normalizer" "$tmp/$name.zs" >"$tmp/$name.log" 2>&1; then
+    cat >"$tmp/$name.syls"
+    if "$tmp/normalizer" "$tmp/$name.syls" >"$tmp/$name.log" 2>&1; then
         echo "unexpected inference success: $name" >&2; exit 1
     fi
     if ! grep -q "$diagnostic" "$tmp/$name.log"; then
@@ -178,16 +178,16 @@ ZAG
         printf 'def f%d(x):\n    return f%d(x)\n' "$i" "$((i+1))"
     done
     printf 'def f24(x):\n    return x\nvalue=f0("chain")\n'
-} >"$tmp/chain.zs"
-"$tmp/normalizer" "$tmp/chain.zs" >"$tmp/chain.zag"
-grep -q 'fn f24(x:\[\]u8) \[\]u8' "$tmp/chain.zag"
+} >"$tmp/chain.syls"
+"$tmp/normalizer" "$tmp/chain.syls" >"$tmp/chain.syl"
+grep -q 'fn f24(x:\[\]u8) \[\]u8' "$tmp/chain.syl"
 {
     echo 'script;'
     for ((i=0;i<129;i++)); do
         printf 'def f%d():\n    return 1\n' "$i"
     done
-} >"$tmp/limit.zs"
-if "$tmp/normalizer" "$tmp/limit.zs" >"$tmp/limit.log" 2>&1; then
+} >"$tmp/limit.syls"
+if "$tmp/normalizer" "$tmp/limit.syls" >"$tmp/limit.log" 2>&1; then
     echo "function limit unexpectedly accepted" >&2; exit 1
 fi
 grep -q 'function limit (128)' "$tmp/limit.log"
@@ -196,8 +196,8 @@ grep -q 'function limit (128)' "$tmp/limit.log"
     printf 'def text():\n    return f"'
     for ((i=0;i<65;i++)); do printf '{1}'; done
     printf '"\n'
-} >"$tmp/holes.zs"
-if "$tmp/normalizer" "$tmp/holes.zs" >"$tmp/holes.log" 2>&1; then
+} >"$tmp/holes.syls"
+if "$tmp/normalizer" "$tmp/holes.syls" >"$tmp/holes.log" 2>&1; then
     echo "interpolation hole limit unexpectedly accepted" >&2; exit 1
 fi
 grep -q 'too many interpolation expressions' "$tmp/holes.log"

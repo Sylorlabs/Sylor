@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Production validating CLI -> Zag's native linker/signer -> dyld execution.
+# Production validating CLI -> Sylor's native linker/signer -> dyld execution.
 # Apple clang builds only the independent C interoperability fixtures.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -25,8 +25,8 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 130' HUP INT TERM
 mkdir -p "$work/project/src" "$work/libs" "$work/bin" "$work/relocated"
-printf 'name = "dylib"\nversion = "0"\nedition = "2027"\n' >"$work/project/zag.mod"
-cp tests/fixtures/macos_object_library.zag "$work/project/src/library.zag"
+printf 'name = "dylib"\nversion = "0"\nedition = "2027"\n' >"$work/project/sylor.mod"
+cp tests/fixtures/macos_object_library.syl "$work/project/src/library.syl"
 build() {
     zag_run_bounded 240 "$compiler" "$@" --target macos-arm64 \
         --no-zagd --no-analyze --no-foreground-cache
@@ -156,7 +156,7 @@ for mode in ordinary checked; do
     args=(--emit-dylib)
     if [ "$mode" = checked ]; then args+=(--safety=checked); fi
     for suffix in first repeat; do
-        build "$work/project/src/library.zag" "${args[@]}" \
+        build "$work/project/src/library.syl" "${args[@]}" \
             -L "$work/libs" -l helper --install-name @rpath/libzag-library.dylib \
             -o "$work/$mode-$suffix.dylib"
     done
@@ -169,22 +169,22 @@ for mode in ordinary checked; do
     grep -q LC_RPATH "$work/load-commands"
     zag_run_bounded 30 "$work/loader" "$work/$mode-first.dylib"
 done
-build "$work/project/src/library.zag" --emit-shared --needed="$work/libs/libhelper.dylib" \
+build "$work/project/src/library.syl" --emit-shared --needed="$work/libs/libhelper.dylib" \
     --install-name=@rpath/libzag-library.dylib -o "$work/alias.dylib"
 cmp "$work/ordinary-first.dylib" "$work/alias.dylib"
-build "$work/project/src/library.zag" --emit-dylib \
+build "$work/project/src/library.syl" --emit-dylib \
     --needed="$work/libs//./libhelper.dylib" -L "$work/libs" -l helper \
     --install-name=@rpath/libzag-library.dylib -o "$work/normalized.dylib"
 cmp "$work/ordinary-first.dylib" "$work/normalized.dylib"
-(cd "$work" && build "$work/project/src/library.zag" --emit-dylib \
+(cd "$work" && build "$work/project/src/library.syl" --emit-dylib \
     --needed ./libs/libhelper.dylib --install-name @rpath/libzag-library.dylib \
     -o "$work/relative.dylib")
 cmp "$work/ordinary-first.dylib" "$work/relative.dylib"
-build "$work/project/src/library.zag" --emit-dylib -L "$work/libs" -l helper \
+build "$work/project/src/library.syl" --emit-dylib -L "$work/libs" -l helper \
     -o "$work/libdefault.dylib"
 otool -D "$work/libdefault.dylib" | grep -Fxq '@rpath/libdefault.dylib'
 
-cat >"$work/project/src/app.zag" <<'ZAG'
+cat >"$work/project/src/app.syl" <<'ZAG'
 extern fn cabi_mul3(value: i64) i64 @cabi;
 fn main() i32 { unsafe { if (cabi_mul3(14) == 42) { _zag_println("linked-app-ok"); return 0; } } return 1; }
 ZAG
@@ -194,7 +194,7 @@ for form in named needed equal; do
         needed) args=(--needed "$work/libs/libhelper.dylib") ;;
         equal) args=(--needed=libhelper.dylib -L "$work/libs") ;;
     esac
-    build "$work/project/src/app.zag" --dynamic "${args[@]}" -o "$work/bin/$form"
+    build "$work/project/src/app.syl" --dynamic "${args[@]}" -o "$work/bin/$form"
     zag_assert_native_executable "$work/bin/$form"
     test "$(zag_run_bounded 30 "$work/bin/$form")" = linked-app-ok
 done
@@ -202,7 +202,7 @@ done
 # The custom linker shares the same Apple C call lowering as object output.
 # Prove independent integer/FP argument banks and f32/f64 return values against
 # a real linked dylib.
-cat >"$work/project/src/float-app.zag" <<'ZAG'
+cat >"$work/project/src/float-app.syl" <<'ZAG'
 extern fn cabi_scale(value: f64) f64 @cabi;
 extern fn cabi_mix(left: f64, bias: i64, right: f64) f64 @cabi;
 extern fn cabi_scale32(value: f32) f32 @cabi;
@@ -224,10 +224,10 @@ fn main() i32 {
     return 1;
 }
 ZAG
-build "$work/project/src/float-app.zag" --dynamic -L "$work/libs" -l helper -o "$work/bin/float-app"
+build "$work/project/src/float-app.syl" --dynamic -L "$work/libs" -l helper -o "$work/bin/float-app"
 zag_run_bounded 30 "$work/bin/float-app"
 
-cat >"$work/project/src/aggregate-app.zag" <<'ZAG'
+cat >"$work/project/src/aggregate-app.syl" <<'ZAG'
 struct Pair2 { x:i64, y:i64 }
 struct Pair3 { x:i64, y:i64, z:i64 }
 struct Word { value:i64 }
@@ -273,10 +273,10 @@ fn main() i32 {
     return 1;
 }
 ZAG
-build "$work/project/src/aggregate-app.zag" --dynamic -L "$work/libs" -l helper -o "$work/bin/aggregate-app"
+build "$work/project/src/aggregate-app.syl" --dynamic -L "$work/libs" -l helper -o "$work/bin/aggregate-app"
 zag_run_bounded 30 "$work/bin/aggregate-app"
 
-cat >"$work/project/src/float-export.zag" <<'ZAG'
+cat >"$work/project/src/float-export.syl" <<'ZAG'
 pub fn zag_float_export(left: f64, bias: i64, right: f64) f64 @cabi_export {
     return left + (bias as f64) + right;
 }
@@ -290,7 +290,7 @@ pub fn zag_sum10f32(a0:f32,a1:f32,a2:f32,a3:f32,a4:f32,a5:f32,a6:f32,a7:f32,a8:f
     return a0+a1+a2+a3+a4+a5+a6+a7+a8+a9;
 }
 ZAG
-build "$work/project/src/float-export.zag" --emit-dylib \
+build "$work/project/src/float-export.syl" --emit-dylib \
     --install-name @rpath/libzag-float-export.dylib -o "$work/float-export.dylib"
 cat >"$work/float-loader.c" <<'C'
 #include <dlfcn.h>
@@ -318,7 +318,7 @@ C
 xcrun clang -Wall -Wextra -Werror "$work/float-loader.c" -o "$work/float-loader"
 zag_run_bounded 30 "$work/float-loader" "$work/float-export.dylib"
 
-cat >"$work/project/src/aggregate-export.zag" <<'ZAG'
+cat >"$work/project/src/aggregate-export.syl" <<'ZAG'
 struct Pair2 { x:i64, y:i64 }
 struct Pair3 { x:i64, y:i64, z:i64 }
 struct Word { value:i64 }
@@ -365,7 +365,7 @@ pub fn zag_flagptr_export(value:FlagPtr) FlagPtr @cabi_export {
     return FlagPtr{.flag=value.flag,.code=value.code+1,.ptr=value.ptr};
 }
 ZAG
-build "$work/project/src/aggregate-export.zag" --emit-dylib \
+build "$work/project/src/aggregate-export.syl" --emit-dylib \
     --install-name @rpath/libzag-aggregate-export.dylib -o "$work/aggregate-export.dylib"
 cat >"$work/aggregate-loader.c" <<'C'
 #include <dlfcn.h>
@@ -435,7 +435,7 @@ C
 xcrun clang -Wall -Wextra -Werror "$work/aggregate-loader.c" -o "$work/aggregate-loader"
 zag_run_bounded 30 "$work/aggregate-loader" "$work/aggregate-export.dylib"
 
-cat >"$work/project/src/float-callback-export.zag" <<'ZAG'
+cat >"$work/project/src/float-callback-export.syl" <<'ZAG'
 extern fn cabi_apply_float32(value: f32, callback: fn(f32)f32) f32 @cabi;
 extern fn cabi_apply_float64(value: f64, callback: fn(f64)f64) f64 @cabi;
 extern fn cabi_apply_float_mixed(value: f64, callback: fn(f32,i64,f64)f64) f64 @cabi;
@@ -460,7 +460,7 @@ pub fn zag_float_callback_import() i64 @cabi_export {
     return 1;
 }
 ZAG
-build "$work/project/src/float-callback-export.zag" --emit-dylib -L "$work/libs" -l helper \
+build "$work/project/src/float-callback-export.syl" --emit-dylib -L "$work/libs" -l helper \
     --install-name @rpath/libzag-float-callback.dylib -o "$work/float-callback.dylib"
 cat >"$work/float-callback-loader.c" <<'C'
 #include <dlfcn.h>
@@ -478,7 +478,7 @@ C
 xcrun clang -Wall -Wextra -Werror "$work/float-callback-loader.c" -o "$work/float-callback-loader"
 DYLD_LIBRARY_PATH="$work/libs" zag_run_bounded 30 "$work/float-callback-loader" "$work/float-callback.dylib"
 
-cat >"$work/project/src/callback-app.zag" <<'ZAG'
+cat >"$work/project/src/callback-app.syl" <<'ZAG'
 extern fn cabi_apply(value: i64, callback: fn(i64)i64) i64 @cabi;
 fn add_nine(value: i64) i64 { return value + 9; }
 fn main() i32 {
@@ -486,12 +486,12 @@ fn main() i32 {
     return 1;
 }
 ZAG
-build "$work/project/src/callback-app.zag" --dynamic -L "$work/libs" -l helper -o "$work/bin/callback-app"
+build "$work/project/src/callback-app.syl" --dynamic -L "$work/libs" -l helper -o "$work/bin/callback-app"
 zag_run_bounded 30 "$work/bin/callback-app"
 
 # Framework search uses SDK TAPI stubs as bounded symbol/install-name metadata;
 # dyld still loads the canonical shared-cache framework at runtime.
-cat >"$work/project/src/corefoundation-app.zag" <<'ZAG'
+cat >"$work/project/src/corefoundation-app.syl" <<'ZAG'
 extern fn CFAbsoluteTimeGetCurrent() f64 @cabi;
 fn main() i32 {
     unsafe {
@@ -501,7 +501,7 @@ fn main() i32 {
     return 1;
 }
 ZAG
-build "$work/project/src/corefoundation-app.zag" --dynamic -framework CoreFoundation \
+build "$work/project/src/corefoundation-app.syl" --dynamic -framework CoreFoundation \
     -o "$work/bin/corefoundation-app"
 otool -L "$work/bin/corefoundation-app" | grep -q '/System/Library/Frameworks/CoreFoundation.framework/'
 zag_run_bounded 30 "$work/bin/corefoundation-app"
@@ -526,11 +526,11 @@ exports:
     symbols: [ _local_kit_answer ]
 ...
 TBD
-cat >"$work/project/src/framework-app.zag" <<'ZAG'
+cat >"$work/project/src/framework-app.syl" <<'ZAG'
 extern fn local_kit_answer() i64 @cabi;
 fn main() i32 { unsafe { if (local_kit_answer() == 42) { return 0; } } return 1; }
 ZAG
-build "$work/project/src/framework-app.zag" --dynamic -F "$work/frameworks" -framework LocalKit \
+build "$work/project/src/framework-app.syl" --dynamic -F "$work/frameworks" -framework LocalKit \
     -o "$work/bin/framework-app"
 otool -L "$work/bin/framework-app" | grep -Fq "$work/frameworks/LocalKit.framework/LocalKit"
 zag_run_bounded 30 "$work/bin/framework-app"
@@ -538,71 +538,71 @@ zag_run_bounded 30 "$work/bin/framework-app"
 # Ordinary -l and --needed lookup also consume bounded SDK TAPI stubs when the
 # runtime library lives only in the dyld shared cache. Both forms must resolve
 # the same direct arm64 symbol and embed the stub's canonical install name.
-cat >"$work/project/src/sdk-lib-app.zag" <<'ZAG'
+cat >"$work/project/src/sdk-lib-app.syl" <<'ZAG'
 extern fn zlibCompileFlags() u64 @cabi;
 fn main() i32 { unsafe { if (zlibCompileFlags() > 0) { return 0; } } return 1; }
 ZAG
-build "$work/project/src/sdk-lib-app.zag" --dynamic -lz -o "$work/bin/sdk-lib-named"
-build "$work/project/src/sdk-lib-app.zag" --dynamic --needed libz.tbd -o "$work/bin/sdk-lib-needed"
+build "$work/project/src/sdk-lib-app.syl" --dynamic -lz -o "$work/bin/sdk-lib-named"
+build "$work/project/src/sdk-lib-app.syl" --dynamic --needed libz.tbd -o "$work/bin/sdk-lib-needed"
 cmp "$work/bin/sdk-lib-named" "$work/bin/sdk-lib-needed"
 otool -L "$work/bin/sdk-lib-named" | grep -Fq '/usr/lib/libz.1.dylib'
 zag_run_bounded 30 "$work/bin/sdk-lib-named"
 
 # Run paths containing whitespace, quotes and shell metacharacters as one
 # executable operand, not a command template.
-build "$work/project/src/app.zag" --dynamic -L "$work/libs" -l helper \
+build "$work/project/src/app.syl" --dynamic -L "$work/libs" -l helper \
     --run -o "$work/bin/app with 'quote';exit 91" >"$work/run.log"
 grep -Fxq linked-app-ok "$work/run.log"
 grep -Fxq 'znc: program exited 0' "$work/run.log"
 
 # A versioned symlink is a normal library input; cache readers remain no-follow.
 ln -s libhelper.dylib "$work/libs/libalias.dylib"
-build "$work/project/src/app.zag" --dynamic -L "$work/libs" -l alias -o "$work/bin/symlink"
+build "$work/project/src/app.syl" --dynamic -L "$work/libs" -l alias -o "$work/bin/symlink"
 test "$(zag_run_bounded 30 "$work/bin/symlink")" = linked-app-ok
 
 # Both source @link and nearest ancestor manifest dependencies use the same
 # reader, symbol resolver and native linker as command-line options.
-{ printf '@link("helper");\n'; cat "$work/project/src/app.zag"; } >"$work/project/src/source-link.zag"
-build "$work/project/src/source-link.zag" --dynamic -L "$work/libs" -o "$work/bin/source-link"
+{ printf '@link("helper");\n'; cat "$work/project/src/app.syl"; } >"$work/project/src/source-link.syl"
+build "$work/project/src/source-link.syl" --dynamic -L "$work/libs" -o "$work/bin/source-link"
 test "$(zag_run_bounded 30 "$work/bin/source-link")" = linked-app-ok
-cp "$work/project/zag.mod" "$work/manifest-base"
-printf '\n[deps]\nhelper = { link = "helper", path = "../libs" }\n' >>"$work/project/zag.mod"
-build "$work/project/src/app.zag" --dynamic -o "$work/bin/manifest-link"
+cp "$work/project/sylor.mod" "$work/manifest-base"
+printf '\n[deps]\nhelper = { link = "helper", path = "../libs" }\n' >>"$work/project/sylor.mod"
+build "$work/project/src/app.syl" --dynamic -o "$work/bin/manifest-link"
 test "$(zag_run_bounded 30 "$work/bin/manifest-link")" = linked-app-ok
-cp "$work/manifest-base" "$work/project/zag.mod"
+cp "$work/manifest-base" "$work/project/sylor.mod"
 
 # A source-only dependency may declare its own native-library requirement.
 # Resolve its manifest relative to that module, not the root or working dir.
 mkdir -p "$work/project/vendor/wrapped"
-printf '\n[deps]\nwrapped = { path = "vendor/wrapped" }\n' >>"$work/project/zag.mod"
+printf '\n[deps]\nwrapped = { path = "vendor/wrapped" }\n' >>"$work/project/sylor.mod"
 printf 'name = "wrapped"\nversion = "0"\nedition = "2027"\n\n[deps]\nnative = { link = "helper", path = "../../../libs" }\n' \
-    >"$work/project/vendor/wrapped/zag.mod"
-cat >"$work/project/vendor/wrapped/bridge.zag" <<'ZAG'
+    >"$work/project/vendor/wrapped/sylor.mod"
+cat >"$work/project/vendor/wrapped/bridge.syl" <<'ZAG'
 extern fn cabi_mul3(value: i64) i64 @cabi;
 pub fn value() i64 { unsafe { return cabi_mul3(14); } }
 ZAG
-cat >"$work/project/src/imported-link.zag" <<'ZAG'
-@import("pkg:wrapped/bridge.zag") as wrapped
+cat >"$work/project/src/imported-link.syl" <<'ZAG'
+@import("pkg:wrapped/bridge.syl") as wrapped
 fn main() i32 { if (wrapped.value() == 42) { return 0; } return 1; }
 ZAG
-build "$work/project/src/imported-link.zag" --dynamic -o "$work/bin/imported-manifest"
+build "$work/project/src/imported-link.syl" --dynamic -o "$work/bin/imported-manifest"
 zag_run_bounded 30 "$work/bin/imported-manifest"
-cp "$work/manifest-base" "$work/project/zag.mod"
+cp "$work/manifest-base" "$work/project/sylor.mod"
 
 # Shared-cache providers have no required on-disk image. The selected system
 # library must still resolve and execute the requested scalar foreign call.
-cat >"$work/project/src/system-link.zag" <<'ZAG'
+cat >"$work/project/src/system-link.syl" <<'ZAG'
 extern fn labs(value: i64) i64 @cabi;
 fn main() i32 { unsafe { if (labs(-42) == 42) { return 0; } } return 1; }
 ZAG
-build "$work/project/src/system-link.zag" --dynamic -l c -o "$work/bin/system-provider"
+build "$work/project/src/system-link.syl" --dynamic -l c -o "$work/bin/system-provider"
 zag_run_bounded 30 "$work/bin/system-provider"
 
 # Moving the tree must work through a user-supplied loader-relative rpath,
 # with the build-time library directory absent.
-build "$work/project/src/app.zag" --dynamic -L "$work/libs" -l helper \
+build "$work/project/src/app.syl" --dynamic -L "$work/libs" -l helper \
     --rpath @loader_path/../libs -o "$work/bin/relocatable"
-build "$work/project/src/app.zag" --dynamic -L "$work/libs" -l helper \
+build "$work/project/src/app.syl" --dynamic -L "$work/libs" -l helper \
     --rpath=@loader_path/../libs -o "$work/bin/relocatable-equal"
 cmp "$work/bin/relocatable" "$work/bin/relocatable-equal"
 mv "$work/bin" "$work/relocated/bin"
@@ -611,14 +611,14 @@ test "$(zag_run_bounded 30 "$work/relocated/bin/relocatable")" = linked-app-ok
 mv "$work/relocated/bin" "$work/bin"
 mv "$work/relocated/libs" "$work/libs"
 
-# A Zag-generated dylib can itself be a link input, selected by its export
+# A Sylor-generated dylib can itself be a link input, selected by its export
 # trie, not a hard-coded imported-name list.
-cat >"$work/project/src/consumer.zag" <<'ZAG'
+cat >"$work/project/src/consumer.syl" <<'ZAG'
 extern fn zag_object_answer(value: i64) i64 @cabi;
 fn main() i32 { unsafe { if (zag_object_answer(12) == 42) { return 0; } } return 1; }
 ZAG
 cp "$work/ordinary-first.dylib" "$work/libs/libzag-library.dylib"
-build "$work/project/src/consumer.zag" --dynamic -L "$work/libs" -l zag-library -o "$work/bin/consumer"
+build "$work/project/src/consumer.syl" --dynamic -L "$work/libs" -l zag-library -o "$work/bin/consumer"
 zag_run_bounded 30 "$work/bin/consumer"
 
 rejections=0
@@ -642,34 +642,34 @@ reject() {
     grep -Eq 'znc|error|Mach-O|arm64|^E[0-9]{4}:' "$work/$label.log"
     rejections=$((rejections + 1))
 }
-reject object-conflict "$work/project/src/library.zag" --emit-dylib --emit-obj
-reject archive-conflict "$work/project/src/library.zag" --emit-dylib --emit-static
-reject dynamic-conflict "$work/project/src/library.zag" --emit-dylib --dynamic
-reject run-library "$work/project/src/library.zag" --emit-dylib --run
-reject missing-install-name "$work/project/src/library.zag" --emit-dylib --install-name
-reject empty-install-name "$work/project/src/library.zag" --emit-dylib --install-name=
-reject duplicate-install-name "$work/project/src/library.zag" --emit-dylib --install-name one --install-name two
-reject missing-rpath "$work/project/src/app.zag" --dynamic --rpath
-reject empty-rpath "$work/project/src/app.zag" --dynamic --rpath=
-reject missing-library-name "$work/project/src/app.zag" --dynamic -l
-reject missing-library-path "$work/project/src/app.zag" --dynamic -L
-reject missing-framework-name "$work/project/src/app.zag" --dynamic -framework
-reject missing-framework-path "$work/project/src/app.zag" --dynamic -F
-reject nonexistent-framework "$work/project/src/app.zag" --dynamic -F "$work/frameworks" -framework AbsentKit
-reject empty-needed "$work/project/src/app.zag" --dynamic --needed=
-reject no-explicit-dynamic "$work/project/src/app.zag" -L "$work/libs" -l helper
-reject nonexistent-library "$work/project/src/app.zag" --dynamic -L "$work/libs" -l absent
-reject unresolved "$work/project/src/library.zag" --emit-dylib
-reject incompatible-debug "$work/project/src/library.zag" --emit-dylib --debug
-reject incompatible-hot "$work/project/src/library.zag" --emit-dylib --hot
-reject exit-sanitizer "$work/project/src/library.zag" --emit-dylib --sanitize=memory
-reject executable-install-name "$work/project/src/app.zag" --dynamic --install-name arbitrary
+reject object-conflict "$work/project/src/library.syl" --emit-dylib --emit-obj
+reject archive-conflict "$work/project/src/library.syl" --emit-dylib --emit-static
+reject dynamic-conflict "$work/project/src/library.syl" --emit-dylib --dynamic
+reject run-library "$work/project/src/library.syl" --emit-dylib --run
+reject missing-install-name "$work/project/src/library.syl" --emit-dylib --install-name
+reject empty-install-name "$work/project/src/library.syl" --emit-dylib --install-name=
+reject duplicate-install-name "$work/project/src/library.syl" --emit-dylib --install-name one --install-name two
+reject missing-rpath "$work/project/src/app.syl" --dynamic --rpath
+reject empty-rpath "$work/project/src/app.syl" --dynamic --rpath=
+reject missing-library-name "$work/project/src/app.syl" --dynamic -l
+reject missing-library-path "$work/project/src/app.syl" --dynamic -L
+reject missing-framework-name "$work/project/src/app.syl" --dynamic -framework
+reject missing-framework-path "$work/project/src/app.syl" --dynamic -F
+reject nonexistent-framework "$work/project/src/app.syl" --dynamic -F "$work/frameworks" -framework AbsentKit
+reject empty-needed "$work/project/src/app.syl" --dynamic --needed=
+reject no-explicit-dynamic "$work/project/src/app.syl" -L "$work/libs" -l helper
+reject nonexistent-library "$work/project/src/app.syl" --dynamic -L "$work/libs" -l absent
+reject unresolved "$work/project/src/library.syl" --emit-dylib
+reject incompatible-debug "$work/project/src/library.syl" --emit-dylib --debug
+reject incompatible-hot "$work/project/src/library.syl" --emit-dylib --hot
+reject exit-sanitizer "$work/project/src/library.syl" --emit-dylib --sanitize=memory
+reject executable-install-name "$work/project/src/app.syl" --dynamic --install-name arbitrary
 printf 'not a Mach-O library\n' >"$work/libs/libmalformed.dylib"
-reject malformed-library "$work/project/src/app.zag" --dynamic -L "$work/libs" -l malformed
+reject malformed-library "$work/project/src/app.syl" --dynamic -L "$work/libs" -l malformed
 mkdir -p "$work/frameworks/MalformedKit.framework"
 printf '%s\n' '--- !tapi-tbd' 'tbd-version: 4' 'targets: [ arm64-macos ]' \
     'exports:' '  - symbols: [ _cabi_mul3' >"$work/frameworks/MalformedKit.framework/MalformedKit.tbd"
-reject malformed-framework "$work/project/src/app.zag" --dynamic -F "$work/frameworks" -framework MalformedKit
+reject malformed-framework "$work/project/src/app.syl" --dynamic -F "$work/frameworks" -framework MalformedKit
 mkdir -p "$work/frameworks/WrongArchKit.framework"
 cat >"$work/frameworks/WrongArchKit.framework/WrongArchKit.tbd" <<TBD
 --- !tapi-tbd
@@ -683,29 +683,29 @@ exports:
     symbols: [ _wrong_arch_arm64_only ]
 ...
 TBD
-reject wrong-arch-framework-export "$work/project/src/app.zag" --dynamic -F "$work/frameworks" -framework WrongArchKit
+reject wrong-arch-framework-export "$work/project/src/app.syl" --dynamic -F "$work/frameworks" -framework WrongArchKit
 mkfifo "$work/libs/libfifo.dylib"
-reject fifo-library "$work/project/src/app.zag" --dynamic -L "$work/libs" -l fifo
+reject fifo-library "$work/project/src/app.syl" --dynamic -L "$work/libs" -l fifo
 zag_truncate_file 67108865 "$work/libs/liboversized.dylib"
-reject oversized-library "$work/project/src/app.zag" --dynamic -L "$work/libs" -l oversized
+reject oversized-library "$work/project/src/app.syl" --dynamic -L "$work/libs" -l oversized
 xcrun clang -Wall -Wextra -Werror -dynamiclib "$work/helper.c" \
     -Wl,-install_name,@rpath/libhelper.dylib -o "$work/libs/libduplicate.dylib"
-reject duplicate-identity "$work/project/src/app.zag" --dynamic -L "$work/libs" -l helper -l duplicate
-reject ambiguous-system-provider "$work/project/src/app.zag" --dynamic -l objc -l sqlite3
-cp "$work/project/src/library.zag" "$work/legacy.zag"
-reject legacy-edition "$work/legacy.zag" --emit-dylib
-cat >"$work/project/float-callback.zag" <<'ZAG'
+reject duplicate-identity "$work/project/src/app.syl" --dynamic -L "$work/libs" -l helper -l duplicate
+reject ambiguous-system-provider "$work/project/src/app.syl" --dynamic -l objc -l sqlite3
+cp "$work/project/src/library.syl" "$work/legacy.syl"
+reject legacy-edition "$work/legacy.syl" --emit-dylib
+cat >"$work/project/float-callback.syl" <<'ZAG'
 extern fn cabi_apply_float(value: f32, callback: fn(f32)f32) f32 @cabi;
 fn identity(value: f32) f32 { return value; }
 pub fn invalid(value: f32) f32 @cabi_export { unsafe { return cabi_apply_float(value, identity); } }
 ZAG
-reject f32-callback "$work/project/float-callback.zag" --emit-dylib
-cat >"$work/project/small-aggregate.zag" <<'ZAG'
+reject f32-callback "$work/project/float-callback.syl" --emit-dylib
+cat >"$work/project/small-aggregate.syl" <<'ZAG'
 struct Inner32 { first:i32, second:i32 }
 struct Nested32 { inner:Inner32, tail:i64 }
 pub fn invalid(value:Nested32) Nested32 @cabi_export { return value; }
 ZAG
-reject small-aggregate "$work/project/small-aggregate.zag" --emit-dylib
-printf 'pub fn invalid() i64 @cabi_export { let x: Missing = 1; return x; }\n' >"$work/project/invalid.zag"
-reject unknown-type "$work/project/invalid.zag" --emit-dylib
-printf 'macOS dylib: PASS production CLI, deterministic signed dylibs, C/Zag/C including bounded-f32/f64, flat/nested 64-bit-leaf plus flat mixed-width small register/stack and large indirect aggregate imports/exports, direct scalar callbacks, and explicit-export f32/f64 callbacks, .tbd/framework search, checked access, custom executables, library/imported-manifest lookup, system providers, rpaths/relocation, symlinks, --run, %s negative cases\n' "$rejections"
+reject small-aggregate "$work/project/small-aggregate.syl" --emit-dylib
+printf 'pub fn invalid() i64 @cabi_export { let x: Missing = 1; return x; }\n' >"$work/project/invalid.syl"
+reject unknown-type "$work/project/invalid.syl" --emit-dylib
+printf 'macOS dylib: PASS production CLI, deterministic signed dylibs, C/Sylor/C including bounded-f32/f64, flat/nested 64-bit-leaf plus flat mixed-width small register/stack and large indirect aggregate imports/exports, direct scalar callbacks, and explicit-export f32/f64 callbacks, .tbd/framework search, checked access, custom executables, library/imported-manifest lookup, system providers, rpaths/relocation, symlinks, --run, %s negative cases\n' "$rejections"

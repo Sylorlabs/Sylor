@@ -1,14 +1,14 @@
-# Zag v1 language specification
+# Sylor v1 language specification
 
 Status: **frozen v1 core**, 2026-06-29.
 
-This document is the normative boundary for Zag v1. A construct is part of v1
+This document is the normative boundary for Sylor v1. A construct is part of v1
 only when it appears in the supported sections below. Experimental compiler
 features may exist outside this boundary, but programs that use them are not
 portable v1 programs. Changing the meaning of a supported construct requires a
 new language edition; adding a previously unsupported construct is compatible.
 
-The v1 core deliberately targets Zag's native compiler and runtime. Generated C
+The v1 core deliberately targets Sylor's native compiler and runtime. Generated C
 is a bootstrap path, not part of the language semantics or the v1 portability
 contract.
 
@@ -47,7 +47,7 @@ pair; `.len` returns its element count. Struct assignment and parameter passing
 have value semantics. Pointer dereference is `p.*`, and `&place` takes the
 address of an assignable place.
 
-Zag also implements specialized numeric families (`p8`/`p16`/`p32`/`p64`,
+Sylor also implements specialized numeric families (`p8`/`p16`/`p32`/`p64`,
 saturating integers, fixed-point values, arbitrary-width integers, `rns_3`, and
 `quire`). They are supported v1 extensions, but are not required for a v1-core
 implementation.
@@ -111,7 +111,7 @@ Local values have automatic block lifetime. Struct values are copied by value.
 exists in the bootstrap backend but is **not** in the portable v1 core because
 the native backend does not yet implement reclamation.
 
-Zag v1 has no garbage collector, ownership or borrow checker, destructors,
+Sylor v1 has no garbage collector, ownership or borrow checker, destructors,
 RAII, or lifetime inference. Pointer validity is the programmer's
 responsibility. Pointer arithmetic is unsupported. Bounds checking and null
 force-unwrapping must not be relied on as a complete safety boundary until the

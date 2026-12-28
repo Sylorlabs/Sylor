@@ -7,12 +7,12 @@ WORK="$(mktemp -d /tmp/zag-resource-affine.XXXXXX)"
 trap 'rm -rf "$WORK"' EXIT
 
 printf '%s\n' 'name = "resource-affine"' 'version = "0.0.0"' \
-  'edition = "2027"' > "$WORK/zag.mod"
+  'edition = "2027"' > "$WORK/sylor.mod"
 
 check_good() {
   local fixture="$1"
-  cp "$ROOT/tests/resource_affine/$fixture.zag" "$WORK/$fixture.zag"
-  "$ZNC" "$WORK/$fixture.zag" --no-zagd --analyze-strict \
+  cp "$ROOT/tests/resource_affine/$fixture.syl" "$WORK/$fixture.syl"
+  "$ZNC" "$WORK/$fixture.syl" --no-zagd --analyze-strict \
     --no-foreground-cache -o "$WORK/$fixture"
   "$WORK/$fixture"
 }
@@ -24,8 +24,8 @@ check_good structural_wrapper_positive
 check_bad() {
   local fixture="$1"
   local needle="$2"
-  cp "$ROOT/tests/resource_affine/$fixture.zag" "$WORK/$fixture.zag"
-  if "$ZNC" "$WORK/$fixture.zag" --no-zagd --analyze-strict \
+  cp "$ROOT/tests/resource_affine/$fixture.syl" "$WORK/$fixture.syl"
+  if "$ZNC" "$WORK/$fixture.syl" --no-zagd --analyze-strict \
       --no-foreground-cache -o "$WORK/$fixture" >"$WORK/$fixture.log" 2>&1; then
     echo "resource affine negative unexpectedly compiled: $fixture" >&2
     exit 1

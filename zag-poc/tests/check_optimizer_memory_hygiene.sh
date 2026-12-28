@@ -2,16 +2,16 @@
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
-opt="$root/selfhost/native/optimize.zag"
-ra="$root/selfhost/native/regalloc.zag"
-ph="$root/selfhost/native/peephole.zag"
-znc="$root/selfhost/native/znc.zag"
-nc="$root/selfhost/native/ncodegen.zag"
-nc_env="$root/selfhost/native/ncodegen_env.zag"
-typed="$root/selfhost/typed.zag"
-smf="$root/selfhost/semantic_manifest_format.zag"
-smp="$root/selfhost/semantic_manifest_publish.zag"
-store="$root/selfhost/zagd_store.zag"
+opt="$root/selfhost/native/optimize.syl"
+ra="$root/selfhost/native/regalloc.syl"
+ph="$root/selfhost/native/peephole.syl"
+znc="$root/selfhost/native/znc.syl"
+nc="$root/selfhost/native/ncodegen.syl"
+nc_env="$root/selfhost/native/ncodegen_env.syl"
+typed="$root/selfhost/typed.syl"
+smf="$root/selfhost/semantic_manifest_format.syl"
+smp="$root/selfhost/semantic_manifest_publish.syl"
+store="$root/selfhost/zagd_store.syl"
 
 fail() { echo "FAIL optimizer-memory: $*" >&2; exit 1; }
 
@@ -35,7 +35,7 @@ grep -q 'free\[Instr\](&opt)' "$znc" || fail "foreground peephole generation is 
 # borrowed. Keep the static boundary explicit so a future refactor does not
 # silently restore per-function/per-call retained backing arrays.
 # The native backend is modular: ownership helpers live beside their owning
-# structures, while call sites remain in ncodegen.zag. Check both halves of
+# structures, while call sites remain in ncodegen.syl. Check both halves of
 # that boundary so extraction does not look like a removed disposer.
 grep -Fq 'fn cg_env_dispose' "$nc_env" || fail "native lowering environment disposer is missing"
 grep -Fq 'free[[]u8](&env.*.names)' "$nc_env" || fail "native lowering name map is retained"

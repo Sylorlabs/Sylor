@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Resumable long-horizon Zag/ZagScript verification driver.
+# Resumable long-horizon Sylor/SylorScript verification driver.
 set -eu
 
 cd "$(dirname "$0")/.."
@@ -9,7 +9,7 @@ mkdir -p "$state_dir/logs"
 
 fingerprint_file="$state_dir/source.sha256"
 current_fingerprint=$(
-    find selfhost std tests -type f \( -name '*.zag' -o -name '*.sh' -o -name '*.tsv' \) -print0 \
+    find selfhost std tests -type f \( -name '*.syl' -o -name '*.sh' -o -name '*.tsv' \) -print0 \
         | LC_ALL=C sort -z \
         | xargs -0 shasum -a 256 \
         | shasum -a 256 \
@@ -67,4 +67,4 @@ phase matrix-selftest bash tests/run_zagscript_1_0_matrix_selftest.sh
 phase release-matrix bash tests/run_zagscript_1_0_matrix.sh --release
 phase diff-check git diff --check
 
-echo 'Zag/ZagScript overnight verification: PASS'
+echo 'Sylor/SylorScript overnight verification: PASS'

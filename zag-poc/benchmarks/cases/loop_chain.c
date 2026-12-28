@@ -1,5 +1,5 @@
-// Standalone reference for benchmarks/cases/loop_chain.zag.
-// This executable is never linked to Zag and is not a Zag runtime dependency.
+// Standalone reference for benchmarks/cases/loop_chain.syl.
+// This executable is never linked to Sylor and is not a Sylor runtime dependency.
 #include <inttypes.h>
 #include <stdint.h>
 #include <stdio.h>

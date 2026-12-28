@@ -1,22 +1,22 @@
-# Zag Script bounded-process boundary
+# Sylor Script bounded-process boundary
 
 Status: bounded supervisor and stable result ABI; portable wait corrections
 executed on Darwin ARM64, Linux ARM64, and emulated Linux x86-64 (October 2026).
 Kernel security sandboxing is **unsupported**.
 
-Zag Script exposes `process_run_timeout`; strict Zag uses
+Sylor Script exposes `process_run_timeout`; strict Sylor uses
 `std:process.process_run_bounded`. The existing native `_zag_exec_capture` is
 deliberately not used as its implementation.
 It creates a pipe and child shell, performs a blocking read until EOF, and only
-then waits for the child. A Zag wrapper cannot regain control while that read is
+then waits for the child. A Sylor wrapper cannot regain control while that read is
 blocked, so it cannot enforce a deadline.
 
-The executable characterization in `tests/process_timeout_blocker.zag` proves
+The executable characterization in `tests/process_timeout_blocker.syl` proves
 the legacy helper returns after a sleeping child, not at a requested deadline.
 
 ## Typed platform boundary
 
-`selfhost/std/process_platform.zag` is the only platform vocabulary used by the
+`selfhost/std/process_platform.syl` is the only platform vocabulary used by the
 shared supervisor. `ProcessPlatformCapabilities` declares the platform identity
 and the declared supervision capabilities: process-group control, nonblocking
 output observation, deadline waiting, and fail-closed backend selection. These
@@ -64,7 +64,7 @@ and empty output. It never runs the command or degrades the request to ordinary
 supervision. `process_run_bounded` / Script `process_run_timeout` retain their
 supervision-only contract. No kernel isolation implementation is claimed.
 
-Script helper authority recognizes the canonical sibling `process_platform.zag`
+Script helper authority recognizes the canonical sibling `process_platform.syl`
 of the resolved `std:process`, including installed layouts. Each private runtime
 bridge requires its exact approved owner, the owner's resolved origin, and an
 extern declaration from the approved origin. Root definitions/externs with the
@@ -86,7 +86,7 @@ perform all of these together:
 9. Return a statically typed result containing captured bytes, exit status,
    timeout/overflow state, and a runtime-error code.
 
-The state machine is ordinary self-hosted Zag over the typed platform backend.
+The state machine is ordinary self-hosted Sylor over the typed platform backend.
 Linux provides the process-group and poll/ppoll implementation; Darwin provides the
 same contract through its target backend. Unknown or computed target operations
 fail closed. There is no libc, C compiler, linker, or external `timeout` program.
@@ -94,7 +94,7 @@ A regression specifically covers a child that closes stdout and keeps running, s
 bypass the deadline.
 
 The result boundary is implemented independently: `ProcessResult` contains a
-compiler-owned opaque handle. Typed ordinary-Zag getters expose status, state,
+compiler-owned opaque handle. Typed ordinary-Sylor getters expose status, state,
 and captured output. The handle layout is fixed at four 64-bit words (status,
 state, output pointer, output length), so module name prefixing cannot change the
 runtime ABI. The supervisor constructs this handle directly. A root Script owns
@@ -113,7 +113,7 @@ and repeated timeout runs with no unreaped children or descriptor growth.
 ## Focused execution checks
 
 ```sh
-# Uses the current lowering in a small Zag driver, so an older seed can run it.
+# Uses the current lowering in a small Sylor driver, so an older seed can run it.
 bash tests/run_process_platform.sh
 # Also execute both Linux backends in Docker; x86-64 may be emulated.
 PROCESS_TEST_LINUX=1 bash tests/run_process_platform.sh

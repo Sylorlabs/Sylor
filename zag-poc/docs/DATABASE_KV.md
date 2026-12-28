@@ -1,7 +1,7 @@
 # Bounded database-driver contract
 
-Zag's current database slice is a deliberately small i64 key/value contract.
-It proves that a pure-Zag driver and one independently executed system SQLite
+Sylor's current database slice is a deliberately small i64 key/value contract.
+It proves that a pure-Sylor driver and one independently executed system SQLite
 adapter can implement the same observable operations. It is not a general
 database framework.
 
@@ -14,8 +14,8 @@ Keys and values are exactly signed 64-bit integers. A full database still
 allows an existing key to be updated. Missing reads and deletes are reported,
 and non-successful reads and counts zero their output value.
 
-`std:database_memory` is the pure-Zag conformance driver. It allocates one
-bounded slot table in Zag process memory and performs no filesystem, network,
+`std:database_memory` is the pure-Sylor conformance driver. It allocates one
+bounded slot table in Sylor process memory and performs no filesystem, network,
 dynamic-library, or database I/O. Closing it releases that table. Operations
 after close and a second close return `invalid`.
 
@@ -31,13 +31,13 @@ live.
 The Linux x86-64 build has one explicit system dependency:
 
 ```sh
-znc app.zag --dynamic --needed libsqlite3.so.0 -o app
+znc app.syl --dynamic --needed libsqlite3.so.0 -o app
 ```
 
 The Apple-Silicon macOS build uses the target-owned SQLite import family:
 
 ```sh
-znc app.zag --target macos-arm64 --dynamic -o app
+znc app.syl --target macos-arm64 --dynamic -o app
 ```
 
 The adapter uses the existing edition-2026 scalar/pointer `@io` foreign-call
@@ -66,19 +66,19 @@ and macOS caller-selected dylib requests must fail closed.
 
 ## Bounded HTTP composition
 
-`tests/reference_apps/sqlite_http_service/main.zag` composes the SQLite
+`tests/reference_apps/sqlite_http_service/main.syl` composes the SQLite
 adapter with `std:http1_service` and `std:net_ipv4`. It executes three normal
 HTTP/1.1 exchanges over separate `127.0.0.1` TCP connections: `GET /kv/7`
 returns the SQLite value `42`, `GET /kv/8` maps a missing database key to 404,
 and `POST /kv/7` is rejected with 405. The gate checks exact responses inside
 the native program, exact stdout outside it, descriptor/database double-close
-behavior, Zag allocator cleanup, and byte-identical builds. Linux requires
+behavior, Sylor allocator cleanup, and byte-identical builds. Linux requires
 exactly one `DT_NEEDED` entry for `libsqlite3.so.0`; macOS requires a signed
 ARM64 Mach-O with exactly libSystem and `/usr/lib/libsqlite3.dylib`.
 
 The app also injects one post-parse expectation mismatch after every per-request
 owner has been acquired. The exchange must return its focused failure code,
-restore the Zag allocator baseline, and leave both captured socket descriptors
+restore the Sylor allocator baseline, and leave both captured socket descriptors
 at the portable raw boundary's `EBADF`; the same listener then serves all three
 normal requests.
 

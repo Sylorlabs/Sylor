@@ -59,14 +59,14 @@ if [ "$skip_emit" = "true" ]; then
     cp "$provided_msl" "$tmp/fill.metal"
     ok "Using provided MSL source: $provided_msl"
 elif [ -x "$ZNC" ]; then
-    cat >"$tmp/fill.zag" <<'ZAG'
+    cat >"$tmp/fill.syl" <<'ZAG'
 fn fillKernel(out: []i32, value: i32, count: i32) void @kernel {
     let i: i32 = @gpuBlockIdx(0) * @gpuBlockDim(0) + @gpuThreadIdx(0);
     if (i < count) { out[i] = value; }
 }
 fn main() void { print_i32(0); }
 ZAG
-    if "$ZNC" "$tmp/fill.zag" --target metal-compat -o "$tmp/fill.metal" >/dev/null 2>&1; then
+    if "$ZNC" "$tmp/fill.syl" --target metal-compat -o "$tmp/fill.metal" >/dev/null 2>&1; then
         ok "znc emits MSL source for the fill kernel"
     else
         xx "znc failed to emit MSL source"
@@ -96,7 +96,7 @@ else
     xx "MSL missing device address space qualifier"
 fi
 
-# ── 3. Prove the native Zag-owned runtime path ──────────────────────────────
+# ── 3. Prove the native Sylor-owned runtime path ──────────────────────────────
 if ZNC="$ZNC" bash tests/run_macos_metal_loader.sh >/dev/null; then
     ok "native std:metal_loader compiles MSL and verifies physical GPU readback"
 else
@@ -201,7 +201,7 @@ fi
 
 # ── 6. Determinism check ────────────────────────────────────────────────────
 if [ "$skip_emit" = "false" ] && [ -x "$ZNC" ]; then
-    "$ZNC" "$tmp/fill.zag" --target metal-compat -o "$tmp/fill2.metal" >/dev/null 2>&1
+    "$ZNC" "$tmp/fill.syl" --target metal-compat -o "$tmp/fill2.metal" >/dev/null 2>&1
     if cmp -s "$tmp/fill.metal" "$tmp/fill2.metal"; then
         ok "MSL emission is deterministic"
     else

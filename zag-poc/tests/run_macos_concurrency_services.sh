@@ -20,18 +20,18 @@ mkdir -p "$project"
 printf '%s\n' \
     'name = "macos-concurrency-services"' \
     'version = "0"' \
-    'edition = "2027"' >"$project/zag.mod"
+    'edition = "2027"' >"$project/sylor.mod"
 
 build() {
     local source=$1
     local output=$2
-    cp "$source" "$project/main.zag"
-    (cd "$project" && zag_run_bounded 180 "$compiler" main.zag \
+    cp "$source" "$project/main.syl"
+    (cd "$project" && zag_run_bounded 180 "$compiler" main.syl \
         --target macos-arm64 --dynamic --safety=checked --analyze-strict \
         --no-zagd --no-foreground-cache -o "$output") >/dev/null
 }
 
-build tests/macos_kqueue_user_probe.zag "$tmp/kernel-probe"
+build tests/macos_kqueue_user_probe.syl "$tmp/kernel-probe"
 set +e
 zag_run_bounded 10 "$tmp/kernel-probe"
 probe_rc=$?
@@ -41,8 +41,8 @@ if [ "$probe_rc" -ne 42 ]; then
     exit 1
 fi
 
-build tests/reference_apps/async_worker/macos_main.zag "$tmp/worker"
-build tests/reference_apps/async_worker/macos_main.zag "$tmp/worker-repeat"
+build tests/reference_apps/async_worker/macos_main.syl "$tmp/worker"
+build tests/reference_apps/async_worker/macos_main.syl "$tmp/worker-repeat"
 cmp "$tmp/worker" "$tmp/worker-repeat"
 zag_assert_native_executable "$tmp/worker"
 codesign --verify --strict "$tmp/worker"

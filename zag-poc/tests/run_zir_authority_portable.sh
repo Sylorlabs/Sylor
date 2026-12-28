@@ -6,13 +6,13 @@ compiler=${ZNC:-./znc}
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/zag-zir-portable.XXXXXX")
 trap 'rm -rf "$tmp"' EXIT
 
-"$compiler" selfhost/zir_authority_test.zag -o "$tmp/zir-authority" \
+"$compiler" selfhost/zir_authority_test.syl -o "$tmp/zir-authority" \
     --no-zagd --no-analyze --no-foreground-cache >/dev/null
 "$tmp/zir-authority"
 
-grep -q 'lower_zir_program_mode_cpu(zir_authority' selfhost/native/znc.zag
-grep -q 'lower_zir_program_mode_cpu(hot_zir_authority' selfhost/native/znc.zag
-direct_lower_calls=$(sed 's,//.*,,' selfhost/native/znc.zag | \
+grep -q 'lower_zir_program_mode_cpu(zir_authority' selfhost/native/znc.syl
+grep -q 'lower_zir_program_mode_cpu(hot_zir_authority' selfhost/native/znc.syl
+direct_lower_calls=$(sed 's,//.*,,' selfhost/native/znc.syl | \
     grep -En '(^|[^[:alnum:]_])lower_program([_[:alnum:]]*)?[[:space:]]*\(' || true)
 if [ -n "$direct_lower_calls" ]; then
     echo "public production driver bypasses ZIR authority" >&2

@@ -35,13 +35,13 @@ record() {
 }
 
 record "public IPv4 module type-checks" \
-    zag_run_bounded 120 "$znc_bin" check std/net_ipv4.zag \
+    zag_run_bounded 120 "$znc_bin" check std/net_ipv4.syl \
         "${target_args[@]}" --no-zagd --no-analyze --no-foreground-cache
 record "public DNS module type-checks" \
-    zag_run_bounded 120 "$znc_bin" check std/dns_ipv4.zag \
+    zag_run_bounded 120 "$znc_bin" check std/dns_ipv4.syl \
         "${target_args[@]}" --no-zagd --no-analyze --no-foreground-cache
 
-if zag_run_bounded 180 "$znc_bin" tests/net_ipv4_loopback.zag \
+if zag_run_bounded 180 "$znc_bin" tests/net_ipv4_loopback.syl \
         "${target_args[@]}" -o "$work_dir/net-ipv4-loopback" \
         --no-zagd --no-analyze --no-foreground-cache >/dev/null; then
     record "TCP and UDP IPv4 loopback execute" \
@@ -53,7 +53,7 @@ else
     fail=$((fail + 1))
 fi
 
-if zag_run_bounded 180 "$znc_bin" tests/net_ipv4_udp_truncation.zag \
+if zag_run_bounded 180 "$znc_bin" tests/net_ipv4_udp_truncation.syl \
         "${target_args[@]}" -o "$work_dir/net-ipv4-udp-truncation" \
         --no-zagd --no-analyze --no-foreground-cache >/dev/null; then
     record "oversized UDP datagram reports truncation and is consumed" \
@@ -65,7 +65,7 @@ else
     fail=$((fail + 1))
 fi
 
-if zag_run_bounded 180 "$znc_bin" tests/net_ipv4_accept_timeout.zag \
+if zag_run_bounded 180 "$znc_bin" tests/net_ipv4_accept_timeout.syl \
         "${target_args[@]}" -o "$work_dir/net-ipv4-accept-timeout" \
         --no-zagd --no-analyze --no-foreground-cache >/dev/null; then
     record "accept honors its explicit timeout without a client" \
@@ -77,7 +77,7 @@ else
     fail=$((fail + 1))
 fi
 
-if zag_run_bounded 180 "$znc_bin" tests/dns_ipv4_wire.zag \
+if zag_run_bounded 180 "$znc_bin" tests/dns_ipv4_wire.syl \
         "${target_args[@]}" -o "$work_dir/dns-ipv4-wire" \
         --no-zagd --no-analyze --no-foreground-cache >/dev/null; then
     record "bounded DNS A wire corpus executes" \

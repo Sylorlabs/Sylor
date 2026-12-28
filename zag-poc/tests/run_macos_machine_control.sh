@@ -15,12 +15,12 @@ trap 'rm -rf "$tmp"' EXIT
 make_project() {
     local dir=$1 name=$2
     mkdir -p "$dir"
-    printf 'name = "%s"\nversion = "0"\nedition = "2027"\n' "$name" >"$dir/zag.mod"
+    printf 'name = "%s"\nversion = "0"\nedition = "2027"\n' "$name" >"$dir/sylor.mod"
 }
 
 make_project "$tmp/positive" macos-machine-control
-cp tests/macos_machine_control.zag "$tmp/positive/main.zag"
-(cd "$tmp/positive" && "$ZNC" main.zag --target macos-arm64 --cpu=native \
+cp tests/macos_machine_control.syl "$tmp/positive/main.syl"
+(cd "$tmp/positive" && "$ZNC" main.syl --target macos-arm64 --cpu=native \
     --safety=checked --no-zagd --no-analyze -o app >/dev/null)
 set +e
 "$tmp/positive/app"
@@ -47,8 +47,8 @@ echo "  ok  volatile 8/16/32/64, PRFM, and NEON i32x4 execute with native opcode
 reject_compile() {
     local name=$1 source=$2 needle=$3
     make_project "$tmp/$name" "$name"
-    printf '%s\n' "$source" >"$tmp/$name/main.zag"
-    if (cd "$tmp/$name" && "$ZNC" main.zag --target macos-arm64 --safety=checked \
+    printf '%s\n' "$source" >"$tmp/$name/main.syl"
+    if (cd "$tmp/$name" && "$ZNC" main.syl --target macos-arm64 --safety=checked \
         --no-zagd --no-analyze -o out) >"$tmp/$name/log" 2>&1 || [ -e "$tmp/$name/out" ]; then
         echo "XX macOS machine-control negative accepted: $name" >&2
         sed -n '1,12p' "$tmp/$name/log" >&2
@@ -87,8 +87,8 @@ reject_compile prefetch-safe-scope \
 echo "  ok  machine-control type, mutability, width, unsafe, and effect boundaries reject"
 
 make_project "$tmp/simd-oob" simd-oob
-printf '%s\n' 'fn main()i32{unsafe{let p:*u8=_zag_malloc(8) as *u8;@simdAddI32x4(p as *mut i32,p as *const i32,p as *const i32);_zag_free(p);return 0;}}' >"$tmp/simd-oob/main.zag"
-(cd "$tmp/simd-oob" && "$ZNC" main.zag --target macos-arm64 --safety=checked \
+printf '%s\n' 'fn main()i32{unsafe{let p:*u8=_zag_malloc(8) as *u8;@simdAddI32x4(p as *mut i32,p as *const i32,p as *const i32);_zag_free(p);return 0;}}' >"$tmp/simd-oob/main.syl"
+(cd "$tmp/simd-oob" && "$ZNC" main.syl --target macos-arm64 --safety=checked \
     --no-zagd --no-analyze -o app >/dev/null)
 set +e
 "$tmp/simd-oob/app" >"$tmp/simd-oob/runtime.log" 2>&1

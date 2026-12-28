@@ -47,8 +47,8 @@ expect_embed_error() {
     name=$1
     source=$2
     mkdir -p "$work/errors/$name"
-    printf '%s\n' "$source" >"$work/errors/$name/main.zag"
-    if compile_native "$work/errors/$name/main.zag" -o "$work/errors/$name/app" \
+    printf '%s\n' "$source" >"$work/errors/$name/main.syl"
+    if compile_native "$work/errors/$name/main.syl" -o "$work/errors/$name/app" \
         --no-zagd --no-foreground-cache >"$work/errors/$name/compile.log" 2>&1; then
         echo "$name unexpectedly compiled" >&2
         return 1
@@ -61,7 +61,7 @@ mkdir -p "$work/project/assets" "$work/project/lib"
 printf '\000\001\177\200\376\377A\nZ' >"$work/project/assets/raw.bin"
 : >"$work/project/assets/empty.bin"
 
-cat >"$work/project/main.zag" <<'EOF'
+cat >"$work/project/main.syl" <<'EOF'
 fn main() i32 {
     let data: []u8 = #embed("assets/raw.bin");
     let empty: []u8 = #embed("assets/empty.bin");
@@ -73,25 +73,25 @@ fn main() i32 {
 }
 EOF
 
-compile_native "$work/project/main.zag" -o "$work/project/native-a" \
+compile_native "$work/project/main.syl" -o "$work/project/native-a" \
     --no-zagd --no-foreground-cache >"$work/project/x86-a.log" 2>&1
-compile_native "$work/project/main.zag" -o "$work/project/native-b" \
+compile_native "$work/project/main.syl" -o "$work/project/native-b" \
     --no-zagd --no-foreground-cache >"$work/project/x86-b.log" 2>&1
 zag_assert_native_executable "$work/project/native-a"
 expect_exit 42 "$work/project/native-a"
 cmp "$work/project/native-a" "$work/project/native-b"
 
-cat >"$work/project/lib/check.zag" <<'EOF'
+cat >"$work/project/lib/check.syl" <<'EOF'
 fn embedded_value() i32 {
     let data: []u8 = #embed("../assets/raw.bin");
     return (data[5] as i32) - 213;
 }
 EOF
-cat >"$work/project/imported.zag" <<'EOF'
-@import("lib/check.zag")
+cat >"$work/project/imported.syl" <<'EOF'
+@import("lib/check.syl")
 fn main() i32 { return embedded_value(); }
 EOF
-compile_native "$work/project/imported.zag" -o "$work/project/imported" \
+compile_native "$work/project/imported.syl" -o "$work/project/imported" \
     --no-zagd --no-foreground-cache >"$work/project/imported.log" 2>&1
 expect_exit 42 "$work/project/imported"
 
@@ -102,7 +102,7 @@ if [ "$(uname -s)" = Linux ]; then
         arm_runner="${QEMU:-qemu-aarch64-static}"
         command -v "$arm_runner" >/dev/null
     fi
-    "$compiler" "$work/project/main.zag" --target arm64 -o "$work/project/arm64" \
+    "$compiler" "$work/project/main.syl" --target arm64 -o "$work/project/arm64" \
         --no-zagd >"$work/project/arm64.log" 2>&1
     file "$work/project/arm64" | grep -q 'ARM aarch64'
     expect_exit 42 "$work/project/arm64" "$arm_runner"
@@ -113,10 +113,10 @@ fi
 # Formatting is source-only: it must preserve a resource expression even when
 # the resource is unavailable in the formatter's current filesystem context.
 printf 'fn main()i32{let b:[]u8=#embed("not-present.bin");return b.len;}\n' \
-    >"$work/format.zag"
-"$compiler" fmt "$work/format.zag" >"$work/formatted.zag" 2>"$work/format.log"
-grep -q '#embed("not-present.bin")' "$work/formatted.zag"
-! grep -q '???' "$work/formatted.zag"
+    >"$work/format.syl"
+"$compiler" fmt "$work/format.syl" >"$work/formatted.syl" 2>"$work/format.log"
+grep -q '#embed("not-present.bin")' "$work/formatted.syl"
+! grep -q '???' "$work/formatted.syl"
 
 expect_embed_error missing \
     'fn main() i32 { let b: []u8 = #embed("missing.bin"); return b.len; }'
@@ -136,8 +136,8 @@ expect_embed_error unknown-directive \
 mkdir -p "$work/search/app" "$work/search/lib"
 printf 'wrong' >"$work/search/lib/ghost.bin"
 printf 'fn main() i32 { let b: []u8 = #embed("ghost.bin"); return b.len; }\n' \
-    >"$work/search/app/main.zag"
-if compile_native "$work/search/app/main.zag" -o "$work/search/app/out" \
+    >"$work/search/app/main.syl"
+if compile_native "$work/search/app/main.syl" -o "$work/search/app/out" \
     --no-zagd --no-foreground-cache >"$work/search/app/compile.log" 2>&1; then
     echo 'resource lookup incorrectly used import fallback' >&2
     exit 1
@@ -148,21 +148,21 @@ grep -q 'error\[E0017\]' "$work/search/app/compile.log"
 # host. This is both a cache hit witness and a stale-resource rejection test.
 mkdir -p "$work/cache/assets"
 printf 'name = "resource-cache"\nversion = "0"\nedition = "2026"\n' \
-    >"$work/cache/zag.mod"
+    >"$work/cache/sylor.mod"
 printf '*' >"$work/cache/assets/value.bin"
-cat >"$work/cache/main.zag" <<'EOF'
+cat >"$work/cache/main.syl" <<'EOF'
 fn main() i32 { let data: []u8 = #embed("assets/value.bin"); return data[0] as i32; }
 EOF
 (
     cd "$work/cache"
-    compile_native main.zag -o cold --cache-report --no-zagd >cold.log
+    compile_native main.syl -o cold --cache-report --no-zagd >cold.log
     grep -q 'znc cache: MISS stored machine code and data' cold.log
     expect_exit 42 ./cold
-    compile_native main.zag -o warm --cache-report --no-zagd >warm.log
+    compile_native main.syl -o warm --cache-report --no-zagd >warm.log
     grep -q 'znc cache: HIT revalidated machine code and data; codegen skipped' warm.log
     expect_exit 42 ./warm
     printf '+' >assets/value.bin
-    compile_native main.zag -o changed --cache-report --no-zagd >changed.log
+    compile_native main.syl -o changed --cache-report --no-zagd >changed.log
     grep -q 'znc cache: MISS stored machine code and data' changed.log
     expect_exit 43 ./changed
 )

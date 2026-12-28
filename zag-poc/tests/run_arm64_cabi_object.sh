@@ -48,18 +48,18 @@ elf_undefined_symbol() {
 }
 
 mkdir -p "$TMP/project"
-printf 'name = "arm64-cabi-object"\nversion = "0"\nedition = "2027"\n' >"$TMP/project/zag.mod"
-cp "$ROOT/tests/fixtures/cabi_object_add.zag" "$TMP/project/add.zag"
-cp "$ROOT/tests/fixtures/cabi_object_import.zag" "$TMP/project/import.zag"
-cp "$ROOT/tests/fixtures/cabi_object_narrow.zag" "$TMP/project/narrow.zag"
-cp "$ROOT/tests/fixtures/cabi_object_after_iface.zag" "$TMP/project/after_iface.zag"
-cp "$ROOT/tests/fixtures/cabi_object_float.zag" "$TMP/project/float-export.zag"
-cp "$ROOT/tests/fixtures/cabi_object_float32.zag" "$TMP/project/float32-export.zag"
-cp "$ROOT/tests/fixtures/cabi_object_float_callback.zag" "$TMP/project/float-callback.zag"
+printf 'name = "arm64-cabi-object"\nversion = "0"\nedition = "2027"\n' >"$TMP/project/sylor.mod"
+cp "$ROOT/tests/fixtures/cabi_object_add.syl" "$TMP/project/add.syl"
+cp "$ROOT/tests/fixtures/cabi_object_import.syl" "$TMP/project/import.syl"
+cp "$ROOT/tests/fixtures/cabi_object_narrow.syl" "$TMP/project/narrow.syl"
+cp "$ROOT/tests/fixtures/cabi_object_after_iface.syl" "$TMP/project/after_iface.syl"
+cp "$ROOT/tests/fixtures/cabi_object_float.syl" "$TMP/project/float-export.syl"
+cp "$ROOT/tests/fixtures/cabi_object_float32.syl" "$TMP/project/float32-export.syl"
+cp "$ROOT/tests/fixtures/cabi_object_float_callback.syl" "$TMP/project/float-callback.syl"
 
 # f32/f64 @cabi_export are currently an Apple-Silicon Mach-O boundary only.
 # Keep Linux AArch64 fail-closed until it has its own native FP-register witness.
-if "$ZNC" "$TMP/project/float-export.zag" --target arm64 --emit-obj \
+if "$ZNC" "$TMP/project/float-export.syl" --target arm64 --emit-obj \
     --no-zagd --no-analyze --no-foreground-cache -o "$TMP/float-export.o" \
     >"$TMP/float-export.log" 2>&1; then
     echo "arm64-cabi-object: macOS-only f64 export leaked into Linux AArch64" >&2
@@ -67,7 +67,7 @@ if "$ZNC" "$TMP/project/float-export.zag" --target arm64 --emit-obj \
 fi
 grep -q '@cabi_export supports only scalar integers' "$TMP/float-export.log"
 test ! -e "$TMP/float-export.o"
-if "$ZNC" "$TMP/project/float32-export.zag" --target arm64 --emit-obj \
+if "$ZNC" "$TMP/project/float32-export.syl" --target arm64 --emit-obj \
     --no-zagd --no-analyze --no-foreground-cache -o "$TMP/float32-export.o" \
     >"$TMP/float32-export.log" 2>&1; then
     echo "arm64-cabi-object: macOS-only f32 export leaked into Linux AArch64" >&2
@@ -75,7 +75,7 @@ if "$ZNC" "$TMP/project/float32-export.zag" --target arm64 --emit-obj \
 fi
 grep -q '@cabi_export supports only scalar integers' "$TMP/float32-export.log"
 test ! -e "$TMP/float32-export.o"
-if "$ZNC" "$TMP/project/float-callback.zag" --target arm64 --emit-obj \
+if "$ZNC" "$TMP/project/float-callback.syl" --target arm64 --emit-obj \
     --no-zagd --no-analyze --no-foreground-cache -o "$TMP/float-callback.o" \
     >"$TMP/float-callback.log" 2>&1; then
     echo "arm64-cabi-object: macOS-only floating-point callback leaked into Linux AArch64" >&2
@@ -84,7 +84,7 @@ fi
 grep -Eq '@cabi|callback|scalar' "$TMP/float-callback.log"
 test ! -e "$TMP/float-callback.o"
 
-"$ZNC" "$TMP/project/add.zag" --target arm64 --emit-obj \
+"$ZNC" "$TMP/project/add.syl" --target arm64 --emit-obj \
     --no-zagd --no-analyze --no-foreground-cache -o "$TMP/add.o" \
     >"$TMP/add.log" 2>&1
 
@@ -100,13 +100,13 @@ if elf_symbols "$TMP/add.o" | grep -Eq '[[:space:]]main$|[[:space:]]_start$'; th
     exit 1
 fi
 
-"$ZNC" "$TMP/project/import.zag" --target arm64 --emit-obj \
+"$ZNC" "$TMP/project/import.syl" --target arm64 --emit-obj \
     --no-zagd --no-analyze --no-foreground-cache -o "$TMP/import.o" \
     >"$TMP/import.log" 2>&1
 elf_relocs "$TMP/import.o" | grep -Eq 'R_AARCH64_CALL26.*cabi_mul3'
 elf_undefined_symbol "$TMP/import.o" cabi_mul3
 
-"$ZNC" "$TMP/project/narrow.zag" --target arm64 --emit-obj \
+"$ZNC" "$TMP/project/narrow.syl" --target arm64 --emit-obj \
     --no-zagd --no-analyze --no-foreground-cache -o "$TMP/narrow.o" \
     >"$TMP/narrow.log" 2>&1
 for symbol in zag_narrow_i8 zag_narrow_u8 zag_narrow_i16 zag_narrow_u16 \
@@ -121,7 +121,7 @@ done
 # Interface declarations are metadata pseudo-functions and consume no encoder
 # label. An export after one must still resolve to its own function entry on
 # every host that can emit the compiler-owned AArch64 ELF object format.
-"$ZNC" "$TMP/project/after_iface.zag" --target arm64 --emit-obj \
+"$ZNC" "$TMP/project/after_iface.syl" --target arm64 --emit-obj \
     --no-zagd --no-analyze --no-foreground-cache -o "$TMP/after_iface.o" \
     >"$TMP/after_iface.log" 2>&1
 test -f "$TMP/after_iface.o"
@@ -198,8 +198,8 @@ esac
 # the instruction-kind scan catches AK_DATA_ADDR independently of the byte-count
 # guard. Neither unsupported form may leave a partial object behind.
 for fixture in cabi_object_allocator cabi_object_data; do
-    cp "$ROOT/tests/fixtures/$fixture.zag" "$TMP/project/$fixture.zag"
-    if "$ZNC" "$TMP/project/$fixture.zag" --target arm64 --emit-obj \
+    cp "$ROOT/tests/fixtures/$fixture.syl" "$TMP/project/$fixture.syl"
+    if "$ZNC" "$TMP/project/$fixture.syl" --target arm64 --emit-obj \
         --no-zagd --no-analyze --no-foreground-cache -o "$TMP/$fixture.o" \
         >"$TMP/$fixture.log" 2>&1; then
         echo "arm64-cabi-object: unsupported $fixture unexpectedly compiled" >&2
@@ -216,7 +216,7 @@ for flags in '--emit-obj --dynamic' \
     '--emit-obj --dynamic --needed libc.so.6'; do
     set -- $flags
     tag=$(printf '%s' "$flags" | tr ' ./-' '____')
-    if "$ZNC" "$TMP/project/add.zag" --target arm64 "$@" \
+    if "$ZNC" "$TMP/project/add.syl" --target arm64 "$@" \
         --no-zagd --no-analyze --no-foreground-cache -o "$TMP/$tag.o" \
         >"$TMP/$tag.log" 2>&1; then
         echo "arm64-cabi-object: incompatible flags unexpectedly compiled: $flags" >&2
@@ -229,8 +229,8 @@ done
 # argc/argv exist only because executable startup initializes x27. Referencing
 # either runtime helper from a callable ET_REL function must fail closed.
 for helper in argc arg; do
-    cp "$ROOT/tests/fixtures/cabi_object_$helper.zag" "$TMP/project/$helper.zag"
-    if "$ZNC" "$TMP/project/$helper.zag" --target arm64 --emit-obj \
+    cp "$ROOT/tests/fixtures/cabi_object_$helper.syl" "$TMP/project/$helper.syl"
+    if "$ZNC" "$TMP/project/$helper.syl" --target arm64 --emit-obj \
         --no-zagd --no-analyze --no-foreground-cache -o "$TMP/$helper.o" \
         >"$TMP/$helper.log" 2>&1; then
         echo "arm64-cabi-object: executable-only _zag_$helper helper unexpectedly compiled" >&2

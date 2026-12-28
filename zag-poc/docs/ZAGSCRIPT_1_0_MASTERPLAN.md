@@ -1,23 +1,23 @@
-# ZagScript 1.0 masterplan
+# SylorScript 1.0 masterplan
 
-ZagScript is Zag's compact prototyping surface. It must stay on the same parser,
+SylorScript is Sylor's compact prototyping surface. It must stay on the same parser,
 AST, type/effect authorities, libraries, runtime contracts, and native backend
-as explicit Zag. The product promise is that a prototype can become production
+as explicit Sylor. The product promise is that a prototype can become production
 code by making selected behavior explicit instead of rewriting it in another
 language.
 
 ## Product invariants
 
-1. Compact source and explicit Zag share one semantic model. No Script VM,
+1. Compact source and explicit Sylor share one semantic model. No Script VM,
    dynamic `any`, second package ecosystem, or Python compatibility layer.
 2. Complexity is selectable. A project may remain mostly compact while a hot,
-   safety-sensitive, or integration-heavy function becomes explicit Zag.
+   safety-sensitive, or integration-heavy function becomes explicit Sylor.
 3. User-written explicit code is developer-owned. Automatic optimization may
    preserve semantics around it but must not silently replace its declared
    algorithm or contracts.
 4. Compiler-owned `auto` regions are opt-in synthesis boundaries. Their
    objective, constraints, evidence, and generated implementation must be
-   inspectable, reproducible, and exposable as ordinary Zag.
+   inspectable, reproducible, and exposable as ordinary Sylor.
 5. Unsupported proof or synthesis cases fail closed. "Best" is never claimed
    without a bounded objective and evidence.
 
@@ -36,8 +36,8 @@ for human-owned expanded source once ledger runtime integration is release-ready
 
 Acceptance criteria for function-level exposure:
 
-- `znc view app.zs --level explicit --symbol parse_users` prints only that
-  function's ordinary Zag projection.
+- `znc view app.syls --level explicit --symbol parse_users` prints only that
+  function's ordinary Sylor projection.
 - missing and ambiguous symbols fail with no output artifact;
 - `--output` remains create-only and never overwrites compact source;
 - the selected declaration comes from the shared parsed compilation unit;
@@ -53,7 +53,7 @@ checked `auto` lowering, and root JSON facade calls now have focused executable
 authorities. Remaining work is tracked by the capability matrix rather than by
 the audit's original source snapshot.
 
-## ZagScript 1.0 surface
+## SylorScript 1.0 surface
 
 ### Implement/current
 
@@ -61,7 +61,7 @@ the audit's original source snapshot.
 - assignment/reassignment, `if`/`elif`/`else`, `while`, `for`, `range`, `def`,
   `return`, `pass`, booleans, `None`, lists, append/index/length, print/input;
 - bounded Script context, files, args, paths, subprocess boundary, string
-  builder, typed JSON through ordinary Zag modules;
+  builder, typed JSON through ordinary Sylor modules;
 - typed interpolation, map and record literals, bounded function inference,
   root JSON conveniences, and structured async/cancellation;
 - explain/view/expand/harden foundations and source-origin tracking;
@@ -80,11 +80,11 @@ the audit's original source snapshot.
 - tasks/async with structured cancellation and explicit isolation rules;
 - tests/assertions and a REPL;
 - deterministic `zag add`, `zag run`, `zag test`, lockfile and package cache;
-- ergonomic database/serialization projections over ordinary Zag libraries.
+- ergonomic database/serialization projections over ordinary Sylor libraries.
 
 ## Developer-owned and compiler-owned code
 
-Zag should make ownership of implementation intent explicit.
+Sylor should make ownership of implementation intent explicit.
 
 ```text
 developer-owned region
@@ -134,18 +134,18 @@ say measured/derived best-known candidate.
 - exposing/editing a generated region transfers it to developer ownership;
 - rebuilds are deterministic when inputs and measurement profile are fixed.
 
-## Core Zag gap audit
+## Core Sylor gap audit
 
-| Reference | What it does well | Zag/ZagScript requirement |
+| Reference | What it does well | Sylor/SylorScript requirement |
 | --- | --- | --- |
-| Python | extremely low ceremony, strings/collections/JSON, REPL | match common prototype ergonomics while retaining static Zag semantics |
+| Python | extremely low ceremony, strings/collections/JSON, REPL | match common prototype ergonomics while retaining static Sylor semantics |
 | Rust | ownership, borrowing, `Send`/`Sync`-style concurrency safety | finish language-wide ownership/provenance and race-safe transfer boundaries before aggressive automatic parallelization |
 | Zig | compile-time specialization and explicit low-level control | add a principled compile-time/specialization model that `auto` can target without a separate metaprogramming language |
 | Go | modules, deployment, simple tasks/channels | make package/build/test/deploy workflows boring and reproducible; keep structured concurrency small and explicit |
 | Swift | isolation-aware concurrency and ergonomic high-level syntax | adopt explicit isolation/sendability concepts where they help automatic task placement |
 | Julia | type specialization and prototype-to-numerical-performance workflow | strengthen specialization, vectorization, numerical kernels, and evidence-backed search for compiler-owned hot regions |
 
-Core Zag changes are justified only when a ZagScript requirement cannot be
+Core Sylor changes are justified only when a SylorScript requirement cannot be
 implemented as a thin projection without semantic duplication. Highest-value
 core work is ownership/provenance completion, concurrency isolation,
 compile-time specialization, package reproducibility, and a stronger typed IR
@@ -164,7 +164,7 @@ coverage path that removes checked-AST fallback ceilings.
 7. Expand synthesis to SIMD/layout/tiling/parallel candidates only as typed IR,
    ownership, and effect authority can prove the relevant boundaries.
 
-ZagScript 1.0 should be considered successful when a realistic CLI, data tool,
+SylorScript 1.0 should be considered successful when a realistic CLI, data tool,
 or small service can start compact, remain mostly compact in production, expose
 only selected functions for control, and never require a language/runtime
-rewrite to reach native Zag performance and deployment.
+rewrite to reach native Sylor performance and deployment.

@@ -2,7 +2,7 @@
 
 ## Portable supervision primitive
 
-Process supervision uses `selfhost/std/process_platform.zag`, whose
+Process supervision uses `selfhost/std/process_platform.syl`, whose
 `process_platform_wait_readable(fd, timeout_ms)` operation is the source-level
 API. The backend owns the kernel primitive and descriptor layout. Shared
 process code must consume the typed capability record and this wait operation;
@@ -21,7 +21,7 @@ contract, platform tests, and signal-test limitations.
 
 ## Linux x86-64
 
-Zag's current Linux x86-64 application foundation includes two deliberately
+Sylor's current Linux x86-64 application foundation includes two deliberately
 bounded concurrency modules:
 
 - `std:linux_epoll` owns `epoll` and nonblocking `eventfd` descriptors. A wait
@@ -50,7 +50,7 @@ uses finite ten-millisecond polling slices, a five-second total bound, and a
 queued value. The adapter does not change the channel's one-producer/one-
 consumer ownership rule.
 
-The reference application at `tests/reference_apps/async_worker/main.zag`
+The reference application at `tests/reference_apps/async_worker/main.syl`
 uses two channels and one real `@threadSpawn`/`@threadJoin` worker. One parent
 producer sends eight jobs, one worker produces eight deterministic results,
 and both mapped channel pages are released after join. The focused gate checks
@@ -78,7 +78,7 @@ epoll assumptions. The channel capacity is limited to 1 through 64, waits are
 finite and capped, and close/invalid-state behavior remains explicit.
 
 The macOS counterpart at
-`tests/reference_apps/async_worker/macos_main.zag` uses two channels and one
+`tests/reference_apps/async_worker/macos_main.syl` uses two channels and one
 real `@threadSpawn`/`@threadJoin` worker.
 `tests/run_macos_concurrency_services.sh` also runs a direct kqueue kernel probe,
 checks deterministic signed Mach-O output, verifies native pthread imports,

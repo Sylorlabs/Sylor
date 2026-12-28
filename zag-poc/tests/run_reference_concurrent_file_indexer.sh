@@ -35,9 +35,9 @@ mkdir -p "$tmp/project"
 printf '%s\n' \
     'name = "concurrent-file-indexer"' \
     'version = "0"' \
-    'edition = "2027"' >"$tmp/project/zag.mod"
-cp "$root/tests/reference_apps/concurrent_file_indexer/main.zag" \
-    "$tmp/project/main.zag"
+    'edition = "2027"' >"$tmp/project/sylor.mod"
+cp "$root/tests/reference_apps/concurrent_file_indexer/main.syl" \
+    "$tmp/project/main.syl"
 
 mkdir -p "$tmp/valid"
 printf 'alpha\n' >"$tmp/valid/a.txt"
@@ -46,7 +46,7 @@ printf 'charlie-charlie-charlie\n' >"$tmp/valid/c.txt"
 
 build_app() {
     local output=$1
-    (cd "$tmp/project" && "$compiler" main.zag \
+    (cd "$tmp/project" && "$compiler" main.syl \
         --no-zagd --no-analyze --no-foreground-cache -o "$output") \
         >"$output.build.log" 2>&1
     test -x "$output"
@@ -156,8 +156,8 @@ chmod 000 "$denied_file"
 expect_status 4 "$tmp/denied-file" inaccessible-file
 chmod 600 "$denied_file"
 
-cp "$root/tests/linux_fs_bounded.zag" "$tmp/project/contract.zag"
-(cd "$tmp/project" && "$compiler" contract.zag \
+cp "$root/tests/linux_fs_bounded.syl" "$tmp/project/contract.syl"
+(cd "$tmp/project" && "$compiler" contract.syl \
     --no-zagd --no-analyze --no-foreground-cache -o "$tmp/fs-contract") \
     >"$tmp/fs-contract.build.log" 2>&1
 test -x "$tmp/fs-contract"

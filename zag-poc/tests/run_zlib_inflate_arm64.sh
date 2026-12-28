@@ -12,7 +12,7 @@ command -v "$QEMU" >/dev/null 2>&1 || {
   exit 1
 }
 
-"$ZNC" --target arm64 "$ROOT/tests/zlib_inflate.zag" \
+"$ZNC" --target arm64 "$ROOT/tests/zlib_inflate.syl" \
   --no-zagd --analyze-strict --no-foreground-cache \
   -o "$TMP/zlib-inflate-arm64"
 "$QEMU" "$TMP/zlib-inflate-arm64"

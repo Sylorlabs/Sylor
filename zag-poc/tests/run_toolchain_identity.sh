@@ -8,7 +8,7 @@ trap 'rm -rf "$tmp"' EXIT
 
 compiler=${ZNC:-$root/znc}
 digest=$(zag_sha256_file "$compiler")
-cat >"$tmp/zag.mod" <<EOF
+cat >"$tmp/sylor.mod" <<EOF
 name = "identity-test"
 version = "0"
 edition = "2026"
@@ -17,7 +17,7 @@ edition = "2026"
 compiler = "sha256:$digest"
 EOF
 
-zag_verify_manifest_toolchain "$compiler" "$tmp/zag.mod"
+zag_verify_manifest_toolchain "$compiler" "$tmp/sylor.mod"
 printf '%s\n' 'name = "identity-test"' 'version = "0"' 'edition = "2026"' \
     '[toolchain]' 'compiler = "sha256:0000000000000000000000000000000000000000000000000000000000000000"' \
     >"$tmp/wrong.mod"

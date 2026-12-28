@@ -12,8 +12,8 @@ case "$znc_bin" in /*) ;; *) znc_bin="$(pwd)/${znc_bin#./}" ;; esac
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/zag-zagd-config-template.XXXXXX")
 trap 'rm -rf "$tmp"' EXIT
 mkdir -p "$tmp/project"
-printf 'name = "zagd-config-template"\n' >"$tmp/project/zag.mod"
-cat >"$tmp/project/app.zag" <<'EOF'
+printf 'name = "zagd-config-template"\n' >"$tmp/project/sylor.mod"
+cat >"$tmp/project/app.syl" <<'EOF'
 script;
 return 0;
 EOF
@@ -84,12 +84,12 @@ fi
 # value remains 67108864 and the test fails.
 sed 's/^script_memory_bytes=67108864$/script_memory_bytes=1048576/' \
     examples/zagd.conf >"$tmp/project/.zagd.conf"
-(cd "$tmp/project" && "$znc_bin" explain app.zag --format json --no-zagd) \
+(cd "$tmp/project" && "$znc_bin" explain app.syl --format json --no-zagd) \
     >"$tmp/parser-probe.json"
 grep -q '"script_memory_bytes":{"value":1048576' "$tmp/parser-probe.json"
 
 cp examples/zagd.conf "$tmp/project/.zagd.conf"
-(cd "$tmp/project" && "$znc_bin" explain app.zag --format json --no-zagd) \
+(cd "$tmp/project" && "$znc_bin" explain app.syl --format json --no-zagd) \
     >"$tmp/explain.json"
 grep -q '"allocator":{"value":"script_process_arena","basis":"derived"}' "$tmp/explain.json"
 grep -q '"script_memory_bytes":{"value":67108864' "$tmp/explain.json"
@@ -98,7 +98,7 @@ grep -q '"execution_plan":{"cpu":"generic","device":"cpu","layout":"compiler_own
 # A missing file is the one condition that selects documented defaults. This
 # remains successful even with daemon startup explicitly disabled.
 rm "$tmp/project/.zagd.conf"
-(cd "$tmp/project" && "$znc_bin" check app.zag --no-zagd --no-analyze \
+(cd "$tmp/project" && "$znc_bin" check app.syl --no-zagd --no-analyze \
     --no-foreground-cache) >"$tmp/missing-config.out" 2>&1
 
 # An existing malformed file is foreground policy input, not an advisory hint.
@@ -122,20 +122,20 @@ expect_invalid_config() {
     grep -Fq 'trust_mode must be stable, reviewed, or autonomous' "$tmp/$label.out"
 }
 
-expect_invalid_config source-build source "$znc_bin" app.zag -o invalid-app \
+expect_invalid_config source-build source "$znc_bin" app.syl -o invalid-app \
     --no-zagd --no-analyze --no-foreground-cache
 test ! -e "$tmp/project/invalid-app"
-expect_invalid_config source-check source "$znc_bin" check app.zag \
+expect_invalid_config source-check source "$znc_bin" check app.syl \
     --no-zagd --no-analyze --no-foreground-cache
-expect_invalid_config explain explain "$znc_bin" explain app.zag --no-zagd
-expect_invalid_config native-view view "$znc_bin" view app.zag --level native \
+expect_invalid_config explain explain "$znc_bin" explain app.syl --no-zagd
+expect_invalid_config native-view view "$znc_bin" view app.syl --level native \
     --no-zagd --no-analyze
-expect_invalid_config native-expand expand "$znc_bin" expand app.zag --to native \
+expect_invalid_config native-expand expand "$znc_bin" expand app.syl --to native \
     --no-zagd --no-analyze
-expect_invalid_config promote promote "$znc_bin" promote app.zag --to explicit \
-    --output promoted.zag --test-command true --no-zagd
-test ! -e "$tmp/project/promoted.zag"
-test ! -e "$tmp/project/promoted.zag.zsledger"
+expect_invalid_config promote promote "$znc_bin" promote app.syl --to explicit \
+    --output promoted.syl --test-command true --no-zagd
+test ! -e "$tmp/project/promoted.syl"
+test ! -e "$tmp/project/promoted.syl.sylsledger"
 expect_invalid_config suggest suggest "$znc_bin" suggest --format json
 expect_invalid_config optimize optimize "$znc_bin" optimize --preview --format json \
     --no-zagd

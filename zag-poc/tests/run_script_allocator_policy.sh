@@ -9,8 +9,8 @@ tmp=$(mktemp -d "${TMPDIR:-/tmp}/zag-script-allocator-policy.XXXXXX")
 trap 'rm -rf "$tmp"' EXIT
 
 mkdir -p "$tmp/project"
-printf '%s\n' 'name = "script-allocator-policy"' 'edition = "2027"' >"$tmp/project/zag.mod"
-cat >"$tmp/project/policy.zag" <<'ZAG'
+printf '%s\n' 'name = "script-allocator-policy"' 'edition = "2027"' >"$tmp/project/sylor.mod"
+cat >"$tmp/project/policy.syl" <<'ZAG'
 script;
 extern fn _zag_allocator_live_bytes() i64
 let memory: *i8 = script_alloc(24);
@@ -28,7 +28,7 @@ printf '%s\n' \
     'layout=compiler_owned' \
     'cpu=generic' \
     'script_memory_bytes=1048576' >"$tmp/project/.zagd.conf"
-(cd "$tmp/project" && "$ZNC" policy.zag -o arena --no-zagd --no-analyze \
+(cd "$tmp/project" && "$ZNC" policy.syl -o arena --no-zagd --no-analyze \
     --cache-report >arena-build.log)
 grep -q 'znc cache: MISS' "$tmp/project/arena-build.log"
 set +e
@@ -37,7 +37,7 @@ arena_status=$?
 set -e
 test "$arena_status" -eq 152
 
-(cd "$tmp/project" && "$ZNC" policy.zag -o heap \
+(cd "$tmp/project" && "$ZNC" policy.syl -o heap \
     --script-allocator script_bounded_heap --no-zagd --no-analyze \
     --cache-report >heap-build.log)
 grep -q 'znc cache: MISS' "$tmp/project/heap-build.log"
@@ -47,7 +47,7 @@ heap_status=$?
 set -e
 test "$heap_status" -eq 192
 
-(cd "$tmp/project" && "$ZNC" policy.zag -o heap-hit \
+(cd "$tmp/project" && "$ZNC" policy.syl -o heap-hit \
     --script-allocator script_bounded_heap --no-zagd --no-analyze \
     --cache-report >heap-hit-build.log)
 grep -q 'znc cache: HIT revalidated machine code and data; codegen skipped' \
@@ -58,7 +58,7 @@ heap_hit_status=$?
 set -e
 test "$heap_hit_status" -eq 192
 
-cat >"$tmp/project/limit.zag" <<'ZAG'
+cat >"$tmp/project/limit.syl" <<'ZAG'
 script;
 let full:*i8 = script_alloc(1048560);
 let denied:*i8 = script_alloc(1);
@@ -66,22 +66,22 @@ if (full != null as *i8 && denied == null as *i8 &&
     script_alloc_used() == 1048576) { return 0; }
 return 2;
 ZAG
-(cd "$tmp/project" && "$ZNC" limit.zag -o limit \
+(cd "$tmp/project" && "$ZNC" limit.syl -o limit \
     --script-allocator script_bounded_heap --no-zagd --no-analyze \
     --no-foreground-cache >/dev/null)
 "$tmp/project/limit"
 
 # Explain and strict checking distinguish an explicit allocator choice from an
 # automatic default without pretending that a Script-only choice is already an
-# ordinary strict-Zag allocator contract.
-(cd "$tmp/project" && "$ZNC" explain policy.zag --format json \
+# ordinary strict-Sylor allocator contract.
+(cd "$tmp/project" && "$ZNC" explain policy.syl --format json \
     --script-allocator script_bounded_heap --no-zagd) >"$tmp/explain.json"
 grep -q '"allocator":{"value":"script_bounded_heap","basis":"explicit"}' \
     "$tmp/explain.json"
 grep -q '"reclamation":{"value":"all tracked bounded-heap blocks freed at generated shutdown","basis":"proven"}' \
     "$tmp/explain.json"
 
-if (cd "$tmp/project" && "$ZNC" check policy.zag --strict \
+if (cd "$tmp/project" && "$ZNC" check policy.syl --strict \
     --script-allocator script_bounded_heap --no-zagd \
     >"$tmp/strict.log" 2>&1); then
     echo "explicit Script allocator unexpectedly satisfied strict promotion" >&2
@@ -89,33 +89,33 @@ if (cd "$tmp/project" && "$ZNC" check policy.zag --strict \
 fi
 grep -q 'resolved: explicit Script allocator policy selected: script_bounded_heap' \
     "$tmp/strict.log"
-grep -q 'Script allocator contract must still be expanded to an ordinary strict-Zag allocator' \
+grep -q 'Script allocator contract must still be expanded to an ordinary strict-Sylor allocator' \
     "$tmp/strict.log"
 
 # Harden exposes both the stable policy name and packed policy id in its
 # structured report and generated candidate.
-cat >"$tmp/project/harden.zag" <<'ZAG'
+cat >"$tmp/project/harden.syl" <<'ZAG'
 script;
 return 0;
 ZAG
-(cd "$tmp/project" && "$ZNC" harden harden.zag --format json \
+(cd "$tmp/project" && "$ZNC" harden harden.syl --format json \
     --script-allocator script_bounded_heap --no-zagd) >"$tmp/harden.json"
 grep -q '"allocator_policy":{"value":"script_bounded_heap","id":2,"basis":"explicit"' \
     "$tmp/harden.json"
-(cd "$tmp/project" && "$ZNC" harden harden.zag --output hardened.zag \
+(cd "$tmp/project" && "$ZNC" harden harden.syl --output hardened.syl \
     --script-allocator script_bounded_heap --no-zagd >/dev/null)
-grep -q '^// allocator policy: script_bounded_heap$' "$tmp/project/hardened.zag"
+grep -q '^// allocator policy: script_bounded_heap$' "$tmp/project/hardened.syl"
 grep -q '^const __zag_hardened_allocator_policy_id: i32 = 2;$' \
-    "$tmp/project/hardened.zag"
+    "$tmp/project/hardened.syl"
 
 # A project may choose the bounded heap as its automatic Script default.
 zag_sed_in_place 's/allocator=script_process_arena/allocator=script_bounded_heap/' \
     "$tmp/project/.zagd.conf"
-(cd "$tmp/project" && "$ZNC" explain harden.zag --format json --no-zagd) \
+(cd "$tmp/project" && "$ZNC" explain harden.syl --format json --no-zagd) \
     >"$tmp/automatic.json"
 grep -q '"allocator":{"value":"script_bounded_heap","basis":"derived"}' \
     "$tmp/automatic.json"
-(cd "$tmp/project" && "$ZNC" harden.zag -o automatic --no-zagd \
+(cd "$tmp/project" && "$ZNC" harden.syl -o automatic --no-zagd \
     --no-analyze --no-foreground-cache >/dev/null)
 "$tmp/project/automatic"
 
@@ -123,14 +123,14 @@ grep -q '"allocator":{"value":"script_bounded_heap","basis":"derived"}' \
 # allocator overrides that project default before code generation.
 zag_sed_in_place 's/allocator=script_bounded_heap/allocator=unknown_allocator/' \
     "$tmp/project/.zagd.conf"
-if (cd "$tmp/project" && "$ZNC" harden.zag -o rejected --no-zagd \
+if (cd "$tmp/project" && "$ZNC" harden.syl -o rejected --no-zagd \
     --no-analyze --no-foreground-cache >"$tmp/rejected.log" 2>&1); then
     echo "unsupported Script allocator unexpectedly compiled" >&2
     exit 1
 fi
 grep -q 'supported allocator=script_process_arena or script_bounded_heap' \
     "$tmp/rejected.log"
-(cd "$tmp/project" && "$ZNC" harden.zag -o overridden \
+(cd "$tmp/project" && "$ZNC" harden.syl -o overridden \
     --script-allocator script_bounded_heap --no-zagd --no-analyze \
     --no-foreground-cache >/dev/null)
 "$tmp/project/overridden"
@@ -140,8 +140,8 @@ grep -q 'supported allocator=script_process_arena or script_bounded_heap' \
 # generated shutdown returns every tracked block to the native allocator.
 mkdir -p "$tmp/runtime"
 printf '%s\n' 'name = "script-bounded-heap-runtime"' 'edition = "2027"' \
-    >"$tmp/runtime/zag.mod"
-cat >"$tmp/runtime/main.zag" <<'ZAG'
+    >"$tmp/runtime/sylor.mod"
+cat >"$tmp/runtime/main.syl" <<'ZAG'
 extern fn _zag_script_context_init(limit:i64, capabilities:i64, execution_policy:i64) *opaque
 extern fn _zag_script_context_shutdown(context:*opaque) void
 extern fn _zag_script_alloc(context:*opaque, count:i64) *i8
@@ -167,7 +167,7 @@ fn main() i32 {
     return 0;
 }
 ZAG
-(cd "$tmp/runtime" && "$ZNC" main.zag -o runtime --no-zagd --no-analyze \
+(cd "$tmp/runtime" && "$ZNC" main.syl -o runtime --no-zagd --no-analyze \
     --no-foreground-cache >/dev/null)
 "$tmp/runtime/runtime"
 
@@ -175,7 +175,7 @@ ZAG
 # ordinary Script allocations. Policy 2 charges its 16-byte ownership header,
 # links the full block for shutdown, and commits used/count only after the
 # complete 48-byte charge fits.
-cat >"$tmp/runtime/process_result.zag" <<'ZAG'
+cat >"$tmp/runtime/process_result.syl" <<'ZAG'
 extern fn _zag_script_context_init(limit:i64, capabilities:i64, execution_policy:i64) *opaque
 extern fn _zag_script_context_shutdown(context:*opaque) void
 extern fn _zag_script_alloc_used(context:*opaque) i64
@@ -213,11 +213,11 @@ fn main() i32 {
     return 0;
 }
 ZAG
-(cd "$tmp/runtime" && "$ZNC" process_result.zag -o process_result \
+(cd "$tmp/runtime" && "$ZNC" process_result.syl -o process_result \
     --no-zagd --no-analyze --no-foreground-cache >/dev/null)
 "$tmp/runtime/process_result"
 
-cat >"$tmp/runtime/invalid.zag" <<'ZAG'
+cat >"$tmp/runtime/invalid.syl" <<'ZAG'
 extern fn _zag_script_context_init(limit:i64, capabilities:i64, execution_policy:i64) *opaque
 fn main() i32 {
     unsafe {
@@ -227,7 +227,7 @@ fn main() i32 {
     return 0;
 }
 ZAG
-(cd "$tmp/runtime" && "$ZNC" invalid.zag -o invalid --no-zagd --no-analyze \
+(cd "$tmp/runtime" && "$ZNC" invalid.syl -o invalid --no-zagd --no-analyze \
     --no-foreground-cache >/dev/null)
 if "$tmp/runtime/invalid" >"$tmp/invalid.out" 2>"$tmp/invalid.err"; then
     echo "unknown internal Script allocator policy unexpectedly ran" >&2

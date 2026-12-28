@@ -14,4 +14,4 @@ case "$(uname -s):$(uname -m)" in
         ;;
     *) exit 1 ;;
 esac
-echo 'ZagScript concurrency authority: PASS'
+echo 'SylorScript concurrency authority: PASS'

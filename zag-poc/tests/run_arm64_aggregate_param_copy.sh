@@ -15,10 +15,10 @@ tmp=$(mktemp -d /tmp/zag-arm64-aggregate-copy.XXXXXX)
 cleanup() { if [ "${KEEP_TMP:-0}" != 1 ]; then rm -rf "$tmp"; else echo "kept $tmp" >&2; fi; }
 trap cleanup EXIT
 
-cp tests/x86_aggregate_param_copy.zag "$tmp/main.zag"
-printf 'name = "aggregate-param-copy"\nversion = "0"\nedition = "2027"\n' >"$tmp/zag.mod"
+cp tests/x86_aggregate_param_copy.syl "$tmp/main.syl"
+printf 'name = "aggregate-param-copy"\nversion = "0"\nedition = "2027"\n' >"$tmp/sylor.mod"
 
-if ! (cd "$tmp" && "$ZNC" main.zag --target arm64 --no-zagd --no-analyze --no-foreground-cache -o app >build.log 2>&1); then
+if ! (cd "$tmp" && "$ZNC" main.syl --target arm64 --no-zagd --no-analyze --no-foreground-cache -o app >build.log 2>&1); then
     echo "arm64 aggregate copy witness did not compile" >&2
     sed -n '1,80p' "$tmp/build.log" >&2
     exit 1

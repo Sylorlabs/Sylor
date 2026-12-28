@@ -10,8 +10,8 @@ intended product defaults:
 | mode | adaptive |
 | idle deep policy | enabled |
 | difficulty | simple |
-| ZagScript optimization | automatic |
-| regular-Zag optimization | review |
+| SylorScript optimization | automatic |
+| regular-Sylor optimization | review |
 | objective | runtime |
 | trust mode | stable |
 | workers | 1 |
@@ -30,8 +30,8 @@ network; and no background GPU. Only `objective=runtime` is implemented.
 Unsupported values and out-of-range worker/cache/notification values are
 rejected instead of silently ignored. Policy acceptance does not imply that an
 unavailable optimizer or verifier generation exists: those capability rows
-remain fail-closed in the frozen ZagScript matrix.
-`advisory` produces a normal-Zag warning only for a real supported human-review
+remain fail-closed in the frozen SylorScript matrix.
+`advisory` produces a normal-Sylor warning only for a real supported human-review
 fact; rejected planner transformations remain quiet.
 `script_memory_bytes` accepts 1 MiB through 2 GiB and configures the Script
 allocator budget. `allocator=script_process_arena` remains the default;
@@ -53,8 +53,8 @@ are capability policy, not daemon authority. Memory
 accounting excludes Linux kernel inotify storage and some compiler allocations.
 The installed user service applies `max_memory_bytes` both as `MemoryMax`
 and as the daemon's `RLIMIT_AS`. Its launch runner rereads `.zagd.conf` on
-every start. Use `tools/zagd-user-service.sh restart app.zag` after ordinary
-policy changes; use `tools/zagd-user-service.sh reload app.zag` after changing
+every start. Use `tools/zagd-user-service.sh restart app.syl` after ordinary
+policy changes; use `tools/zagd-user-service.sh reload app.syl` after changing
 `max_memory_bytes`, because systemd's cgroup envelope is part of the generated
 unit and needs a daemon reload. The unit path, working directory, executable,
 and root-source arguments use systemd byte escapes rather than raw

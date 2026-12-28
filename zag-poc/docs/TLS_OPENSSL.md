@@ -5,7 +5,7 @@ TLS 1.3 client and server connections. Consumers must request the exact system
 SONAMEs:
 
 ```sh
-znc app.zag --dynamic --needed libssl.so.3 --needed libcrypto.so.3 -o app
+znc app.syl --dynamic --needed libssl.so.3 --needed libcrypto.so.3 -o app
 ```
 
 Server contexts load one PEM certificate and matching private key. Client
@@ -34,5 +34,5 @@ This adapter does not implement a static TLS stack, SNI/virtual hosting, ALPN,
 HTTP/2, certificate discovery or rotation, system trust-store policy, client
 certificates, CRL/OCSP, pinning, session resumption, early data, async I/O,
 cancellation, load handling, or production security certification. OpenSSL's
-internal allocations are outside the Zag allocator counter; explicit OpenSSL
+internal allocations are outside the Sylor allocator counter; explicit OpenSSL
 handle cleanup is the applicable resource boundary.

@@ -1,6 +1,6 @@
-# ZagScript 1.0 support boundary
+# SylorScript 1.0 support boundary
 
-The ZagScript 1.0 capability matrix is an executable contract. A row is
+The SylorScript 1.0 capability matrix is an executable contract. A row is
 `supported` only when its named evidence passes and the implementation fails
 closed outside the documented 1.0 boundary.
 

@@ -2,7 +2,7 @@
 # Prove ./znc deterministically reproduces a byte-identical ./znc-target fixpoint.
 #
 # Unlike ./znc, the GPU/WASM helper is not self-hosted: the lean ./znc compiler
-# always builds znc-target from selfhost/native/znc_target.zag. This script
+# always builds znc-target from selfhost/native/znc_target.syl. This script
 # checks that repeated builds match the committed seed and each other.
 #
 # Compiler invocations run with an empty PATH so no C compiler, assembler,
@@ -10,7 +10,7 @@
 set -eu
 
 root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
-target_source="$root/selfhost/native/znc_target.zag"
+target_source="$root/selfhost/native/znc_target.syl"
 . "$root/tests/portable.sh"
 
 host_target_args=()

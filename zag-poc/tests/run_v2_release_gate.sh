@@ -25,7 +25,7 @@ unsupported() {
   fail_case "$1 — UNSUPPORTED: $2"
 }
 
-echo "── Zag v2 release gate ──"
+echo "── Sylor v2 release gate ──"
 # The authoritative gate uses the same bounded no-swap bootstrap profile that
 # proves the compiler on this shared workstation.  Without an explicit cap,
 # bootstrap's protective workstation reserve can reject a healthy build merely

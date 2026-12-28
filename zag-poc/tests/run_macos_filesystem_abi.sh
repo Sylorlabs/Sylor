@@ -16,7 +16,7 @@ mkdir "$work/project" "$work/bin"
 ln -s payload "$work/project/payload-link"
 
 for fixture in macos_foreground_cache_fs_probe macos_cache_raw_abi_negative macos_executable_identity; do
-    "$compiler" "tests/$fixture.zag" --target macos-arm64 --no-zagd \
+    "$compiler" "tests/$fixture.syl" --target macos-arm64 --no-zagd \
         --no-analyze --no-foreground-cache -o "$work/$fixture"
     zag_assert_native_executable "$work/$fixture"
 done

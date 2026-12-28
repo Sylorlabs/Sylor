@@ -49,20 +49,20 @@ required_files=(
     RELEASES.md
     VERSIONING.md
     znc.sha256
-    examples/numeric.zag
+    examples/numeric.syl
     examples/zagd.conf
     programs/GAPS.md
-    programs/arena.zag
-    programs/csv_parser.zag
-    programs/hash_map.zag
-    programs/json_parser.zag
-    programs/sort_bench.zag
-    programs/state_machine.zag
-    selfhost/native/znc.zag
-    selfhost/zagd_daemon.zag
-    selfhost/zagd_macos_daemon.zag
-    selfhost/lsp/zag-lsp.zag
-    std/checksum.zag
+    programs/arena.syl
+    programs/csv_parser.syl
+    programs/hash_map.syl
+    programs/json_parser.syl
+    programs/sort_bench.syl
+    programs/state_machine.syl
+    selfhost/native/znc.syl
+    selfhost/zagd_daemon.syl
+    selfhost/zagd_macos_daemon.syl
+    selfhost/lsp/zag-lsp.syl
+    std/checksum.syl
     tests/portable.sh
     tests/run_zagscript_install_layout.sh
     tools/package-release.sh
@@ -71,14 +71,14 @@ required_files=(
     editors/vscode/LICENSE
     editors/vscode/package.json
     editors/vscode/package-lock.json
-    zag-lang.vsix
+    sylor-lang.vsix
 )
 for required_file in "${required_files[@]}"; do
     : >"$fixture/$required_file"
 done
 cp tests/check_release_package.sh "$fixture/tests/check_release_package.sh"
 printf 'name = "zag"\nversion = "2099.01.0"\nedition = "2026"\n' \
-    >"$fixture/zag.mod"
+    >"$fixture/sylor.mod"
 
 for required_executable in \
     znc zagd zag-lsp bootstrap.sh \
@@ -92,19 +92,19 @@ bash tests/check_release_package.sh --layout-only \
     "$fixture" linux-x86_64 2099.01.0
 
 if [ "$(uname -s)" = Darwin ]; then
-    /usr/bin/xattr -w com.zag.release-layout sentinel "$fixture/Makefile"
+    /usr/bin/xattr -w com.syl.release-layout sentinel "$fixture/Makefile"
 fi
 
 COPYFILE_DISABLE=1 tar --no-xattrs -czf "$tmp/package.tar.gz" \
     -C "$tmp" "$(basename "$fixture")"
 if [ "$(uname -s)" = Darwin ]; then
-    /usr/bin/xattr -d com.zag.release-layout "$fixture/Makefile"
+    /usr/bin/xattr -d com.syl.release-layout "$fixture/Makefile"
 fi
 mkdir "$tmp/extracted"
 tar -xzf "$tmp/package.tar.gz" -C "$tmp/extracted"
 if [ "$(uname -s)" = Darwin ] &&
    /usr/bin/xattr "$tmp/extracted/$(basename "$fixture")/Makefile" |
-       grep -Fxq com.zag.release-layout; then
+       grep -Fxq com.syl.release-layout; then
     echo "release layout self-test: archive retained extended attributes" >&2
     exit 1
 fi
@@ -157,15 +157,15 @@ fi
 mv "$fixture/tools/bootstrap-macos-seed.sh.saved" \
     "$fixture/tools/bootstrap-macos-seed.sh"
 
-cp "$fixture/zag.mod" "$fixture/zag.mod.saved"
+cp "$fixture/sylor.mod" "$fixture/sylor.mod.saved"
 printf 'name = "zag"\nversion = "2099.02.0"\nedition = "2026"\n' \
-    >"$fixture/zag.mod"
+    >"$fixture/sylor.mod"
 if bash tests/check_release_package.sh --layout-only \
     "$fixture" linux-x86_64 2099.01.0 >/dev/null 2>&1; then
-    echo "release layout self-test: mismatched zag.mod version was accepted" >&2
+    echo "release layout self-test: mismatched sylor.mod version was accepted" >&2
     exit 1
 fi
-mv "$fixture/zag.mod.saved" "$fixture/zag.mod"
+mv "$fixture/sylor.mod.saved" "$fixture/sylor.mod"
 
 : >"$fixture/forbidden.o"
 if bash tests/check_release_package.sh --layout-only \

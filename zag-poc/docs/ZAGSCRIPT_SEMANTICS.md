@@ -1,4 +1,4 @@
-# Zag Script semantics
+# Sylor Script semantics
 
 Status: semantics contract with an implemented foundation, 2026-07-24. Profile
 activation, root lowering, managed shutdown, bounded allocator policies, the small
@@ -10,23 +10,23 @@ remain outside the Script profile's guarantees.
 
 ## Profile activation
 
-Zag Script is a compilation profile of Zag, not a separate language. A root
-`.zag` file activates it with exactly one declaration:
+Sylor Script is a compilation profile of Sylor, not a separate language. A root
+`.syl` file activates it with exactly one declaration:
 
 ```zag
 script;
 ```
 
-`znc script file.zag` selects the same internal profile. If source and CLI
+`znc script file.syl` selects the same internal profile. If source and CLI
 selection disagree, selection remains script and the compiler reports the
 redundancy in `explain`; it must not create two script bodies.
 
-The optional `.zs` suffix also selects that same profile. It may omit the
+The optional `.syls` suffix also selects that same profile. It may omit the
 physical `script;` marker; the compiler activates the profile in memory and
 does not rewrite the file. The indentation-oriented surface first enters a
 lossless CST that retains exact bytes, CRLF/LF choice, comments, trailing
 whitespace, indentation, byte spans, and deterministic origin IDs. A projection
-with complete generated-range coverage then emits ordinary Zag tokens for the
+with complete generated-range coverage then emits ordinary Sylor tokens for the
 existing parser. It does not introduce a second AST, type system, module graph,
 package ecosystem, or backend. Parser nodes project through that ledger into
 compact-source byte ranges across root and imported modules. Byte-identical
@@ -37,7 +37,7 @@ explicitly unlocated rather than receiving invented source locations.
 `script;` may follow comments and file directives but must precede executable
 root statements. A duplicate is an error. A script root that declares a
 user-visible process `main` is rejected until an explicit, unambiguous coexistence
-rule is designed. Except for the explicit `.zs` convenience, filenames do not
+rule is designed. Except for the explicit `.syls` convenience, filenames do not
 select semantics.
 
 ## Root statements and imports
@@ -105,7 +105,7 @@ compiler-bound allocation calls through its tracked blocks and adds the
 per-block header charge, including the 32-byte process-result handle (48 charged
 bytes and one tracked native block). Ordinary `make` in a Script root is rejected
 because it cannot be charged; use a Script collection/builder, `script_alloc`,
-or an explicit strict-Zag allocator. Allocator metadata, imported strict
+or an explicit strict-Sylor allocator. Allocator metadata, imported strict
 `make`, and imported strict `new` remain outside the Script budget and are
 never silently redirected. `read_file` first rejects non-regular files and a
 size above the Script slice limit, then allocates exactly one charged Script
@@ -130,7 +130,7 @@ generated Script shutdown is the sole owner of policy-specific reclamation.
 This is a specific provenance check, not a general ownership or use-after-free
 system.
 
-This policy does not make Zag memory-safe. Pointer validity, aliasing, ownership,
+This policy does not make Sylor memory-safe. Pointer validity, aliasing, ownership,
 and many lifetime obligations remain the programmer's responsibility. Escape
 diagnostics may claim only the specific cases the compiler checks and must have
 negative tests.
@@ -156,20 +156,20 @@ Passing a Script value to an extern or unresolved function remains a conservativ
 error. These summaries prove only those escape classes; they are not general
 ownership or borrow checking.
 
-Edition-2027 strict Zag additionally has an opt-in static ownership slice for
+Edition-2027 strict Sylor additionally has an opt-in static ownership slice for
 named allocation origins and explicit `@consumes`, `@borrows`, and
 `@borrows_mut` contracts. It rejects tested double/use-after-free paths,
 uncontracted escapes, live-owner overwrite, mixed owned/non-owned returns, and
 invalid borrow aliasing across supported control-flow joins. It also rejects
 the tested callee-frame addresses returned directly or through named
 pointer-carrying aggregate aliases. Mutation-aware container provenance,
-globals, callbacks, and arbitrary heap graphs remain outside this proof. Zag
+globals, callbacks, and arbitrary heap graphs remain outside this proof. Sylor
 Script does not silently turn that bounded checker into a universal guarantee.
 
 ## Prelude
 
 The implicit prelude is a small allowlist. Each name resolves to an ordinary,
-documented Zag declaration with an explicit strict-Zag equivalent. The implemented
+documented Sylor declaration with an explicit strict-Sylor equivalent. The implemented
 allowlist is `print`, `println`, `say`, `input`, `env`, `read_file`,
 `write_file`, `args_len`, `arg`, `args`, `path_join`, `path_basename`,
 `path_dirname`, `path_extension`, `string_concat`, `script_alloc`,
@@ -243,7 +243,7 @@ imported strict libraries.
 
 `harden` is non-destructive by default. Its first implementation may produce a
 preview, patch, candidate source, assumptions, required parity tests and honest
-unsupported items. It must not pretend an incomplete conversion is strict Zag.
+unsupported items. It must not pretend an incomplete conversion is strict Sylor.
 `--output` writes a separate create-only derived artifact and never replaces
 compact source. The legacy `--apply` mode is removed and rejects before source
 loading, publication, or parity-command execution. Provenance-backed `promote`
@@ -253,7 +253,7 @@ clean Git worktree is still recommended but is not fabricated as compiler proof.
 When Script-context prelude calls remain, the report marks the preview
 `partial` and `candidate_compilable=false`; promotion refuses it. This is an
 honest boundary until allocator and capability expansion can produce ordinary
-strict Zag without guessing policy.
+strict Sylor without guessing policy.
 
 `check --strict` rejects unresolved script conveniences, including implicit
 allocator or capabilities, unbounded process execution, implicit randomness,
@@ -270,6 +270,6 @@ without an accepted explicit transformation and equivalence evidence.
 
 ## Compatibility boundary
 
-Without profile activation, all existing Zag rules remain unchanged. `zagd` is
+Without profile activation, all existing Sylor rules remain unchanged. `zagd` is
 never required for parsing, checking, compiling or running. Cache state and
 planner availability cannot affect program correctness.

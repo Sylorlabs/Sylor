@@ -13,7 +13,7 @@ case "$compiler" in
 esac
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/zag-reference-sqlite-http.XXXXXX")
 trap 'rm -rf "$tmp"' EXIT
-source_file="$root/tests/reference_apps/sqlite_http_service/main.zag"
+source_file="$root/tests/reference_apps/sqlite_http_service/main.syl"
 pass=0
 expected_pass=10
 target_args=()

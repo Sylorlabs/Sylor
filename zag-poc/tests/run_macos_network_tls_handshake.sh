@@ -73,7 +73,7 @@ PY
 
 build() {
     zag_run_bounded 240 "$compiler" \
-        tests/fixtures/macos_network_tls_handshake/main.zag \
+        tests/fixtures/macos_network_tls_handshake/main.syl \
         --target macos-arm64 --dynamic -l dispatch \
         -framework Network -framework Security -framework CoreFoundation \
         --no-zagd --no-analyze --no-foreground-cache -o "$1"

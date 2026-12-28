@@ -17,8 +17,8 @@ fi
 
 tmp=$(mktemp -d /tmp/zag-driver-cli-gate.XXXXXX)
 trap 'rm -rf "$tmp"' EXIT
-printf 'name = "driver-cli"\nversion = "0"\nedition = "2027"\n' >"$tmp/zag.mod"
-cp tests/fixtures/driver_module_cli.zag "$tmp/main.zag"
+printf 'name = "driver-cli"\nversion = "0"\nedition = "2027"\n' >"$tmp/sylor.mod"
+cp tests/fixtures/driver_module_cli.syl "$tmp/main.syl"
 
 for target in x86_64 arm64 i686; do
   case "$target" in
@@ -28,7 +28,7 @@ for target in x86_64 arm64 i686; do
   esac
   out="$tmp/$target.o"
   log="$tmp/$target.log"
-  if ! (cd "$tmp" && "$compiler" main.zag \
+  if ! (cd "$tmp" && "$compiler" main.syl \
       --emit-driver-module --driver-kernel "$series" --target "$target" \
       -o "$out" --no-zagd --no-analyze --no-foreground-cache) >"$log" 2>&1; then
     echo "driver CLI: BLOCKED — integrated $target module lowering failed"
@@ -49,7 +49,7 @@ for target in x86_64 arm64 i686; do
     arm64) series=6.6 ;;
     i686) series=6.1 ;;
   esac
-  (cd "$tmp" && "$compiler" main.zag \
+  (cd "$tmp" && "$compiler" main.syl \
       --emit-driver-module --driver-kernel "$series" --target "$target" \
       -o "$target.second.o" --no-zagd --no-analyze --no-foreground-cache \
       >"$target.second.log" 2>&1)
@@ -61,7 +61,7 @@ done
 
 # Unsupported kernel bindings must fail before an artifact is emitted.
 set +e
-(cd "$tmp" && "$compiler" main.zag --emit-driver-module \
+(cd "$tmp" && "$compiler" main.syl --emit-driver-module \
     --driver-kernel 6.5 --target x86_64 -o unsupported.o \
     --no-zagd --no-analyze --no-foreground-cache) >"$tmp/unsupported.log" 2>&1
 unsupported_rc=$?
@@ -73,7 +73,7 @@ if [ "$unsupported_rc" -eq 0 ] || [ -e "$tmp/unsupported.o" ]; then
 fi
 
 set +e
-(cd "$tmp" && "$compiler" main.zag --emit-driver-module \
+(cd "$tmp" && "$compiler" main.syl --emit-driver-module \
     --driver-kernel 6.1 --target riscv64 -o unsupported-target.o \
     --no-zagd --no-analyze --no-foreground-cache) >"$tmp/unsupported-target.log" 2>&1
 unsupported_target_rc=$?

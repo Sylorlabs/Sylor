@@ -1,4 +1,4 @@
-# Zag v2 GPU model (draft)
+# Sylor v2 GPU model (draft)
 
 GPU source is not supported merely because it parses or emits MLIR. `@kernel`
 currently rejects every implemented host effect at the semantic boundary, so
@@ -68,21 +68,21 @@ are not a physical GPU runtime.
 |--------|:-:|:-:|:-:|:-:|---|
 | **vulkan-compat** | spirv-val vulkan1.0; generated harness compiles | verified | verified | verified (1024/1024) | AMD RX 5700 XT, RADV, Mesa 25.2.8 |
 | **opengl-compat** | GLSL structural checks; generated EGL harness compiles | verified | verified | verified (1024/1024) | AMD RX 5700 XT, Mesa 4.6 Core, EGL 1.5 |
-| **opencl-compat** | spirv-val opencl2.0; pure-Zag source fallback and generated ICD probe compile | verified | verified | verified (1024/1024, source fallback) | AMD RX 5700 XT, ROCm OpenCL 2.1 |
+| **opencl-compat** | spirv-val opencl2.0; pure-Sylor source fallback and generated ICD probe compile | verified | verified | verified (1024/1024, source fallback) | AMD RX 5700 XT, ROCm OpenCL 2.1 |
 | **cuda-compat** | structural checks | NO | NO | NO | Needs contributor with NVIDIA GPU |
 | **gpu-metal** | deterministic fill/depth/blend MSL plus runtime source compilation | verified | verified | verified (1024/1024 fill plus depth and alpha 0/128/256 blend witnesses) | Apple Silicon macOS, native Metal.framework adapter |
 | **metal-compat** | same compiler-owned MSL encoder through the legacy target spelling | verified | verified | verified (same adapter) | Apple Silicon macOS; compatibility alias for `gpu-metal` |
 
 The `tests/run_gpu_runtime.sh` gate generates transient C harnesses; the
-checked-in `tests/run_gpu_zag_runtime.sh` links the public pure-Zag loaders
+checked-in `tests/run_gpu_zag_runtime.sh` links the public pure-Sylor loaders
 against `libvulkan.so.1`, `libEGL.so.1` + `libGL.so.1`, and `libOpenCL.so.1`.
 Both gates dispatch the bounded fill kernel with 1024 work items and verify
-every output slot equals 42; the pure-Zag gate also exercises a 17-item,
+every output slot equals 42; the pure-Sylor gate also exercises a 17-item,
 non-default value/size for each adapter and invalid-contract rejection.
 Compilation and validation are the default for the C gate; physical
 submission there requires the explicit
 `ZAG_RUN_PHYSICAL_GPU=1` opt-in because the RX 5700 XT is display-bound. The
-pure-Zag gate is a separate direct loader proof and uses an explicit bounded
+pure-Sylor gate is a separate direct loader proof and uses an explicit bounded
 test driver. OpenCL completion is process-scoped: the ICD's `clFinish` is used
 for ordered cleanup, while the gate's external timeout is the watchdog. Hosts
 that cannot afford worker threads after the generated Linux `exit` may call
@@ -100,8 +100,8 @@ evidence.
 **We need contributors with the right hardware to help.** Specifically:
 
 - **OpenCL:** The local ROCm ICD is installed and exposes the RX 5700 XT; the
-  explicit C and pure-Zag bounded gates verify source fallback and correct
-  output through the public `std/opencl_loader.zag` adapter.
+  explicit C and pure-Sylor bounded gates verify source fallback and correct
+  output through the public `std/opencl_loader.syl` adapter.
 
 - **CUDA:** Someone with an NVIDIA GPU and CUDA toolkit installed. The task
   is to write a C runtime test harness, hook up the loader's `available()`
@@ -115,7 +115,7 @@ implementation for what a verified backend looks like.
 ## Loader-backed tier known quirks and blockers
 
 The loader-backed targets emit code for system GPU APIs (Vulkan, OpenCL,
-OpenGL, CUDA) via pure-Zag encoders. Metal uses the same model underneath its
+OpenGL, CUDA) via pure-Sylor encoders. Metal uses the same model underneath its
 first-class `gpu-metal` target; `metal-compat` remains an alias. The emitted
 artifacts are validated where tooling is available, but several platform-level
 quirks affect runtime loading:
@@ -147,10 +147,10 @@ quirks affect runtime loading:
   OpenCL 3.0 driver (even on RTX 3060 Ti / 30-series) does not support
   `clCreateProgramWithIL`.  The function returns `CL_INVALID_OPERATION`.
   This is a driver-level blocker, not a spec issue — OpenCL 3.0 makes SPIR-V
-  optional.  The `std/opencl_loader.zag` adapter tries IL and falls back to
+  optional.  The `std/opencl_loader.syl` adapter tries IL and falls back to
   source compilation via `clCreateProgramWithSource` if the ICD rejects IL or
   its kernel entry point.
-  The fallback OpenCL C source is emitted by `selfhost/opencl_c.zag`.
+  The fallback OpenCL C source is emitted by `selfhost/opencl_c.syl`.
 
 * **Address bits probing.** The OpenCL loader queries
   `CL_DEVICE_ADDRESS_BITS` to select `Physical32` vs `Physical64`
@@ -177,7 +177,7 @@ quirks affect runtime loading:
   DRM/GEM GPU virtual addresses, so no fake GPUVA handle is invented.
 
 * **Runtime testing on Apple Silicon.** `tests/run_macos_metal_loader.sh` is the
-  authoritative dependency-light gate: the signed Zag executable asks
+  authoritative dependency-light gate: the signed Sylor executable asks
   Metal.framework to compile MSL source, creates the pipeline and shared buffer,
   submits 1024 work items, waits for completion, verifies every output, and
   releases owned resources. `tests/run_metal_mac.sh` additionally cross-checks
@@ -188,7 +188,7 @@ quirks affect runtime loading:
 
 * **Memory barriers required after SSBO writes.** GLSL 430 compute shaders
   using SSBOs require `glMemoryBarrier(GL_SHADER_STORAGE_BARRIER_BIT)` after
-  dispatch to ensure host visibility.  The `std/opengl_loader.zag` adapter
+  dispatch to ensure host visibility.  The `std/opengl_loader.syl` adapter
   issues this barrier after `glDispatchCompute` and before
   `glGetBufferSubData` readback.
 
@@ -201,7 +201,7 @@ quirks affect runtime loading:
 * **PTX version lowered to 6.5 for broad compatibility.** The encoder
   emits `.version 6.5` (was 7.5).  PTX 6.5 requires NVIDIA driver >= 390.x,
   while PTX 7.5 requires driver >= 425.25.  Lowering the default version
-  broadens driver compatibility.  The `std/cuda_loader.zag` adapter queries
+  broadens driver compatibility.  The `std/cuda_loader.syl` adapter queries
   the driver version via `cuDriverGetVersion` and rejects PTX that the
   driver cannot JIT-compile, returning `CUDA_ERROR_UNSUPPORTED_PTX_VERSION`
   (218) if the driver is too old.

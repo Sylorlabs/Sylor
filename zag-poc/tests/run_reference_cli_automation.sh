@@ -17,13 +17,13 @@ tmp=$(mktemp -d "${TMPDIR:-/tmp}/zag-reference-cli.XXXXXX")
 trap 'rm -rf "$tmp"' EXIT
 app="$tmp/comment-scanner"
 app_repro="$tmp/comment-scanner-repro"
-input="$root/tests/reference_apps/cli_automation/input.zag"
+input="$root/tests/reference_apps/cli_automation/input.syl"
 pass=0
 expected_pass=7
 
 mkdir -p "$tmp/build-cwd-a" "$tmp/build-cwd-b"
 (cd "$tmp/build-cwd-a" && \
-    "$compiler" "$root/examples/script_comment_scanner.zag" \
+    "$compiler" "$root/examples/script_comment_scanner.syl" \
     --no-zagd --no-analyze --no-foreground-cache -o "$app") \
     >"$tmp/build.out" 2>&1
 test -x "$app"
@@ -56,7 +56,7 @@ test ! -s "$tmp/missing-arg.err"
 pass=$((pass + 1))
 
 set +e
-"$app" "$tmp/does-not-exist.zag" \
+"$app" "$tmp/does-not-exist.syl" \
     >"$tmp/missing-file.out" 2>"$tmp/missing-file.err"
 missing_file_status=$?
 set -e
@@ -66,15 +66,15 @@ test ! -s "$tmp/missing-file.err"
 pass=$((pass + 1))
 
 mkdir "$tmp/denied"
-cp "$root/examples/script_comment_scanner.zag" "$tmp/denied/scanner.zag"
-cp "$root/zag.mod" "$tmp/denied/zag.mod"
+cp "$root/examples/script_comment_scanner.syl" "$tmp/denied/scanner.syl"
+cp "$root/sylor.mod" "$tmp/denied/sylor.mod"
 printf '%s\n' \
     'allow_filesystem_read=false' \
     'allow_filesystem_write=false' \
     'allow_process=false' \
     'mode=off' >"$tmp/denied/.zagd.conf"
 set +e
-$compiler "$tmp/denied/scanner.zag" --no-zagd --no-analyze \
+$compiler "$tmp/denied/scanner.syl" --no-zagd --no-analyze \
     --no-foreground-cache -o "$tmp/denied/scanner" \
     >"$tmp/denied/build.out" 2>"$tmp/denied/build.err"
 denied_status=$?
@@ -88,7 +88,7 @@ test ! -s "$tmp/denied/build.out"
 pass=$((pass + 1))
 
 (cd "$tmp/build-cwd-b" && \
-    "$compiler" "$root/examples/script_comment_scanner.zag" \
+    "$compiler" "$root/examples/script_comment_scanner.syl" \
         --no-zagd --no-analyze --no-foreground-cache -o "$app_repro") \
     >"$tmp/repro-build.out" 2>&1
 assert_native_executable "$app_repro"

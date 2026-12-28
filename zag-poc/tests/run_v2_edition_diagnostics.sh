@@ -12,14 +12,14 @@ tmp=$(mktemp -d /tmp/zag-v2-edition-diagnostic.XXXXXX)
 cleanup() { rm -rf "$tmp"; }
 trap cleanup EXIT
 
-"$ZNC" tests/v2_edition_diagnostic_unit.zag --no-zagd --no-foreground-cache -o "$tmp/unit"
+"$ZNC" tests/v2_edition_diagnostic_unit.syl --no-zagd --no-foreground-cache -o "$tmp/unit"
 "$tmp/unit"
 
 mkdir -p "$tmp/project"
-printf 'name = "edition-diagnostic"\nversion = "0"\nedition = "2026"\n' >"$tmp/project/zag.mod"
-printf 'fn main() i32 {\n  let value: i32 = 1;\n  let unsafe: i32 = value + 1;\n  return unsafe;\n}\n' >"$tmp/project/main.zag"
+printf 'name = "edition-diagnostic"\nversion = "0"\nedition = "2026"\n' >"$tmp/project/sylor.mod"
+printf 'fn main() i32 {\n  let value: i32 = 1;\n  let unsafe: i32 = value + 1;\n  return unsafe;\n}\n' >"$tmp/project/main.syl"
 
-if (cd "$tmp/project" && "$ZNC" main.zag --no-zagd -o app) >"$tmp/log" 2>&1 || [ -e "$tmp/project/app" ]; then
+if (cd "$tmp/project" && "$ZNC" main.syl --no-zagd -o app) >"$tmp/log" 2>&1 || [ -e "$tmp/project/app" ]; then
   printf 'v2 edition diagnostic: FAIL: reserved identifier compiled or emitted output\n' >&2
   sed -n '1,12p' "$tmp/log" >&2
   exit 1
@@ -29,7 +29,7 @@ grep -q 'E0200' "$tmp/log" || {
   printf 'v2 edition diagnostic: FAIL: missing E0200\n' >&2
   exit 1
 }
-grep -q 'main.zag' "$tmp/log" || {
+grep -q 'main.syl' "$tmp/log" || {
   printf 'v2 edition diagnostic: FAIL: missing source path\n' >&2
   exit 1
 }

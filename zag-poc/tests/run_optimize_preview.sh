@@ -8,18 +8,18 @@ case "$znc_bin" in /*) ;; *) znc_bin="$(pwd)/${znc_bin#./}" ;; esac
 tmp_dir=$(mktemp -d /tmp/zag-optimize-preview.XXXXXX)
 trap 'rm -rf "$tmp_dir"' EXIT
 
-printf '%s\n' 'fn main() i32 { return 7; }' >"$tmp_dir/source.zag"
-before=$(zag_sha256_file "$tmp_dir/source.zag")
+printf '%s\n' 'fn main() i32 { return 7; }' >"$tmp_dir/source.syl"
+before=$(zag_sha256_file "$tmp_dir/source.syl")
 
 # A missing daemon/snapshot is still a successful read-only inspection. It
 # must not create an executable, modify source, or claim an optimization.
 (cd "$tmp_dir" && "$znc_bin" optimize --preview --format text --no-zagd) >"$tmp_dir/preview.txt"
 grep -q '^znc optimize preview: read-only advisory; source_changes=false$' "$tmp_dir/preview.txt"
-grep -q '^zagd suggest: no active snapshot; regular Zag remains unchanged$' "$tmp_dir/preview.txt"
+grep -q '^zagd suggest: no active snapshot; regular Sylor remains unchanged$' "$tmp_dir/preview.txt"
 
 (cd "$tmp_dir" && "$znc_bin" optimize --preview --format json --no-zagd) >"$tmp_dir/preview.json"
 grep -q '^\{"advisory":true,"available":false,"source_changes":false\}$' "$tmp_dir/preview.json"
-after=$(zag_sha256_file "$tmp_dir/source.zag")
+after=$(zag_sha256_file "$tmp_dir/source.syl")
 test "$before" = "$after"
 test ! -e "$tmp_dir/a.out"
 
@@ -28,7 +28,7 @@ if (cd "$tmp_dir" && "$znc_bin" optimize --preview --apply --no-zagd) >"$tmp_dir
     exit 1
 fi
 grep -q 'mutation flags are unsupported' "$tmp_dir/apply.err"
-if (cd "$tmp_dir" && "$znc_bin" optimize --preview --output candidate.zag --no-zagd) >"$tmp_dir/output.out" 2>"$tmp_dir/output.err"; then
+if (cd "$tmp_dir" && "$znc_bin" optimize --preview --output candidate.syl --no-zagd) >"$tmp_dir/output.out" 2>"$tmp_dir/output.err"; then
     echo "optimize preview unexpectedly accepted --output" >&2
     exit 1
 fi

@@ -10,8 +10,8 @@ mkdir -p "$tmp/project"
 printf 'name = "driver-property"
 version = "0"
 edition = "2027"
-' >"$tmp/project/zag.mod"
-cat >"$tmp/project/main.zag" <<'EOF'
+' >"$tmp/project/sylor.mod"
+cat >"$tmp/project/main.syl" <<'EOF'
 @import("std:driver_emulator") as emulator
 
 fn main() i32 {
@@ -25,7 +25,7 @@ fn main() i32 {
 }
 EOF
 
-if (cd "$tmp/project" && "$ZNC" main.zag -o out --safety=checked --no-zagd) >"$tmp/build.log" 2>&1 && [ -x "$tmp/project/out" ]; then
+if (cd "$tmp/project" && "$ZNC" main.syl -o out --safety=checked --no-zagd) >"$tmp/build.log" 2>&1 && [ -x "$tmp/project/out" ]; then
   set +e
   "$tmp/project/out"
   rc=$?

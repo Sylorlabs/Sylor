@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
-# Runtime GPU gate — compiles and (when explicitly opted in) runs Zag-emitted
+# Runtime GPU gate — compiles and (when explicitly opted in) runs Sylor-emitted
 # kernels against the installed physical GPU/ICD runtimes.
 #
 # This script tests the actual end-to-end path:
-#   Zag source → znc encoder → SPIR-V/GLSL binary → real GPU driver → output verification
+#   Sylor source → znc encoder → SPIR-V/GLSL binary → real GPU driver → output verification
 #
 # Targets available on this machine (AMD RX 5700 XT, Mesa RADV):
 #   - vulkan-compat: SPIR-V → Vulkan compute pipeline → fence → readback
 #   - opengl-compat: GLSL 430 → EGL context → glDispatchCompute → readback
 #
-# OpenCL uses the emitted SPIR-V first and the checked-in pure-Zag OpenCL-C
+# OpenCL uses the emitted SPIR-V first and the checked-in pure-Sylor OpenCL-C
 # fallback when the ICD lacks usable IL entry points. The ROCm ICD exposes the
 # local RX 5700 XT. CUDA and Metal cannot run here because the required
 # hardware/OS is absent.
@@ -28,7 +28,7 @@ tmp=$(mktemp -d /tmp/zag-gpu-runtime.XXXXXX)
 trap 'rm -rf "$tmp"' EXIT
 # Never let the advisory planner race the trap while the gate is cleaning its
 # temporary project. The wrapper also makes every compiler invocation in this
-# gate deterministic when another Zag process is running on the workstation.
+# gate deterministic when another Sylor process is running on the workstation.
 cat >"$tmp/znc-no-zagd" <<EOF
 #!/usr/bin/env bash
 exec "$ZNC" "\$@" --no-zagd
@@ -39,10 +39,10 @@ pass=0
 fail=0
 gpu_timeout_seconds=${ZAG_GPU_TIMEOUT_SECONDS:-30}
 case "$gpu_timeout_seconds" in
-    ''|*[!0-9]*) echo "Zag GPU Runtime Tests: ZAG_GPU_TIMEOUT_SECONDS must be a positive integer" >&2; exit 2 ;;
+    ''|*[!0-9]*) echo "Sylor GPU Runtime Tests: ZAG_GPU_TIMEOUT_SECONDS must be a positive integer" >&2; exit 2 ;;
 esac
 if [ "$gpu_timeout_seconds" -lt 1 ]; then
-    echo "Zag GPU Runtime Tests: ZAG_GPU_TIMEOUT_SECONDS must be at least 1" >&2
+    echo "Sylor GPU Runtime Tests: ZAG_GPU_TIMEOUT_SECONDS must be at least 1" >&2
     exit 2
 fi
 
@@ -58,7 +58,7 @@ ok() { echo "  ok  $1"; pass=$((pass + 1)); }
 xx() { echo "  XX  $1"; fail=$((fail + 1)); }
 
 # ── Fill kernel source ──────────────────────────────────────────────────────
-cat >"$tmp/fill.zag" <<'ZAG'
+cat >"$tmp/fill.syl" <<'ZAG'
 fn fillKernel(out: []i32, value: i32, count: i32) void @kernel {
     let i: i32 = @gpuBlockIdx(0) * @gpuBlockDim(0) + @gpuThreadIdx(0);
     if (i < count) { out[i] = value; }
@@ -66,15 +66,15 @@ fn fillKernel(out: []i32, value: i32, count: i32) void @kernel {
 fn main() void { print_i32(0); }
 ZAG
 
-# A tiny pure-Zag dynamic-ABI witness stays in the checked-in test tree; the
-# project wrapper is generated in /tmp so the source tree remains pure Zag.
-cp "$PWD/tests/gpu_vulkan_probe.zag" "$tmp/gpu_vulkan_probe.zag"
-printf 'name = "gpu-vulkan-probe"\nversion = "0"\nedition = "2027"\n' >"$tmp/zag.mod"
+# A tiny pure-Sylor dynamic-ABI witness stays in the checked-in test tree; the
+# project wrapper is generated in /tmp so the source tree remains pure Sylor.
+cp "$PWD/tests/gpu_vulkan_probe.syl" "$tmp/gpu_vulkan_probe.syl"
+printf 'name = "gpu-vulkan-probe"\nversion = "0"\nedition = "2027"\n' >"$tmp/sylor.mod"
 
-# Keep the runtime gate pure-Zag-tree compliant: the small C programs below
+# Keep the runtime gate pure-Sylor-tree compliant: the small C programs below
 # are generated in /tmp, compiled against the installed system loaders, and
 # deleted with the rest of the temporary test directory.  They are test
-# harnesses only; Zag still owns source parsing and kernel artifact emission.
+# harnesses only; Sylor still owns source parsing and kernel artifact emission.
 cat >"$tmp/vulkan_runtime_test.c" <<'C'
 #include <vulkan/vulkan.h>
 #include <stdint.h>
@@ -274,7 +274,7 @@ done: if(buffer)clReleaseMemObject(buffer);if(kernel)clReleaseKernel(kernel);if(
 C
 
 echo "════════════════════════════════════════════════════════════════"
-echo "  Zag GPU Runtime Tests — physical GPU verification"
+echo "  Sylor GPU Runtime Tests — physical GPU verification"
 echo "  (set ZAG_RUN_PHYSICAL_GPU=1 to opt in; timeout=${gpu_timeout_seconds}s)"
 echo "════════════════════════════════════════════════════════════════"
 
@@ -282,33 +282,33 @@ echo "════════════════════════�
 echo ""
 echo "── Vulkan (SPIR-V → RADV) ──"
 
-if (cd "$tmp" && "$ZNC" gpu_vulkan_probe.zag --dynamic --needed libvulkan.so.1 --no-zagd --no-analyze -o gpu_vulkan_probe) >"$tmp/vk_probe_compile.log" 2>&1; then
-    ok "pure-Zag Vulkan loader probe compiled"
+if (cd "$tmp" && "$ZNC" gpu_vulkan_probe.syl --dynamic --needed libvulkan.so.1 --no-zagd --no-analyze -o gpu_vulkan_probe) >"$tmp/vk_probe_compile.log" 2>&1; then
+    ok "pure-Sylor Vulkan loader probe compiled"
     if [ "${ZAG_RUN_PHYSICAL_GPU:-0}" = "1" ]; then
         if run_physical "$tmp/gpu_vulkan_probe" >"$tmp/vk_probe_out.txt" 2>&1; then
-            ok "pure-Zag Vulkan loader probe enumerated a physical device"
+            ok "pure-Sylor Vulkan loader probe enumerated a physical device"
             grep "ZAG_VULKAN_PROBE_OK" "$tmp/vk_probe_out.txt" >/dev/null && ok "ZAG_VULKAN_PROBE_OK marker present"
         else
             probe_rc=$?
             if [ "$probe_rc" -eq 124 ] || [ "$probe_rc" -eq 137 ]; then
-                xx "pure-Zag Vulkan loader probe timed out after ${gpu_timeout_seconds}s"
+                xx "pure-Sylor Vulkan loader probe timed out after ${gpu_timeout_seconds}s"
             else
-                xx "pure-Zag Vulkan loader probe failed (exit=$probe_rc)"
+                xx "pure-Sylor Vulkan loader probe failed (exit=$probe_rc)"
             fi
             cat "$tmp/vk_probe_out.txt"
         fi
     else
-        echo "  --  pure-Zag Vulkan loader probe run skipped (set ZAG_RUN_PHYSICAL_GPU=1 to opt in)"
+        echo "  --  pure-Sylor Vulkan loader probe run skipped (set ZAG_RUN_PHYSICAL_GPU=1 to opt in)"
     fi
 else
-    xx "pure-Zag Vulkan loader probe failed to compile"
+    xx "pure-Sylor Vulkan loader probe failed to compile"
     sed -n '1,16p' "$tmp/vk_probe_compile.log"
 fi
 
 if ! command -v gcc >/dev/null 2>&1; then
     xx "gcc not found — cannot build Vulkan runtime test"
 else
-    if "$ZNC" "$tmp/fill.zag" --target vulkan-compat -o "$tmp/fill.spv" >/dev/null 2>&1; then
+    if "$ZNC" "$tmp/fill.syl" --target vulkan-compat -o "$tmp/fill.spv" >/dev/null 2>&1; then
         ok "znc emits SPIR-V binary for vulkan-compat"
     else
         xx "znc failed to emit SPIR-V"
@@ -350,7 +350,7 @@ fi
 echo ""
 echo "── OpenGL (GLSL 430 → Mesa) ──"
 
-if "$ZNC" "$tmp/fill.zag" --target opengl-compat -o "$tmp/fill.glsl" >/dev/null 2>&1; then
+if "$ZNC" "$tmp/fill.syl" --target opengl-compat -o "$tmp/fill.glsl" >/dev/null 2>&1; then
     ok "znc emits GLSL source for opengl-compat"
 else
     xx "znc failed to emit GLSL"
@@ -384,21 +384,21 @@ fi
 # ── OpenCL runtime probe ────────────────────────────────────────────────────
 echo ""
 echo "── OpenCL (SPIR-V/source → ICD) ──"
-if "$ZNC" "$tmp/fill.zag" --target opencl-compat -o "$tmp/fill-opencl.spv" >/dev/null 2>&1 &&
+if "$ZNC" "$tmp/fill.syl" --target opencl-compat -o "$tmp/fill-opencl.spv" >/dev/null 2>&1 &&
    spirv-val --target-env opencl2.0 "$tmp/fill-opencl.spv" >/dev/null 2>&1; then
     ok "znc emits OpenCL SPIR-V for the runtime probe"
 else
     xx "znc failed to emit/validate OpenCL SPIR-V"
 fi
-# The checked-in pure-Zag OpenCL-C emitter is compiled as a short-lived tool;
+# The checked-in pure-Sylor OpenCL-C emitter is compiled as a short-lived tool;
 # this keeps the runtime fallback generated from the same source profile even
 # when the main compiler only exposes the SPIR-V `opencl-compat` target.
-if "$ZNC" "$PWD/tests/opencl_c_emit.zag" --no-analyze --no-zagd -o "$tmp/opencl_c_emit" >/dev/null 2>&1 &&
-   "$tmp/opencl_c_emit" "$tmp/fill.zag" "$tmp/fill-opencl.cl" >/dev/null 2>&1 &&
+if "$ZNC" "$PWD/tests/opencl_c_emit.syl" --no-analyze --no-zagd -o "$tmp/opencl_c_emit" >/dev/null 2>&1 &&
+   "$tmp/opencl_c_emit" "$tmp/fill.syl" "$tmp/fill-opencl.cl" >/dev/null 2>&1 &&
    grep -q "__kernel void fillKernel" "$tmp/fill-opencl.cl"; then
     ok "znc emits OpenCL C fallback source for the runtime probe"
 else
-    xx "pure-Zag OpenCL C fallback emitter failed"
+    xx "pure-Sylor OpenCL C fallback emitter failed"
 fi
 if gcc -std=c11 -O2 -Wall -Wextra -o "$tmp/cl_test" "$tmp/opencl_runtime_test.c" -lOpenCL 2>"$tmp/cl_compile.log"; then
     ok "OpenCL runtime probe compiled"

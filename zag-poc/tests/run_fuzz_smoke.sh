@@ -18,9 +18,9 @@ case_file() {
   source=$2
   out="$tmp/$name.out"
   log="$tmp/$name.log"
-  printf '%s' "$source" >"$tmp/$name.zag"
+  printf '%s' "$source" >"$tmp/$name.syl"
   set +e
-  timeout 5 "$ZNC" "$tmp/$name.zag" -o "$out" >"$log" 2>&1
+  timeout 5 "$ZNC" "$tmp/$name.syl" -o "$out" >"$log" 2>&1
   status=$?
   set -e
   if [ "$status" -eq 0 ] || [ "$status" -eq 124 ] || [ "$status" -ge 128 ] || [ -e "$out" ]; then
@@ -40,13 +40,13 @@ case_file unterminated_escape 'fn main() i32 { print_str("\") }'
 case_file nested_prefix 'pub extern fn (([[]]))'
 
 # Invalid UTF-8 and an embedded NUL exercise byte-oriented lexer boundaries.
-printf '\377fn main() i32 {}' >"$tmp/invalid_utf8.zag"
-printf 'fn main() i32 {\000' >"$tmp/nul_byte.zag"
+printf '\377fn main() i32 {}' >"$tmp/invalid_utf8.syl"
+printf 'fn main() i32 {\000' >"$tmp/nul_byte.syl"
 for name in invalid_utf8 nul_byte; do
   out="$tmp/$name.out"
   log="$tmp/$name.log"
   set +e
-  timeout 5 "$ZNC" "$tmp/$name.zag" -o "$out" >"$log" 2>&1
+  timeout 5 "$ZNC" "$tmp/$name.syl" -o "$out" >"$log" 2>&1
   status=$?
   set -e
   if [ "$status" -eq 0 ] || [ "$status" -eq 124 ] || [ "$status" -ge 128 ] || [ -e "$out" ]; then

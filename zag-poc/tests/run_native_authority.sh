@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Release gate for the supported Zag v1 compiler path.
+# Release gate for the supported Sylor v1 compiler path.
 # Proves that a native self-rebuild and a user build succeed even when common
 # C toolchain entry points are poisoned, then checks the native output format.
 set -eu
@@ -72,13 +72,13 @@ if ! zag_assert_native_executable "$authority_seed"; then
 fi
 
 # A long native rebuild is valid evidence only for one immutable compiler
-# source graph.  Bind the authority run to the same selfhost/std/zag.mod bytes
+# source graph.  Bind the authority run to the same selfhost/std/sylor.mod bytes
 # used by the independent reproducibility gate; an editor or concurrent agent
 # changing the checkout must invalidate the result rather than mix snapshots.
 source_fingerprint() {
     {
-        find selfhost std -type f -name '*.zag' -print0
-        printf '%s\0' zag.mod
+        find selfhost std -type f -name '*.syl' -print0
+        printf '%s\0' sylor.mod
     } | zag_sort_nul | while IFS= read -r -d '' authority_source_path; do
         authority_source_digest=$(zag_sha256_file "$authority_source_path") || exit 1
         printf '%s\0%s\0' "$authority_source_digest" "$authority_source_path"
@@ -147,7 +147,7 @@ elif [ -n "$authority_limit" ] || [ "$authority_swap" -ne 0 ]; then
 fi
 
 authority_rebuild() {
-    authority_command=("$authority_seed" selfhost/native/znc.zag
+    authority_command=("$authority_seed" selfhost/native/znc.syl
         -o "$tmp/znc-stage2" "${authority_target_args[@]}"
         --no-analyze --no-zagd --no-foreground-cache)
     if [ "$authority_guard" -eq 1 ]; then
@@ -246,14 +246,14 @@ else
     fail=$((fail + 1))
 fi
 
-printf 'fn main() i32 { print_int(42); return 0; }\n' > "$tmp/smoke.zag"
+printf 'fn main() i32 { print_int(42); return 0; }\n' > "$tmp/smoke.syl"
 
 # PATH poisoning above already proves that the one required self-rebuild cannot
 # reach a host toolchain. Trace a tiny native build instead of repeating the
 # largest allocation in this gate solely to count execve calls.
 if command -v strace >/dev/null 2>&1; then
     if PATH="$tmp/bin:$PATH" strace -f -e trace=execve -o "$tmp/exec.log" \
-       "$authority_seed" "$tmp/smoke.zag" -o "$tmp/smoke-traced" \
+       "$authority_seed" "$tmp/smoke.syl" -o "$tmp/smoke-traced" \
        "${authority_target_args[@]}" --no-analyze --no-zagd \
        --no-foreground-cache >"$tmp/traced.log" 2>&1 && \
        [ "$(grep -c 'execve(' "$tmp/exec.log")" -eq 1 ]; then
@@ -271,10 +271,10 @@ else
 fi
 
 if [ -x "$tmp/znc-stage2" ]; then
-    if PATH="$tmp/bin:$PATH" "$tmp/znc-stage2" "$tmp/smoke.zag" -o "$tmp/smoke" \
+    if PATH="$tmp/bin:$PATH" "$tmp/znc-stage2" "$tmp/smoke.syl" -o "$tmp/smoke" \
        "${authority_target_args[@]}" --no-zagd --no-foreground-cache >"$tmp/smoke.log" 2>&1 && \
        [ "$("$tmp/smoke")" = 42 ]; then
-        echo "  ok  stage-2 compiler built and ran a Zag program"
+        echo "  ok  stage-2 compiler built and ran a Sylor program"
         pass=$((pass + 1))
         check_native_artifact "$tmp/smoke" "user program"
     else
@@ -296,14 +296,14 @@ else
     fail=$((fail + 1))
 fi
 
-if grep -E -q '^bootstrap_compile .* selfhost/native/znc\.zag ' bootstrap.sh &&
+if grep -E -q '^bootstrap_compile .* selfhost/native/znc\.syl ' bootstrap.sh &&
    grep -E -q 'bootstrap_stage=3' bootstrap.sh &&
    grep -E -q 'while \[ "\$bootstrap_stage" -le 6 \]' bootstrap.sh &&
    grep -E -q 'cmp -s "\$bootstrap_prev" "\$bootstrap_next"' bootstrap.sh &&
    grep -E -q 'self-hosting did not reach a byte-identical fixpoint' bootstrap.sh &&
    awk '/^bootstrap_compile "\$bootstrap_fixed" "\$zagd_source"/{daemon=NR} /^mv -f "\$bootstrap_fixed" "\$bootstrap_output"$/{install=NR} END { exit !(daemon > 0 && install > daemon) }' bootstrap.sh &&
    [ "$(grep -E -c -- '--no-analyze --no-foreground-cache --no-zagd' bootstrap.sh)" -ge 3 ] &&
-   grep -E -q '^bootstrap: selfhost/native/znc\.zag selfhost/zagd_daemon\.zag selfhost/zagd_macos_daemon\.zag$' Makefile &&
+   grep -E -q '^bootstrap: selfhost/native/znc\.syl selfhost/zagd_daemon\.syl selfhost/zagd_macos_daemon\.syl$' Makefile &&
    grep -E -q '^znc: bootstrap$' Makefile &&
    grep -E -q '^zagd: bootstrap$' Makefile &&
    grep -E -q -- '--no-analyze --no-zagd --no-foreground-cache' \

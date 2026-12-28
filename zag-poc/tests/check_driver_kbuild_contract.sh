@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Validate the narrow Kbuild handoff for one pure-Zag kernel object.
+# Validate the narrow Kbuild handoff for one pure-Sylor kernel object.
 set -eu
 
 kbuild=${ZAG_DRIVER_KBUILD:-}
@@ -14,17 +14,17 @@ if ! rg -q '^[[:space:]]*obj-m[[:space:]]*[:+?]?=' "$kbuild"; then
 fi
 
 if ! rg -q '^[[:space:]]*[A-Za-z0-9_.-]+-objs[[:space:]]*[:+?]?=' "$kbuild"; then
-  echo 'driver Kbuild: BLOCKED — final module must consume an explicit generated Zag payload object'
+  echo 'driver Kbuild: BLOCKED — final module must consume an explicit generated Sylor payload object'
   exit 1
 fi
 
 if rg -n '\.(c|cc|cpp|S)([[:space:]]|$)' "$kbuild" >/dev/null; then
-  echo 'driver Kbuild: BLOCKED — C/C++/assembly driver source is outside the pure-Zag boundary'
+  echo 'driver Kbuild: BLOCKED — C/C++/assembly driver source is outside the pure-Sylor boundary'
   exit 1
 fi
 
-if ! rg -q 'Zag|ZAG|pure[- ]Zag|generated object|kernel.*link' "$kbuild"; then
-  echo 'driver Kbuild: BLOCKED — Kbuild must document the pure-Zag object handoff'
+if ! rg -q 'Sylor|ZAG|pure[- ]Sylor|generated object|kernel.*link' "$kbuild"; then
+  echo 'driver Kbuild: BLOCKED — Kbuild must document the pure-Sylor object handoff'
   exit 1
 fi
 

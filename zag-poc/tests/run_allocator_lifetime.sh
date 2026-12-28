@@ -9,15 +9,15 @@ tmp=$(mktemp -d /tmp/zag-allocator-lifetime.XXXXXX)
 trap 'rm -rf "$tmp"' EXIT
 pass=0 fail=0
 
-printf '%s\n' 'fn main() i32 { let p:*i8 = _zag_malloc(32) as *i8; _zag_free(p); let q:*i8 = _zag_malloc(32) as *i8; _zag_free(q); return 0; }' >"$tmp/reuse.zag"
-if "$ZNC" "$tmp/reuse.zag" -o "$tmp/reuse" --no-zagd --no-analyze --no-foreground-cache >"$tmp/reuse.log" 2>&1 && "$tmp/reuse"; then
+printf '%s\n' 'fn main() i32 { let p:*i8 = _zag_malloc(32) as *i8; _zag_free(p); let q:*i8 = _zag_malloc(32) as *i8; _zag_free(q); return 0; }' >"$tmp/reuse.syl"
+if "$ZNC" "$tmp/reuse.syl" -o "$tmp/reuse" --no-zagd --no-analyze --no-foreground-cache >"$tmp/reuse.log" 2>&1 && "$tmp/reuse"; then
   echo "  ok  allocator restores a live header on free-list reuse"; pass=$((pass + 1))
 else
   echo "  XX  allocator reuse after free"; sed -n '1,8p' "$tmp/reuse.log"; fail=$((fail + 1))
 fi
 
-printf '%s\n' 'fn main() i32 { let p:*i8 = _zag_malloc(0 - 1) as *i8; if (p == null as *i8) { return 2; } return 3; }' >"$tmp/negative_malloc.zag"
-if "$ZNC" "$tmp/negative_malloc.zag" -o "$tmp/negative_malloc" --no-zagd --no-analyze --no-foreground-cache >"$tmp/negative_malloc.log" 2>&1; then
+printf '%s\n' 'fn main() i32 { let p:*i8 = _zag_malloc(0 - 1) as *i8; if (p == null as *i8) { return 2; } return 3; }' >"$tmp/negative_malloc.syl"
+if "$ZNC" "$tmp/negative_malloc.syl" -o "$tmp/negative_malloc" --no-zagd --no-analyze --no-foreground-cache >"$tmp/negative_malloc.log" 2>&1; then
   set +e
   "$tmp/negative_malloc" >"$tmp/negative_malloc.out" 2>"$tmp/negative_malloc.err"
   rc=$?
@@ -31,8 +31,8 @@ else
   echo "  XX  negative malloc program did not compile"; sed -n '1,8p' "$tmp/negative_malloc.log"; fail=$((fail + 1))
 fi
 
-printf '%s\n' 'fn main() i32 { let p:*i8 = _zag_malloc(32) as *i8; let q:*i8 = _zag_realloc(p, 0 - 1) as *i8; if (q == null as *i8) { return 2; } return 3; }' >"$tmp/negative_realloc.zag"
-if "$ZNC" "$tmp/negative_realloc.zag" -o "$tmp/negative_realloc" --no-zagd --no-analyze --no-foreground-cache >"$tmp/negative_realloc.log" 2>&1; then
+printf '%s\n' 'fn main() i32 { let p:*i8 = _zag_malloc(32) as *i8; let q:*i8 = _zag_realloc(p, 0 - 1) as *i8; if (q == null as *i8) { return 2; } return 3; }' >"$tmp/negative_realloc.syl"
+if "$ZNC" "$tmp/negative_realloc.syl" -o "$tmp/negative_realloc" --no-zagd --no-analyze --no-foreground-cache >"$tmp/negative_realloc.log" 2>&1; then
   set +e
   "$tmp/negative_realloc" >"$tmp/negative_realloc.out" 2>"$tmp/negative_realloc.err"
   rc=$?
@@ -46,7 +46,7 @@ else
   echo "  XX  negative realloc program did not compile"; sed -n '1,8p' "$tmp/negative_realloc.log"; fail=$((fail + 1))
 fi
 
-cat >"$tmp/null_realloc.zag" <<'ZAG'
+cat >"$tmp/null_realloc.syl" <<'ZAG'
 extern fn _zag_allocator_allocation_count() i64
 extern fn _zag_allocator_live_bytes() i64
 fn main() i32 {
@@ -61,14 +61,14 @@ fn main() i32 {
     return 0;
 }
 ZAG
-if "$ZNC" "$tmp/null_realloc.zag" -o "$tmp/null_realloc" --no-zagd --no-analyze --no-foreground-cache >"$tmp/null_realloc.log" 2>&1 && "$tmp/null_realloc"; then
+if "$ZNC" "$tmp/null_realloc.syl" -o "$tmp/null_realloc" --no-zagd --no-analyze --no-foreground-cache >"$tmp/null_realloc.log" 2>&1 && "$tmp/null_realloc"; then
   echo "  ok  realloc(null, n) follows malloc allocation semantics"; pass=$((pass + 1))
 else
   echo "  XX  realloc(null, n) did not follow malloc semantics"; sed -n '1,8p' "$tmp/null_realloc.log"; fail=$((fail + 1))
 fi
 
-printf '%s\n' 'fn main() i32 { let p:*i8 = _zag_malloc(32) as *i8; _zag_free(p); _zag_free(p); return 0; }' >"$tmp/double_free.zag"
-if "$ZNC" "$tmp/double_free.zag" -o "$tmp/double_free" --no-zagd --no-analyze --no-foreground-cache >"$tmp/double_free.log" 2>&1; then
+printf '%s\n' 'fn main() i32 { let p:*i8 = _zag_malloc(32) as *i8; _zag_free(p); _zag_free(p); return 0; }' >"$tmp/double_free.syl"
+if "$ZNC" "$tmp/double_free.syl" -o "$tmp/double_free" --no-zagd --no-analyze --no-foreground-cache >"$tmp/double_free.log" 2>&1; then
   set +e
   "$tmp/double_free" >"$tmp/double_free.out" 2>"$tmp/double_free.err"
   rc=$?
@@ -82,8 +82,8 @@ else
   echo "  XX  dynamic double free program did not compile"; sed -n '1,8p' "$tmp/double_free.log"; fail=$((fail + 1))
 fi
 
-printf '%s\n' 'fn main() i32 { let p:*i8 = _zag_malloc(32) as *i8; _zag_free(p); let q:*i8 = _zag_realloc(p, 64) as *i8; return 0; }' >"$tmp/stale_realloc.zag"
-if "$ZNC" "$tmp/stale_realloc.zag" -o "$tmp/stale_realloc" --no-zagd --no-analyze --no-foreground-cache >"$tmp/stale_realloc.log" 2>&1; then
+printf '%s\n' 'fn main() i32 { let p:*i8 = _zag_malloc(32) as *i8; _zag_free(p); let q:*i8 = _zag_realloc(p, 64) as *i8; return 0; }' >"$tmp/stale_realloc.syl"
+if "$ZNC" "$tmp/stale_realloc.syl" -o "$tmp/stale_realloc" --no-zagd --no-analyze --no-foreground-cache >"$tmp/stale_realloc.log" 2>&1; then
   set +e
   "$tmp/stale_realloc" >"$tmp/stale_realloc.out" 2>"$tmp/stale_realloc.err"
   rc=$?
@@ -100,8 +100,8 @@ fi
 # Large allocations use dedicated mmap mappings. Their header is unmapped by
 # the first free, so this covers the separate bounded provenance path rather
 # than merely repeating the small free-list checks above.
-printf '%s\n' 'fn main() i32 { let p:*i8 = _zag_malloc(524289) as *i8; _zag_free(p); _zag_free(p); return 0; }' >"$tmp/large_double_free.zag"
-if "$ZNC" "$tmp/large_double_free.zag" -o "$tmp/large_double_free" --no-zagd --no-analyze --no-foreground-cache >"$tmp/large_double_free.log" 2>&1; then
+printf '%s\n' 'fn main() i32 { let p:*i8 = _zag_malloc(524289) as *i8; _zag_free(p); _zag_free(p); return 0; }' >"$tmp/large_double_free.syl"
+if "$ZNC" "$tmp/large_double_free.syl" -o "$tmp/large_double_free" --no-zagd --no-analyze --no-foreground-cache >"$tmp/large_double_free.log" 2>&1; then
   set +e
   "$tmp/large_double_free" >"$tmp/large_double_free.out" 2>"$tmp/large_double_free.err"
   rc=$?
@@ -115,8 +115,8 @@ else
   echo "  XX  large-map double-free program did not compile"; sed -n '1,8p' "$tmp/large_double_free.log"; fail=$((fail + 1))
 fi
 
-printf '%s\n' 'fn main() i32 { let p:*i8 = _zag_malloc(524289) as *i8; _zag_free(p); let q:*i8 = _zag_realloc(p, 1048576) as *i8; return 0; }' >"$tmp/large_stale_realloc.zag"
-if "$ZNC" "$tmp/large_stale_realloc.zag" -o "$tmp/large_stale_realloc" --no-zagd --no-analyze --no-foreground-cache >"$tmp/large_stale_realloc.log" 2>&1; then
+printf '%s\n' 'fn main() i32 { let p:*i8 = _zag_malloc(524289) as *i8; _zag_free(p); let q:*i8 = _zag_realloc(p, 1048576) as *i8; return 0; }' >"$tmp/large_stale_realloc.syl"
+if "$ZNC" "$tmp/large_stale_realloc.syl" -o "$tmp/large_stale_realloc" --no-zagd --no-analyze --no-foreground-cache >"$tmp/large_stale_realloc.log" 2>&1; then
   set +e
   "$tmp/large_stale_realloc" >"$tmp/large_stale_realloc.out" 2>"$tmp/large_stale_realloc.err"
   rc=$?
@@ -134,8 +134,8 @@ fi
 # free list. A stale raw dereference must therefore trap at the OS boundary;
 # this is a real runtime guard for the dedicated-map subset, not a claim of
 # general small-allocation use-after-free instrumentation.
-printf '%s\n' 'fn main() i32 { let p:*i32 = _zag_malloc(524289) as *i32; p.* = 42; _zag_free(p); return p.*; }' >"$tmp/large_stale_deref.zag"
-if "$ZNC" "$tmp/large_stale_deref.zag" -o "$tmp/large_stale_deref" --no-zagd --no-analyze --no-foreground-cache >"$tmp/large_stale_deref.log" 2>&1; then
+printf '%s\n' 'fn main() i32 { let p:*i32 = _zag_malloc(524289) as *i32; p.* = 42; _zag_free(p); return p.*; }' >"$tmp/large_stale_deref.syl"
+if "$ZNC" "$tmp/large_stale_deref.syl" -o "$tmp/large_stale_deref" --no-zagd --no-analyze --no-foreground-cache >"$tmp/large_stale_deref.log" 2>&1; then
   set +e
   "$tmp/large_stale_deref" >"$tmp/large_stale_deref.out" 2>"$tmp/large_stale_deref.err"
   rc=$?
@@ -149,7 +149,7 @@ else
   echo "  XX  large-map stale-dereference program did not compile"; sed -n '1,8p' "$tmp/large_stale_deref.log"; fail=$((fail + 1))
 fi
 
-cat >"$tmp/large_to_small_address_reuse.zag" <<'ZAG'
+cat >"$tmp/large_to_small_address_reuse.syl" <<'ZAG'
 fn main() i32 {
     // Payload + allocator header is exactly one 1 MiB mapping. Linux normally
     // reuses that just-unmapped range for the next 1 MiB small arena.
@@ -171,13 +171,13 @@ fn main() i32 {
     return 0;
 }
 ZAG
-if "$ZNC" "$tmp/large_to_small_address_reuse.zag" -o "$tmp/large_to_small_address_reuse" --no-zagd --no-analyze --no-foreground-cache >"$tmp/large_to_small_address_reuse.log" 2>&1 && "$tmp/large_to_small_address_reuse"; then
+if "$ZNC" "$tmp/large_to_small_address_reuse.syl" -o "$tmp/large_to_small_address_reuse" --no-zagd --no-analyze --no-foreground-cache >"$tmp/large_to_small_address_reuse.log" 2>&1 && "$tmp/large_to_small_address_reuse"; then
   echo "  ok  small-arena acquisition tolerates a reused large-map address"; pass=$((pass + 1))
 else
   echo "  XX  large-map tombstone rejected a newly acquired small block"; sed -n '1,8p' "$tmp/large_to_small_address_reuse.log"; fail=$((fail + 1))
 fi
 
-cat >"$tmp/large_telemetry.zag" <<'ZAG'
+cat >"$tmp/large_telemetry.syl" <<'ZAG'
 extern fn _zag_allocator_allocation_count() i64
 extern fn _zag_allocator_live_bytes() i64
 extern fn _zag_allocator_peak_live_bytes() i64
@@ -192,13 +192,13 @@ fn main() i32 {
     return 0;
 }
 ZAG
-if "$ZNC" "$tmp/large_telemetry.zag" -o "$tmp/large_telemetry" --no-zagd --no-analyze --no-foreground-cache >"$tmp/large_telemetry.log" 2>&1 && "$tmp/large_telemetry"; then
+if "$ZNC" "$tmp/large_telemetry.syl" -o "$tmp/large_telemetry" --no-zagd --no-analyze --no-foreground-cache >"$tmp/large_telemetry.log" 2>&1 && "$tmp/large_telemetry"; then
   echo "  ok  large-map allocation telemetry commits only around a live mapping"; pass=$((pass + 1))
 else
   echo "  XX  large-map allocation telemetry witness"; sed -n '1,8p' "$tmp/large_telemetry.log"; fail=$((fail + 1))
 fi
 
-cat >"$tmp/large_realloc_telemetry.zag" <<'ZAG'
+cat >"$tmp/large_realloc_telemetry.syl" <<'ZAG'
 extern fn _zag_allocator_allocation_count() i64
 extern fn _zag_allocator_live_bytes() i64
 fn main() i32 {
@@ -212,20 +212,20 @@ fn main() i32 {
     return 0;
 }
 ZAG
-if "$ZNC" "$tmp/large_realloc_telemetry.zag" -o "$tmp/large_realloc_telemetry" --no-zagd --no-analyze --no-foreground-cache >"$tmp/large_realloc_telemetry.log" 2>&1 && "$tmp/large_realloc_telemetry"; then
+if "$ZNC" "$tmp/large_realloc_telemetry.syl" -o "$tmp/large_realloc_telemetry" --no-zagd --no-analyze --no-foreground-cache >"$tmp/large_realloc_telemetry.log" 2>&1 && "$tmp/large_realloc_telemetry"; then
   echo "  ok  large-map realloc preserves live-byte accounting"; pass=$((pass + 1))
 else
   echo "  XX  large-map realloc telemetry witness"; sed -n '1,8p' "$tmp/large_realloc_telemetry.log"; fail=$((fail + 1))
 fi
 
-cat >"$tmp/alloc_failure.zag" <<'ZAG'
+cat >"$tmp/alloc_failure.syl" <<'ZAG'
 fn main() i32 {
     let p:*i8 = _zag_malloc(134217728) as *i8;
     if (p == null as *i8) { return 2; }
     return 3;
 }
 ZAG
-if "$ZNC" "$tmp/alloc_failure.zag" -o "$tmp/alloc_failure" --no-zagd --no-analyze --no-foreground-cache >"$tmp/alloc_failure-build.log" 2>&1; then
+if "$ZNC" "$tmp/alloc_failure.syl" -o "$tmp/alloc_failure" --no-zagd --no-analyze --no-foreground-cache >"$tmp/alloc_failure-build.log" 2>&1; then
   set +e
   (ulimit -v 65536; "$tmp/alloc_failure") >"$tmp/alloc_failure.out" 2>"$tmp/alloc_failure.err"
   alloc_failure_status=$?
@@ -255,8 +255,8 @@ printf '%s\n' \
   '  _zag_free(q);' \
   '  if (_zag_allocator_live_bytes() != 0 || _zag_allocator_peak_live_bytes() != 96) { return 5; }' \
   '  return 0;' \
-  '}' >"$tmp/telemetry.zag"
-if "$ZNC" "$tmp/telemetry.zag" -o "$tmp/telemetry" --no-zagd --no-analyze --no-foreground-cache >"$tmp/telemetry.log" 2>&1 && "$tmp/telemetry"; then
+  '}' >"$tmp/telemetry.syl"
+if "$ZNC" "$tmp/telemetry.syl" -o "$tmp/telemetry" --no-zagd --no-analyze --no-foreground-cache >"$tmp/telemetry.log" 2>&1 && "$tmp/telemetry"; then
   echo "  ok  allocation count and peak-live-capacity witness"; pass=$((pass + 1))
 else
   echo "  XX  allocation telemetry witness"; sed -n '1,8p' "$tmp/telemetry.log"; fail=$((fail + 1))
@@ -271,16 +271,16 @@ printf '%s\n' \
   'let memory:*i8 = script_alloc(24);' \
   'if (memory == null as *i8) { return 2; }' \
   'if (_zag_allocator_allocation_count() != 2 || _zag_allocator_live_bytes() != 152 || _zag_allocator_peak_live_bytes() != 152) { return 3; }' \
-  'return 0;' >"$tmp/script_telemetry.zag"
-if "$ZNC" "$tmp/script_telemetry.zag" -o "$tmp/script_telemetry" --no-zagd --no-analyze --no-foreground-cache >"$tmp/script_telemetry.log" 2>&1 && "$tmp/script_telemetry"; then
-  echo "  ok  Zag Script allocations feed the native witness"; pass=$((pass + 1))
+  'return 0;' >"$tmp/script_telemetry.syl"
+if "$ZNC" "$tmp/script_telemetry.syl" -o "$tmp/script_telemetry" --no-zagd --no-analyze --no-foreground-cache >"$tmp/script_telemetry.log" 2>&1 && "$tmp/script_telemetry"; then
+  echo "  ok  Sylor Script allocations feed the native witness"; pass=$((pass + 1))
 else
-  echo "  XX  Zag Script allocation telemetry"; sed -n '1,8p' "$tmp/script_telemetry.log"; fail=$((fail + 1))
+  echo "  XX  Sylor Script allocation telemetry"; sed -n '1,8p' "$tmp/script_telemetry.log"; fail=$((fail + 1))
 fi
 
 mkdir "$tmp/script-shutdown"
-printf '%s\n' 'name = "script-shutdown-telemetry"' 'edition = "2027"' >"$tmp/script-shutdown/zag.mod"
-cat >"$tmp/script-shutdown/main.zag" <<'ZAG'
+printf '%s\n' 'name = "script-shutdown-telemetry"' 'edition = "2027"' >"$tmp/script-shutdown/sylor.mod"
+cat >"$tmp/script-shutdown/main.syl" <<'ZAG'
 extern fn _zag_script_context_init(limit:i64, capabilities:i64, execution_policy:i64) *opaque
 extern fn _zag_script_context_shutdown(context:*opaque) void
 extern fn _zag_allocator_live_bytes() i64
@@ -294,13 +294,13 @@ fn main() i32 {
     return 0;
 }
 ZAG
-if "$ZNC" "$tmp/script-shutdown/main.zag" -o "$tmp/script_shutdown_telemetry" --no-zagd --no-analyze --no-foreground-cache >"$tmp/script_shutdown_telemetry.log" 2>&1 && "$tmp/script_shutdown_telemetry"; then
+if "$ZNC" "$tmp/script-shutdown/main.syl" -o "$tmp/script_shutdown_telemetry" --no-zagd --no-analyze --no-foreground-cache >"$tmp/script_shutdown_telemetry.log" 2>&1 && "$tmp/script_shutdown_telemetry"; then
   echo "  ok  Script shutdown releases arena payload and context"; pass=$((pass + 1))
 else
   echo "  XX  Script shutdown allocation telemetry"; sed -n '1,8p' "$tmp/script_shutdown_telemetry.log"; fail=$((fail + 1))
 fi
 
-cat >"$tmp/slice_descriptor.zag" <<'ZAG'
+cat >"$tmp/slice_descriptor.syl" <<'ZAG'
 extern fn _zag_i64_to_str(value:i64) []u8
 extern fn _zag_str_free(value:[]u8) void
 extern fn _zag_allocator_live_bytes() i64
@@ -314,7 +314,7 @@ fn main() i32 {
 }
 ZAG
 set +e
-"$ZNC" "$tmp/slice_descriptor.zag" -o "$tmp/slice_descriptor" --no-zagd --no-analyze --no-foreground-cache >"$tmp/slice_descriptor.log" 2>&1
+"$ZNC" "$tmp/slice_descriptor.syl" -o "$tmp/slice_descriptor" --no-zagd --no-analyze --no-foreground-cache >"$tmp/slice_descriptor.log" 2>&1
 compile_rc=$?
 if [ "$compile_rc" -eq 0 ]; then
   "$tmp/slice_descriptor" >/dev/null 2>&1
@@ -329,7 +329,7 @@ else
   echo "  XX  temporary runtime slice descriptor leaked or failed (exit=$descriptor_rc)"; sed -n '1,8p' "$tmp/slice_descriptor.log"; fail=$((fail + 1))
 fi
 
-cat >"$tmp/word_slice_lifetime.zag" <<'ZAG'
+cat >"$tmp/word_slice_lifetime.syl" <<'ZAG'
 extern fn _zag_allocator_allocation_count() i64
 extern fn _zag_allocator_live_bytes() i64
 fn main() i32 {
@@ -346,13 +346,13 @@ fn main() i32 {
     return 0;
 }
 ZAG
-if "$ZNC" "$tmp/word_slice_lifetime.zag" -o "$tmp/word_slice_lifetime" --no-zagd --no-analyze --no-foreground-cache >"$tmp/word_slice_lifetime.log" 2>&1 && "$tmp/word_slice_lifetime"; then
+if "$ZNC" "$tmp/word_slice_lifetime.syl" -o "$tmp/word_slice_lifetime" --no-zagd --no-analyze --no-foreground-cache >"$tmp/word_slice_lifetime.log" 2>&1 && "$tmp/word_slice_lifetime"; then
   echo "  ok  zalloc and cache-aligned free restore prior live bytes"; pass=$((pass + 1))
 else
   echo "  XX  word-slice allocation/free lifetime accounting"; sed -n '1,8p' "$tmp/word_slice_lifetime.log"; fail=$((fail + 1))
 fi
 
-cat >"$tmp/word_slice_zero.zag" <<'ZAG'
+cat >"$tmp/word_slice_zero.syl" <<'ZAG'
 extern fn _zag_allocator_allocation_count() i64
 extern fn _zag_allocator_live_bytes() i64
 fn main() i32 {
@@ -369,13 +369,13 @@ fn main() i32 {
     return 0;
 }
 ZAG
-if "$ZNC" "$tmp/word_slice_zero.zag" -o "$tmp/word_slice_zero" --no-zagd --no-analyze --no-foreground-cache >"$tmp/word_slice_zero.log" 2>&1 && "$tmp/word_slice_zero"; then
+if "$ZNC" "$tmp/word_slice_zero.syl" -o "$tmp/word_slice_zero" --no-zagd --no-analyze --no-foreground-cache >"$tmp/word_slice_zero.log" 2>&1 && "$tmp/word_slice_zero"; then
   echo "  ok  zero-length word slices allocate and release nothing"; pass=$((pass + 1))
 else
   echo "  XX  zero-length word-slice handling"; sed -n '1,8p' "$tmp/word_slice_zero.log"; fail=$((fail + 1))
 fi
 
-cat >"$tmp/word_slice_count_once.zag" <<'ZAG'
+cat >"$tmp/word_slice_count_once.syl" <<'ZAG'
 extern fn _zag_allocator_live_bytes() i64
 fn next_count(calls:*i32) i32 {
     calls.* = calls.* + 1;
@@ -395,13 +395,13 @@ fn main() i32 {
     return 0;
 }
 ZAG
-if "$ZNC" "$tmp/word_slice_count_once.zag" -o "$tmp/word_slice_count_once" --no-zagd --no-analyze --no-foreground-cache >"$tmp/word_slice_count_once.log" 2>&1 && "$tmp/word_slice_count_once"; then
+if "$ZNC" "$tmp/word_slice_count_once.syl" -o "$tmp/word_slice_count_once" --no-zagd --no-analyze --no-foreground-cache >"$tmp/word_slice_count_once.log" 2>&1 && "$tmp/word_slice_count_once"; then
   echo "  ok  word-slice allocation count expressions evaluate once"; pass=$((pass + 1))
 else
   echo "  XX  word-slice allocation count expression evaluation"; sed -n '1,8p' "$tmp/word_slice_count_once.log"; fail=$((fail + 1))
 fi
 
-cat >"$tmp/word_slice_alias_double_free.zag" <<'ZAG'
+cat >"$tmp/word_slice_alias_double_free.syl" <<'ZAG'
 fn main() i32 {
     let original:[]f32 = zalloc(4);
     let copied:[]f32 = original;
@@ -411,7 +411,7 @@ fn main() i32 {
 }
 ZAG
 set +e
-"$ZNC" "$tmp/word_slice_alias_double_free.zag" -o "$tmp/word_slice_alias_double_free" --no-zagd --no-analyze --no-foreground-cache >"$tmp/word_slice_alias_double_free.compile.log" 2>&1
+"$ZNC" "$tmp/word_slice_alias_double_free.syl" -o "$tmp/word_slice_alias_double_free" --no-zagd --no-analyze --no-foreground-cache >"$tmp/word_slice_alias_double_free.compile.log" 2>&1
 compile_rc=$?
 if [ "$compile_rc" -eq 0 ]; then
   "$tmp/word_slice_alias_double_free" >"$tmp/word_slice_alias_double_free.stdout" 2>"$tmp/word_slice_alias_double_free.stderr"
@@ -429,7 +429,7 @@ else
   fail=$((fail + 1))
 fi
 
-cat >"$tmp/word_slice_registry_limit.zag" <<'ZAG'
+cat >"$tmp/word_slice_registry_limit.syl" <<'ZAG'
 fn hold_raw_slices(depth:i32) void {
     if (depth <= 0) { return; }
     let value:[]f32 = zalloc(1);
@@ -442,7 +442,7 @@ fn main() i32 {
 }
 ZAG
 set +e
-"$ZNC" "$tmp/word_slice_registry_limit.zag" -o "$tmp/word_slice_registry_limit" --no-zagd --no-analyze --no-foreground-cache >"$tmp/word_slice_registry_limit.compile.log" 2>&1
+"$ZNC" "$tmp/word_slice_registry_limit.syl" -o "$tmp/word_slice_registry_limit" --no-zagd --no-analyze --no-foreground-cache >"$tmp/word_slice_registry_limit.compile.log" 2>&1
 compile_rc=$?
 if [ "$compile_rc" -eq 0 ]; then
   "$tmp/word_slice_registry_limit" >"$tmp/word_slice_registry_limit.stdout" 2>"$tmp/word_slice_registry_limit.stderr"
@@ -460,7 +460,7 @@ else
   fail=$((fail + 1))
 fi
 
-cat >"$tmp/file_path_bridge_lifetime.zag" <<'ZAG'
+cat >"$tmp/file_path_bridge_lifetime.syl" <<'ZAG'
 extern fn _zag_allocator_live_bytes() i64
 extern fn _zag_arg(index:i32) []u8
 extern fn _zag_write_file(path:[]u8,content:[]u8) i32
@@ -479,7 +479,7 @@ fn main() i32 {
     return 0;
 }
 ZAG
-if "$ZNC" "$tmp/file_path_bridge_lifetime.zag" -o "$tmp/file_path_bridge_lifetime" --no-zagd --no-analyze --no-foreground-cache >"$tmp/file_path_bridge_lifetime.log" 2>&1 &&
+if "$ZNC" "$tmp/file_path_bridge_lifetime.syl" -o "$tmp/file_path_bridge_lifetime" --no-zagd --no-analyze --no-foreground-cache >"$tmp/file_path_bridge_lifetime.log" 2>&1 &&
    "$tmp/file_path_bridge_lifetime" "$tmp/runtime-file" "$tmp/missing/runtime-file"; then
   echo "  ok  repeated file helper path bridges are reclaimed on success and failure"; pass=$((pass + 1))
 else

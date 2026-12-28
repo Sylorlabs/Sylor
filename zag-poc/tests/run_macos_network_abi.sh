@@ -42,9 +42,9 @@ run_probe() {
     pass=$((pass + 1))
 }
 
-run_probe macos_socket_cloexec.zag socket-cloexec \
+run_probe macos_socket_cloexec.syl socket-cloexec \
     'TCP/UDP and accepted descriptors are close-on-exec'
-run_probe macos_socket_abi_negative.zag socket-negative \
+run_probe macos_socket_abi_negative.syl socket-negative \
     'unaudited Linux-shaped socket tuples fail closed'
 
 printf 'macOS network ABI: pass=%d fail=0\n' "$pass"

@@ -31,7 +31,7 @@ pub fn label_view(text: @retained_by_return []u8) LabelView {
 - `@acquires(release_fn)` attaches the same kind of release relation to a
   function return.
 - `@retained_by_return` marks a pointer-bearing parameter whose storage is
-  retained by the return value. It applies to ordinary Zag constructors as
+  retained by the return value. It applies to ordinary Sylor constructors as
   well as foreign acquisition boundaries; it does not imply
   `@acquires(release_fn)`.
 - Existing `@borrows`, `@borrows_mut`, and `@consumes` parameter contracts are
@@ -47,7 +47,7 @@ frontend substitutes the concrete type arguments.
 
 Typed analysis treats every retained parameter as a shared input borrow and
 propagates every retained root into the complete returned value. For visible
-pure-Zag bodies it may infer the same relation only when a direct pointer or
+pure-Sylor bodies it may infer the same relation only when a direct pointer or
 slice parameter is structurally projected into the return (for example, a
 field of a returned literal). Calls, copies, and computed results do not gain a
 relation merely because they mention the parameter. Public APIs should spell

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# ZagScript static-language core authority.
+# SylorScript static-language core authority.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -16,7 +16,7 @@ bash tests/run_shift_signedness.sh
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/zag-script-static-core.XXXXXX")
 trap 'rm -rf "$tmp"' EXIT
 
-cat >"$tmp/core.zag" <<'ZAG'
+cat >"$tmp/core.syl" <<'ZAG'
 enum Choice { zero, answer }
 error { Missing }
 struct Box[T] { value: T }
@@ -36,7 +36,7 @@ target_args=()
 if [ "$(uname -s):$(uname -m)" = Darwin:arm64 ]; then
     target_args=(--target macos-arm64)
 fi
-"$ZNC" "$tmp/core.zag" "${target_args[@]}" --no-zagd --no-analyze \
+"$ZNC" "$tmp/core.syl" "${target_args[@]}" --no-zagd --no-analyze \
     --no-foreground-cache -o "$tmp/core" >"$tmp/build.log" 2>&1
 zag_assert_native_executable "$tmp/core"
 set +e
@@ -45,7 +45,7 @@ rc=$?
 set -e
 test "$rc" -eq 42
 
-cat >"$tmp/error.zag" <<'ZAG'
+cat >"$tmp/error.syl" <<'ZAG'
 error { Missing }
 fn maybe() !i32 { return error.Missing; }
 script;
@@ -53,7 +53,7 @@ let code: i32 = maybe() catch |e| e;
 if (code > 0) { return 42; }
 return 1;
 ZAG
-"$ZNC" "$tmp/error.zag" "${target_args[@]}" --no-zagd --no-analyze \
+"$ZNC" "$tmp/error.syl" "${target_args[@]}" --no-zagd --no-analyze \
     --no-foreground-cache -o "$tmp/error" >/dev/null
 set +e
 zag_run_bounded 10 "$tmp/error"
@@ -61,4 +61,4 @@ error_rc=$?
 set -e
 test "$error_rc" -eq 42
 
-echo 'ZagScript static typed core: PASS functions + records + enums + generics + optionals + errors'
+echo 'SylorScript static typed core: PASS functions + records + enums + generics + optionals + errors'

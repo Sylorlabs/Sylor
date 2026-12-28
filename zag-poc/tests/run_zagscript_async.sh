@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# ZagScript 1.0 bounded async/await authority. The language surface is safe;
+# SylorScript 1.0 bounded async/await authority. The language surface is safe;
 # the compiler owns the native thread adapter and the affine task handle.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -9,10 +9,10 @@ case "$ZNC" in /*) ;; *) ZNC="$PWD/${ZNC#./}" ;; esac
 test -x "$ZNC"
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/zag-script-async.XXXXXX")
 trap 'rm -rf "$tmp"' EXIT
-printf '%s\n' 'name = "zagscript-async"' 'version = "0"' 'edition = "2027"' >"$tmp/zag.mod"
+printf '%s\n' 'name = "zagscript-async"' 'version = "0"' 'edition = "2027"' >"$tmp/sylor.mod"
 target_args=()
 if [ "$(uname -s)" = Darwin ] && [ "$(uname -m)" = arm64 ]; then target_args=(--target macos-arm64 --dynamic); fi
-cat >"$tmp/ok.zag" <<'ZAG'
+cat >"$tmp/ok.syl" <<'ZAG'
 global let async_total:i64;
 global let saw_cancel:i64;
 global let raw_cancel_seen:i64;
@@ -59,7 +59,7 @@ raw_roundtrip();
 if (async_total == 42 && saw_cancel == 2 && raw_cancel_seen == 0) { return 42; }
 return 1;
 ZAG
-if ! zag_run_bounded 180 "$ZNC" "$tmp/ok.zag" "${target_args[@]}" --safety=checked --no-zagd --no-analyze --no-foreground-cache -o "$tmp/ok" >"$tmp/ok.log" 2>&1; then
+if ! zag_run_bounded 180 "$ZNC" "$tmp/ok.syl" "${target_args[@]}" --safety=checked --no-zagd --no-analyze --no-foreground-cache -o "$tmp/ok" >"$tmp/ok.log" 2>&1; then
   cat "$tmp/ok.log" >&2
   exit 1
 fi
@@ -76,9 +76,9 @@ set -e
 test "$rc" -eq 42
 reject() {
   name=$1; pattern=$2; shift 2
-  printf '%s\n' "$@" >"$tmp/$name.zag"
-  if "$ZNC" "$tmp/$name.zag" "${target_args[@]}" --no-zagd --no-analyze --no-foreground-cache -o "$tmp/$name" >"$tmp/$name.log" 2>&1 || [ -e "$tmp/$name" ]; then
-    echo "ZagScript async negative case unexpectedly compiled: $name" >&2; exit 1
+  printf '%s\n' "$@" >"$tmp/$name.syl"
+  if "$ZNC" "$tmp/$name.syl" "${target_args[@]}" --no-zagd --no-analyze --no-foreground-cache -o "$tmp/$name" >"$tmp/$name.log" 2>&1 || [ -e "$tmp/$name" ]; then
+    echo "SylorScript async negative case unexpectedly compiled: $name" >&2; exit 1
   fi
   grep -E -q "$pattern" "$tmp/$name.log"
 }
@@ -94,4 +94,4 @@ reject bad_arg 'worker argument must be i64' 'fn worker(value:i64) void {}' 'scr
 reject await_non_task 'named \*opaque handle|requires.*\*opaque|task handle' 'script;' 'let value:i64 = 1;' 'await value;' 'return 0;'
 reject indirect_worker '(@threadSpawn|`async`/@threadSpawn) requires a direct non-generic captureless' 'fn worker() void {}' 'script;' 'let f = worker;' 'let task = async f();' 'await task;' 'return 0;'
 reject raw_thread_still_unsafe 'thread spawn requires unsafe' 'fn worker() void {}' 'fn bad() i32 { let task:*opaque=@threadSpawn(worker); @threadJoin(task); return 0; }'
-echo 'ZagScript async/await: explicit join, automatic cancellation+join, affine tasks, native execution, and fail-closed shapes PASS'
+echo 'SylorScript async/await: explicit join, automatic cancellation+join, affine tasks, native execution, and fail-closed shapes PASS'

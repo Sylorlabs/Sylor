@@ -9,8 +9,8 @@ case "$ZNC" in /*) ;; *) ZNC="$PWD/${ZNC#./}";; esac
 
 tmp=$(mktemp -d /tmp/zag-driver-adapter.XXXXXX)
 mkdir -p "$tmp/project"
-printf 'name = "driver-adapter-fail-closed"\nversion = "0"\nedition = "2027"\n' >"$tmp/project/zag.mod"
-cat >"$tmp/project/main.zag" <<'EOF'
+printf 'name = "driver-adapter-fail-closed"\nversion = "0"\nedition = "2027"\n' >"$tmp/project/sylor.mod"
+cat >"$tmp/project/main.syl" <<'EOF'
 @import("std:driver") as driver
 @import("std:driver_linux") as linux
 @import("std:driver_linux_userspace") as userspace
@@ -47,7 +47,7 @@ fn main() i32 {
 }
 EOF
 
-if ! (cd "$tmp/project" && "$ZNC" main.zag -o out --safety=checked --no-zagd) \
+if ! (cd "$tmp/project" && "$ZNC" main.syl -o out --safety=checked --no-zagd) \
     >"$tmp/build.log" 2>&1; then
   echo 'driver adapters: BLOCKED — fail-closed adapter test did not compile'
   sed -n '1,120p' "$tmp/build.log"

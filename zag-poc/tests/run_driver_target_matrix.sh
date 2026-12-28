@@ -7,8 +7,8 @@ case "$ZNC" in /*) ;; *) ZNC="$PWD/${ZNC#./}";; esac
 tmp=$(mktemp -d /tmp/zag-driver-targets.XXXXXX)
 trap 'rm -rf "$tmp"' EXIT
 mkdir -p "$tmp/project"
-printf 'name = "driver-targets"\nversion = "0"\nedition = "2027"\n' >"$tmp/project/zag.mod"
-cat >"$tmp/project/main.zag" <<'EOF'
+printf 'name = "driver-targets"\nversion = "0"\nedition = "2027"\n' >"$tmp/project/sylor.mod"
+cat >"$tmp/project/main.syl" <<'EOF'
 @import("std:driver") as driver
 @import("std:driver_linux") as linux
 @import("std:driver_linux_userspace") as userspace
@@ -42,15 +42,15 @@ for target in x86-64 arm64 i686; do
   out="$tmp/$target.out"
   log="$tmp/$target.log"
   if [ "$target" = x86-64 ]; then
-    args=(main.zag -o "$out" --safety=checked --no-zagd)
+    args=(main.syl -o "$out" --safety=checked --no-zagd)
   elif [ "$target" = i686 ]; then
     # The existing i686 backend is deliberately a narrow lowering and does not
     # claim the x86-64/ARM64 checked-safety instrumentation.  Driver capability
     # checks still run in the edition-2027 front end; do not smuggle an
     # unsupported safety claim into this target smoke test.
-    args=(main.zag -o "$out" --target "$target" --no-zagd)
+    args=(main.syl -o "$out" --target "$target" --no-zagd)
   else
-    args=(main.zag -o "$out" --target "$target" --safety=checked --no-zagd)
+    args=(main.syl -o "$out" --target "$target" --safety=checked --no-zagd)
   fi
   if (cd "$tmp/project" && "$ZNC" "${args[@]}") >"$log" 2>&1 && [ -e "$out" ]; then
     echo "  ok  common driver core lowers for $target"
@@ -61,7 +61,7 @@ for target in x86-64 arm64 i686; do
   fi
 done
 
-if (cd "$tmp/project" && "$ZNC" main.zag -o "$tmp/unsupported.out" \
+if (cd "$tmp/project" && "$ZNC" main.syl -o "$tmp/unsupported.out" \
     --target riscv64 --no-zagd) >"$tmp/unsupported.log" 2>&1; then
   echo '  XX unsupported target riscv64 was accepted'
   exit 1

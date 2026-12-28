@@ -14,8 +14,8 @@ tmp=$(mktemp -d /tmp/zag-script-examples.XXXXXX)
 trap 'rm -rf "$tmp"' EXIT
 
 for example in script_hello script_files script_process script_collections script_harden; do
-    cp "examples/$example.zag" "$tmp/$example.zag"
-    "$compiler" check "$tmp/$example.zag" --no-zagd --no-analyze >/dev/null
+    cp "examples/$example.syl" "$tmp/$example.syl"
+    "$compiler" check "$tmp/$example.syl" --no-zagd --no-analyze >/dev/null
 done
 
-echo 'Zag Script examples: PASS'
+echo 'Sylor Script examples: PASS'

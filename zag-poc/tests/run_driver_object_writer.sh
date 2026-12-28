@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Execute the standalone pure-Zag kernel ET_REL writer against all initial
+# Execute the standalone pure-Sylor kernel ET_REL writer against all initial
 # ELF targets. This is structural compiler/lowering evidence; Kbuild and QEMU
 # remain separate gates and are never inferred from this harness.
 set -eu
@@ -14,7 +14,7 @@ fi
 tmp=$(mktemp -d /tmp/zag-driver-object-writer.XXXXXX)
 trap 'rm -rf "$tmp"' EXIT
 
-if ! "$compiler" selfhost/native/driver_elf_source_test.zag \
+if ! "$compiler" selfhost/native/driver_elf_source_test.syl \
     -o "$tmp/writer" --no-zagd --no-analyze --no-foreground-cache \
     >"$tmp/build.log" 2>&1; then
   echo 'driver object writer: BLOCKED — source-level writer harness did not compile'

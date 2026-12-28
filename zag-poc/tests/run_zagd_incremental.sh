@@ -10,5 +10,5 @@ compiler=${ZNC:-$native_compiler}
 test -x "$compiler"
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/zagd-incremental.XXXXXX")
 trap 'rm -rf "$tmp"' EXIT
-"$compiler" selfhost/zagd_incremental_test.zag -o "$tmp/test" --no-zagd --no-analyze >/dev/null
+"$compiler" selfhost/zagd_incremental_test.syl -o "$tmp/test" --no-zagd --no-analyze >/dev/null
 "$tmp/test"

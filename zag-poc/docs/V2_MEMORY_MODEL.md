@@ -1,4 +1,4 @@
-# Zag v2 memory model (draft)
+# Sylor v2 memory model (draft)
 
 Checked references/slices remain the default.  Raw pointers are `*const T`,
 `*mut T`, and `*opaque`; nullable raw pointers use `?*const T`/`?*mut T`.
@@ -139,7 +139,7 @@ parameter does not.
 
 These contracts do not model foreign retention. In particular, a C function
 that stores a backing pointer inside a different returned handle cannot be
-declared `@borrows`: the pointer outlives the call. Zag still needs a retained
+declared `@borrows`: the pointer outlives the call. Sylor still needs a retained
 resource relation tying that backing owner to the returned handle and its
 destructor, including nullable/failure behavior and an explicit end-borrow or
 detach transition. Until then such APIs remain fail-closed rather than being
@@ -326,7 +326,7 @@ physical device register, device capability, concurrent access, or address
 fabrication. Device/workgroup pointers remain rejected until a GPU/MMIO
 capability contract exists.
 
-`std/mmio.zag` additionally provides a bounded `MmioRegion` helper for byte
+`std/mmio.syl` additionally provides a bounded `MmioRegion` helper for byte
 transactions. Unsafe code supplies one `*mut u8` base and a nonnegative length
 to `mmio_region`; `mmio_read8` and `mmio_write8` reject negative or
 out-of-range offsets with `error.OutOfRange` before deriving the byte pointer
@@ -434,7 +434,7 @@ The current executable subset is edition-2027 `@repr(C) struct` on Linux
 x86-64 and Apple Silicon macOS for integer, boolean, and raw-pointer leaves. It
 applies each target C ABI's natural field alignment and tail padding;
 `@sizeOf`, pointer stride, address-of field offsets, and exact-width field
-loads/stores agree. Ordinary Zag structs retain the established word layout.
+loads/stores agree. Ordinary Sylor structs retain the established word layout.
 `tests/run_repr_c_layout.sh` is the shared native byte/offset authority. The
 current aggregate contract is pointer-only: direct by-value literals, locals,
 assignments, arguments, and results fail closed. Packed layout, general
