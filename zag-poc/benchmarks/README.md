@@ -51,7 +51,7 @@ standalone executable; that keeps C outside Sylor's compiler, runtime, and measu
 program.
 
 ```sh
-RUNS=30 benchmarks/run_pair.sh /dev/null zag-program reference-program \
+RUNS=30 bash benchmarks/run_pair.sh /dev/null zag-program reference-program \
   benchmarks/results/workload.csv
 ```
 
@@ -66,7 +66,7 @@ are published only after the full campaign succeeds; a mismatch or failed run
 does not leave a partial CSV that could be mistaken for a valid result.
 
 The first paired kernel is `cases/loop_chain.syl` and its standalone C reference
-`cases/loop_chain.c`. It runs a 50-million-step, dependent 24-bit recurrence
+`../benchmarks/reference/loop_chain.c` (from `zag-poc/`). It runs a 50-million-step, dependent 24-bit recurrence
 using 32-bit integers, with no memory access; this focuses on scalar arithmetic
 and loop control rather than memory layout or SIMD. The state is masked to
 16,777,215 and the largest multiply-add intermediate is 553,648,112, safely
@@ -78,8 +78,8 @@ From `zag-poc/`, build the pair separately. For Linux x86-64:
 ```sh
 ./znc benchmarks/cases/loop_chain.syl -o /tmp/zag-loop --cpu native \
   --no-zagd --no-analyze --no-foreground-cache
-cc -O3 -march=native benchmarks/cases/loop_chain.c -o /tmp/c-loop
-RUNS=30 benchmarks/run_pair.sh /dev/null /tmp/zag-loop /tmp/c-loop \
+cc -O3 -march=native ../benchmarks/reference/loop_chain.c -o /tmp/c-loop
+RUNS=30 bash benchmarks/run_pair.sh /dev/null /tmp/zag-loop /tmp/c-loop \
   benchmarks/results/loop_chain.csv
 ```
 
