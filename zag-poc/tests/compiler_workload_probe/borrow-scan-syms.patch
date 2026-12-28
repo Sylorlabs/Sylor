@@ -1,0 +1,69 @@
+diff --git a/zag-poc/selfhost/native/ncodegen.zag b/zag-poc/selfhost/native/ncodegen.zag
+index b81d175..36c72d7 100644
+--- a/zag-poc/selfhost/native/ncodegen.zag
++++ b/zag-poc/selfhost/native/ncodegen.zag
+@@ -8703 +8703 @@ fn cg_lower_fn(out: *ArrayList[Instr], f: FnDecl, lbl: i32, syms: ArrayList[FnSy
+-    // Build the scan's name→type and fn→ret maps so it can size aggregate flow.
++    // Track local types; borrow the finalized signature table for this scan.
+@@ -8706,2 +8706 @@ fn cg_lower_fn(out: *ArrayList[Instr], f: FnDecl, lbl: i32, syms: ArrayList[FnSy
+-        .names = make[[]u8](8), .types = make[[]u8](8),
+-        .fnames = make[[]u8](8), .frets = make[[]u8](8),
++        .names = make[[]u8](8), .types = make[[]u8](8), .syms = syms,
+@@ -8709,6 +8707,0 @@ fn cg_lower_fn(out: *ArrayList[Instr], f: FnDecl, lbl: i32, syms: ArrayList[FnSy
+-    let si: i32 = 0;
+-    while (si < len[FnSym](syms)) {
+-        push[[]u8](&sc.fnames, get[FnSym](syms, si).name);
+-        push[[]u8](&sc.frets, get[FnSym](syms, si).ret);
+-        si = si + 1;
+-    }
+@@ -8731,2 +8723,0 @@ fn cg_lower_fn(out: *ArrayList[Instr], f: FnDecl, lbl: i32, syms: ArrayList[FnSy
+-    free[[]u8](&sc.fnames);
+-    free[[]u8](&sc.frets);
+diff --git a/zag-poc/selfhost/native/ncodegen_scan.zag b/zag-poc/selfhost/native/ncodegen_scan.zag
+index 9f005d9..90260ae 100644
+--- a/zag-poc/selfhost/native/ncodegen_scan.zag
++++ b/zag-poc/selfhost/native/ncodegen_scan.zag
+@@ -49 +49 @@ fn cg_type_words(cg: *Cg, ty: []u8) i32 {
+-// plus a function name→return-type map (`fnames`/`frets`).
++// with the finalized function table borrowed for return-type queries.
+@@ -55,2 +55 @@ struct ScanCtx {
+-    fnames:  ArrayList[[]u8],    // function name → return type (parallel)
+-    frets:   ArrayList[[]u8],
++    syms:    ArrayList[FnSym],   // borrowed, ordered; pass 1 owns the storage
+@@ -99,3 +98,3 @@ fn cg_scan_typeof(sc: *ScanCtx, cg: *Cg, n: *Node) []u8 {
+-            while (j < len[[]u8](sc.*.fnames)) {
+-                if (@strEq(get[[]u8](sc.*.fnames, j), x.name)) {
+-                    if (cg_is_desugared_const(cg, x.name) == 1) { return get[[]u8](sc.*.frets, j); }
++            while (j < sc.*.syms.len) {
++                if (@strEq(sc.*.syms.data[j].name, x.name)) {
++                    if (cg_is_desugared_const(cg, x.name) == 1) { return sc.*.syms.data[j].ret; }
+@@ -202,2 +201,2 @@ fn cg_scan_typeof(sc: *ScanCtx, cg: *Cg, n: *Node) []u8 {
+-                    while (i < len[[]u8](sc.*.fnames)) {
+-                        if (@strEq(get[[]u8](sc.*.fnames, i), fn2)) { return get[[]u8](sc.*.frets, i); }
++                    while (i < sc.*.syms.len) {
++                        if (@strEq(sc.*.syms.data[i].name, fn2)) { return sc.*.syms.data[i].ret; }
+@@ -222,2 +221,2 @@ fn cg_scan_typeof(sc: *ScanCtx, cg: *Cg, n: *Node) []u8 {
+-                            while (mip < len[[]u8](sc.*.fnames)) {
+-                                if (@strEq(get[[]u8](sc.*.fnames, mip), mmname_p)) { return get[[]u8](sc.*.frets, mip); }
++                            while (mip < sc.*.syms.len) {
++                                if (@strEq(sc.*.syms.data[mip].name, mmname_p)) { return sc.*.syms.data[mip].ret; }
+@@ -227,2 +226,2 @@ fn cg_scan_typeof(sc: *ScanCtx, cg: *Cg, n: *Node) []u8 {
+-                            while (mi < len[[]u8](sc.*.fnames)) {
+-                                if (@strEq(get[[]u8](sc.*.fnames, mi), mmname)) { return get[[]u8](sc.*.frets, mi); }
++                            while (mi < sc.*.syms.len) {
++                                if (@strEq(sc.*.syms.data[mi].name, mmname)) { return sc.*.syms.data[mi].ret; }
+@@ -292,2 +291,2 @@ fn cg_scan_call(cg: *Cg, sc: *ScanCtx, c: Call) void {
+-                    while (mfi < len[[]u8](sc.*.fnames)) {
+-                        if (@strEq(get[[]u8](sc.*.fnames, mfi), mn2)) { is_meth = 1; }
++                    while (mfi < sc.*.syms.len) {
++                        if (@strEq(sc.*.syms.data[mfi].name, mn2)) { is_meth = 1; }
+@@ -451,2 +450,2 @@ fn cg_scan_call(cg: *Cg, sc: *ScanCtx, c: Call) void {
+-    while (i < len[[]u8](sc.*.fnames)) {
+-        if (@strEq(get[[]u8](sc.*.fnames, i), fname)) { rt = get[[]u8](sc.*.frets, i); }
++    while (i < sc.*.syms.len) {
++        if (@strEq(sc.*.syms.data[i].name, fname)) { rt = sc.*.syms.data[i].ret; }
+@@ -671,2 +670,2 @@ fn cg_scan_expr(cg: *Cg, sc: *ScanCtx, n: *Node) void {
+-                while (j < len[[]u8](sc.*.fnames)) {
+-                    if (@strEq(get[[]u8](sc.*.fnames, j), x.name)) {
++                while (j < sc.*.syms.len) {
++                    if (@strEq(sc.*.syms.data[j].name, x.name)) {
