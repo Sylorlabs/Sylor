@@ -1,0 +1,49 @@
+// Only this test is new. Use the existing edition-2027 package and dependency graph.
+@import("../zk/flow.syl") as flow
+
+// Exact binary64 observation, as in upstream tests/flow_web.syl.
+fn emit(value: f64) void {
+    let word: *i64 = (&value) as *i64;
+    print_i64(word[0]);
+}
+
+fn trial(which: i32, bx: i32, by: i32, x: f64, y: f64, seconds: f64, tension: f64) i32 {
+    let n: i32 = 9;
+    if (which == 1) { n = 4; }
+    let f: flow.Field = flow.init(n,n);
+    if (f.w != n || f.h != n) {
+        flow.destroy(&f);
+        return 1;
+    }
+    let i: i32 = 0;
+    while (i < n*n) {
+        f.depth[i] = 1.0;
+        i = i + 1;
+    }
+    if (which == 1) {
+        f.depth[0]=0.8984375;f.depth[1]=2.3203125;f.depth[2]=0.359375;f.depth[3]=2.1875;
+        f.depth[4]=0.8203125;f.depth[5]=1.953125;f.depth[6]=1.3671875;f.depth[7]=3.5703125;
+        f.depth[8]=3.265625;f.depth[9]=3.0078125;f.depth[10]=1.8984375;f.depth[11]=0.7734375;
+        f.depth[12]=3.78125;f.depth[13]=0.1328125;f.depth[14]=2.5703125;f.depth[15]=1.421875;
+    } else if (bx >= 0) {
+        // Actual public pour at an integer cell; no whole-field callee edit.
+        flow.add(&f, bx as f64, by as f64, 1.0, 1.0);
+    }
+    let d: flow.Dynamics = flow.Dynamics{ .viscosity = 1.0, .tension = tension, .yield_stress = 0.0 };
+    flow.step(&f,d,seconds);
+    let final: f64 = flow.sample(&f,x,y);
+    flow.destroy(&f);
+    emit(final);
+    return 0;
+}
+
+fn main() i32 {
+    if (trial(0,-1,-1,4.0,4.0,0.01,0.12) != 0) { return 2; }
+    if (trial(0,6,4,4.0,4.0,0.01,0.12) != 0) { return 3; }
+    if (trial(0,6,4,4.0,4.0,0.01,0.0) != 0) { return 4; }
+    if (trial(0,6,4,4.25,4.5,0.01,0.12) != 0) { return 5; }
+    if (trial(0,8,8,8.5,8.5,0.01,0.12) != 0) { return 6; }
+    if (trial(1,-1,-1,2.0,1.0,0.01,0.12) != 0) { return 7; }
+    if (trial(0,8,4,4.0,4.0,0.025,0.12) != 0) { return 8; }
+    return 0;
+}

@@ -1,0 +1,21 @@
+{
+  "status": "blocked_before_native_emission",
+  "attempts": 1,
+  "kintsura_head": "82c548e3c433f53bc1cd372cdec4654faa1dd41c",
+  "kintsura_sylor_mod_git_blob": "20167522ad90bc3f4e0bede1bf86c8631458e31f",
+  "kintsura_sylor_mod_edition": "2027",
+  "flow_git_blob": "490d959652a0047c59d70cf50d6cc28ba1492955",
+  "math_git_blob": "07ec077477e62c2afea6a148d4865a1e7939e55e",
+  "upstream_std_symlink": "../Sylor/zag-poc/std",
+  "sylor_head": "b287e04fe118595f577f877fae29f70bb87a8133",
+  "compiler_sha256": "498abcb5ab346f8cb246222a1ca63699d035a4277dedfba4782e1373137e58ef",
+  "actual_std_rt_syl_sha256": "c177d853c704b820b2301354425d64477f2d2b004eece1bee99c79ffd8bb90ec",
+  "compiler_args": ["tests/sylor_flow_observe_native.syl", "--no-zagd", "--analyze-strict", "--no-cache", "-o", "<SCRATCH>/flow-observe"],
+  "exit": 1,
+  "stdout": "",
+  "stderr": "zag: error: @import cannot read '<SCRATCH>/Sylor/zag-poc/std/rt.zag'\n",
+  "elf_exists": false,
+  "observed_native_words": null,
+  "native_parity": "not tested",
+  "timing": "not tested"
+}

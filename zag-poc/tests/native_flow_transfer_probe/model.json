@@ -1,0 +1,79 @@
+{
+  "kind": "model_only",
+  "cases": {
+    "uniform": {
+      "hex": "3ff0000000000000",
+      "decimal_word": 4607182418800017408,
+      "each_substep_hex": [
+        "3ff0000000000000"
+      ],
+      "internal_substeps": 1,
+      "per_substep_rate": 0.05
+    },
+    "two_away": {
+      "hex": "3fefda30d640973d",
+      "decimal_word": 4607140847111149373,
+      "each_substep_hex": [
+        "3fefda30d640973d"
+      ],
+      "internal_substeps": 1,
+      "per_substep_rate": 0.05
+    },
+    "zero_tension": {
+      "hex": "3ff0000000000000",
+      "decimal_word": 4607182418800017408,
+      "each_substep_hex": [
+        "3ff0000000000000"
+      ],
+      "internal_substeps": 1,
+      "per_substep_rate": 0.05
+    },
+    "fractional": {
+      "hex": "3ff01ee4282357ea",
+      "decimal_word": 4607216384074799082,
+      "each_substep_hex": [
+        "3ff01ee4282357ea"
+      ],
+      "internal_substeps": 1,
+      "per_substep_rate": 0.05
+    },
+    "clamped_corner": {
+      "hex": "3ffe1b9a7d8d2248",
+      "decimal_word": 4611153418819281480,
+      "each_substep_hex": [
+        "3ffe1b9a7d8d2248"
+      ],
+      "internal_substeps": 1,
+      "per_substep_rate": 0.05
+    },
+    "fp_order": {
+      "hex": "3ff896047ad32aed",
+      "decimal_word": 4609599164598397677,
+      "each_substep_hex": [
+        "3ff896047ad32aed"
+      ],
+      "internal_substeps": 1,
+      "per_substep_rate": 0.05
+    },
+    "two_internal_substeps": {
+      "hex": "3ff00022e69cb0af",
+      "decimal_word": 4607182568697933999,
+      "each_substep_hex": [
+        "3ff0000000000000",
+        "3ff00022e69cb0af"
+      ],
+      "internal_substeps": 2,
+      "per_substep_rate": 0.0625
+    }
+  },
+  "reversed_order_control": "3ff896047ad32aec",
+  "expected_native_stdout_signed_words": [
+    4607182418800017408,
+    4607140847111149373,
+    4607182418800017408,
+    4607216384074799082,
+    4611153418819281480,
+    4609599164598397677,
+    4607182568697933999
+  ]
+}
