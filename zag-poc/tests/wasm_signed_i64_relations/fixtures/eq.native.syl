@@ -1,0 +1,9 @@
+fn rel(a:i64,b:i64)i32 { if(a == b){return 1;} return 0; }
+fn main()i32 {
+    if(_zag_argc()!=3){return 10;}
+    let a:i64=_zag_str_to_i64(_zag_arg(1));
+    let b:i64=_zag_str_to_i64(_zag_arg(2));
+    print_i64(a);
+    print_i64(b);
+    return rel(a,b);
+}

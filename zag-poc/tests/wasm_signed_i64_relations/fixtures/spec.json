@@ -1,0 +1,48 @@
+{
+  "ops": {
+    "eq": [
+      "==",
+      83,
+      81
+    ],
+    "ne": [
+      "!=",
+      84,
+      82
+    ],
+    "lt": [
+      "<",
+      85,
+      83
+    ],
+    "gt": [
+      ">",
+      87,
+      85
+    ],
+    "le": [
+      "<=",
+      89,
+      87
+    ],
+    "ge": [
+      ">=",
+      91,
+      89
+    ]
+  },
+  "effect": "call-order",
+  "typed_local": "typed-local-ge",
+  "passing_holdouts": [
+    "i32-gt",
+    "f32-lt",
+    "f64-ge",
+    "i64-add",
+    "i64-call"
+  ],
+  "scope_holdouts": [
+    "u64-ge-scope",
+    "mixed-lt-scope",
+    "wide-arith-ge-scope"
+  ]
+}

@@ -1,0 +1,15 @@
+@import("wasm.syl")
+fn wc_dir(path:[]u8)[]u8 {
+    let i:i32=path.len;
+    while(i>0){i=i-1;if(path[i]==47){return path[0..i];}}
+    return ".";
+}
+fn main()i32 {
+    if(_zag_argc()!=3){return 2;}
+    let path:[]u8=_zag_arg(1);
+    let src:[]u8=_zag_read_file(path);
+    if(src.len<=0){return 4;}
+    let wbuf:ArrayList[u8]=emit_wasm_dir(src,wc_dir(path));
+    if(wbuf.len==0){return 5;}
+    return _zag_write_file(_zag_arg(2),wbuf.data[0..wbuf.len]);
+}

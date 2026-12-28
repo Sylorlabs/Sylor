@@ -1,0 +1,2 @@
+fn seen(n:i64)i64 { print_i64(n); return n; }
+fn main(a:i64,b:i64)i32 { if(seen(a)<seen(b)){return 1;} return 0; }

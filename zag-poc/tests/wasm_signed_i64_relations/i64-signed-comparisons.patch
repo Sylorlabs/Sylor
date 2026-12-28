@@ -1,0 +1,32 @@
+--- a/zag-poc/selfhost/native/wasm.syl
++++ b/zag-poc/selfhost/native/wasm.syl
+@@ -1263,6 +1263,17 @@
+     wb_push(buf, 106);
+ }
+
++// Only used for comparisons with two proven signed i64 operands.
++// These comparisons consume i64 values and produce an i32 predicate.
++fn wo_cmp_i64_signed(buf: *ArrayList[u8], op: []u8) void {
++    if (@strEq(op, "==")) { wb_push(buf, 81); return; } // i64.eq
++    if (@strEq(op, "!=")) { wb_push(buf, 82); return; } // i64.ne
++    if (@strEq(op, "<"))  { wb_push(buf, 83); return; } // i64.lt_s
++    if (@strEq(op, ">"))  { wb_push(buf, 85); return; } // i64.gt_s
++    if (@strEq(op, "<=")) { wb_push(buf, 87); return; } // i64.le_s
++    if (@strEq(op, ">=")) { wb_push(buf, 89); return; } // i64.ge_s
++}
++
+ fn wo_bin_i64(buf: *ArrayList[u8], op: []u8) void {
+     if (@strEq(op, "+")) { wb_push(buf, 124); return; }
+     if (@strEq(op, "-")) { wb_push(buf, 125); return; }
+@@ -1449,6 +1460,11 @@
+             }
+             if (use64 == 1 && is_i64_ty(rt) == 0) { wo_i32_to_i64(buf); }
+             if (use64 == 1) {
++                if (@strEq(lty, "i64") && @strEq(rty0, "i64") &&
++                    @strEq(lt, "i64") && @strEq(rt, "i64") && wasm_is_cmp_op(b.op) == 1) {
++                    wo_cmp_i64_signed(buf, b.op);
++                    return "bool";
++                }
+                 wo_bin_i64(buf, b.op);
+                 if (wasm_is_cmp_op(b.op) == 1) { return "bool"; }
+                 return "u64";

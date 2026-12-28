@@ -1,0 +1,30 @@
+format=zag-semantic-manifest-v1
+advisory=true
+executable_authority=false
+complete=true
+detail_level=full
+module=wide-arith-ge-scope.syl
+profile=strict
+source=609246611,940350294,60
+public=216613626,131542391,0
+effects=216613626,131542391,0
+layouts=216613626,131542391,0
+graph=279990335,657162060,275
+graph_complete=1
+decl_fn=main	315015808,874894831,526	line=1	effect=0
+fact_fn=main	effect_free=1	leaf=1	constant_return=0	alloc=0	io=0
+expr_fact=main	if.condition	type=bool	type_basis=typed	effect=0	effect_basis=sema
+expr_fact=main	if.condition.left	type=i64	type_basis=typed	effect=0	effect_basis=sema
+expr_fact=main	if.condition.left.left	type=i64	type_basis=typed	effect=0	effect_basis=sema
+expr_fact=main	if.condition.left.right	type=i64	type_basis=typed	effect=0	effect_basis=sema
+expr_fact=main	if.condition.right	type=i64	type_basis=typed	effect=0	effect_basis=sema
+expr_fact=main	return	type=i32	type_basis=typed	effect=0	effect_basis=sema
+expr_fact=main	return	type=i32	type_basis=typed	effect=0	effect_basis=sema
+decl_module_edge=wide-arith-ge-scope.syl	main
+decl_node=main	wide-arith-ge-scope.syl	315015808,874894831,526
+decl_codegen_region=main	315015808,874894831,526
+decl_type_edge=main	i64
+decl_type_edge=main	i64
+decl_type_edge=main	i32
+module_node=wide-arith-ge-scope.syl	609246611,940350294,60
+checksum=607650408,767003136,1312

@@ -1,0 +1,8 @@
+fn seen(n:i64)i64 { print_i64(n); return n; }
+fn rel(a:i64,b:i64)i32 { if(seen(a)<seen(b)){return 1;} return 0; }
+fn main()i32 {
+    if(_zag_argc()!=3){return 10;}
+    let a:i64=_zag_str_to_i64(_zag_arg(1));
+    let b:i64=_zag_str_to_i64(_zag_arg(2));
+    return rel(a,b);
+}
