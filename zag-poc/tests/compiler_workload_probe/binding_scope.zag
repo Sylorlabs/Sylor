@@ -1,0 +1,31 @@
+struct Pair { x:i64, y:i64 }
+
+fn carry(p:Pair) Pair {
+    return p;
+}
+fn add(a:i64,b:i64) i64 {
+    return a+b;
+}
+fn read_it(p:Pair) i64 {
+    let before:i64=p.x+p.y;
+    if(before==9){
+        let p:i64=7;
+        if(add(p,before)!=16){return -1;}
+    }
+    return p.x*10+p.y;
+}
+fn main() i32 {
+    let p:Pair=Pair{.x=4,.y=5};
+    let q:Pair=carry(p);
+    if(read_it(q)!=45){return 1;}
+    let x:i64=11;
+    if(x==11){
+        let x:i64=17;
+        if(add(x,x)!=34){return 2;}
+    }
+    if(x!=11){return 3;}
+    let y:i32=2;
+    let y:i64=4294967297;
+    if(add(y,x)!=4294967308){return 4;}
+    return 0;
+}

@@ -1,0 +1,55 @@
+diff --git a/zag-poc/selfhost/native/ncodegen.zag b/zag-poc/selfhost/native/ncodegen.zag
+index b81d175..4deb976 100644
+--- a/zag-poc/selfhost/native/ncodegen.zag
++++ b/zag-poc/selfhost/native/ncodegen.zag
+@@ -1522,2 +1522,10 @@ fn cg_lower_expr(out: *ArrayList[Instr], n: *Node, env: *Env, syms: ArrayList[Fn
+-            let disp: i32 = cg_slot_find(env.*, x.name);
+-            let opaque_ty: []u8 = cg_expr_type(n, env, syms, cg);
++            let row: i32 = cg_slot_index(env, x.name);
++            let disp: i32 = cg_not_found();
++            let local_ty: []u8 = "";
++            if (row >= 0) {
++                disp = get[i32](env.*.disps, row);
++                local_ty = get[[]u8](env.*.types, row);
++            }
++            let opaque_ty: []u8 = local_ty;
++            // Keep the original global / closure / unknown-type semantics.
++            if (opaque_ty.len == 0) { opaque_ty = cg_expr_type(n, env, syms, cg); }
+@@ -1718,5 +1726,8 @@ fn cg_lower_expr(out: *ArrayList[Instr], n: *Node, env: *Env, syms: ArrayList[Fn
+-                let ty: []u8 = cg_slot_type(env.*, x.name);
+-                if (cg_type_is_agg(cg, ty) == 1) {
+-                    // a struct/slice VALUE evaluates to the ADDRESS of its block
+-                    // (inline → lea, by-ref param → load the held pointer).
+-                    cg_push_agg_base(out, env, x.name, disp);
++                if (cg_type_is_agg(cg, local_ty) == 1) {
++                    // Use the same binding that gave the displacement and type.
++                    if (get[i32](env.*.byref, row) == 1) {
++                        push[Instr](out, i_load(R_RAX(), R_RBP(), disp));
++                    } else {
++                        push[Instr](out, i_lea(R_RAX(), R_RBP(), disp));
++                    }
++                    push[Instr](out, i_push(R_RAX()));
+@@ -6602,2 +6613,4 @@ fn cg_plan_int_arg(out: *ArrayList[Instr], arg: *Node, reg: i32, ty: []u8, env:
+-            let slot: i32 = cg_slot_find(env.*, x.name);
+-            if (slot == cg_not_found() || !@strEq(cg_slot_type(env.*, x.name), ty)) { return 0; }
++            let row: i32 = cg_slot_index(env, x.name);
++            if (row < 0) { return 0; }
++            let slot: i32 = get[i32](env.*.disps, row);
++            if (slot == cg_not_found() || !@strEq(get[[]u8](env.*.types, row), ty)) { return 0; }
+diff --git a/zag-poc/selfhost/native/ncodegen_env.zag b/zag-poc/selfhost/native/ncodegen_env.zag
+index d84d3ba..6236097 100644
+--- a/zag-poc/selfhost/native/ncodegen_env.zag
++++ b/zag-poc/selfhost/native/ncodegen_env.zag
+@@ -234,0 +235,12 @@ fn cg_continue_top(env: *Env) i32 {
++// Resolve one lexical binding and project multiple fields from that same row.
++// This index is ephemeral: allocation, scope exit and rebinding invalidate it.
++// It is never stored on an AST node or reused for another lowering operation.
++fn cg_slot_index(env: *Env, name: []u8) i32 {
++    let i: i32 = len[[]u8](env.*.names) - 1;
++    while (i >= 0) {
++        if (@strEq(get[[]u8](env.*.names, i), name)) { return i; }
++        i = i - 1;
++    }
++    return 0 - 1;
++}
++
