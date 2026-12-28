@@ -1,0 +1,9 @@
+fn probe(a:i32,b:i32)bool { return a<=b; }
+fn main()i32 {
+    if(_zag_argc()!=3){return 10;}
+    let a:i32=_zag_str_to_i64(_zag_arg(1)) as i32;
+    let b:i32=_zag_str_to_i64(_zag_arg(2)) as i32;
+    print_i64(a as i64);
+    print_i64(b as i64);
+    if(probe(a,b)){return 1;}return 0;
+}

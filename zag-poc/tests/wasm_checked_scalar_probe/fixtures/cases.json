@@ -1,0 +1,127 @@
+{
+  "positive": {
+    "wrapped-i64": [
+      "i64",
+      "bool",
+      "(a+b)<b"
+    ],
+    "wrapped-i64-submul": [
+      "i64",
+      "i64",
+      "(a-b)*b"
+    ],
+    "wrapped-i32": [
+      "i32",
+      "bool",
+      "(a*b)>=a"
+    ],
+    "wrapped-i32-ret": [
+      "i32",
+      "i32",
+      "(a+b)-b"
+    ],
+    "bool-composition": [
+      "i64",
+      "bool",
+      "((a+b)<b)!=((a-b)>=a)"
+    ],
+    "param-identity": [
+      "i64",
+      "i64",
+      "b"
+    ],
+    "i32-relation-eq": [
+      "i32",
+      "bool",
+      "a==b"
+    ],
+    "i32-relation-ne": [
+      "i32",
+      "bool",
+      "a!=b"
+    ],
+    "i32-relation-lt": [
+      "i32",
+      "bool",
+      "a<b"
+    ],
+    "i32-relation-gt": [
+      "i32",
+      "bool",
+      "a>b"
+    ],
+    "i32-relation-le": [
+      "i32",
+      "bool",
+      "a<=b"
+    ],
+    "i32-relation-ge": [
+      "i32",
+      "bool",
+      "a>=b"
+    ],
+    "i64-relation-eq": [
+      "i64",
+      "bool",
+      "a==b"
+    ],
+    "i64-relation-ne": [
+      "i64",
+      "bool",
+      "a!=b"
+    ],
+    "i64-relation-lt": [
+      "i64",
+      "bool",
+      "a<b"
+    ],
+    "i64-relation-gt": [
+      "i64",
+      "bool",
+      "a>b"
+    ],
+    "i64-relation-le": [
+      "i64",
+      "bool",
+      "a<=b"
+    ],
+    "i64-relation-ge": [
+      "i64",
+      "bool",
+      "a>=b"
+    ]
+  },
+  "source_refusals": [
+    "u64",
+    "mixed",
+    "mixed-unused",
+    "float",
+    "bool-params",
+    "erased-unary",
+    "unary-minus",
+    "same-type-cast",
+    "call",
+    "other-func",
+    "locals",
+    "literal",
+    "divide",
+    "structured",
+    "bad-return",
+    "annotation",
+    "ssa-param-collision",
+    "import",
+    "no-main",
+    "edition-2027/input"
+  ],
+  "candidate_corruptions": [
+    "origin",
+    "type",
+    "swap",
+    "false-predicate",
+    "wrong-return",
+    "undef",
+    "duplicate",
+    "coverage",
+    "transform"
+  ]
+}

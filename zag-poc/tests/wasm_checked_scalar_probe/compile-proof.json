@@ -1,0 +1,236 @@
+{
+  "positives": {
+    "wrapped-i64": {
+      "source_sha256": "b7d3b9354b14369edc374777da9e48be56084a76fb3e6b5066e109199f6c1b61",
+      "checked_wasm_sha256": "e740b4fc5c01180a23ce4a07aa5b90d0bff9131d71f176034a523d02953e318b",
+      "ordinary_stock_wasm_sha256": "601caaba45cb1ef40eff1f036bef74506767e7d4e726fb11d112c7bc8b8c4e3c",
+      "strict_native_sha256": "d5ef5d19e978813c1a28982600185208cf798410dbaf23b844d1e9569dcd7b36"
+    },
+    "wrapped-i64-submul": {
+      "source_sha256": "104e24dacb38eb89df5aebe0dd839a23686192215f6dd1e7f318018c691fd01c",
+      "checked_wasm_sha256": "befe2424e544a64f50173b629a3ef0a7c59e99b6172e2d0515989d0fdb08fda3",
+      "strict_native_sha256": "660f7b9187a7f025aa4f2b886d639b5186e2af709e9bdb5dab187128e7cd7eda"
+    },
+    "wrapped-i32": {
+      "source_sha256": "def23e56f37af37da92ecee9be3a26be804e997a43c1e72546fd9dd4cf207721",
+      "checked_wasm_sha256": "1dd854a60164fe9bff234a17afab2bea204cc1e077816eac688d58780336b08b",
+      "strict_native_sha256": "a347a4f24559fddcd3397d95edc06b6e7604d3f20bf858e93c221afe4705b6c2"
+    },
+    "wrapped-i32-ret": {
+      "source_sha256": "0dd15e6aa78183d19fa2a1648d299b71ac68fa1f930b50c4a720671ded49a561",
+      "checked_wasm_sha256": "8b7e85e7166ba3bf698c45010603ca8c3838caa2697cfeedeaecf9f5f01ee8a2",
+      "strict_native_sha256": "9aa976a90fba0f09b14216bfd2b584c7636bb87377eeba687d06a6dae31c642c"
+    },
+    "bool-composition": {
+      "source_sha256": "3a4cab928dd8226ccd99929cfb23cfd05843f1bd5778bc2521bd399ec642a81a",
+      "checked_wasm_sha256": "7092ab7347a15f011052a4e7c04680353f8c4798909e8f8392078e356937c3b3",
+      "strict_native_sha256": "75f786173fdd172072b87fb813b5b5024e7ef1d52e432f0b738a7b1dceaa84fd"
+    },
+    "param-identity": {
+      "source_sha256": "1bf6641315ec89298a12250d950df9c2b795bb917d79c1ccb7220db8d53477ba",
+      "checked_wasm_sha256": "63a5877e11a59daa2fa677b2fb4cbd78b7e5c22e9c89652b30d4770166defffb",
+      "strict_native_sha256": "1e2f161b3e73469d5d508468cef0f608275ad5258454e41c3b86499aade64230"
+    },
+    "i32-relation-eq": {
+      "source_sha256": "f41912941ad60ba60736c2d3bc23651e7c241dbccc12bdd2aab0f10c140444c4",
+      "checked_wasm_sha256": "7ce3ce4ad271ac98f8d647364117fdc17ea72cbd79b9ded3d3efe2678f93d437",
+      "strict_native_sha256": "a99963d88602eb110984d159107c54a8757c4c90892e76b9aed1276bd1f67de1"
+    },
+    "i32-relation-ne": {
+      "source_sha256": "59491a2793fedbd760fe0771497c57ffe335c032c8e81e64f8eaaca16f1aa3fa",
+      "checked_wasm_sha256": "ac89ae6b92e93a38d9f461003694fa8518bbc2c773fe375dcd3d54aed881a59f",
+      "strict_native_sha256": "7f7ce8afa2450a4fcf0a8d5a0448d650d501040acaa2fe2b1b72ed71e391f4a8"
+    },
+    "i32-relation-lt": {
+      "source_sha256": "4878dc597a07ffefc92fc8b2670610fe3b03027a70f93a22301c6afc50626742",
+      "checked_wasm_sha256": "054efc6081e6682b877033acbfccbcddd01f954bb932e6bb53004f027d984ea4",
+      "strict_native_sha256": "cf7d417c0e44b55628fde6a9712bb72bb35cb19e0eae42135b16aa29055f00d2"
+    },
+    "i32-relation-gt": {
+      "source_sha256": "36ae7b8b081816e5f03c1ec22653022d980114a8c9fcad4b5b64c4f7ec301d16",
+      "checked_wasm_sha256": "4deebc68ea39671ca8b8c42059452965ecd15666a927909a4da56536517498f7",
+      "strict_native_sha256": "9b34f5fc76da55308b268a229fc267ed0103dbc3b4bbaa0020c7c08eab6377d1"
+    },
+    "i32-relation-le": {
+      "source_sha256": "81fbe443ebc39cc03c9c0aa16231dba1c5bbe8dbf5c34340d399259ca5d5ae64",
+      "checked_wasm_sha256": "62c8d01fca6e4137164fab90bf275cb42b22e56d5a7df3abbda9bcf449a2e149",
+      "strict_native_sha256": "22601963dfa8134e34475245515b0d7d5ad0b59f05af3183b669681bc27841d1"
+    },
+    "i32-relation-ge": {
+      "source_sha256": "4a6a26c04748a30caf6eb957b36e0c7373920ea44a8323c56914988f61ec25bf",
+      "checked_wasm_sha256": "236e30b948ada6c1bff103f7441ea7608999d20f58e2fb900f3f05342c9feebb",
+      "strict_native_sha256": "2f6dc55260c339443dda1cd22ef904da15c2b2b33267e91828fc745ccd7d8e25"
+    },
+    "i64-relation-eq": {
+      "source_sha256": "1e01218d1f68205aaed357426c32054486a5bdbbd839c9d7e0ced4f62551122e",
+      "checked_wasm_sha256": "dc91517a1c361229f55f52119bacb408f821b7c590b328c5e920902f000776d2",
+      "strict_native_sha256": "1a04e63e74b41ec63de5982828b1daa25a980e18654046d8b03c88d539f73811"
+    },
+    "i64-relation-ne": {
+      "source_sha256": "6095c06eb7db2151918a5655c9481547afd295fe5ea6ad2e6e0992dfe249fa59",
+      "checked_wasm_sha256": "7e6042baa0829435850b723ef2d3f8f49eb094d0eb353832ea0429da7dbc0845",
+      "strict_native_sha256": "fcb46c215fc3799a7dedc8ed3f40e1891e432b95fdd76ddd8fe0b53856a026c7"
+    },
+    "i64-relation-lt": {
+      "source_sha256": "fef5b51820789269445607f4d4485c52f7189c3c443222c0917921b3b8504bc6",
+      "checked_wasm_sha256": "3433d31a4d9a60e1bd874dd42419cfea7da5946eb22f57ee4cf2d00b379c034f",
+      "strict_native_sha256": "78a39f7e1ed8bc47f45e2596a2f747bc6a58c6bf0239f88176aea4cf7cb47c32"
+    },
+    "i64-relation-gt": {
+      "source_sha256": "86d7705be34ba9f3b5d145f789b5ad14348bc20681eb7fe362cac00782c01858",
+      "checked_wasm_sha256": "4510eda5ea5bd8179c868952494ba20327202fb5b01a0fc5b0774808c21021de",
+      "strict_native_sha256": "ac7d4c61d63f5e9f4e4041f5bd323565fd5dcb4b78b0a4d61c1afc446de46984"
+    },
+    "i64-relation-le": {
+      "source_sha256": "3b6049d05f21c48c97675c493b25a12f443a02b5ee65626ea88c603e020e0390",
+      "checked_wasm_sha256": "de401171ad77b77c93b540604789d2b6d2dec77463eafece6fbb150f7c74890b",
+      "strict_native_sha256": "eb4a97ea33cc27ecde729b909861fd0c75c34c634c6197c6e583f5f2d66d9ea1"
+    },
+    "i64-relation-ge": {
+      "source_sha256": "aa0b75e7a90a637e83c65438241a89482f4caf3efb16d7340ceb82da331db206",
+      "checked_wasm_sha256": "70cbef97f8c68baecf964e9cec3adb0bd8a9354647f89ec5432df8727eda5e4c",
+      "strict_native_sha256": "565e9c09a4128ce35947a1a6a2160ea0a22c89952453defb66ecab5ab1b6134c"
+    }
+  },
+  "refused_sources": {
+    "u64": {
+      "exit": 45,
+      "source_sha256": "637d8df9f861a5d315ef1c7c25c1b5c1c38f043fd7e9f9d56f76f1761e7c2c26",
+      "gate": "checked-scalar: refusal 15"
+    },
+    "mixed": {
+      "exit": 41,
+      "source_sha256": "1f06e0be60224990675b4dcb5c93e20ad5e4c4e98ae4734915e064c98714d13e",
+      "gate": "checked-scalar: refusal 11"
+    },
+    "mixed-unused": {
+      "exit": 45,
+      "source_sha256": "c09f8fa83cce821f995c218c38d50e8b7faaca054b398a6c9fbdc0d1b0cc2452",
+      "gate": "checked-scalar: refusal 15"
+    },
+    "float": {
+      "exit": 45,
+      "source_sha256": "7f5c0c2555189397880050f8a6af44bea0ba3aefa0556dff219e2f8cfa8cf0c5",
+      "gate": "checked-scalar: refusal 15"
+    },
+    "bool-params": {
+      "exit": 45,
+      "source_sha256": "06ef4d15b457facd8fc7f00d5dea8c9e50da6b47e4abe5cae5d164dbe5a371b1",
+      "gate": "checked-scalar: refusal 15"
+    },
+    "erased-unary": {
+      "exit": 46,
+      "source_sha256": "2f158d8efe45592f6f2f8a896e361f3ae3e272e6018d326364be5793e0937067",
+      "gate": "checked-scalar: refusal 16"
+    },
+    "unary-minus": {
+      "exit": 46,
+      "source_sha256": "063350766b54e3eea8fcbad92ccb5ff7be5eaeb6ecb43113c9a2366bd36f007a",
+      "gate": "checked-scalar: refusal 16"
+    },
+    "same-type-cast": {
+      "exit": 46,
+      "source_sha256": "09328ed7d4928817ce0be17a39692df70260d3cb2a9a9533e9c06386c6b7c3ee",
+      "gate": "checked-scalar: refusal 16"
+    },
+    "call": {
+      "exit": 46,
+      "source_sha256": "36b16b268af727b0c9d33beb89272949c38837e4a6a5737ee383057482f2d1b6",
+      "gate": "checked-scalar: refusal 16"
+    },
+    "other-func": {
+      "exit": 20,
+      "source_sha256": "a6a122cc7b46ed523fcaa7b62ef4f82c7a883b07ff3a4db9ad7cf0256eea7eb8",
+      "gate": "checked-scalar: front-end scope"
+    },
+    "locals": {
+      "exit": 44,
+      "source_sha256": "73d956cd0810d4210b9764ae8192a0a87892d0a9a1ec61b4485c05b96f5f5e56",
+      "gate": "checked-scalar: refusal 14"
+    },
+    "literal": {
+      "exit": 46,
+      "source_sha256": "7b6961ace8a04e75321c919a31ced1932ae7841cfaae723d132dec007092888a",
+      "gate": "checked-scalar: refusal 16"
+    },
+    "divide": {
+      "exit": 42,
+      "source_sha256": "aaa8803293fce7a1eddcb50aa678c3e288d6cb657e7f4ffe0919b92ec4afd1ba",
+      "gate": "checked-scalar: refusal 12"
+    },
+    "structured": {
+      "exit": 42,
+      "source_sha256": "de45e78299ad29f239f4b73877dcb69e747beec60c6406965b1fce486bead45c",
+      "gate": "checked-scalar: refusal 12"
+    },
+    "bad-return": {
+      "exit": 41,
+      "source_sha256": "c812ccbce55bce6a000e6bbbd45579b909a74eb8e7b2cb22665350407fdf5bfb",
+      "gate": "checked-scalar: refusal 11"
+    },
+    "annotation": {
+      "exit": 44,
+      "source_sha256": "a92aafeae879078de35a40195d6bb3d1d55e234c67520e226acf5b319e23a2b8",
+      "gate": "checked-scalar: refusal 14"
+    },
+    "ssa-param-collision": {
+      "exit": 41,
+      "source_sha256": "7c10dc5d99537d255f7d23410bef04232454dcff14e0b8f2b292bf6a81ce6bc6",
+      "gate": "checked-scalar: refusal 11"
+    },
+    "import": {
+      "exit": 20,
+      "source_sha256": "0274b4d5f3ff55e21c734560c91067402687705ec338a1391ade93434a615956",
+      "gate": "checked-scalar: front-end scope"
+    },
+    "no-main": {
+      "exit": 44,
+      "source_sha256": "3f67efce0684a68ecf9bafdeaae783181339a83be215250ccab0cdd0cf350166",
+      "gate": "checked-scalar: refusal 14"
+    },
+    "edition-2027/input": {
+      "exit": 4,
+      "source_sha256": "b7d3b9354b14369edc374777da9e48be56084a76fb3e6b5066e109199f6c1b61",
+      "gate": ""
+    }
+  },
+  "refused_candidate_mutants": {
+    "origin": {
+      "exit": 46,
+      "gate": "checked-scalar: refusal 16"
+    },
+    "type": {
+      "exit": 46,
+      "gate": "checked-scalar: refusal 16"
+    },
+    "swap": {
+      "exit": 46,
+      "gate": "checked-scalar: refusal 16"
+    },
+    "false-predicate": {
+      "exit": 46,
+      "gate": "checked-scalar: refusal 16"
+    },
+    "wrong-return": {
+      "exit": 47,
+      "gate": "checked-scalar: refusal 17"
+    },
+    "undef": {
+      "exit": 43,
+      "gate": "checked-scalar: refusal 13"
+    },
+    "duplicate": {
+      "exit": 43,
+      "gate": "checked-scalar: refusal 13"
+    },
+    "coverage": {
+      "exit": 41,
+      "gate": "checked-scalar: refusal 11"
+    },
+    "transform": {
+      "exit": 41,
+      "gate": "checked-scalar: refusal 11"
+    }
+  },
+  "existing_output_preserved": true
+}

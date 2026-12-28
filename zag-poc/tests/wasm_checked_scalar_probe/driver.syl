@@ -1,0 +1,275 @@
+// Exact research cone. This file is never wired into the production driver.
+@import("wasm.syl")
+@import("../zir.syl")
+@import("../typed.syl")
+
+struct WzStep { lhs:i32, rhs:i32, dest:i32, ty:[]u8, code:u8 }
+struct WzProof {
+    tree:FnDecl, ir:ZFunc, origins:ArrayList[NodeOrigin], source_len:i32,
+    defs:ArrayList[ZVal], steps:ArrayList[WzStep], cursor:i32, fuel:i32, ret_slot:i32
+}
+fn wz_int(t:[]u8)i32{return (@strEq(t,"i32")||@strEq(t,"i64")) as i32;}
+fn wz_type(t:[]u8)i32{return (wz_int(t)==1||@strEq(t,"bool")) as i32;}
+fn wz_dir(path:[]u8)[]u8{
+    let i:i32=path.len;
+    while(i>0){i=i-1;if(path[i]==47){return path[0..i];}}
+    return ".";
+}
+// An original exact parser pointer/record in the one root snapshot is
+// required. Neither a name/span match nor a bare stable-id is authority.
+fn wz_origin(c:*WzProof,n:*Node,o:ZOrigin)i32{
+    if(zir_origin_rule_usable(o)==0||!@strEq(o.module,"<root>")||
+       o.byte_end<=o.byte_start||o.byte_end>c.*.source_len){return 0;}
+    let i:i32=0;let matches:i32=0;
+    while(i<c.*.origins.len){
+        if(c.*.origins.data[i].node==n){matches=matches+1;}
+        i=i+1;
+    }
+    return (matches==1&&zir_origin_equal(o,zir_node_origin(c.*.origins,n))==1) as i32;
+}
+fn wz_arith_name(op:[]u8)[]u8{
+    if(@strEq(op,"+")){return "arith.addi";}
+    if(@strEq(op,"-")){return "arith.subi";}
+    if(@strEq(op,"*")){return "arith.muli";}
+    return "";
+}
+fn wz_cmp_pred(op:[]u8)[]u8{
+    if(@strEq(op,"==")){return "eq";}
+    if(@strEq(op,"!=")){return "ne";}
+    if(@strEq(op,"<")){return "slt";}
+    if(@strEq(op,">")){return "sgt";}
+    if(@strEq(op,"<=")){return "sle";}
+    if(@strEq(op,">=")){return "sge";}
+    return "";
+}
+// Select an opcode only after the independently checked IR operation,
+// operand type, arity and attr have agreed with the exact source.
+fn wz_checked_opcode(name:[]u8,pred:[]u8,ty:[]u8)u8{
+    let wide:i32=@strEq(ty,"i64") as i32;
+    if(@strEq(name,"arith.addi")){return (106+18*wide) as u8;}
+    if(@strEq(name,"arith.subi")){return (107+18*wide) as u8;}
+    if(@strEq(name,"arith.muli")){return (108+18*wide) as u8;}
+    if(!@strEq(name,"arith.cmpi")){return 0;}
+    if(@strEq(pred,"eq")){return (70+11*wide) as u8;}
+    if(@strEq(pred,"ne")){return (71+11*wide) as u8;}
+    if(@strEq(pred,"slt")){return (72+11*wide) as u8;}
+    if(@strEq(pred,"sgt")){return (74+11*wide) as u8;}
+    if(@strEq(pred,"sle")){return (76+11*wide) as u8;}
+    if(@strEq(pred,"sge")){return (78+11*wide) as u8;}
+    return 0;
+}
+fn wz_plain(o:ZOp)i32{
+    return (o.regions.len==0&&o.effects==0&&@strEq(o.reads,"none")&&
+        @strEq(o.writes,"none")) as i32;
+}
+// Walk the original checked return expression in postorder and consume the
+// existing raw ZIR's exact use/def occurrences. This does not lower AST
+// expressions or infer numeric types in the emitter.
+fn wz_match(c:*WzProof,n:*Node,depth:i32)i32{
+    if(n==null as *Node||depth>12||c.*.fuel<1){return 0-1;}
+    c.*.fuel=c.*.fuel-1;
+    let origin:ZOrigin=zir_node_origin(c.*.origins,n);
+    if(wz_origin(c,n,origin)==0){return 0-1;}
+    switch(n.*){
+        .id=>|id|{
+            if(id.local_signature.len!=0){return 0-1;}
+            let i:i32=0;
+            while(i<c.*.tree.params.len){
+                if(@strEq(c.*.tree.params.data[i].name,id.name)){return i;}
+                i=i+1;
+            }
+        }
+        .bin=>|b|{
+            let ap:[]u8=wz_arith_name(b.op);
+            let cp:[]u8=wz_cmp_pred(b.op);
+            if(ap.len==0&&cp.len==0){return 0-1;}
+            let l:i32=wz_match(c,b.l,depth+1);
+            if(l<0){return 0-1;}
+            let r:i32=wz_match(c,b.r,depth+1);
+            if(r<0||c.*.cursor>=c.*.ir.body.ops.len-1){return 0-1;}
+            let o:ZOp=c.*.ir.body.ops.data[c.*.cursor];
+            if(wz_plain(o)==0||o.results.len!=1||o.operands.len!=2||
+               !zir_origin_equal(o.origin,origin)){return 0-1;}
+            let a0:ZVal=c.*.defs.data[l];let a1:ZVal=c.*.defs.data[r];
+            if(zir_value_equal(o.operands.data[0],a0)==0||
+               zir_value_equal(o.operands.data[1],a1)==0||!@strEq(a0.ty,a1.ty)){return 0-1;}
+            let res:ZVal=o.results.data[0];
+            let pred:[]u8="";
+            if(ap.len>0){
+                if(!@strEq(o.name,ap)||o.attrs.len!=0||
+                   wz_int(a0.ty)==0||!@strEq(res.ty,a0.ty)){return 0-1;}
+            }else{
+                if(!@strEq(o.name,"arith.cmpi")||o.attrs.len!=1||
+                   !@strEq(o.attrs.data[0].key,"predicate")||
+                   !@strEq(o.attrs.data[0].val,cp)||!@strEq(res.ty,"bool")){return 0-1;}
+                if(wz_int(a0.ty)==0&&(!@strEq(a0.ty,"bool")||
+                   (!@strEq(cp,"eq")&&!@strEq(cp,"ne")))){return 0-1;}
+                pred=o.attrs.data[0].val;
+            }
+            if(res.name.len==0||!@strEq(res.ownership,"ssa")||!@strEq(res.alias_region,"none")||
+               !@strEq(res.lifetime,"function")||!@strEq(res.layout,"target-default")||
+               zir_origin_equal(res.origin,origin)==0){return 0-1;}
+            let idx:i32=c.*.defs.len;
+            let j:i32=0;
+            while(j<idx){if(@strEq(c.*.defs.data[j].name,res.name)){return 0-1;}j=j+1;}
+            let code:u8=wz_checked_opcode(o.name,pred,a0.ty);
+            if(code==0){return 0-1;}
+            push[WzStep](&c.*.steps,WzStep{.lhs=l,.rhs=r,.dest=idx,.ty=res.ty,.code=code});
+            push[ZVal](&c.*.defs,res);
+            c.*.cursor=c.*.cursor+1;
+            return idx;
+        }
+        else=>{}
+    }
+    return 0-1;
+}
+
+fn wz_check(u:CompilationUnit,src:[]u8,c:*WzProof,auth:ZirAuthority)i32{
+    if(u.decls.len!=1||u.modules.len!=1||u.imports.len!=0||u.resources.len!=0||
+       u.profile!=ModuleProfile.strict||u.origins.len>128||
+       !@strEq(u.modules.data[0].path,"<root>")||
+       !@strEq(u.modules.data[0].source,src)){return 10;}
+    if(auth.valid!=1||auth.verify_errors!=0||auth.coverage_complete!=1||
+       auth.coverage_errors!=0||auth.origin_complete!=1||auth.origin_exact!=1||
+       auth.transform_count!=0||!@strEq(auth.transform_status,"verified_no_transform")||
+       !@strEq(auth.transform_rule,"none")||!@strEq(auth.transform_checker,"not-run")||
+       auth.certificate.valid!=0||auth.module.funcs.len!=1||
+       auth.module.origin_complete!=1||auth.module.origin_exact!=1||
+       auth.module.coverage_complete!=1||auth.module.coverage_errors!=0||
+       !@strEq(auth.module.schema_version,"zag-ir-v1")||
+       !@strEq(auth.module.transform_version,"zag-transform-v1")||
+       auth.ast_bridge.len!=1||auth.ast_bridge.data[0]!=u.decls.data[0]){return 11;}
+    c.*.origins=u.origins;c.*.source_len=src.len;
+    c.*.ir=auth.module.funcs.data[0];
+    if(c.*.ir.effects!=0||c.*.ir.coverage_complete!=1||c.*.ir.coverage_errors!=0||
+       c.*.ir.body.ops.len<1||c.*.ir.body.ops.len>17||c.*.ir.params.len>6){return 12;}
+    let i:i32=0;
+    while(i<c.*.ir.body.ops.len){
+        if(wz_plain(c.*.ir.body.ops.data[i])==0){return 12;}
+        i=i+1;
+    }
+    if(verify_module(auth.module)!=0||zir_module_ssa_unique_all(auth.module)==0){return 13;}
+    let owner:*Node=u.decls.data[0];
+    switch(owner.*){
+        .fn_decl=>|f|{
+            if(!@strEq(f.name,"main")||!@strEq(f.origin,"<root>")||f.is_extern!=0||
+               f.tparams.len!=0||f.annots.len!=0||f.caps!=0||f.cap_names.len!=0||
+               f.ret_eff.len!=0||f.body.len!=1||f.params.len<1||f.params.len>6||
+               wz_type(f.ret)==0||!@strEq(c.*.ir.name,f.name)||!@strEq(c.*.ir.ret,f.ret)||
+               c.*.ir.params.len!=f.params.len||wz_origin(c,owner,c.*.ir.origin)==0){return 14;}
+            c.*.tree=f;
+        }
+        else=>{return 14;}
+    }
+    i=0;
+    while(i<c.*.tree.params.len){
+        let a:*Param=&c.*.tree.params.data[i];
+        let v:ZVal=c.*.ir.params.data[i];
+        if(wz_int(a.*.pty)==0||!@strEq(a.*.pty,c.*.tree.params.data[0].pty)||
+           a.*.name.len==0||@strEq(a.*.name,"true")||@strEq(a.*.name,"false")||
+           @strEq(a.*.name,"null")||a.*.eff.len!=0||a.*.contract.len!=0||a.*.calign!=0||
+           !@strEq(v.ty,a.*.pty)||!@strEq(v.name,_zag_str_concat("%",a.*.name))||
+           !@strEq(v.ownership,"borrowed")||!@strEq(v.alias_region,"param")||
+           !@strEq(v.lifetime,"function")||!@strEq(v.layout,"declared")||
+           zir_origin_equal(v.origin,c.*.ir.origin)==0){return 15;}
+        push[ZVal](&c.*.defs,v);
+        i=i+1;
+    }
+    let stmt:*Node=c.*.tree.body.data[0];
+    switch(stmt.*){
+        .ret=>|r|{
+            if(r.has_expr!=1){return 16;}
+            let slot:i32=wz_match(c,r.expr,0);
+            if(slot<0||c.*.cursor+1!=c.*.ir.body.ops.len){return 16;}
+            let ro:ZOp=c.*.ir.body.ops.data[c.*.cursor];
+            if(!@strEq(ro.name,"func.return")||ro.operands.len!=1||ro.results.len!=0||
+               ro.attrs.len!=0||zir_value_equal(ro.operands.data[0],c.*.defs.data[slot])==0||
+               !@strEq(c.*.defs.data[slot].ty,c.*.ir.ret)||wz_origin(c,stmt,ro.origin)==0){return 17;}
+            c.*.ret_slot=slot;
+            return 0;
+        }
+        else=>{}
+    }
+    return 16;
+}
+
+fn wz_emit(c:*WzProof)ArrayList[u8]{
+    // Same production module assembler and instruction writers. No AST
+    // body lowering, imports, globals, memory, or fallback in this driver.
+    let m:WMod=WMod{.decls=make[*Node](1),.syms=make[WFnSym](1),.types=make[u8](16),
+        .type_count=0,.import_count=0,.code_fns=make[ArrayList[u8]](1),.cur_ret="",.err=0};
+    let params:ArrayList[[]u8]=make[[]u8](c.*.ir.params.len);
+    let i:i32=0;
+    while(i<c.*.ir.params.len){push[[]u8](&params,c.*.ir.params.data[i].ty);i=i+1;}
+    let fn_index:i32=wm_register_fn(&m,"main",params,c.*.ir.ret);
+    let code:ArrayList[u8]=make[u8](64);
+    wb_append_list(&code,leb_u32(c.*.steps.len as u32));
+    i=0;
+    while(i<c.*.steps.len){
+        wb_append_list(&code,leb_u32(1));
+        wb_push(&code,wasm_val_ty(c.*.steps.data[i].ty));
+        i=i+1;
+    }
+    i=0;
+    while(i<c.*.steps.len){
+        let s:*WzStep=&c.*.steps.data[i];
+        wo_local_get(&code,s.*.lhs);
+        wo_local_get(&code,s.*.rhs);
+        wb_push(&code,s.*.code);
+        wo_local_set(&code,s.*.dest);
+        i=i+1;
+    }
+    wo_local_get(&code,c.*.ret_slot);
+    wo_return(&code);
+    wo_end(&code);
+    set[ArrayList[u8]](&m.code_fns,fn_index,code);
+    return wm_encode_module(&m);
+}
+
+// Test-only corruptions of actual producer output. They exercise the gate
+// independently of which invalid source shapes the parser can represent.
+fn wz_mutate(a:*ZirAuthority,kind:[]u8)i32{
+    if(a.*.module.funcs.len!=1||a.*.module.funcs.data[0].body.ops.len!=3){return 0;}
+    let f:*ZFunc=&a.*.module.funcs.data[0];
+    let first:*ZOp=&f.*.body.ops.data[0];
+    let second:*ZOp=&f.*.body.ops.data[1];
+    let last:*ZOp=&f.*.body.ops.data[2];
+    if(@strEq(kind,"origin")){first.*.origin.byte_start=first.*.origin.byte_start+1;return 1;}
+    if(@strEq(kind,"type")){first.*.results.data[0].ty="i32";return 1;}
+    if(@strEq(kind,"swap")){let v:ZVal=first.*.operands.data[0];first.*.operands.data[0]=first.*.operands.data[1];first.*.operands.data[1]=v;return 1;}
+    if(@strEq(kind,"false-predicate")){second.*.attrs.data[0].val="sge";return 1;}
+    if(@strEq(kind,"wrong-return")){last.*.operands.data[0]=first.*.results.data[0];return 1;}
+    if(@strEq(kind,"undef")){first.*.operands.data[0].name="%forged";return 1;}
+    if(@strEq(kind,"duplicate")){first.*.results.data[0].name=f.*.params.data[0].name;return 1;}
+    if(@strEq(kind,"coverage")){a.*.coverage_complete=0;return 1;}
+    if(@strEq(kind,"transform")){a.*.transform_count=1;return 1;}
+    return 0;
+}
+
+fn main()i32{
+    let argc:i32=_zag_argc();
+    if(argc!=3&&argc!=4){return 2;}
+    let path:[]u8=_zag_arg(1);
+    let dst:[]u8=_zag_arg(2);
+    if(_zag_file_exists(dst)==1){return 3;}
+    let src:[]u8=_zag_read_file(path);
+    if(src.len<1||src.len>2048||!@strEq(v2_project_edition(path),"2026")){return 4;}
+    let u:CompilationUnit=parse_compilation_unit_dir(src,wz_dir(path));
+    if(u.decls.len!=1||u.modules.len!=1||u.imports.len!=0||u.resources.len!=0||
+       u.profile!=ModuleProfile.strict){_zag_eprintln("checked-scalar: front-end scope");return 20;}
+    if(zt_check_expressions(u.decls)!=0){_zag_eprintln("checked-scalar: typed expression rejected");return 21;}
+    let effects=analyze(u.decls);
+    if(report_violations(u.decls,effects,src,path)!=0){return 22;}
+    let auth:ZirAuthority=zir_prepare_production_with_origins(u.decls,effects,u.origins);
+    if(argc==4&&wz_mutate(&auth,_zag_arg(3))==0){return 5;}
+    let c:WzProof=WzProof{.defs=make[ZVal](24),.steps=make[WzStep](16),.origins=u.origins,
+        .source_len=src.len,.cursor=0,.fuel=35,.ret_slot=0-1};
+    let res:i32=wz_check(u,src,&c,auth);
+    if(res!=0){
+        _zag_eprintln(_zag_str_concat("checked-scalar: refusal ",_zag_i64_to_str(res as i64)));
+        return 30+res;
+    }
+    let bytes:ArrayList[u8]=wz_emit(&c);
+    if(bytes.len==0){return 6;}
+    return _zag_write_file(dst,bytes.data[0..bytes.len]);
+}
