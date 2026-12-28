@@ -1,0 +1,6 @@
+@align(32) struct Inner { x:i32 }
+struct Parent { before:i32, inner:Inner, after:i32 }
+fn main() i32 {
+  if (@sizeOf[Inner]() != 32 || @offsetOf[Parent]("inner") != 8 || @offsetOf[Parent]("after") != 40 || @sizeOf[Parent]() != 48) { return 1; }
+  return 0;
+}

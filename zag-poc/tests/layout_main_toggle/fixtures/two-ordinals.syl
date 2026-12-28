@@ -1,0 +1,10 @@
+struct A { x:[]u8, y:i32 }
+struct B { x:i32, y:i32 }
+fn main() i32 {
+    let sa:i32=@sizeOf[A]();
+    let sb:i32=@sizeOf[B]();
+    if(sa!=24||sb!=16||@offsetOf[A]("y")!=16||@offsetOf[B]("y")!=8||@offsetOf[A]("y")!=16){return 1;}
+    let a:A=A{.x="ok",.y=30};
+    let b:B=B{.x=5,.y=7};
+    return a.y+b.x+b.y;
+}

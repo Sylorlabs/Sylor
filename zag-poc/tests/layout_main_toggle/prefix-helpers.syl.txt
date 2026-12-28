@@ -1,0 +1,60 @@
+// Speculative compile-local ordinary prefix DAG. Values grow; indices do not.
+struct CgLayoutPrefixRow { start:i32, ready:i32, busy:i32 }
+struct CgLayoutPrefix { rows:ArrayList[CgLayoutPrefixRow], values:ArrayList[i32], epoch:i64, active:i32 }
+fn cg_lp_release(p:*CgLayoutPrefix) void {
+    if(p==null as *CgLayoutPrefix){return;}
+    if(p.*.rows.cap>0){free[CgLayoutPrefixRow](&p.*.rows);}
+    if(p.*.values.cap>0){free[i32](&p.*.values);}
+}
+fn cg_lp_uncertain(cg:*Cg) void {
+    let p:*CgLayoutPrefix=cg.*.layout_prefix;
+    if(p!=null as *CgLayoutPrefix){if(p.*.active>0){p.*.epoch=p.*.epoch+1;}}
+}
+fn cg_lp_known_scalar(ty:[]u8) i32 {
+    if(cg_is_word_int_elem(ty)==1||cg_is_float_elem(ty)==1){return 1;}
+    if(@strEq(ty,"i8")||@strEq(ty,"u8")||@strEq(ty,"isize")||@strEq(ty,"usize")){return 1;}
+    return 0;
+}
+fn cg_lp_prefix(cg:*Cg,ord:i32,sd:StructDecl,need:i32) i32 {
+    if(need==0){return 0;}
+    let p:*CgLayoutPrefix=cg.*.layout_prefix;
+    if(p.*.rows.len==0){
+        p.*.rows=make[CgLayoutPrefixRow](cg.*.decls.len);
+        p.*.values=make[i32](16);
+        let x:i32=0;
+        while(x<cg.*.decls.len){push[CgLayoutPrefixRow](&p.*.rows,CgLayoutPrefixRow{.start=0-1,.ready=0,.busy=0});x=x+1;}
+    }
+    let start:i32=p.*.rows.data[ord].start;
+    let ready:i32=p.*.rows.data[ord].ready;
+    if(start>=0&&need<=ready){return p.*.values.data[start+need];}
+    if(p.*.rows.data[ord].busy!=0){
+        cg_lp_uncertain(cg);
+        cg_err(cg,"native: cycle in ordinary by-value layout prefix");
+        return 0;
+    }
+    if(start<0){
+        start=p.*.values.len;
+        let k:i32=0;
+        while(k<=sd.fields.len){push[i32](&p.*.values,0);k=k+1;}
+        p.*.rows.data[ord].start=start;
+    }
+    let old_epoch:i64=p.*.epoch;
+    p.*.rows.data[ord].busy=1;
+    p.*.active=p.*.active+1;
+    let i:i32=ready;
+    let off:i32=p.*.values.data[start+ready];
+    while(i<need){
+        let raw:i32=cg_type_size(cg,sd.fields.data[i].pty);
+        let width:i32=cg_round8(raw);
+        let next:i32=off+width;
+        if(raw<0||width<0||next<off){cg_lp_uncertain(cg);}
+        off=next;
+        i=i+1;
+        // Re-read backing base: child recursion may have grown it.
+        p.*.values.data[start+i]=off;
+    }
+    p.*.active=p.*.active-1;
+    p.*.rows.data[ord].busy=0;
+    if(p.*.epoch==old_epoch){p.*.rows.data[ord].ready=need;}
+    return off;
+}

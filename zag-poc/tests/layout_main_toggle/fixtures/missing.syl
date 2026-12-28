@@ -1,0 +1,1 @@
+struct Descriptor { value:u32 } fn main() i32 { return @offsetOf[Descriptor]("missing"); }
