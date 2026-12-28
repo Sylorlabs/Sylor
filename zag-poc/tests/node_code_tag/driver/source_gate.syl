@@ -1,0 +1,47 @@
+// Parser records reference original declaration pointers and import identity.
+fn nt_owned_origin(u:CompilationUnit,n:*Node,path:[]u8)i32{
+    let i:i32=0;
+    let count:i32=0;
+    while(i<u.origins.len){
+        let o:*NodeOrigin=&u.origins.data[i];
+        if(o.*.node==n){
+            if(!@strEq(o.*.module,path)||o.*.line<=0){return 0;}
+            count=count+1;
+        }
+        i=i+1;
+    }
+    return (count==1) as i32;
+}
+fn nt_attest(u:CompilationUnit,path:[]u8,c:*NtTrial)void{
+    let a:[]u8=nt_exact_sources(u,path);
+    if(a.len==0){return;}
+    c.*.source_ok=1;
+    c.*.ast_path=a;
+    let i:i32=0;
+    while(i<u.decls.len){
+        let n:*Node=u.decls.data[i];
+        switch(n.*){
+            .fn_decl=>|f|{
+                if(@strEq(f.name,"node_code")){
+                    if(c.*.owner!=null as *Node){return;}
+                    let site:*Node=nt_site(f,a);
+                    if(site==null as *Node||nt_owned_origin(u,n,a)==0){return;}
+                    c.*.owner=n;
+                    c.*.site=site;
+                }
+            }
+            .union_=>|v|{
+                if(@strEq(v.name,"Node")){
+                    if(c.*.union_node!=null as *Node||nt_exact_union(v)==0||
+                       nt_owned_origin(u,n,a)==0){return;}
+                    c.*.union_node=n;
+                }
+            }
+            .struct_=>|v|{if(@strEq(v.name,"Node")){return;}}
+            .enum_=>|v|{if(@strEq(v.name,"Node")){return;}}
+            else=>{}
+        }
+        i=i+1;
+    }
+    if(c.*.site!=null as *Node&&c.*.union_node!=null as *Node){c.*.identity_ok=1;}
+}

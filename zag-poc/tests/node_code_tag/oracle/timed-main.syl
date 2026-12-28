@@ -1,0 +1,27 @@
+@import("parse.syl")
+
+fn oracle_dir(path:[]u8)[]u8 {
+    let i:i32=path.len;while(i>0){i=i-1;if(path[i]==47){return path[0..i];}}
+    return ".";
+}
+fn oracle_num(n:i64)void {
+    let s:[]u8=_zag_i64_to_str(n); _zag_print("|"); _zag_print(s); _zag_str_free(s);
+}
+fn main()i32 {
+    if(_zag_argc()!=2){return 1;}
+    let path:[]u8=_zag_arg(1);let src:[]u8=_zag_read_file(path);
+    if(src.len<=0){return 2;}
+    let u:CompilationUnit=parse_compilation_unit_dir(src,oracle_dir(path));
+    _zag_print("UNIT");oracle_num(u.decls.len as i64);oracle_num(u.modules.len as i64);
+    oracle_num(u.imports.len as i64);oracle_num(u.resources.len as i64);
+    oracle_num(u.origins.len as i64);
+    // Constant-size checksum witness sampled from actual stored IDs; complete
+    // ordered traces are verified separately and never emitted in timed runs.
+    if(u.origins.len>0){
+        oracle_num(u.origins.data[0].stable_id);
+        oracle_num(u.origins.data[u.origins.len/2].stable_id);
+        oracle_num(u.origins.data[u.origins.len-1].stable_id);
+    }else{oracle_num(0);oracle_num(0);oracle_num(0);}
+    _zag_println("");
+    return 0;
+}

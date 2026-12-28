@@ -1,0 +1,116 @@
+tag ELF SHA=2c0246fff2192b0058a95ca4ce2541d79a74da332efbbc92d9cb720024529c4d, node_code=[0x400103,0x400820), 28 call sites
+before first tag compare: 29 qword loads (0x400131..0x4002b5), 28 payload qword stores, one tag retained in register
+
+verified/tags.base.elf:     file format binary
+
+
+Disassembly of section .data:
+
+0000000000400103 <.data+0x103>:
+  400103:	55                   	push   %rbp
+  400104:	48 89 e5             	mov    %rsp,%rbp
+  400107:	48 81 ec d8 01 00 00 	sub    $0x1d8,%rsp
+  40010e:	53                   	push   %rbx
+  40010f:	41 55                	push   %r13
+  400111:	41 56                	push   %r14
+  400113:	48 c7 c0 00 00 00 00 	mov    $0x0,%rax
+  40011a:	48 89 85 f8 ff ff ff 	mov    %rax,-0x8(%rbp)
+  400121:	48 89 bd f0 ff ff ff 	mov    %rdi,-0x10(%rbp)
+  400128:	48 89 f8             	mov    %rdi,%rax
+  40012b:	48 89 c7             	mov    %rax,%rdi
+  40012e:	48 89 c6             	mov    %rax,%rsi
+  400131:	48 8b 86 00 00 00 00 	mov    0x0(%rsi),%rax
+  400138:	48 89 c3             	mov    %rax,%rbx
+  40013b:	48 8b 86 08 00 00 00 	mov    0x8(%rsi),%rax
+  400142:	48 89 85 10 ff ff ff 	mov    %rax,-0xf0(%rbp)
+  400149:	48 8b 86 10 00 00 00 	mov    0x10(%rsi),%rax
+  400150:	48 89 85 18 ff ff ff 	mov    %rax,-0xe8(%rbp)
+  400157:	48 8b 86 18 00 00 00 	mov    0x18(%rsi),%rax
+  40015e:	48 89 85 20 ff ff ff 	mov    %rax,-0xe0(%rbp)
+  400165:	48 8b 86 20 00 00 00 	mov    0x20(%rsi),%rax
+  40016c:	48 89 85 28 ff ff ff 	mov    %rax,-0xd8(%rbp)
+  400173:	48 8b 86 28 00 00 00 	mov    0x28(%rsi),%rax
+  40017a:	48 89 85 30 ff ff ff 	mov    %rax,-0xd0(%rbp)
+  400181:	48 8b 86 30 00 00 00 	mov    0x30(%rsi),%rax
+  400188:	48 89 85 38 ff ff ff 	mov    %rax,-0xc8(%rbp)
+  40018f:	48 8b 86 38 00 00 00 	mov    0x38(%rsi),%rax
+  400196:	48 89 85 40 ff ff ff 	mov    %rax,-0xc0(%rbp)
+  40019d:	48 8b 86 40 00 00 00 	mov    0x40(%rsi),%rax
+  4001a4:	48 89 85 48 ff ff ff 	mov    %rax,-0xb8(%rbp)
+  4001ab:	48 8b 86 48 00 00 00 	mov    0x48(%rsi),%rax
+  4001b2:	48 89 85 50 ff ff ff 	mov    %rax,-0xb0(%rbp)
+  4001b9:	48 8b 86 50 00 00 00 	mov    0x50(%rsi),%rax
+  4001c0:	48 89 85 58 ff ff ff 	mov    %rax,-0xa8(%rbp)
+  4001c7:	48 8b 86 58 00 00 00 	mov    0x58(%rsi),%rax
+  4001ce:	48 89 85 60 ff ff ff 	mov    %rax,-0xa0(%rbp)
+  4001d5:	48 8b 86 60 00 00 00 	mov    0x60(%rsi),%rax
+  4001dc:	48 89 85 68 ff ff ff 	mov    %rax,-0x98(%rbp)
+  4001e3:	48 8b 86 68 00 00 00 	mov    0x68(%rsi),%rax
+  4001ea:	48 89 85 70 ff ff ff 	mov    %rax,-0x90(%rbp)
+  4001f1:	48 8b 86 70 00 00 00 	mov    0x70(%rsi),%rax
+  4001f8:	48 89 85 78 ff ff ff 	mov    %rax,-0x88(%rbp)
+  4001ff:	48 8b 86 78 00 00 00 	mov    0x78(%rsi),%rax
+  400206:	48 89 85 80 ff ff ff 	mov    %rax,-0x80(%rbp)
+  40020d:	48 8b 86 80 00 00 00 	mov    0x80(%rsi),%rax
+  400214:	48 89 85 88 ff ff ff 	mov    %rax,-0x78(%rbp)
+  40021b:	48 8b 86 88 00 00 00 	mov    0x88(%rsi),%rax
+  400222:	48 89 85 90 ff ff ff 	mov    %rax,-0x70(%rbp)
+  400229:	48 8b 86 90 00 00 00 	mov    0x90(%rsi),%rax
+  400230:	48 89 85 98 ff ff ff 	mov    %rax,-0x68(%rbp)
+  400237:	48 8b 86 98 00 00 00 	mov    0x98(%rsi),%rax
+  40023e:	48 89 85 a0 ff ff ff 	mov    %rax,-0x60(%rbp)
+  400245:	48 8b 86 a0 00 00 00 	mov    0xa0(%rsi),%rax
+  40024c:	48 89 85 a8 ff ff ff 	mov    %rax,-0x58(%rbp)
+  400253:	48 8b 86 a8 00 00 00 	mov    0xa8(%rsi),%rax
+  40025a:	48 89 85 b0 ff ff ff 	mov    %rax,-0x50(%rbp)
+  400261:	48 8b 86 b0 00 00 00 	mov    0xb0(%rsi),%rax
+  400268:	48 89 85 b8 ff ff ff 	mov    %rax,-0x48(%rbp)
+  40026f:	48 8b 86 b8 00 00 00 	mov    0xb8(%rsi),%rax
+  400276:	48 89 85 c0 ff ff ff 	mov    %rax,-0x40(%rbp)
+  40027d:	48 8b 86 c0 00 00 00 	mov    0xc0(%rsi),%rax
+  400284:	48 89 85 c8 ff ff ff 	mov    %rax,-0x38(%rbp)
+  40028b:	48 8b 86 c8 00 00 00 	mov    0xc8(%rsi),%rax
+  400292:	48 89 85 d0 ff ff ff 	mov    %rax,-0x30(%rbp)
+  400299:	48 8b 86 d0 00 00 00 	mov    0xd0(%rsi),%rax
+  4002a0:	48 89 85 d8 ff ff ff 	mov    %rax,-0x28(%rbp)
+  4002a7:	48 8b 86 d8 00 00 00 	mov    0xd8(%rsi),%rax
+  4002ae:	48 89 85 e0 ff ff ff 	mov    %rax,-0x20(%rbp)
+  4002b5:	48 8b 86 e0 00 00 00 	mov    0xe0(%rsi),%rax
+  4002bc:	48 89 85 e8 ff ff ff 	mov    %rax,-0x18(%rbp)
+  4002c3:	48 89 d8             	mov    %rbx,%rax
+  4002c6:	48 81 f8 00 00 00 00 	cmp    $0x0,%rax
+
+volume ELF SHA=692e481ec8d7c488fc13f24b96a989f6329270e1a1bb737b74c085fd34d92089, identical node_code at [0x400103,0x400820)
+tag ELF SHA=a0ec677b2f303889522b72a62d3ed05ba24d444fabbef4ce732f54917bb447c0, node_code=[0x400103,0x400590), 28 call sites
+before first tag compare: 1 qword loads (0x400129..0x400129), 0 payload qword stores, one tag retained in register
+
+verified/tags.tag.elf:     file format binary
+
+
+Disassembly of section .data:
+
+0000000000400103 <.data+0x103>:
+  400103:	55                   	push   %rbp
+  400104:	48 89 e5             	mov    %rsp,%rbp
+  400107:	48 81 ec d8 01 00 00 	sub    $0x1d8,%rsp
+  40010e:	53                   	push   %rbx
+  40010f:	41 55                	push   %r13
+  400111:	41 56                	push   %r14
+  400113:	48 c7 c0 00 00 00 00 	mov    $0x0,%rax
+  40011a:	48 89 c3             	mov    %rax,%rbx
+  40011d:	49 89 fd             	mov    %rdi,%r13
+  400120:	4c 89 e8             	mov    %r13,%rax
+  400123:	48 89 c7             	mov    %rax,%rdi
+  400126:	48 89 c6             	mov    %rax,%rsi
+  400129:	48 8b 86 00 00 00 00 	mov    0x0(%rsi),%rax
+  400130:	49 89 c6             	mov    %rax,%r14
+  400133:	4c 89 f0             	mov    %r14,%rax
+  400136:	48 81 f8 00 00 00 00 	cmp    $0x0,%rax
+
+volume ELF SHA=db2e5f055afb1611d29fe10d90d3a6e53f0850bc823464a31ca5bd89aed0b82c, identical node_code at [0x400103,0x400590)
+tag ELF SHA=2c0246fff2192b0058a95ca4ce2541d79a74da332efbbc92d9cb720024529c4d, node_code=[0x400103,0x400820), 28 call sites
+before first tag compare: 29 qword loads (0x400131..0x4002b5), 28 payload qword stores, one tag retained in register
+volume ELF SHA=6fc2ca0300d61196bb97ca6d2995062fcdd4f2b1f082eee6e918a79359937aa3, identical node_code at [0x400103,0x400820)
+tag ELF SHA=a0ec677b2f303889522b72a62d3ed05ba24d444fabbef4ce732f54917bb447c0, node_code=[0x400103,0x400590), 28 call sites
+before first tag compare: 1 qword loads (0x400129..0x400129), 0 payload qword stores, one tag retained in register
+volume ELF SHA=d4f56f196c6e02e396d8a82cb60d384234884561e1f51487105bb11875855c72, identical node_code at [0x400103,0x400590)

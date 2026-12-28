@@ -1,0 +1,47 @@
+@import("parse.syl")
+
+fn oracle_dir(path:[]u8)[]u8 {
+    let i:i32=path.len;while(i>0){i=i-1;if(path[i]==47){return path[0..i];}}
+    return ".";
+}
+fn oracle_text(s:[]u8)void{_zag_print("|");_zag_print(s);}
+fn oracle_num(n:i64)void {
+    let s:[]u8=_zag_i64_to_str(n); oracle_text(s); _zag_str_free(s);
+}
+fn main()i32 {
+    if(_zag_argc()!=2){return 1;}
+    let path:[]u8=_zag_arg(1);let src:[]u8=_zag_read_file(path);
+    if(src.len<=0){return 2;}
+    let u:CompilationUnit=parse_compilation_unit_dir(src,oracle_dir(path));
+    _zag_print("UNIT"); oracle_num(u.decls.len as i64);oracle_num(u.modules.len as i64);
+    oracle_num(u.imports.len as i64);oracle_num(u.resources.len as i64);
+    oracle_num(u.origins.len as i64);_zag_println("");
+    let k:i32=0;
+    while(k<u.modules.len){
+        let m:*ResolvedModule=&u.modules.data[k];
+        _zag_print("M"); oracle_text(m.*.path);oracle_num(m.*.source.len as i64);_zag_println("");
+        k=k+1;
+    }
+    k=0;
+    while(k<u.imports.len){
+        let m:*ResolvedImport=&u.imports.data[k];
+        _zag_print("I");oracle_text(m.*.importer);oracle_text(m.*.imported);
+        oracle_text(m.*.specifier);_zag_println("");k=k+1;
+    }
+    k=0;
+    while(k<u.resources.len){
+        let m:*ResolvedResource=&u.resources.data[k];
+        _zag_print("R");oracle_text(m.*.path);oracle_num(m.*.data.len as i64);_zag_println("");k=k+1;
+    }
+    k=0;
+    while(k<u.origins.len){
+        let o:*NodeOrigin=&u.origins.data[k];
+        _zag_print("O");oracle_num(k as i64);oracle_text(o.*.module);
+        oracle_num(o.*.line as i64);oracle_num(o.*.col as i64);
+        oracle_num(o.*.byte_start as i64);oracle_num(o.*.byte_end as i64);
+        oracle_num(o.*.stable_id);oracle_num(o.*.exact as i64);
+        oracle_num(oracle_node_ordinal(o.*.node) as i64);_zag_println("");
+        k=k+1;
+    }
+    return 0;
+}

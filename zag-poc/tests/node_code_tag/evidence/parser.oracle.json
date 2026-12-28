@@ -1,0 +1,148 @@
+{
+  "trace_sha256": "e8e1d67b74044fdb1eba9e64bd38ffd8fc8f50933ee97965a9d8819c11ceb112",
+  "counts": [
+    443,
+    14,
+    17,
+    0,
+    37143
+  ],
+  "direct": 37143,
+  "clones": 0,
+  "rewritten_kind": 0,
+  "rewritten_root_spans": [],
+  "exact_coordinates": 37143,
+  "kinds": {
+    "assign": 966,
+    "bin": 3469,
+    "break_": 14,
+    "call": 3750,
+    "cast_": 69,
+    "continue_": 14,
+    "enum_": 3,
+    "estmt": 1085,
+    "fld": 3577,
+    "fn_decl": 373,
+    "id": 13886,
+    "idx": 453,
+    "if_": 1298,
+    "ilit": 3382,
+    "let_": 1367,
+    "ret": 780,
+    "slice_": 161,
+    "slit": 1316,
+    "slit_": 182,
+    "struct_": 66,
+    "switch_": 62,
+    "un": 555,
+    "union_": 1,
+    "while_": 314
+  },
+  "module_prefix_byte_steps": 3587303,
+  "once_per_distinct_marked_module_prefix_bytes": 1272,
+  "timed_stdout": "UNIT|443|14|17|0|37143|7900089956641253459|9068132340057786568|1516139824520483574\n",
+  "module_inputs_sha256": {
+    "<PIN>/selfhost/parse_test.syl": "c0c52e19b7b5ce6104e861d558ae6a25010bb70a31ea2657f1c62c8c1114d95b",
+    "<PIN>/selfhost/parse.syl": "25d2dab0bdeb18129939468292d6f3b70b93aaf0327355be79f461e1630afdf8",
+    "<PIN>/selfhost/ast.syl": "9038416f9aa743192404056ccfddb9077f7030bd6a79e709be80c018657be4a7",
+    "<PIN>/std/list.syl": "002fb4dbf7bf302668ded758adac25c88dfca98b24b61f059e5a3cd9bf470608",
+    "<PIN>/std/rt.syl": "c177d853c704b820b2301354425d64477f2d2b004eece1bee99c79ffd8bb90ec",
+    "<PIN>/selfhost/lex.syl": "526fb7c31186be0a1d967890fe59c9084708076192e33d7e16d15a189b486cd1",
+    "<PIN>/selfhost/diag.syl": "1f6133c6f39fd8180e6307ceb7b844eafd95258821955b99897b484064863c51",
+    "<PIN>/selfhost/script_syntax.syl": "ff7b59e1adc18ec2443c5c6e18590641a74282e2530244590362503aa0fa3198",
+    "<PIN>/selfhost/script_inference.syl": "2fa54461f36be003833371c9a1c651b8a76d7fc48e5d3c6ea9ee554af020cbf6",
+    "<PIN>/selfhost/script_interpolation_parse.syl": "73b6a4952580e8a2c436cf3fbe4ad53ecbb12dd21d846d77da9d288fa05fae99",
+    "<PIN>/selfhost/script_map_parse.syl": "a2463f8ea3dbf15ebabc69b3dcf2a51b27f2ecf93cdbb36467dddbb0ffadb57f",
+    "<PIN>/selfhost/script_json_parse.syl": "bff2c009cfde0444c45424dbf1bfef77020c8d727cc1427158e7be7dd43a19ee",
+    "<PIN>/selfhost/package_resolve.syl": "6fbae70787f3f4d01121e006bb242e5cf1e4c8fe4dd29fc4cb8eca62386dea0a",
+    "<PIN>/selfhost/vsa_type.syl": "ff7dfa2028a9327dc7e7b3adaf455ff6cda2333eeadc601a1c4de6322110d1ed"
+  },
+  "resource_inputs_sha256": {},
+  "imports": [
+    [
+      "<root>",
+      "<PIN>/selfhost/parse.syl",
+      "parse.syl"
+    ],
+    [
+      "<PIN>/selfhost/parse.syl",
+      "<PIN>/selfhost/ast.syl",
+      "ast.syl"
+    ],
+    [
+      "<PIN>/selfhost/ast.syl",
+      "<PIN>/std/list.syl",
+      "../std/list.syl"
+    ],
+    [
+      "<PIN>/std/list.syl",
+      "<PIN>/std/rt.syl",
+      "rt.syl"
+    ],
+    [
+      "<PIN>/selfhost/parse.syl",
+      "<PIN>/selfhost/lex.syl",
+      "lex.syl"
+    ],
+    [
+      "<PIN>/selfhost/lex.syl",
+      "<PIN>/std/list.syl",
+      "../std/list.syl"
+    ],
+    [
+      "<PIN>/selfhost/parse.syl",
+      "<PIN>/selfhost/diag.syl",
+      "diag.syl"
+    ],
+    [
+      "<PIN>/selfhost/parse.syl",
+      "<PIN>/selfhost/script_syntax.syl",
+      "script_syntax.syl"
+    ],
+    [
+      "<PIN>/selfhost/script_syntax.syl",
+      "<PIN>/std/list.syl",
+      "../std/list.syl"
+    ],
+    [
+      "<PIN>/selfhost/script_syntax.syl",
+      "<PIN>/selfhost/lex.syl",
+      "lex.syl"
+    ],
+    [
+      "<PIN>/selfhost/script_syntax.syl",
+      "<PIN>/selfhost/script_inference.syl",
+      "script_inference.syl"
+    ],
+    [
+      "<PIN>/selfhost/parse.syl",
+      "<PIN>/selfhost/script_interpolation_parse.syl",
+      "script_interpolation_parse.syl"
+    ],
+    [
+      "<PIN>/selfhost/parse.syl",
+      "<PIN>/selfhost/script_map_parse.syl",
+      "script_map_parse.syl"
+    ],
+    [
+      "<PIN>/selfhost/parse.syl",
+      "<PIN>/selfhost/script_json_parse.syl",
+      "script_json_parse.syl"
+    ],
+    [
+      "<PIN>/selfhost/parse.syl",
+      "<PIN>/selfhost/package_resolve.syl",
+      "package_resolve.syl"
+    ],
+    [
+      "<PIN>/selfhost/package_resolve.syl",
+      "<PIN>/std/list.syl",
+      "../std/list.syl"
+    ],
+    [
+      "<PIN>/selfhost/parse.syl",
+      "<PIN>/selfhost/vsa_type.syl",
+      "vsa_type.syl"
+    ]
+  ]
+}

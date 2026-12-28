@@ -1,0 +1,22 @@
+{
+  "executables": {
+    "base/trace": "<SCRATCH>/sylor-node-tag/verified/trace.base.elf",
+    "base/timed": "<SCRATCH>/sylor-node-tag/verified/timed.base.elf",
+    "tag/trace": "<SCRATCH>/sylor-node-tag/verified/trace.tag.elf",
+    "tag/timed": "<SCRATCH>/sylor-node-tag/verified/timed.tag.elf"
+  },
+  "sha256": {
+    "base/trace": "6fc2ca0300d61196bb97ca6d2995062fcdd4f2b1f082eee6e918a79359937aa3",
+    "base/timed": "692e481ec8d7c488fc13f24b96a989f6329270e1a1bb737b74c085fd34d92089",
+    "tag/trace": "d4f56f196c6e02e396d8a82cb60d384234884561e1f51487105bb11875855c72",
+    "tag/timed": "db2e5f055afb1611d29fe10d90d3a6e53f0850bc823464a31ca5bd89aed0b82c"
+  },
+  "affinity": [
+    7
+  ],
+  "seed": 1729,
+  "pairs": 20,
+  "tiny_batch": 24,
+  "aa_control": false,
+  "scope": "fresh child startup + actual parser reading main/imports + constant-size summary only"
+}

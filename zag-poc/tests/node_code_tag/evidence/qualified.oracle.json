@@ -1,0 +1,58 @@
+{
+  "trace_sha256": "8528a3df2ed8102985006799e81c54bbaa49b7464d031aecf6e7bbabbdfad7c5",
+  "counts": [
+    5,
+    2,
+    2,
+    0,
+    37
+  ],
+  "direct": 33,
+  "clones": 4,
+  "rewritten_kind": 2,
+  "rewritten_root_spans": [
+    [
+      "fld",
+      "id",
+      "left.n"
+    ],
+    [
+      "fld",
+      "id",
+      "right.n"
+    ]
+  ],
+  "exact_coordinates": 37,
+  "kinds": {
+    "bin": 4,
+    "call": 2,
+    "fld": 2,
+    "fn_decl": 3,
+    "id": 6,
+    "if_": 1,
+    "ilit": 7,
+    "let_": 2,
+    "ret": 4,
+    "struct_": 2
+  },
+  "module_prefix_byte_steps": 1326,
+  "once_per_distinct_marked_module_prefix_bytes": 106,
+  "timed_stdout": "UNIT|5|2|2|0|37|5157226348342748891|5386543766377079156|8791668573712666103\n",
+  "module_inputs_sha256": {
+    "<FIXTURES>/qualified-root.syl": "e3c1cf70fb2b510a858f0a586d3b6d3d9b6de0a02e0223fdaf96c50dab771fcc",
+    "<FIXTURES>/qualified-leaf.syl": "6c96674d00118538aea0ce07819b0f8a9fae839770687b09b0a491c9886292b6"
+  },
+  "resource_inputs_sha256": {},
+  "imports": [
+    [
+      "<root>",
+      "<FIXTURES>/qualified-leaf.syl",
+      "qualified-leaf.syl"
+    ],
+    [
+      "<root>",
+      "<FIXTURES>/qualified-leaf.syl",
+      "qualified-leaf.syl"
+    ]
+  ]
+}

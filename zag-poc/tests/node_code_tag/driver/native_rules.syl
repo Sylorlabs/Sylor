@@ -1,0 +1,89 @@
+struct NtTrial {
+    owner:*Node, union_node:*Node, site:*Node, ast_path:[]u8,
+    source_ok:i32, identity_ok:i32, final_ok:i32, emitted:i32
+}
+
+fn nt_lit(n:*Node,expected:[]u8)i32{
+    switch(n.*){
+        .ilit=>|x|{return @strEq(x.text,expected) as i32;}
+        else=>{}
+    }
+    return 0;
+}
+fn nt_arm(arm:SwitchArm,tag:[]u8,value:[]u8)i32{
+    if(arm.tags.len!=1||!@strEq(arm.tags.data[0],tag)||arm.has_cap!=1||
+       !@strEq(arm.cap,"_x")||arm.body.len!=1){return 0;}
+    let n:*Node=arm.body.data[0];
+    if(n==null as *Node){return 0;}
+    switch(n.*){.estmt=>|x|{return nt_lit(x.expr,value);}else=>{}}
+    return nt_lit(n,value);
+}
+fn nt_subject(n:*Node)i32{
+    switch(n.*){
+        .fld=>|x|{
+            if(!@strEq(x.fname,"*")){return 0;}
+            switch(x.base.*){.id=>|id|{return @strEq(id.name,"n") as i32;}else=>{}}
+        }
+        else=>{}
+    }
+    return 0;
+}
+// Generator supplies nt_exact_arms(sw) and nt_exact_union(u) fixed from pin.
+fn nt_site(f:FnDecl,ast_path:[]u8)*Node{
+    if(!@strEq(f.name,"node_code")||!@strEq(f.origin,ast_path)||!@strEq(f.ret,"i32")||
+       f.is_extern!=0||f.is_pub!=0||f.tparams.len!=0||f.annots.len!=0||f.caps!=0||
+       f.cap_names.len!=0||f.ret_eff.len!=0||f.line!=172||f.params.len!=1||f.body.len!=1){
+        return null as *Node;
+    }
+    let p:*Param=&f.params.data[0];
+    if(!@strEq(p.*.name,"n")||!@strEq(p.*.pty,"*Node")||p.*.eff.len!=0||
+       p.*.contract.len!=0||p.*.calign!=0){return null as *Node;}
+    switch(f.body.data[0].*){
+        .ret=>|r|{
+            if(r.has_expr!=1){return null as *Node;}
+            switch(r.expr.*){
+                .switch_=>|sw|{
+                    if(nt_subject(sw.subject)==1&&nt_exact_arms(sw)==1){return r.expr;}
+                }
+                else=>{}
+            }
+        }
+        else=>{}
+    }
+    return null as *Node;
+}
+// Resolve the final native declaration, not merely the parsed name/ordinal.
+fn nt_final(cg:*Cg,d:*Node)i32{
+    let c:*NtTrial=cg.*.nt;
+    if(c==null as *NtTrial||c.*.identity_ok!=1||d!=c.*.owner||
+       cg.*.safety_checked!=0||cg.*.sanitize_memory!=0||cg.*.dynamic_mode!=0||
+       cg.*.object_mode!=0||cg.*.v2_edition!=0){return 0;}
+    let uf:i32=0;
+    let ff:i32=0;
+    let i:i32=0;
+    while(i<cg.*.decls.len){
+        let q:*Node=cg.*.decls.data[i];
+        switch(q.*){
+            .union_=>|u|{
+                if(@strEq(u.name,"Node")){
+                    if(q!=c.*.union_node||nt_exact_union(u)==0){return 0;}
+                    uf=uf+1;
+                }
+            }
+            .struct_=>|x|{if(@strEq(x.name,"Node")){return 0;}}
+            .enum_=>|x|{if(@strEq(x.name,"Node")){return 0;}}
+            .fn_decl=>|f|{
+                if(@strEq(f.name,"node_code")){
+                    if(q!=c.*.owner||nt_site(f,c.*.ast_path)!=c.*.site){return 0;}
+                    ff=ff+1;
+                }
+            }
+            else=>{}
+        }
+        i=i+1;
+    }
+    if(uf!=1||ff!=1||cg_switch_subject_words(cg,2,"Node")!=29||
+       cg_elem_stride(cg,"Node")!=232||cg_type_alignment(cg,"Node")!=8){return 0;}
+    c.*.final_ok=1;
+    return 1;
+}

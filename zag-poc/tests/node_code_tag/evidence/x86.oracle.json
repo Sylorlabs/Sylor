@@ -1,0 +1,80 @@
+{
+  "trace_sha256": "11f147bb8a378e70fef88e85b6d8bb8ca0f36283124185b465520216d6bd4ca2",
+  "counts": [
+    585,
+    6,
+    6,
+    0,
+    12083
+  ],
+  "direct": 12083,
+  "clones": 0,
+  "rewritten_kind": 0,
+  "rewritten_root_spans": [],
+  "exact_coordinates": 12083,
+  "kinds": {
+    "assign": 45,
+    "bin": 935,
+    "call": 1483,
+    "cast_": 91,
+    "estmt": 447,
+    "fld": 286,
+    "fn_decl": 581,
+    "id": 4066,
+    "idx": 11,
+    "if_": 450,
+    "ilit": 2477,
+    "let_": 98,
+    "ret": 918,
+    "slice_": 9,
+    "slit": 103,
+    "slit_": 5,
+    "struct_": 4,
+    "un": 65,
+    "while_": 9
+  },
+  "module_prefix_byte_steps": 1135096,
+  "once_per_distinct_marked_module_prefix_bytes": 477,
+  "timed_stdout": "UNIT|585|6|6|0|12083|7900089956641253459|5862598102731239374|7001471197458938498\n",
+  "module_inputs_sha256": {
+    "<PIN>/selfhost/native/x86_test.syl": "877210b8ae5224219213a958620c98283957d4b59b73d872cd4292ebd1e77c43",
+    "<PIN>/selfhost/native/x86.syl": "0e886e6bd43232f6379c980e3d6cd6c9efe9b212ff805adb09129d5e9e93add7",
+    "<PIN>/selfhost/native/isa.syl": "8a29fea7539d0266343c0126b280c5c170f2d20c0ea1cab21f85f65e964610b7",
+    "<PIN>/std/list.syl": "002fb4dbf7bf302668ded758adac25c88dfca98b24b61f059e5a3cd9bf470608",
+    "<PIN>/std/rt.syl": "c177d853c704b820b2301354425d64477f2d2b004eece1bee99c79ffd8bb90ec",
+    "<PIN>/selfhost/vector_contract.syl": "6b03765c5ac57dae047c72afad2624eed5e37574f91910311ee5cd67f45b7555"
+  },
+  "resource_inputs_sha256": {},
+  "imports": [
+    [
+      "<root>",
+      "<PIN>/selfhost/native/x86.syl",
+      "x86.syl"
+    ],
+    [
+      "<PIN>/selfhost/native/x86.syl",
+      "<PIN>/selfhost/native/isa.syl",
+      "isa.syl"
+    ],
+    [
+      "<PIN>/selfhost/native/isa.syl",
+      "<PIN>/std/list.syl",
+      "../../std/list.syl"
+    ],
+    [
+      "<PIN>/std/list.syl",
+      "<PIN>/std/rt.syl",
+      "rt.syl"
+    ],
+    [
+      "<PIN>/selfhost/native/isa.syl",
+      "<PIN>/selfhost/vector_contract.syl",
+      "../vector_contract.syl"
+    ],
+    [
+      "<PIN>/selfhost/native/x86.syl",
+      "<PIN>/selfhost/vector_contract.syl",
+      "../vector_contract.syl"
+    ]
+  ]
+}

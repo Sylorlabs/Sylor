@@ -1,0 +1,85 @@
+{
+  "trace_sha256": "07e94868a43038e5b6a450ba7f0305bea97ab3e78176423b650e3567e68e0bf1",
+  "counts": [
+    436,
+    6,
+    7,
+    0,
+    9481
+  ],
+  "direct": 9481,
+  "clones": 0,
+  "rewritten_kind": 0,
+  "rewritten_root_spans": [],
+  "exact_coordinates": 9481,
+  "kinds": {
+    "assign": 64,
+    "bin": 1054,
+    "call": 1327,
+    "cast_": 34,
+    "estmt": 253,
+    "fld": 159,
+    "fn_decl": 432,
+    "id": 3094,
+    "idx": 11,
+    "if_": 397,
+    "ilit": 1449,
+    "let_": 159,
+    "ret": 673,
+    "slice_": 8,
+    "slit": 147,
+    "slit_": 3,
+    "struct_": 4,
+    "un": 188,
+    "while_": 25
+  },
+  "module_prefix_byte_steps": 809549,
+  "once_per_distinct_marked_module_prefix_bytes": 484,
+  "timed_stdout": "UNIT|436|6|7|0|9481|7900089956641253459|5057127952253470947|2582005317529476693\n",
+  "module_inputs_sha256": {
+    "<PIN>/selfhost/native/aoptimize_test.syl": "539b97f526494418c8582285631d3eff2d31312041eb8984797492ea35ca5ba7",
+    "<PIN>/selfhost/native/aisa.syl": "0896b1a6bbcf64d1d21cc4a3121bf2654626d36ed34be7ebf053cfdbf49fecc8",
+    "<PIN>/std/list.syl": "002fb4dbf7bf302668ded758adac25c88dfca98b24b61f059e5a3cd9bf470608",
+    "<PIN>/std/rt.syl": "c177d853c704b820b2301354425d64477f2d2b004eece1bee99c79ffd8bb90ec",
+    "<PIN>/selfhost/vector_contract.syl": "6b03765c5ac57dae047c72afad2624eed5e37574f91910311ee5cd67f45b7555",
+    "<PIN>/selfhost/native/aoptimize.syl": "1c23f1ac25284b3f4eacf3cc7e248dd4bbeec31c1142e094b1563c69485096a8"
+  },
+  "resource_inputs_sha256": {},
+  "imports": [
+    [
+      "<root>",
+      "<PIN>/selfhost/native/aisa.syl",
+      "aisa.syl"
+    ],
+    [
+      "<PIN>/selfhost/native/aisa.syl",
+      "<PIN>/std/list.syl",
+      "../../std/list.syl"
+    ],
+    [
+      "<PIN>/std/list.syl",
+      "<PIN>/std/rt.syl",
+      "rt.syl"
+    ],
+    [
+      "<PIN>/selfhost/native/aisa.syl",
+      "<PIN>/selfhost/vector_contract.syl",
+      "../vector_contract.syl"
+    ],
+    [
+      "<root>",
+      "<PIN>/selfhost/native/aoptimize.syl",
+      "aoptimize.syl"
+    ],
+    [
+      "<PIN>/selfhost/native/aoptimize.syl",
+      "<PIN>/std/list.syl",
+      "../../std/list.syl"
+    ],
+    [
+      "<PIN>/selfhost/native/aoptimize.syl",
+      "<PIN>/selfhost/native/aisa.syl",
+      "aisa.syl"
+    ]
+  ]
+}

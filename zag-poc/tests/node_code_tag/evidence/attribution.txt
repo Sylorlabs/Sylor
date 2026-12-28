@@ -1,0 +1,17 @@
+Read-only ELF comparison (no binary was rewritten). The tag helper's
+entry remains 0x400103; it is 656 bytes shorter. With that shift
+accounted for, timed executable suffixes of 785,869 B differ in only two
+bytes, the relative displacement of the call back to node_code (base
+call at 0x45eb3a, tag at 0x45e8aa). Trace suffixes of 790,289 B likewise
+differ in only two rel32 call bytes. Read-only data match byte-for-byte
+within each pair (27,411 B pristine; 27,431 B trace). The layout shift
+also moves the main call target, so this is not layout-matched timing.
+
+Order-stratified median tag/base wall ratios (base first/tag first) and
+wins per ten, from the captured process rows:
+parser .8168/.8974 (9, 10); encoder .8474/.8535 (10, 10);
+x86 .8284/.8872 (8, 10); optimizer .8024/.8583 (8, 8).
+The zero-call input's measured batch medians were 23.188/20.578 ms for
+24 fresh processes, or 0.966/0.857 ms each. This difference cannot be
+caused by doing less work inside node_code itself; keep whole-process
+timing separate from machine copy counts.
