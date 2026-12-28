@@ -1,0 +1,1150 @@
+{
+  "pinned_head": "b287e04fe118595f577f877fae29f70bb87a8133",
+  "seed_sha256": "498abcb5ab346f8cb246222a1ca63699d035a4277dedfba4782e1373137e58ef",
+  "focused_driver_sha256": "74213a1d1597d7a28ad6ec01fc1241fbaf51f753d4e0d22a99fb0cabfedc9435",
+  "cpu": 2,
+  "cases": {
+    "imported": {
+      "inputs": {
+        "main.syl": "e129dc63fcf0deca994c411d4202dd1ad284c63ba4915911ae0020e680588d43",
+        "leaf.syl": "11150eda3a126c6a30d4ce4c4ab6d929dcaaf52b12cab5cbb15aac0939c26109"
+      },
+      "routes": {
+        "stock": {
+          "exit": 0,
+          "stdout": "znc: [wasm] wrote WASM <results>/output/imported.stock.wasm\n",
+          "stderr": "",
+          "parse_events": {
+            "check": [],
+            "emit": []
+          },
+          "focused_status": [],
+          "watched_source": {
+            "main.syl": {
+              "opens": 2,
+              "read_windows": 2,
+              "access_events": 2
+            },
+            "leaf.syl": {
+              "opens": 2,
+              "read_windows": 2,
+              "access_events": 2
+            }
+          },
+          "wasm_sha256": "321f7139dbce78cc6ecaf5a1bd557c50f7426427ceeabfa5f293a7a87894a435",
+          "bytes": 118,
+          "v8": {
+            "value": 42,
+            "imports": [
+              {
+                "module": "env",
+                "name": "print_i32",
+                "kind": "function"
+              },
+              {
+                "module": "env",
+                "name": "print_u64",
+                "kind": "function"
+              },
+              {
+                "module": "env",
+                "name": "print_i64",
+                "kind": "function"
+              }
+            ],
+            "exports": [
+              {
+                "name": "main",
+                "kind": "function"
+              }
+            ],
+            "engine": "13.6.233.17-node.66",
+            "node": "v24.24.0"
+          }
+        },
+        "stock-no-analyze": {
+          "exit": 0,
+          "stdout": "znc: [wasm] wrote WASM <results>/output/imported.stock-no-analyze.wasm\n",
+          "stderr": "",
+          "parse_events": {
+            "check": [],
+            "emit": []
+          },
+          "focused_status": [],
+          "watched_source": {
+            "main.syl": {
+              "opens": 1,
+              "read_windows": 1,
+              "access_events": 1
+            },
+            "leaf.syl": {
+              "opens": 2,
+              "read_windows": 2,
+              "access_events": 2
+            }
+          },
+          "wasm_sha256": "321f7139dbce78cc6ecaf5a1bd557c50f7426427ceeabfa5f293a7a87894a435",
+          "bytes": 118,
+          "v8": {
+            "value": 42,
+            "imports": [
+              {
+                "module": "env",
+                "name": "print_i32",
+                "kind": "function"
+              },
+              {
+                "module": "env",
+                "name": "print_u64",
+                "kind": "function"
+              },
+              {
+                "module": "env",
+                "name": "print_i64",
+                "kind": "function"
+              }
+            ],
+            "exports": [
+              {
+                "name": "main",
+                "kind": "function"
+              }
+            ],
+            "engine": "13.6.233.17-node.66",
+            "node": "v24.24.0"
+          }
+        },
+        "base": {
+          "exit": 0,
+          "stdout": "",
+          "stderr": "WUB|check\nWUB|parse|<root>\nWUB|parse|<results>/input/imported/leaf.syl\nWUB|emit\nWUB|parse|<root>\nWUB|parse|<results>/input/imported/leaf.syl\nWUB|written\n",
+          "parse_events": {
+            "check": [
+              "<root>",
+              "<results>/input/imported/leaf.syl"
+            ],
+            "emit": [
+              "<root>",
+              "<results>/input/imported/leaf.syl"
+            ]
+          },
+          "focused_status": [
+            "check",
+            "emit",
+            "written"
+          ],
+          "watched_source": {
+            "main.syl": {
+              "opens": 1,
+              "read_windows": 1,
+              "access_events": 1
+            },
+            "leaf.syl": {
+              "opens": 2,
+              "read_windows": 2,
+              "access_events": 2
+            }
+          },
+          "wasm_sha256": "321f7139dbce78cc6ecaf5a1bd557c50f7426427ceeabfa5f293a7a87894a435",
+          "bytes": 118,
+          "v8": {
+            "value": 42,
+            "imports": [
+              {
+                "module": "env",
+                "name": "print_i32",
+                "kind": "function"
+              },
+              {
+                "module": "env",
+                "name": "print_u64",
+                "kind": "function"
+              },
+              {
+                "module": "env",
+                "name": "print_i64",
+                "kind": "function"
+              }
+            ],
+            "exports": [
+              {
+                "name": "main",
+                "kind": "function"
+              }
+            ],
+            "engine": "13.6.233.17-node.66",
+            "node": "v24.24.0"
+          }
+        },
+        "unit": {
+          "exit": 0,
+          "stdout": "",
+          "stderr": "WUB|check\nWUB|parse|<root>\nWUB|parse|<results>/input/imported/leaf.syl\nWUB|emit\nWUB|written\n",
+          "parse_events": {
+            "check": [
+              "<root>",
+              "<results>/input/imported/leaf.syl"
+            ],
+            "emit": []
+          },
+          "focused_status": [
+            "check",
+            "emit",
+            "written"
+          ],
+          "watched_source": {
+            "main.syl": {
+              "opens": 1,
+              "read_windows": 1,
+              "access_events": 1
+            },
+            "leaf.syl": {
+              "opens": 1,
+              "read_windows": 1,
+              "access_events": 1
+            }
+          },
+          "wasm_sha256": "321f7139dbce78cc6ecaf5a1bd557c50f7426427ceeabfa5f293a7a87894a435",
+          "bytes": 118,
+          "v8": {
+            "value": 42,
+            "imports": [
+              {
+                "module": "env",
+                "name": "print_i32",
+                "kind": "function"
+              },
+              {
+                "module": "env",
+                "name": "print_u64",
+                "kind": "function"
+              },
+              {
+                "module": "env",
+                "name": "print_i64",
+                "kind": "function"
+              }
+            ],
+            "exports": [
+              {
+                "name": "main",
+                "kind": "function"
+              }
+            ],
+            "engine": "13.6.233.17-node.66",
+            "node": "v24.24.0"
+          }
+        },
+        "native": {
+          "exit": 42,
+          "sha256": "b0d17233cfa4016d35be505d786546059eaafce188c2e83efac319ce26f51b7d"
+        }
+      }
+    },
+    "single": {
+      "inputs": {
+        "main.syl": "b5c4cfdda249fde171e9999c73b3a4569f8cc7f776d62a6327601cb243cea722"
+      },
+      "routes": {
+        "stock": {
+          "exit": 0,
+          "stdout": "znc: [wasm] wrote WASM <results>/output/single.stock.wasm\n",
+          "stderr": "",
+          "parse_events": {
+            "check": [],
+            "emit": []
+          },
+          "focused_status": [],
+          "watched_source": {
+            "main.syl": {
+              "opens": 2,
+              "read_windows": 2,
+              "access_events": 2
+            }
+          },
+          "wasm_sha256": "78d36632554439b4824591be01d1ff4709d511c459863ef3c68e2186810af7b3",
+          "bytes": 101,
+          "v8": {
+            "value": 42,
+            "imports": [
+              {
+                "module": "env",
+                "name": "print_i32",
+                "kind": "function"
+              },
+              {
+                "module": "env",
+                "name": "print_u64",
+                "kind": "function"
+              },
+              {
+                "module": "env",
+                "name": "print_i64",
+                "kind": "function"
+              }
+            ],
+            "exports": [
+              {
+                "name": "main",
+                "kind": "function"
+              }
+            ],
+            "engine": "13.6.233.17-node.66",
+            "node": "v24.24.0"
+          }
+        },
+        "stock-no-analyze": {
+          "exit": 0,
+          "stdout": "znc: [wasm] wrote WASM <results>/output/single.stock-no-analyze.wasm\n",
+          "stderr": "",
+          "parse_events": {
+            "check": [],
+            "emit": []
+          },
+          "focused_status": [],
+          "watched_source": {
+            "main.syl": {
+              "opens": 1,
+              "read_windows": 1,
+              "access_events": 1
+            }
+          },
+          "wasm_sha256": "78d36632554439b4824591be01d1ff4709d511c459863ef3c68e2186810af7b3",
+          "bytes": 101,
+          "v8": {
+            "value": 42,
+            "imports": [
+              {
+                "module": "env",
+                "name": "print_i32",
+                "kind": "function"
+              },
+              {
+                "module": "env",
+                "name": "print_u64",
+                "kind": "function"
+              },
+              {
+                "module": "env",
+                "name": "print_i64",
+                "kind": "function"
+              }
+            ],
+            "exports": [
+              {
+                "name": "main",
+                "kind": "function"
+              }
+            ],
+            "engine": "13.6.233.17-node.66",
+            "node": "v24.24.0"
+          }
+        },
+        "base": {
+          "exit": 0,
+          "stdout": "",
+          "stderr": "WUB|check\nWUB|parse|<root>\nWUB|emit\nWUB|parse|<root>\nWUB|written\n",
+          "parse_events": {
+            "check": [
+              "<root>"
+            ],
+            "emit": [
+              "<root>"
+            ]
+          },
+          "focused_status": [
+            "check",
+            "emit",
+            "written"
+          ],
+          "watched_source": {
+            "main.syl": {
+              "opens": 1,
+              "read_windows": 1,
+              "access_events": 1
+            }
+          },
+          "wasm_sha256": "78d36632554439b4824591be01d1ff4709d511c459863ef3c68e2186810af7b3",
+          "bytes": 101,
+          "v8": {
+            "value": 42,
+            "imports": [
+              {
+                "module": "env",
+                "name": "print_i32",
+                "kind": "function"
+              },
+              {
+                "module": "env",
+                "name": "print_u64",
+                "kind": "function"
+              },
+              {
+                "module": "env",
+                "name": "print_i64",
+                "kind": "function"
+              }
+            ],
+            "exports": [
+              {
+                "name": "main",
+                "kind": "function"
+              }
+            ],
+            "engine": "13.6.233.17-node.66",
+            "node": "v24.24.0"
+          }
+        },
+        "unit": {
+          "exit": 0,
+          "stdout": "",
+          "stderr": "WUB|check\nWUB|parse|<root>\nWUB|emit\nWUB|written\n",
+          "parse_events": {
+            "check": [
+              "<root>"
+            ],
+            "emit": []
+          },
+          "focused_status": [
+            "check",
+            "emit",
+            "written"
+          ],
+          "watched_source": {
+            "main.syl": {
+              "opens": 1,
+              "read_windows": 1,
+              "access_events": 1
+            }
+          },
+          "wasm_sha256": "78d36632554439b4824591be01d1ff4709d511c459863ef3c68e2186810af7b3",
+          "bytes": 101,
+          "v8": {
+            "value": 42,
+            "imports": [
+              {
+                "module": "env",
+                "name": "print_i32",
+                "kind": "function"
+              },
+              {
+                "module": "env",
+                "name": "print_u64",
+                "kind": "function"
+              },
+              {
+                "module": "env",
+                "name": "print_i64",
+                "kind": "function"
+              }
+            ],
+            "exports": [
+              {
+                "name": "main",
+                "kind": "function"
+              }
+            ],
+            "engine": "13.6.233.17-node.66",
+            "node": "v24.24.0"
+          }
+        },
+        "native": {
+          "exit": 42,
+          "sha256": "9da98665b16f1f36d719366d4e1e2840771578b433ffeb7eba45132d8ee7f084"
+        }
+      }
+    },
+    "type-error": {
+      "inputs": {
+        "main.syl": "e129dc63fcf0deca994c411d4202dd1ad284c63ba4915911ae0020e680588d43",
+        "leaf.syl": "d039d62d24fb3e4432f64d3b0e5d7f98cf0e99df679c8c6077f38ec9375bf544"
+      },
+      "routes": {
+        "stock": {
+          "exit": 1,
+          "stdout": "",
+          "stderr": "error[E0203]: expected i32, found []u8 in function imported\nznc: typed declaration check FAILED for <results>/input/type-error/main.syl (errors=1)\n",
+          "parse_events": {
+            "check": [],
+            "emit": []
+          },
+          "focused_status": [],
+          "watched_source": {
+            "main.syl": {
+              "opens": 1,
+              "read_windows": 1,
+              "access_events": 1
+            },
+            "leaf.syl": {
+              "opens": 1,
+              "read_windows": 1,
+              "access_events": 1
+            }
+          },
+          "destination_unchanged": true,
+          "absent_destination_stays_absent": true
+        },
+        "stock-no-analyze": {
+          "exit": 1,
+          "stdout": "",
+          "stderr": "error[E0203]: expected i32, found []u8 in function imported\nznc: typed declaration check FAILED for <results>/input/type-error/main.syl (errors=1)\n",
+          "parse_events": {
+            "check": [],
+            "emit": []
+          },
+          "focused_status": [],
+          "watched_source": {
+            "main.syl": {
+              "opens": 1,
+              "read_windows": 1,
+              "access_events": 1
+            },
+            "leaf.syl": {
+              "opens": 1,
+              "read_windows": 1,
+              "access_events": 1
+            }
+          },
+          "destination_unchanged": true,
+          "absent_destination_stays_absent": true
+        },
+        "base": {
+          "exit": 1,
+          "stdout": "",
+          "stderr": "WUB|check\nWUB|parse|<root>\nWUB|parse|<results>/input/type-error/leaf.syl\nerror[E0203]: expected i32, found []u8 in function imported\nznc: typed declaration check FAILED for <results>/input/type-error/main.syl (errors=1)\nWUB|typed-refused\n",
+          "parse_events": {
+            "check": [
+              "<root>",
+              "<results>/input/type-error/leaf.syl"
+            ],
+            "emit": []
+          },
+          "focused_status": [
+            "check",
+            "typed-refused"
+          ],
+          "watched_source": {
+            "main.syl": {
+              "opens": 1,
+              "read_windows": 1,
+              "access_events": 1
+            },
+            "leaf.syl": {
+              "opens": 1,
+              "read_windows": 1,
+              "access_events": 1
+            }
+          },
+          "destination_unchanged": true,
+          "absent_destination_stays_absent": true
+        },
+        "unit": {
+          "exit": 1,
+          "stdout": "",
+          "stderr": "WUB|check\nWUB|parse|<root>\nWUB|parse|<results>/input/type-error/leaf.syl\nerror[E0203]: expected i32, found []u8 in function imported\nznc: typed declaration check FAILED for <results>/input/type-error/main.syl (errors=1)\nWUB|typed-refused\n",
+          "parse_events": {
+            "check": [
+              "<root>",
+              "<results>/input/type-error/leaf.syl"
+            ],
+            "emit": []
+          },
+          "focused_status": [
+            "check",
+            "typed-refused"
+          ],
+          "watched_source": {
+            "main.syl": {
+              "opens": 1,
+              "read_windows": 1,
+              "access_events": 1
+            },
+            "leaf.syl": {
+              "opens": 1,
+              "read_windows": 1,
+              "access_events": 1
+            }
+          },
+          "destination_unchanged": true,
+          "absent_destination_stays_absent": true
+        }
+      }
+    },
+    "operator": {
+      "inputs": {
+        "main.syl": "9940b61bd3cb2961185a6387ae2255f429e673c91561fc21dd9f725413b68a56"
+      },
+      "routes": {
+        "stock": {
+          "exit": 0,
+          "stdout": "znc: [wasm] wrote WASM <results>/output/operator.stock.wasm\n",
+          "stderr": "",
+          "parse_events": {
+            "check": [],
+            "emit": []
+          },
+          "focused_status": [],
+          "watched_source": {
+            "main.syl": {
+              "opens": 2,
+              "read_windows": 2,
+              "access_events": 2
+            }
+          },
+          "wasm_sha256": "109b29c7fddcf4f85d7c58e9e3e180c2989ecc875a9ac9b8307caf9f01398dea",
+          "bytes": 140,
+          "v8": {
+            "value": 46,
+            "imports": [
+              {
+                "module": "env",
+                "name": "print_i32",
+                "kind": "function"
+              },
+              {
+                "module": "env",
+                "name": "print_u64",
+                "kind": "function"
+              },
+              {
+                "module": "env",
+                "name": "print_i64",
+                "kind": "function"
+              }
+            ],
+            "exports": [
+              {
+                "name": "main",
+                "kind": "function"
+              }
+            ],
+            "engine": "13.6.233.17-node.66",
+            "node": "v24.24.0"
+          }
+        },
+        "stock-no-analyze": {
+          "exit": 0,
+          "stdout": "znc: [wasm] wrote WASM <results>/output/operator.stock-no-analyze.wasm\n",
+          "stderr": "",
+          "parse_events": {
+            "check": [],
+            "emit": []
+          },
+          "focused_status": [],
+          "watched_source": {
+            "main.syl": {
+              "opens": 1,
+              "read_windows": 1,
+              "access_events": 1
+            }
+          },
+          "wasm_sha256": "109b29c7fddcf4f85d7c58e9e3e180c2989ecc875a9ac9b8307caf9f01398dea",
+          "bytes": 140,
+          "v8": {
+            "value": 46,
+            "imports": [
+              {
+                "module": "env",
+                "name": "print_i32",
+                "kind": "function"
+              },
+              {
+                "module": "env",
+                "name": "print_u64",
+                "kind": "function"
+              },
+              {
+                "module": "env",
+                "name": "print_i64",
+                "kind": "function"
+              }
+            ],
+            "exports": [
+              {
+                "name": "main",
+                "kind": "function"
+              }
+            ],
+            "engine": "13.6.233.17-node.66",
+            "node": "v24.24.0"
+          }
+        },
+        "base": {
+          "exit": 0,
+          "stdout": "",
+          "stderr": "WUB|check\nWUB|parse|<root>\nWUB|emit\nWUB|parse|<root>\nWUB|written\n",
+          "parse_events": {
+            "check": [
+              "<root>"
+            ],
+            "emit": [
+              "<root>"
+            ]
+          },
+          "focused_status": [
+            "check",
+            "emit",
+            "written"
+          ],
+          "watched_source": {
+            "main.syl": {
+              "opens": 1,
+              "read_windows": 1,
+              "access_events": 1
+            }
+          },
+          "wasm_sha256": "109b29c7fddcf4f85d7c58e9e3e180c2989ecc875a9ac9b8307caf9f01398dea",
+          "bytes": 140,
+          "v8": {
+            "value": 46,
+            "imports": [
+              {
+                "module": "env",
+                "name": "print_i32",
+                "kind": "function"
+              },
+              {
+                "module": "env",
+                "name": "print_u64",
+                "kind": "function"
+              },
+              {
+                "module": "env",
+                "name": "print_i64",
+                "kind": "function"
+              }
+            ],
+            "exports": [
+              {
+                "name": "main",
+                "kind": "function"
+              }
+            ],
+            "engine": "13.6.233.17-node.66",
+            "node": "v24.24.0"
+          }
+        },
+        "unit": {
+          "exit": 5,
+          "stdout": "",
+          "stderr": "WUB|check\nWUB|parse|<root>\nWUB|snapshot-not-admitted\n",
+          "parse_events": {
+            "check": [
+              "<root>"
+            ],
+            "emit": []
+          },
+          "focused_status": [
+            "check",
+            "snapshot-not-admitted"
+          ],
+          "watched_source": {
+            "main.syl": {
+              "opens": 1,
+              "read_windows": 1,
+              "access_events": 1
+            }
+          },
+          "destination_unchanged": true,
+          "absent_destination_stays_absent": true
+        },
+        "native": {
+          "exit": 42,
+          "sha256": "b9e6153bcf995f488d4a0e2c347af646ad09cebab5892e29a8b23360d29b2995"
+        }
+      }
+    },
+    "opaque": {
+      "inputs": {
+        "main.syl": "be202d1502a1cb881eedc469344c5a0d974393961155b867bb1c59130453569c"
+      },
+      "routes": {
+        "stock": {
+          "exit": 0,
+          "stdout": "znc: [wasm] wrote WASM <results>/output/opaque.stock.wasm\n",
+          "stderr": "",
+          "parse_events": {
+            "check": [],
+            "emit": []
+          },
+          "focused_status": [],
+          "watched_source": {
+            "main.syl": {
+              "opens": 2,
+              "read_windows": 2,
+              "access_events": 2
+            }
+          },
+          "wasm_sha256": "7e02bb98b8d44a39cfcbf2e1112f40ca8288269a8aaa195ad7e12461950ea654",
+          "bytes": 101,
+          "v8": {
+            "value": 43,
+            "imports": [
+              {
+                "module": "env",
+                "name": "print_i32",
+                "kind": "function"
+              },
+              {
+                "module": "env",
+                "name": "print_u64",
+                "kind": "function"
+              },
+              {
+                "module": "env",
+                "name": "print_i64",
+                "kind": "function"
+              }
+            ],
+            "exports": [
+              {
+                "name": "main",
+                "kind": "function"
+              }
+            ],
+            "engine": "13.6.233.17-node.66",
+            "node": "v24.24.0"
+          }
+        },
+        "stock-no-analyze": {
+          "exit": 0,
+          "stdout": "znc: [wasm] wrote WASM <results>/output/opaque.stock-no-analyze.wasm\n",
+          "stderr": "",
+          "parse_events": {
+            "check": [],
+            "emit": []
+          },
+          "focused_status": [],
+          "watched_source": {
+            "main.syl": {
+              "opens": 1,
+              "read_windows": 1,
+              "access_events": 1
+            }
+          },
+          "wasm_sha256": "7e02bb98b8d44a39cfcbf2e1112f40ca8288269a8aaa195ad7e12461950ea654",
+          "bytes": 101,
+          "v8": {
+            "value": 43,
+            "imports": [
+              {
+                "module": "env",
+                "name": "print_i32",
+                "kind": "function"
+              },
+              {
+                "module": "env",
+                "name": "print_u64",
+                "kind": "function"
+              },
+              {
+                "module": "env",
+                "name": "print_i64",
+                "kind": "function"
+              }
+            ],
+            "exports": [
+              {
+                "name": "main",
+                "kind": "function"
+              }
+            ],
+            "engine": "13.6.233.17-node.66",
+            "node": "v24.24.0"
+          }
+        },
+        "base": {
+          "exit": 0,
+          "stdout": "",
+          "stderr": "WUB|check\nWUB|parse|<root>\nWUB|emit\nWUB|parse|<root>\nWUB|written\n",
+          "parse_events": {
+            "check": [
+              "<root>"
+            ],
+            "emit": [
+              "<root>"
+            ]
+          },
+          "focused_status": [
+            "check",
+            "emit",
+            "written"
+          ],
+          "watched_source": {
+            "main.syl": {
+              "opens": 1,
+              "read_windows": 1,
+              "access_events": 1
+            }
+          },
+          "wasm_sha256": "7e02bb98b8d44a39cfcbf2e1112f40ca8288269a8aaa195ad7e12461950ea654",
+          "bytes": 101,
+          "v8": {
+            "value": 43,
+            "imports": [
+              {
+                "module": "env",
+                "name": "print_i32",
+                "kind": "function"
+              },
+              {
+                "module": "env",
+                "name": "print_u64",
+                "kind": "function"
+              },
+              {
+                "module": "env",
+                "name": "print_i64",
+                "kind": "function"
+              }
+            ],
+            "exports": [
+              {
+                "name": "main",
+                "kind": "function"
+              }
+            ],
+            "engine": "13.6.233.17-node.66",
+            "node": "v24.24.0"
+          }
+        },
+        "unit": {
+          "exit": 5,
+          "stdout": "",
+          "stderr": "WUB|check\nWUB|parse|<root>\nWUB|snapshot-not-admitted\n",
+          "parse_events": {
+            "check": [
+              "<root>"
+            ],
+            "emit": []
+          },
+          "focused_status": [
+            "check",
+            "snapshot-not-admitted"
+          ],
+          "watched_source": {
+            "main.syl": {
+              "opens": 1,
+              "read_windows": 1,
+              "access_events": 1
+            }
+          },
+          "destination_unchanged": true,
+          "absent_destination_stays_absent": true
+        },
+        "native": {
+          "exit": 43,
+          "sha256": "a745316a5fd185d9fedbb39df418d78de0bc8ddc04b1b930840cd39ccc8bcd5d"
+        }
+      }
+    },
+    "changed-leaf": {
+      "inputs": {
+        "main.syl": "e129dc63fcf0deca994c411d4202dd1ad284c63ba4915911ae0020e680588d43",
+        "leaf.syl": "cf73c66414e95af269d6c47b8c715ee39f8915ea5ea14a7edbd55a5260f5885f"
+      },
+      "routes": {
+        "stock": {
+          "exit": 0,
+          "stdout": "znc: [wasm] wrote WASM <results>/output/changed-leaf.stock.wasm\n",
+          "stderr": "",
+          "parse_events": {
+            "check": [],
+            "emit": []
+          },
+          "focused_status": [],
+          "watched_source": {
+            "main.syl": {
+              "opens": 2,
+              "read_windows": 2,
+              "access_events": 2
+            },
+            "leaf.syl": {
+              "opens": 2,
+              "read_windows": 2,
+              "access_events": 2
+            }
+          },
+          "wasm_sha256": "2baf0be281f8c58e1334506424db8bb998d4a654e157bd07894640380120c32b",
+          "bytes": 118,
+          "v8": {
+            "value": 63,
+            "imports": [
+              {
+                "module": "env",
+                "name": "print_i32",
+                "kind": "function"
+              },
+              {
+                "module": "env",
+                "name": "print_u64",
+                "kind": "function"
+              },
+              {
+                "module": "env",
+                "name": "print_i64",
+                "kind": "function"
+              }
+            ],
+            "exports": [
+              {
+                "name": "main",
+                "kind": "function"
+              }
+            ],
+            "engine": "13.6.233.17-node.66",
+            "node": "v24.24.0"
+          }
+        },
+        "stock-no-analyze": {
+          "exit": 0,
+          "stdout": "znc: [wasm] wrote WASM <results>/output/changed-leaf.stock-no-analyze.wasm\n",
+          "stderr": "",
+          "parse_events": {
+            "check": [],
+            "emit": []
+          },
+          "focused_status": [],
+          "watched_source": {
+            "main.syl": {
+              "opens": 1,
+              "read_windows": 1,
+              "access_events": 1
+            },
+            "leaf.syl": {
+              "opens": 2,
+              "read_windows": 2,
+              "access_events": 2
+            }
+          },
+          "wasm_sha256": "2baf0be281f8c58e1334506424db8bb998d4a654e157bd07894640380120c32b",
+          "bytes": 118,
+          "v8": {
+            "value": 63,
+            "imports": [
+              {
+                "module": "env",
+                "name": "print_i32",
+                "kind": "function"
+              },
+              {
+                "module": "env",
+                "name": "print_u64",
+                "kind": "function"
+              },
+              {
+                "module": "env",
+                "name": "print_i64",
+                "kind": "function"
+              }
+            ],
+            "exports": [
+              {
+                "name": "main",
+                "kind": "function"
+              }
+            ],
+            "engine": "13.6.233.17-node.66",
+            "node": "v24.24.0"
+          }
+        },
+        "base": {
+          "exit": 0,
+          "stdout": "",
+          "stderr": "WUB|check\nWUB|parse|<root>\nWUB|parse|<results>/input/changed-leaf/leaf.syl\nWUB|emit\nWUB|parse|<root>\nWUB|parse|<results>/input/changed-leaf/leaf.syl\nWUB|written\n",
+          "parse_events": {
+            "check": [
+              "<root>",
+              "<results>/input/changed-leaf/leaf.syl"
+            ],
+            "emit": [
+              "<root>",
+              "<results>/input/changed-leaf/leaf.syl"
+            ]
+          },
+          "focused_status": [
+            "check",
+            "emit",
+            "written"
+          ],
+          "watched_source": {
+            "main.syl": {
+              "opens": 1,
+              "read_windows": 1,
+              "access_events": 1
+            },
+            "leaf.syl": {
+              "opens": 2,
+              "read_windows": 2,
+              "access_events": 2
+            }
+          },
+          "wasm_sha256": "2baf0be281f8c58e1334506424db8bb998d4a654e157bd07894640380120c32b",
+          "bytes": 118,
+          "v8": {
+            "value": 63,
+            "imports": [
+              {
+                "module": "env",
+                "name": "print_i32",
+                "kind": "function"
+              },
+              {
+                "module": "env",
+                "name": "print_u64",
+                "kind": "function"
+              },
+              {
+                "module": "env",
+                "name": "print_i64",
+                "kind": "function"
+              }
+            ],
+            "exports": [
+              {
+                "name": "main",
+                "kind": "function"
+              }
+            ],
+            "engine": "13.6.233.17-node.66",
+            "node": "v24.24.0"
+          }
+        },
+        "unit": {
+          "exit": 5,
+          "stdout": "",
+          "stderr": "WUB|check\nWUB|parse|<root>\nWUB|parse|<results>/input/changed-leaf/leaf.syl\nWUB|snapshot-not-admitted\n",
+          "parse_events": {
+            "check": [
+              "<root>",
+              "<results>/input/changed-leaf/leaf.syl"
+            ],
+            "emit": []
+          },
+          "focused_status": [
+            "check",
+            "snapshot-not-admitted"
+          ],
+          "watched_source": {
+            "main.syl": {
+              "opens": 1,
+              "read_windows": 1,
+              "access_events": 1
+            },
+            "leaf.syl": {
+              "opens": 1,
+              "read_windows": 1,
+              "access_events": 1
+            }
+          },
+          "destination_unchanged": true,
+          "absent_destination_stays_absent": true
+        },
+        "native": {
+          "exit": 63,
+          "sha256": "e306fd37544b7010ec967f3bf97275305cd1e1dca16e42036d9e7a16088a78ec"
+        }
+      }
+    }
+  }
+}

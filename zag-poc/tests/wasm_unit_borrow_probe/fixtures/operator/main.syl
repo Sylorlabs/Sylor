@@ -1,0 +1,3 @@
+fn i32(a:i32,b:i32)i32 {return a-b;}
+operator i32 { + => i32, }
+fn main()i32 {let a:i32=44;let b:i32=2;return a+b;}

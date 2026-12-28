@@ -1,0 +1,74 @@
+// Focused process only. No normal CLI entry, caching, publication, or --run.
+@import("wasm.syl")
+@import("../typed.syl")
+@import("../sema.syl")
+@import("wasm_borrow_check_slice.syl")
+
+// Admission deliberately pins the benign fixtures; this is not a claimed
+// characterization of every typed transformation or Wasm-supported program.
+// Only values borrowed from this unit (including retained source) are consulted.
+fn wb_research_allowed(u: *CompilationUnit) i32 {
+    if(u.*.profile!=ModuleProfile.strict||u.*.resources.len!=0||u.*.modules.len<1){return 0;}
+    let root:ResolvedModule=u.*.modules.data[0];
+    if(!@strEq(root.path,"<root>")){return 0;}
+    if(u.*.modules.len==1&&u.*.imports.len==0&&u.*.decls.len==1){
+        return @strEq(root.source,"fn main()i32 {return 42;}\n") as i32;
+    }
+    if(u.*.modules.len!=2||u.*.imports.len!=1||u.*.decls.len!=2){return 0;}
+    let leaf:ResolvedModule=u.*.modules.data[1];
+    let edge:ResolvedImport=u.*.imports.data[0];
+    return (@strEq(edge.importer,"<root>")&&@strEq(edge.imported,leaf.path)&&
+        @strEq(edge.specifier,"leaf.syl")&&
+        @strEq(root.source,"@import(\"leaf.syl\")\nfn main()i32 {return imported(21);}\n")&&
+        @strEq(leaf.source,"fn imported(n:i32)i32 { return n*2; }\n")) as i32;
+}
+fn main() i32 {
+    if(_zag_argc()!=5||!@strEq(_zag_arg(4),"--target=wasm")){return 2;}
+    let path:[]u8=_zag_arg(1);
+    let out:[]u8=_zag_arg(2);
+    let route:[]u8=_zag_arg(3);
+    if(!@strEq(route,"base")&&!@strEq(route,"unit")){return 2;}
+    let src:[]u8=_zag_read_file(path);
+    if(src.len<0){return 3;}
+    if(!@strEq(v2_project_edition(path),"2026")||v2_validate_source(path,src)!=0){
+        _zag_eprintln("WUB|edition-refused");
+        return 4;
+    }
+    let dir:[]u8=dir_of(path);
+    _zag_eprintln("WUB|check");
+    let u:CompilationUnit=parse_compilation_unit_dir(src,dir);
+    if(u.profile!=ModuleProfile.strict){
+        _zag_eprintln("WUB|profile-refused");
+        return 4;
+    }
+    lo_operators(u.decls);
+    if(znc_check_arity(u.decls)!=0||znc_check_dups(u.decls)!=0){
+        _zag_eprintln("WUB|declarations-refused");
+        return 1;
+    }
+    if(typed_check_program(u.decls,path)!=0){
+        _zag_eprintln("WUB|typed-refused");
+        return 1;
+    }
+    let eff:map__StringMap[i32]=analyze(u.decls);
+    if(report_violations(u.decls,eff,src,path)!=0){
+        _zag_eprintln("WUB|effects-refused");
+        return 1;
+    }
+    if(@strEq(route,"unit")&&wb_research_allowed(&u)==0){
+        _zag_eprintln("WUB|snapshot-not-admitted");
+        return 5;
+    }
+    _zag_eprintln("WUB|emit");
+    let bytes:ArrayList[u8]=make[u8](1);
+    if(@strEq(route,"base")) {
+        bytes=emit_wasm_dir(src,dir);
+    }else{
+        bytes=emit_wasm_decls(u.decls);
+    }
+    // Everything owned by u (including source/normalized imports and origin
+    // references) remains live through the synchronous lower/encode step.
+    if(_zag_write_file(out,bytes.data[0..bytes.len])!=0){return 6;}
+    _zag_eprintln("WUB|written");
+    return 0;
+}
