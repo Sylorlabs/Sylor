@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "caller": "cfg_closed",
+  "producer": "std/config_flat.syl::config_flat_parse_bounded",
+  "lookup": "std/config_flat.syl::config_flat_find",
+  "selection": "one_eager_query_after_complete_success",
+  "observes": ["ok","code","count","error_line","found","value_bytes"],
+  "output_table": "private_until_free",
+  "input_and_query": "unchanged_through_report",
+  "workspace_allocation": "preserve_original"
+}
