@@ -76,7 +76,7 @@ def run(bin_path):
                 assert execute(bin_path, cmd) == expected, (maps, observer, request, width)
 
     identity = packed(MAPS[:1])
-    for hdr in ((0,0,0,1),(17,0,0,1),(1,3,1,1),(1,0,3,1),(1,0,1,0),(1,0,1,1025)):
+    for hdr in ((0,0,0,1),(17,0,0,1),(1,3,1,1),(1,0,4,1),(1,0,1,0),(1,0,1,1025)):
         assert execute(bin_path,ROW.pack(*hdr)+identity,3)==b""
     for bad in ((0,0),(0,2),(-1,1),(4,1)):
         assert execute(bin_path,ROW.pack(1,0,1,4)+struct.pack("<2q",*bad),3)==b""

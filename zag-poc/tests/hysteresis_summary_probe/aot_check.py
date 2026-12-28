@@ -46,6 +46,7 @@ def fixture(root):
         assert ("fn edit_event(" in source)==(plan==1)
         assert ("fn rebuild(" in source)==(plan==2)
         assert ("fn ranked_change(" in source)==(plan==2 and observe!="aggregate")
+        assert "fn block_update(" not in source
         _, packed, o, p=aot.normalize(raw)
         header=aot.RECORD.pack(len(rows),o,p,width)+b"".join(aot.PAIR.pack(*row) for row in packed)
         expected=bytearray(aot.WORD.pack(plan))

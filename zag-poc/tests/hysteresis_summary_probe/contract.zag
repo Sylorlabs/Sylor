@@ -12,7 +12,7 @@ fn checked_row(row:i64,input:i64) i64 {
 fn checked_plan(table:*i64,n:i64,flags:i64,request:i64) i64 {
     let observer:i64=flags&3;
     let explicit:i64=flags&4;
-    if(n<1||n>16||flags<0||flags>6||observer>2||request<0||request>2){return -1;}
+    if(n<1||n>16||flags<0||flags>6||observer>2||request<0||request>3){return -1;}
     // Unwritten slots are symbol 0; its transfer must be the identity.
     if(table[0]!=0||table[1]!=1){return -1;}
     let not_compact:i64=0;
@@ -28,6 +28,7 @@ fn checked_plan(table:*i64,n:i64,flags:i64,request:i64) i64 {
         i=i+1;
     }
     if(request==0){return 0;}
+    if(request==3){return 3;}
     if(observer==0&&request==1&&not_compact==0){return 1;}
     return 2;
 }
@@ -51,6 +52,85 @@ fn ranked_change(tree:*i64,initial:i64,rank:i64,root:i64) i64 {
     return node-1024;
 }
 
+// begin word-block candidate (aot.py copies precisely these helpers)
+// Layout in words: 64 input planes, 32 event masks, 64 tree-row slots.
+fn block_init(mem:*i64) void {
+    let i:i64=0;
+    while(i<160){mem[i]=0;i=i+1;}
+    i=0;
+    while(i<16){mem[4*i+1]=-1;i=i+1;}
+    i=1;
+    while(i<32){mem[96+2*i+1]=1;i=i+1;}
+}
+fn block_plane(word:i64,mask:i64,set:i64) i64 {
+    if(set==0){return word&(mask^(-1));}
+    return word|mask;
+}
+fn block_update(mem:*i64,idx:i64,row0:i64,row1:i64) void {
+    let block:i64=idx/64;
+    let p:i64=4*block;
+    let unit:i64=1;
+    let mask:i64=unit<<(idx%64);
+    let a:i64=block_plane(mem[p],mask,row0&1);
+    let b:i64=block_plane(mem[p+1],mask,row1&1);
+    let e0:i64=block_plane(mem[p+2],mask,row0/2);
+    let e1:i64=block_plane(mem[p+3],mask,row1/2);
+    if(a==mem[p]&&b==mem[p+1]&&e0==mem[p+2]&&e1==mem[p+3]){return;}
+    mem[p]=a;mem[p+1]=b;mem[p+2]=e0;mem[p+3]=e1;
+    let d:i64=1;
+    while(d<64){
+        let delta:i64=a^b;
+        let shifted0:i64=a<<d;
+        let shifted1:i64=(b<<d)|((unit<<d)-1);
+        let next0:i64=a^(delta&shifted0);
+        b=a^(delta&shifted1);
+        a=next0;
+        d=d*2;
+    }
+    let before0:i64=a<<1;
+    let before1:i64=(b<<1)|1;
+    let events0:i64=e0^((e0^e1)&before0);
+    let events1:i64=e0^((e0^e1)&before1);
+    mem[64+block*2]=events0;
+    mem[65+block*2]=events1;
+    let n:i64=16+block;
+    mem[96+2*n]=2*(popcount(events0) as i64)+((a>>63)&1);
+    mem[97+2*n]=2*(popcount(events1) as i64)+((b>>63)&1);
+    n=n/2;
+    while(n>0){
+        let r:i64=96+n*4;
+        mem[96+2*n]=join(mem[r],mem[r+2],mem[r+3]);
+        mem[97+2*n]=join(mem[r+1],mem[r+2],mem[r+3]);
+        n=n/2;
+    }
+}
+fn block_rank(mem:*i64,state:i64,rank:i64,root:i64) i64 {
+    if(rank<1||rank>root/2){return -1;}
+    let n:i64=1;
+    let s:i64=state;
+    let k:i64=rank;
+    while(n<16){
+        let left:i64=mem[96+4*n+s];
+        let count:i64=left/2;
+        if(k<=count){n=n*2;}
+        else{k=k-count;s=left&1;n=n*2+1;}
+    }
+    let word:i64=mem[64+2*(n-16)+s];
+    let offset:i64=(n-16)*64;
+    let half:i64=32;
+    let one:i64=1;
+    while(half>0){
+        let mask:i64=(one<<half)-1;
+        let low:i64=word&mask;
+        let count:i64=popcount(low) as i64;
+        if(k<=count){word=low;}
+        else{word=(word>>half)&mask;k=k-count;offset=offset+half;}
+        half=half/2;
+    }
+    return offset;
+}
+// end word-block candidate
+
 fn contract_run(words:*i64,table:*i64) i32 {
     if(exact_io(0,words as i64,32)==0){return 2;}
     let n:i64=words[0];let flags:i64=words[1];let observer:i64=flags&3;
@@ -62,10 +142,12 @@ fn contract_run(words:*i64,table:*i64) i32 {
     let bytes:i64=8192;
     if(plan==1){bytes=272;}
     if(plan==2){bytes=32768;}
+    if(plan==3){bytes=1280;}
     let rep:*i64=_zag_malloc(bytes) as *i64;
     if(rep==null as *i64){return 7;}
     let i:i64=0;
     if(plan==1){while(i<34){rep[i]=0;i=i+1;}}
+    else if(plan==3){block_init(rep);}
     else if(plan==2){
         while(i<1024){
             rep[(1024+i)*2]=0;rep[(1024+i)*2+1]=1;i=i+1;
@@ -87,6 +169,8 @@ fn contract_run(words:*i64,table:*i64) i32 {
                 let cls:i64=-1;
                 if((a&1)==(b&1)){cls=a&1;}
                 edit_event(rep,idx,cls);
+            }else if(plan==3){
+                block_update(rep,idx,a,b);
             }else if(plan==2){
                 let node:i64=1024+idx;
                 if(rep[2*node]!=a||rep[2*node+1]!=b){
@@ -102,7 +186,10 @@ fn contract_run(words:*i64,table:*i64) i32 {
             let rank:i64=1;
             if(observer==2){rank=words[1];}
             if(plan==1){words[0]=query_event(rep,s);}
-            else if(plan==2){
+            else if(plan==3){
+                words[0]=rep[98+s];
+                if(observer!=0){where=block_rank(rep,s,rank,words[0]);}
+            }else if(plan==2){
                 words[0]=rep[2+s];
                 if(observer!=0){where=ranked_change(rep,s,rank,words[0]);}
             }

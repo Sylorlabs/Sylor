@@ -11,7 +11,7 @@ PAIR = struct.Struct("<2q")
 RECORD = struct.Struct("<4q")
 WORD = struct.Struct("<q")
 OBSERVERS = {"aggregate": 0, "first": 1, "rank": 2}
-PREFERENCES = {"replay": 0, "prefer-events": 1, "tree": 2}
+PREFERENCES = {"replay": 0, "prefer-events": 1, "tree": 2, "blocks": 3}
 
 
 def unique_object(pairs):
@@ -74,7 +74,7 @@ def check_plan(checker, contract):
     run = subprocess.run([checker],input=data,capture_output=True,timeout=10)
     if run.returncode == 3:
         raise ValueError("native checker rejected atomic semantics or initial identity")
-    if run.returncode or run.stdout not in tuple(WORD.pack(i) for i in range(3)):
+    if run.returncode or run.stdout not in tuple(WORD.pack(i) for i in range(4)):
         raise RuntimeError("native checker failed without an admitted plan")
     return WORD.unpack(run.stdout)[0]
 
@@ -164,8 +164,17 @@ def lower(contract, plan):
             }"""
         query = "words[0]=tape[2+state];"
         if observe:
-            support += between(checker,"fn ranked_change(","fn contract_run(")
+            support += between(checker,"fn ranked_change(","// begin word-block candidate")
             query += f"words[1]=ranked_change(tape,state,{rank},words[0]);"
+    elif plan == 3:
+        support += between(kernels,"fn join(","fn rebuild(") + lookup(rows)
+        support += between(checker,"// begin word-block candidate","// end word-block candidate")
+        storage = 1280
+        init = "block_init(tape);"
+        edit = "block_update(tape,idx,row_at(symbol,0),row_at(symbol,1));"
+        query = "words[0]=tape[98+state];"
+        if observe:
+            query += f"words[1]=block_rank(tape,state,{rank},words[0]);"
     elif plan == 0:
         support += lookup(rows)
         storage = width*8
