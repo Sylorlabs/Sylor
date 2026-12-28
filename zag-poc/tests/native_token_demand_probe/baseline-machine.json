@@ -1,0 +1,346 @@
+{
+  "scope": "existing historical checked-in seed; no build or timing; pinned source comparison",
+  "origin": "b287e04fe118595f577f877fae29f70bb87a8133",
+  "sha256": {
+    "znc": "498abcb5ab346f8cb246222a1ca63699d035a4277dedfba4782e1373137e58ef",
+    "selfhost/lex.syl": "526fb7c31186be0a1d967890fe59c9084708076192e33d7e16d15a189b486cd1",
+    "selfhost/parse.syl": "25d2dab0bdeb18129939468292d6f3b70b93aaf0327355be79f461e1630afdf8",
+    "selfhost/script_interpolation_parse.syl": "73b6a4952580e8a2c436cf3fbe4ad53ecbb12dd21d846d77da9d288fa05fae99"
+  },
+  "seed_entry": "0x4000e8",
+  "range_AT_K": [
+    "0x4681ff",
+    "0x468290"
+  ],
+  "at_k_calls": [
+    [
+      "0x46822a",
+      "call 0x468185"
+    ],
+    [
+      "0x46823d",
+      "call 0x43a628"
+    ]
+  ],
+  "cur_code_calls": [
+    [
+      "0x4681b9",
+      "call 0x468022"
+    ],
+    [
+      "0x4681cf",
+      "call 0x43a628"
+    ]
+  ],
+  "cur_calls": [
+    [
+      "0x4680b8",
+      "call 0xb9c184"
+    ]
+  ],
+  "diagnostic_anchored_adv": "0x468373",
+  "adv_calls": [
+    [
+      "0x4683ae",
+      "call 0x468022"
+    ],
+    [
+      "0x468430",
+      "call 0x43a628"
+    ],
+    [
+      "0x468447",
+      "call 0x43a628"
+    ],
+    [
+      "0x46849c",
+      "call 0xbb505c"
+    ]
+  ],
+  "tk_code_entry": "0x43a628",
+  "tk_code_code_bytes": 1805,
+  "tk_code_comparisons": 47,
+  "token_entry_stride_bytes": 56,
+  "get_token_words_snapshotted": [
+    0,
+    8,
+    16,
+    24,
+    32,
+    40,
+    48
+  ],
+  "cur_words_snapshotted": [
+    0,
+    8,
+    16,
+    24,
+    32,
+    40,
+    48
+  ],
+  "cur_copies_header_three_fields": [
+    "mov rax,QWORD PTR [rsi+0x0]",
+    "mov QWORD PTR [rbp-0x38],rax",
+    "mov rax,QWORD PTR [rsi+0x8]",
+    "mov QWORD PTR [rbp-0x30],rax",
+    "mov rax,QWORD PTR [rsi+0x10]",
+    "mov QWORD PTR [rbp-0x28],rax"
+  ],
+  "tk_code_eq_matches_on_named_variants": 2209,
+  "ordinal_code_pairs": [
+    [
+      0,
+      "Eof",
+      0
+    ],
+    [
+      1,
+      "Ident",
+      1
+    ],
+    [
+      2,
+      "Annot",
+      2
+    ],
+    [
+      3,
+      "Op",
+      3
+    ],
+    [
+      4,
+      "Str",
+      4
+    ],
+    [
+      5,
+      "Int",
+      5
+    ],
+    [
+      6,
+      "Float",
+      6
+    ],
+    [
+      7,
+      "KwFn",
+      10
+    ],
+    [
+      8,
+      "KwExtern",
+      11
+    ],
+    [
+      9,
+      "KwLet",
+      12
+    ],
+    [
+      10,
+      "KwGlobal",
+      34
+    ],
+    [
+      11,
+      "KwReturn",
+      13
+    ],
+    [
+      12,
+      "KwIf",
+      14
+    ],
+    [
+      13,
+      "KwElse",
+      15
+    ],
+    [
+      14,
+      "KwWhile",
+      16
+    ],
+    [
+      15,
+      "KwBreak",
+      29
+    ],
+    [
+      16,
+      "KwContinue",
+      31
+    ],
+    [
+      17,
+      "KwFor",
+      30
+    ],
+    [
+      18,
+      "KwTrue",
+      17
+    ],
+    [
+      19,
+      "KwFalse",
+      18
+    ],
+    [
+      20,
+      "KwStruct",
+      19
+    ],
+    [
+      21,
+      "KwEnum",
+      20
+    ],
+    [
+      22,
+      "KwUnion",
+      21
+    ],
+    [
+      23,
+      "KwSwitch",
+      22
+    ],
+    [
+      24,
+      "KwError",
+      23
+    ],
+    [
+      25,
+      "KwTry",
+      24
+    ],
+    [
+      26,
+      "KwCatch",
+      25
+    ],
+    [
+      27,
+      "KwNull",
+      26
+    ],
+    [
+      28,
+      "KwOrelse",
+      27
+    ],
+    [
+      29,
+      "KwPub",
+      28
+    ],
+    [
+      30,
+      "KwDefer",
+      35
+    ],
+    [
+      31,
+      "KwErrdefer",
+      36
+    ],
+    [
+      32,
+      "KwAsync",
+      37
+    ],
+    [
+      33,
+      "KwAwait",
+      38
+    ],
+    [
+      34,
+      "Lp",
+      40
+    ],
+    [
+      35,
+      "Rp",
+      41
+    ],
+    [
+      36,
+      "Lbrace",
+      42
+    ],
+    [
+      37,
+      "Rbrace",
+      43
+    ],
+    [
+      38,
+      "Lbracket",
+      44
+    ],
+    [
+      39,
+      "Rbracket",
+      45
+    ],
+    [
+      40,
+      "Comma",
+      46
+    ],
+    [
+      41,
+      "Semi",
+      47
+    ],
+    [
+      42,
+      "Colon",
+      48
+    ],
+    [
+      43,
+      "Dot",
+      49
+    ],
+    [
+      44,
+      "Pipe",
+      50
+    ],
+    [
+      45,
+      "DotDot",
+      51
+    ],
+    [
+      46,
+      "Hash",
+      52
+    ]
+  ],
+  "invalid_storage_source_model": {
+    "unmatched_legacy_machine_return": 0,
+    "first_nonvariant_ordinal": 47,
+    "old_agrees_with_named_eof": true,
+    "direct_ordinal_eq_would_agree": false,
+    "not_executed": true
+  },
+  "str_classifier_calls_not_restore": [
+    "0x443410",
+    "0x443423"
+  ],
+  "interpolation_diagnostics_absent_from_seed": [
+    "E0020",
+    "too many interpolation expressions",
+    "malformed interpolation expression",
+    "unterminated interpolated string"
+  ],
+  "interpolation_restore_machine_verified": false
+}

@@ -1,0 +1,93 @@
+{
+  "scope": "source counterfactual; not automatic compiler lowering",
+  "pinned_source_commit": "b287e04fe118595f577f877fae29f70bb87a8133",
+  "pinned_znc_sha256": "498abcb5ab346f8cb246222a1ca63699d035a4277dedfba4782e1373137e58ef",
+  "baseline_machine_report_sha256": "5dec2027ae46d455971d65453b952bb6fa3e7c60c31b34eafb068b4edf38fa90",
+  "baseline_elf_sha256_reported": "67fb89aa6d03bd8b1a16692874d5ef1f5d478c6b8f6b13dfb4b5150e5e97c478",
+  "baseline_main_calls_reported": 13,
+  "baseline_reader_bodies_reported": {
+    "i32": {
+      "callsite": "0x4002fb",
+      "entry": "0x401099",
+      "end": "0x401112",
+      "length": 121,
+      "sha256": "ee66fc12726b968e66750cc182a4a1c3c86c52145d59f59431c77d98a1a6f073",
+      "loads": [
+        "mov    0x0(%rax),%eax"
+      ]
+    },
+    "u8": {
+      "callsite": "0x400370",
+      "entry": "0x401112",
+      "end": "0x401165",
+      "length": 83,
+      "sha256": "f1d019fd5fe77b6318ddad176204e27c9693313bdc889cf7ca9e3c2d2245957e",
+      "loads": [
+        "mov    0x0(%rax),%rax"
+      ]
+    },
+    "i64": {
+      "callsite": "0x400409",
+      "entry": "0x401165",
+      "end": "0x4011b8",
+      "length": 83,
+      "sha256": "f1d019fd5fe77b6318ddad176204e27c9693313bdc889cf7ca9e3c2d2245957e",
+      "loads": [
+        "mov    0x0(%rax),%rax"
+      ]
+    }
+  },
+  "direct_elf_sha256": "c1794e04b5db794aca67cbe8964d2552af39ee1ec1d54bb0b8181adc3b4b6bc8",
+  "direct_main": "0x4000fc",
+  "direct_main_body_bytes": 910,
+  "direct_main_calls": 10,
+  "direct_projected_reads": [
+    {
+      "load": "0x4002a4",
+      "instruction": "mov    0x0(%rax),%eax",
+      "setup": [
+        "lea    -0x20(%rbp),%rax",
+        "add    $0x8,%rax"
+      ],
+      "next": [
+        "movabs $0xffffffff,%rcx",
+        "and    %rcx,%rax",
+        "movabs $0x80000000,%rcx",
+        "xor    %rcx,%rax",
+        "sub    %rcx,%rax"
+      ]
+    },
+    {
+      "load": "0x400300",
+      "instruction": "mov    0x0(%rax),%rax",
+      "setup": [
+        "lea    -0x58(%rbp),%rax",
+        "add    $0x8,%rax"
+      ],
+      "next": [
+        "push   %rax",
+        "mov    $0xa,%rcx",
+        "pop    %rax",
+        "imul   %rcx,%rax",
+        "movabs $0xffffffff,%rcx"
+      ]
+    },
+    {
+      "load": "0x400364",
+      "instruction": "mov    0x0(%rax),%rax",
+      "setup": [
+        "lea    -0x90(%rbp),%rax",
+        "add    $0x8,%rax"
+      ],
+      "next": [
+        "mov    %rax,%rcx",
+        "pop    %rax",
+        "add    %rcx,%rax",
+        "movabs $0xffffffff,%rcx",
+        "and    %rcx,%rax"
+      ]
+    }
+  ],
+  "compile_timed": false,
+  "runtime_timed": false
+}
