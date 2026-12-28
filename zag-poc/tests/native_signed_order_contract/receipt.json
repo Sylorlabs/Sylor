@@ -1,0 +1,60 @@
+{
+  "pin": "b287e04fe118595f577f877fae29f70bb87a8133",
+  "seed_sha256": "498abcb5ab346f8cb246222a1ca63699d035a4277dedfba4782e1373137e58ef",
+  "tree": [
+    "lt",
+    "x",
+    "hi",
+    [
+      "lt",
+      "x",
+      "lo",
+      [
+        "ret",
+        "lo"
+      ],
+      [
+        "ret",
+        "x"
+      ]
+    ],
+    [
+      "lt",
+      "lo",
+      "hi",
+      [
+        "ret",
+        "hi"
+      ],
+      [
+        "ret",
+        "lo"
+      ]
+    ]
+  ],
+  "weak_orders": 13,
+  "depth_and_sites": [
+    2,
+    3
+  ],
+  "hand_validity_first_depth_and_sites": [
+    3,
+    3
+  ],
+  "source_sha256": "1d5d070a3727b07b849861d36c906302cdb20eb450053b4058b6520c9d0acf55",
+  "refusals": {
+    "inverted": "symbolic counterexample (1, 1, 0)",
+    "unsigned": "only signed less-than admitted",
+    "unbound": "invalid operands"
+  },
+  "native": {
+    "route": "zir-direct",
+    "cli_transform_consumed": 0,
+    "strict_check_exit": 0,
+    "native_exit": 42,
+    "endpoint_cases": 27,
+    "entry_file_offset": 232,
+    "code_bytes": 3608,
+    "elf_sha256": "3e93f6e4970e15b88355ef5438d53a8375f1c1c12698714ad04b6089c0a1900b"
+  }
+}

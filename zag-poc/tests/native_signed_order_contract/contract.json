@@ -1,0 +1,8 @@
+{
+  "schema": "sylor-order-contract-v1",
+  "function": "clamp_spec",
+  "parameters": [["x", "i32"], ["lo", "i32"], ["hi", "i32"]],
+  "result": "i32",
+  "specification": ["signed_max", "lo", ["signed_min", "x", "hi"]],
+  "body": null
+}
