@@ -1,0 +1,39 @@
+diff --git a/zag-poc/selfhost/native/ncodegen.zag b/zag-poc/selfhost/native/ncodegen.zag
+index b81d175..b9a6ba9 100644
+--- a/zag-poc/selfhost/native/ncodegen.zag
++++ b/zag-poc/selfhost/native/ncodegen.zag
+@@ -7622 +7622 @@ fn cg_lower_stmt(out: *ArrayList[Instr], n: *Node, env: *Env, syms: ArrayList[Fn
+-                let adisp: i32 = cg_slot_alloc_typed(env, l.name, lty, 1);
++                let adisp: i32 = cg_slot_scratch(env);
+@@ -7623,0 +7624 @@ fn cg_lower_stmt(out: *ArrayList[Instr], n: *Node, env: *Env, syms: ArrayList[Fn
++                cg_slot_publish_let(env, l.name, lty, adisp);
+@@ -7638 +7639 @@ fn cg_lower_stmt(out: *ArrayList[Instr], n: *Node, env: *Env, syms: ArrayList[Fn
+-                let obase: i32 = cg_slot_alloc_typed(env, l.name, lty, onf);
++                let obase: i32 = cg_slot_scratch_n(env, onf);
+@@ -7640,0 +7642 @@ fn cg_lower_stmt(out: *ArrayList[Instr], n: *Node, env: *Env, syms: ArrayList[Fn
++                cg_slot_publish_let(env, l.name, lty, obase);
+@@ -7645 +7647 @@ fn cg_lower_stmt(out: *ArrayList[Instr], n: *Node, env: *Env, syms: ArrayList[Fn
+-                let base: i32 = cg_slot_alloc_typed(env, l.name, lty, nf);
++                let base: i32 = cg_slot_scratch_n(env, nf);
+@@ -7722,0 +7725 @@ fn cg_lower_stmt(out: *ArrayList[Instr], n: *Node, env: *Env, syms: ArrayList[Fn
++                cg_slot_publish_let(env, l.name, lty, base);
+@@ -7744 +7747 @@ fn cg_lower_stmt(out: *ArrayList[Instr], n: *Node, env: *Env, syms: ArrayList[Fn
+-                let disp: i32 = cg_slot_alloc_typed(env, l.name, lty, 1);
++                let disp: i32 = cg_slot_scratch(env);
+@@ -7748,0 +7752 @@ fn cg_lower_stmt(out: *ArrayList[Instr], n: *Node, env: *Env, syms: ArrayList[Fn
++                cg_slot_publish_let(env, l.name, lty, disp);
+diff --git a/zag-poc/selfhost/native/ncodegen_env.zag b/zag-poc/selfhost/native/ncodegen_env.zag
+index d84d3ba..1d95036 100644
+--- a/zag-poc/selfhost/native/ncodegen_env.zag
++++ b/zag-poc/selfhost/native/ncodegen_env.zag
+@@ -285,0 +286,10 @@ fn cg_slot_alloc_br(env: *Env, name: []u8, ty: []u8, words: i32, byref: i32) i32
++// Publish a new declaration only after its initializer has emitted.
++// The new binding owns a distinct physical slot even when names match.
++fn cg_slot_publish_let(env: *Env, name: []u8, ty: []u8, disp: i32) void {
++    push[[]u8](&env.*.names, name);
++    push[i32](&env.*.disps, disp);
++    push[[]u8](&env.*.types, ty);
++    push[i32](&env.*.byref, 0);
++    env.*.count = env.*.count + 1;
++}
++

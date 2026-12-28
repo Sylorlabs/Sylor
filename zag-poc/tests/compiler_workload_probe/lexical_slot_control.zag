@@ -1,0 +1,33 @@
+// Positive source semantics; no mismatched-size or raw memory accesses.
+struct Pair { left:i64, right:i64 }
+
+fn same_width() i32 {
+    let p:Pair=Pair{.left=17,.right=29};
+    let p:Pair=Pair{.left=p.right,.right=p.left};
+    if(p.left!=29 || p.right!=17){return 1;}
+    return 0;
+}
+
+fn nested() i32 {
+    let p:Pair=Pair{.left=40,.right=2};
+    if(p.left==40){
+        let p:Pair=Pair{.left=p.right,.right=p.left};
+        if(p.left!=2 || p.right!=40){return 1;}
+    }
+    if(p.left!=40 || p.right!=2){return 2;}
+    return 0;
+}
+
+fn scalar() i32 {
+    let value:i64=11;
+    let value:i64=value+19;
+    if(value!=30){return 1;}
+    return 0;
+}
+
+fn main() i32 {
+    if(same_width()!=0){return 1;}
+    if(nested()!=0){return 2;}
+    if(scalar()!=0){return 3;}
+    return 0;
+}
