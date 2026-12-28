@@ -1,0 +1,119 @@
+// Research-only ranking for a bounded call-free, non-addressable scalar frame.
+// This changes ordering, not register pool, slot admission, or rewriting.
+fn rank_gpr_free(r: i32) i32 {
+    if (r == R_RBP() || r == R_RSP() || r == 3 || r == 13 || r == 14) { return 0; }
+    return 1;
+}
+
+fn rank_slot_body(ins: Instr, frame: i32) i32 {
+    let k: i32 = ins.kind;
+    if (k == K_LOAD() || k == K_STORE()) {
+        let base: i32 = ins.src;
+        let other: i32 = ins.dst;
+        if (k == K_STORE()) { base = ins.dst; other = ins.src; }
+        if (rank_gpr_free(other) == 0) { return 0; }
+        if (base == R_RBP()) {
+            if (ins.disp < 0 && ins.disp >= 0 - frame && ins.disp % 8 == 0) { return 1; }
+            return 0;
+        }
+        return rank_gpr_free(base);
+    }
+    if (k == K_LABEL() || (k >= K_JMP() && k <= K_JGE())) { return 1; }
+    if (k == K_MOV_IMM() || k == K_PUSH() || k == K_POP() ||
+        k == K_ADD_RI() || k == K_SUB_RI() || k == K_CMP_RI() || k == K_NEG()) {
+        return rank_gpr_free(ins.dst);
+    }
+    // The encoder writes the low byte of dst and zero-extends into the same dst.
+    if (k == K_SETCC()) { return rank_gpr_free(ins.dst); }
+    if (k == K_MOV_RR() || k == K_ADD_RR() || k == K_SUB_RR() ||
+        k == K_IMUL_RR() || k == K_CMP_RR() || k == K_AND_RR() ||
+        k == K_OR_RR() || k == K_XOR_RR()) {
+        return rank_gpr_free(ins.dst) * rank_gpr_free(ins.src);
+    }
+    if (k == K_FMOVQ_GX() || k == K_FSI2SD()) { return rank_gpr_free(ins.src); }
+    if (k == K_FMOVQ_XG() || k == K_FTSD2SI()) { return rank_gpr_free(ins.dst); }
+    if (k >= K_FADD() && k <= K_FUCOMI()) { return 1; }
+    return 0;
+}
+
+fn rank_slot_order(prog: ArrayList[Instr], bstart: i32, bend: i32, frame: i32,
+                   candidates: *ArrayList[i32]) void {
+    if (candidates.*.len <= 3 || candidates.*.len > 64 || bend - bstart > 1024) { return; }
+    let s: i32 = bstart;
+    while (s < bend) {
+        if (rank_slot_body(get[Instr](prog, s), frame) == 0) { return; }
+        s = s + 1;
+    }
+    let begins: ArrayList[i32] = make[i32](8);
+    let ends: ArrayList[i32] = make[i32](8);
+    let allowed: i32 = 1;
+    s = bstart;
+    while (s < bend && allowed == 1) {
+        let ins: Instr = get[Instr](prog, s);
+        if (ins.kind == K_JMP()) {
+            let h: i32 = s - 1;
+            let found: i32 = 0;
+            while (h >= bstart && found == 0) {
+                let at: Instr = get[Instr](prog, h);
+                if (at.kind == K_LABEL() && at.lbl == ins.lbl) {
+                    if (begins.len == 8) { allowed = 0; }
+                    else { push[i32](&begins, h); push[i32](&ends, s); }
+                    found = 1;
+                }
+                h = h - 1;
+            }
+        }
+        s = s + 1;
+    }
+    if (allowed == 1 && begins.len > 0) {
+        let score: ArrayList[i32] = make[i32](candidates.*.len);
+        let c: i32 = 0;
+        while (c < candidates.*.len) { push[i32](&score, 0); c = c + 1; }
+        s = bstart;
+        while (s < bend) {
+            let ins: Instr = get[Instr](prog, s);
+            if ((ins.kind == K_LOAD() && ins.src == R_RBP()) ||
+                (ins.kind == K_STORE() && ins.dst == R_RBP())) {
+                let k: i32 = 0;
+                let weight: i32 = 1;
+                while (k < begins.len) {
+                    if (get[i32](begins, k) <= s && s < get[i32](ends, k)) {
+                        if (weight < 256) { weight = weight * 16; }
+                    }
+                    k = k + 1;
+                }
+                c = 0;
+                while (c < candidates.*.len) {
+                    if (get[i32](candidates.*, c) == ins.disp) {
+                        set[i32](&score, c, get[i32](score, c) + weight);
+                    }
+                    c = c + 1;
+                }
+            }
+            s = s + 1;
+        }
+        // Stable selection of the best three. Preserve original ties.
+        let p: i32 = 0;
+        while (p < 3) {
+            let best: i32 = p;
+            c = p + 1;
+            while (c < score.len) {
+                if (get[i32](score, c) > get[i32](score, best)) { best = c; }
+                c = c + 1;
+            }
+            let d: i32 = get[i32](candidates.*, best);
+            let value: i32 = get[i32](score, best);
+            while (best > p) {
+                set[i32](candidates, best, get[i32](candidates.*, best - 1));
+                set[i32](&score, best, get[i32](score, best - 1));
+                best = best - 1;
+            }
+            set[i32](candidates, p, d);
+            set[i32](&score, p, value);
+            p = p + 1;
+        }
+        free[i32](&score);
+    }
+    free[i32](&begins);
+    free[i32](&ends);
+}

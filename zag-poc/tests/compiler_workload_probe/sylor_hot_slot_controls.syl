@@ -1,0 +1,49 @@
+@import("research_hot_slot_regalloc.syl")
+
+fn order_is(c: ArrayList[i32], a: i32, b: i32, d: i32) i32 {
+    if (get[i32](c, 0) == a && get[i32](c, 1) == b && get[i32](c, 2) == d) { return 1; }
+    return 0;
+}
+
+fn control(kind: i32) i32 {
+    let p: ArrayList[Instr] = make[Instr](32);
+    let c: ArrayList[i32] = make[i32](8);
+    let i: i32 = 1;
+    while (i <= 5) {
+        push[i32](&c, 0 - i * 8);
+        push[Instr](&p, i_store(R_RBP(), 0 - i * 8, R_RAX()));
+        i = i + 1;
+    }
+    push[Instr](&p, i_label(2));
+    push[Instr](&p, i_load(R_RAX(), R_RBP(), 0 - 40));
+    push[Instr](&p, i_load(R_RAX(), R_RBP(), 0 - 40));
+    push[Instr](&p, i_load(R_RAX(), R_RBP(), 0 - 32));
+    push[Instr](&p, i_load(R_RAX(), R_RBP(), 0 - 32));
+    push[Instr](&p, i_load(R_RAX(), R_RBP(), 0 - 24));
+    if (kind != 1) { push[Instr](&p, i_jmp(2)); }
+    if (kind == 2) { push[Instr](&p, i_call(3)); }
+    if (kind == 3) { push[Instr](&p, ins6(K_LEA(), R_RAX(), R_RBP(), 0, 0 - 40, NOLBL())); }
+    if (kind == 4) { push[Instr](&p, ins6(K_X87_LOAD(), 0, R_RBP(), 0, 0 - 40, NOLBL())); }
+    if (kind == 5) { push[Instr](&p, ins6(K_STORE32(), R_RBP(), R_RAX(), 0, 0 - 36, NOLBL())); }
+    if (kind == 6) { push[Instr](&p, ins6(K_CPUID(), 0, 0, 0, 0, NOLBL())); }
+    if (kind == 7) { push[Instr](&p, i_load(R_RAX(), R_RBP(), 0 - 36)); }
+    if (kind == 8) { push[Instr](&p, i_mov_rr(3, R_RAX())); }
+    if (kind == 9) { push[Instr](&p, i_mov_rr(R_RAX(), R_RBP())); }
+    if (kind == 10) { push[Instr](&p, i_load(R_RAX(), R_RBP(), 0 - 56)); }
+    rank_slot_order(p, 0, p.len, 48, &c);
+    let ok: i32 = 0;
+    if (kind == 0) { ok = order_is(c, 0 - 32, 0 - 40, 0 - 24); }
+    else { ok = order_is(c, 0 - 8, 0 - 16, 0 - 24); }
+    free[Instr](&p);
+    free[i32](&c);
+    return ok;
+}
+
+fn main() i32 {
+    let k: i32 = 0;
+    while (k <= 10) {
+        if (control(k) != 1) { return 10 + k; }
+        k = k + 1;
+    }
+    return 0;
+}
