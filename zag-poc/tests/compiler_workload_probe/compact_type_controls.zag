@@ -1,0 +1,25 @@
+@import("../../selfhost/native/ncodegen.zag")
+
+fn main() i32 {
+    // Feed the table raw declarations directly so earlier validation does
+    // not discard the duplicates (this is not a source-language feature).
+    let decls:ArrayList[*Node]=parse_program(
+        "struct Same { a:i32 } union Same { b:i32 } fn Same()i32{return 0;} struct Same { c:i64 } union Same { d:i64 } union OnlyUnion { y:i32 } struct OnlyStruct { x:i32 } struct same { z:i32 }");
+    if(decls.len!=8){return 1;}
+    let structs:ArrayList[CgNamedType]=make[CgNamedType](1);
+    let unions:ArrayList[CgNamedType]=make[CgNamedType](1);
+    cg_collect_named_types(decls,&structs,&unions);
+    if(structs.len!=4||unions.len!=3){return 2;}
+    if(cg_find_named_type(structs,"Same")!=0||cg_find_named_type(unions,"Same")!=1){return 3;}
+    if(cg_find_named_type(structs,"same")!=7||cg_find_named_type(unions,"same")!=0-1){return 4;}
+    if(cg_find_named_type(structs,"OnlyStruct")!=6||cg_find_named_type(unions,"OnlyUnion")!=5){return 5;}
+    if(cg_find_named_type(structs,"OnlyUnion")!=0-1||cg_find_named_type(unions,"OnlyStruct")!=0-1){return 6;}
+    if(cg_find_named_type(structs,"SAMe")!=0-1||cg_find_named_type(unions,"")!=0-1){return 7;}
+    let empty:ArrayList[CgNamedType]=make[CgNamedType](1);
+    if(cg_find_named_type(empty,"Same")!=0-1){return 8;}
+    free[CgNamedType](&empty);
+    free[CgNamedType](&structs);
+    free[CgNamedType](&unions);
+    free[*Node](&decls);
+    return 0;
+}

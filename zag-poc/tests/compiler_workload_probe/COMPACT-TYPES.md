@@ -39,3 +39,35 @@ This checkpoints the patch as research evidence, not a change to the
 compiler path. Validate tiny no-type inputs, duplicate exact names and
 ordinary CLI before considering promotion. It measures compiler work,
 not emitted application speed.
+
+## Tiny-file non-regression gate: not promoted
+
+The same two existing drivers were tested on four new files. Each
+file used 32 randomized pairs of 32 fresh compiler invocations per
+mode, pinned to CPU 1, plus two untimed warmup pairs. The timings
+include startup, parse, lowering, and ELF writing. The paired
+statistic is the median of candidate/baseline block ratios; the
+one-sided 95% upper bound is from 10,000 paired-block bootstrap
+resamples. The gate, set before measurements, required the upper
+bound to be at most 1.00000 for **every** input.
+
+| Input | Median wall ratio | Upper 95% bound | Median paired delta per invocation | Candidate wins |
+| --- | ---: | ---: | ---: | ---: |
+| No user types | 1.03591 | 1.06905 | +0.085 ms | 10/32 |
+| Scalar helper | 1.02092 | 1.06940 | +0.071 ms | 13/32 |
+| One struct | 1.02037 | 1.04188 | +0.056 ms | 13/32 |
+| One struct and one union | 0.99978 | 1.01180 | −0.001 ms | 16/32 |
+
+All emitted ELFs matched and returned 42. This is an end-to-end
+difference, not a direct measurement of allocation cost. The all-input
+candidate does not clear the guard; keep the existing compiler path.
+A targeted fast path can be tested separately with fresh threshold
+boundary workloads, rather than loosening this gate after seeing data.
+
+Re-run with `compact_tiny_guard.py BASE DRIVER --cpu 1 --csv FILE`;
+the [paired block data](compact-type-tiny.csv) is included.
+The separate native `compact_type_controls.zag` imports the patched
+codegen and directly exercises raw duplicate declarations, cross-kind
+collisions, ordinal zero, exact case, missing names and an empty list.
+Compiled with the candidate focused driver in `owned` mode, it
+returned 0. This is focused compiler evidence, not normal CLI validation.
