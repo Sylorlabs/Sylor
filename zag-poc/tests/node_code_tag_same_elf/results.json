@@ -1,0 +1,702 @@
+{
+  "parser": {
+    "copy-vs-trim": {
+      "wall_ns": {
+        "base_median_per_process_ns": 630883960.0,
+        "other_median_per_process_ns": 604748055.5,
+        "paired_delta_median_per_process_ns": -12134.0,
+        "median_paired_ratio": 0.9999020021327245,
+        "paired_lower95": 0.9463914667643368,
+        "paired_upper95": 1.0241569114987819,
+        "other_wins": 8,
+        "pairs": 16,
+        "median_paired_ratio_by_first_flag": {
+          "0": 1.0084631514210587,
+          "1": 0.9945699947318989
+        }
+      },
+      "cpu_ns": {
+        "base_median_per_process_ns": 629558500.0,
+        "other_median_per_process_ns": 604333500.0,
+        "paired_delta_median_per_process_ns": -340000.0,
+        "median_paired_ratio": 0.9992515253228731,
+        "paired_lower95": 0.9493223269650903,
+        "paired_upper95": 1.0253719940515276,
+        "other_wins": 8,
+        "pairs": 16,
+        "median_paired_ratio_by_first_flag": {
+          "0": 1.0066013383637231,
+          "1": 0.9949020181969791
+        }
+      },
+      "user_ns": {
+        "base_median_per_process_ns": 572295000.0,
+        "other_median_per_process_ns": 577496000.0,
+        "paired_delta_median_per_process_ns": -4454000.0,
+        "median_paired_ratio": 0.9918799397104349,
+        "paired_lower95": 0.9459601853631807,
+        "paired_upper95": 1.0529134230918218,
+        "other_wins": 9,
+        "pairs": 16,
+        "median_paired_ratio_by_first_flag": {
+          "0": 1.0350187538109132,
+          "1": 0.9674825796159936
+        }
+      },
+      "sys_ns": {
+        "base_median_per_process_ns": 33876000.0,
+        "other_median_per_process_ns": 39450000.0,
+        "paired_delta_median_per_process_ns": -1257000.0,
+        "median_paired_ratio": 0.9618336457295595,
+        "paired_lower95": 0.8193728340063975,
+        "paired_upper95": 1.173863562057862,
+        "other_wins": 9,
+        "pairs": 16,
+        "median_paired_ratio_by_first_flag": {
+          "0": 1.0691982063835384,
+          "1": 0.9474460358513093
+        }
+      }
+    },
+    "full-vs-full-aa": {
+      "wall_ns": {
+        "base_median_per_process_ns": 638572238.5,
+        "other_median_per_process_ns": 636325523.5,
+        "paired_delta_median_per_process_ns": -11179308.0,
+        "median_paired_ratio": 0.9828258225673283,
+        "paired_lower95": 0.9768292060876094,
+        "paired_upper95": 1.025031045215912,
+        "other_wins": 10,
+        "pairs": 16,
+        "median_paired_ratio_by_first_flag": {
+          "2": 0.9775390256447228,
+          "3": 0.9900665007556391
+        }
+      },
+      "cpu_ns": {
+        "base_median_per_process_ns": 637248000.0,
+        "other_median_per_process_ns": 635360500.0,
+        "paired_delta_median_per_process_ns": -10597500.0,
+        "median_paired_ratio": 0.9829500054580171,
+        "paired_lower95": 0.9728645109669669,
+        "paired_upper95": 1.0243216978525123,
+        "other_wins": 9,
+        "pairs": 16,
+        "median_paired_ratio_by_first_flag": {
+          "2": 0.9728930057876715,
+          "3": 0.9921357792246046
+        }
+      },
+      "user_ns": {
+        "base_median_per_process_ns": 590178500.0,
+        "other_median_per_process_ns": 583419000.0,
+        "paired_delta_median_per_process_ns": -147500.0,
+        "median_paired_ratio": 0.9995410235500974,
+        "paired_lower95": 0.9593150949290826,
+        "paired_upper95": 1.0225185191633517,
+        "other_wins": 8,
+        "pairs": 16,
+        "median_paired_ratio_by_first_flag": {
+          "2": 1.0199758236631555,
+          "3": 0.9776551935228899
+        }
+      },
+      "sys_ns": {
+        "base_median_per_process_ns": 45979500.0,
+        "other_median_per_process_ns": 42208500.0,
+        "paired_delta_median_per_process_ns": 1366000.0,
+        "median_paired_ratio": 1.0298806035976953,
+        "paired_lower95": 0.5396301352860866,
+        "paired_upper95": 1.2567419915569904,
+        "other_wins": 7,
+        "pairs": 16,
+        "median_paired_ratio_by_first_flag": {
+          "2": 0.6461942018172854,
+          "3": 1.5677518611327224
+        }
+      }
+    }
+  },
+  "encoder": {
+    "copy-vs-trim": {
+      "wall_ns": {
+        "base_median_per_process_ns": 214351786.0,
+        "other_median_per_process_ns": 214358059.5,
+        "paired_delta_median_per_process_ns": -1596012.5,
+        "median_paired_ratio": 0.9918752564484514,
+        "paired_lower95": 0.9485154198825744,
+        "paired_upper95": 1.0657937928208487,
+        "other_wins": 9,
+        "pairs": 16,
+        "median_paired_ratio_by_first_flag": {
+          "0": 1.0540495839165946,
+          "1": 0.9705415998424232
+        }
+      },
+      "cpu_ns": {
+        "base_median_per_process_ns": 212206000.0,
+        "other_median_per_process_ns": 213000000.0,
+        "paired_delta_median_per_process_ns": -294000.0,
+        "median_paired_ratio": 0.9978810296225473,
+        "paired_lower95": 0.9532742954351834,
+        "paired_upper95": 1.063371475991252,
+        "other_wins": 8,
+        "pairs": 16,
+        "median_paired_ratio_by_first_flag": {
+          "0": 1.0476275760073457,
+          "1": 0.9722673345328657
+        }
+      },
+      "user_ns": {
+        "base_median_per_process_ns": 198500500.0,
+        "other_median_per_process_ns": 199634000.0,
+        "paired_delta_median_per_process_ns": -1801500.0,
+        "median_paired_ratio": 0.9911685834890698,
+        "paired_lower95": 0.9535660551520242,
+        "paired_upper95": 1.024407715188979,
+        "other_wins": 10,
+        "pairs": 16,
+        "median_paired_ratio_by_first_flag": {
+          "0": 1.0023359477922207,
+          "1": 0.9835055093494682
+        }
+      },
+      "sys_ns": {
+        "base_median_per_process_ns": 13649000.0,
+        "other_median_per_process_ns": 13204500.0,
+        "paired_delta_median_per_process_ns": 3278000.0,
+        "median_paired_ratio": 1.2074481632394813,
+        "paired_lower95": 0.7483717310562513,
+        "paired_upper95": 1.8510972834050508,
+        "other_wins": 6,
+        "pairs": 16,
+        "median_paired_ratio_by_first_flag": {
+          "0": 1.8917702017101052,
+          "1": 0.9426339576079759
+        }
+      }
+    },
+    "full-vs-full-aa": {
+      "wall_ns": {
+        "base_median_per_process_ns": 201381910.5,
+        "other_median_per_process_ns": 205599056.0,
+        "paired_delta_median_per_process_ns": 2564035.5,
+        "median_paired_ratio": 1.0138795245866203,
+        "paired_lower95": 0.986156424352184,
+        "paired_upper95": 1.0340422387814392,
+        "other_wins": 5,
+        "pairs": 16,
+        "median_paired_ratio_by_first_flag": {
+          "2": 1.0075021179918047,
+          "3": 1.0235925157208556
+        }
+      },
+      "cpu_ns": {
+        "base_median_per_process_ns": 201053000.0,
+        "other_median_per_process_ns": 205231500.0,
+        "paired_delta_median_per_process_ns": 2374500.0,
+        "median_paired_ratio": 1.0128703656961418,
+        "paired_lower95": 0.9849990685624985,
+        "paired_upper95": 1.0342018541120614,
+        "other_wins": 5,
+        "pairs": 16,
+        "median_paired_ratio_by_first_flag": {
+          "2": 1.005995631439915,
+          "3": 1.0235037910684035
+        }
+      },
+      "user_ns": {
+        "base_median_per_process_ns": 193694000.0,
+        "other_median_per_process_ns": 190145000.0,
+        "paired_delta_median_per_process_ns": -1241000.0,
+        "median_paired_ratio": 0.9931683983955732,
+        "paired_lower95": 0.9675323160867124,
+        "paired_upper95": 1.0259023654107668,
+        "other_wins": 9,
+        "pairs": 16,
+        "median_paired_ratio_by_first_flag": {
+          "2": 0.9877889720245656,
+          "3": 0.9974905952593924
+        }
+      },
+      "sys_ns": {
+        "base_median_per_process_ns": 8797000.0,
+        "other_median_per_process_ns": 12176000.0,
+        "paired_delta_median_per_process_ns": 2592500.0,
+        "median_paired_ratio": 1.4174627339208963,
+        "paired_lower95": 0.7736249206303394,
+        "paired_upper95": 1.6324530568417752,
+        "other_wins": 6,
+        "pairs": 16,
+        "median_paired_ratio_by_first_flag": {
+          "2": 1.477519409216689,
+          "3": 1.3448906000593697
+        }
+      }
+    }
+  },
+  "x86": {
+    "copy-vs-trim": {
+      "wall_ns": {
+        "base_median_per_process_ns": 208991255.5,
+        "other_median_per_process_ns": 209891813.0,
+        "paired_delta_median_per_process_ns": 8421665.5,
+        "median_paired_ratio": 1.0422690932977847,
+        "paired_lower95": 0.970225963407962,
+        "paired_upper95": 1.0582433576761483,
+        "other_wins": 7,
+        "pairs": 16,
+        "median_paired_ratio_by_first_flag": {
+          "0": 1.020527494824381,
+          "1": 1.0422690932977847
+        }
+      },
+      "cpu_ns": {
+        "base_median_per_process_ns": 208216000.0,
+        "other_median_per_process_ns": 209202000.0,
+        "paired_delta_median_per_process_ns": 8294500.0,
+        "median_paired_ratio": 1.041754276305188,
+        "paired_lower95": 0.9689706170802264,
+        "paired_upper95": 1.057391772455109,
+        "other_wins": 7,
+        "pairs": 16,
+        "median_paired_ratio_by_first_flag": {
+          "0": 1.01654423372157,
+          "1": 1.041754276305188
+        }
+      },
+      "user_ns": {
+        "base_median_per_process_ns": 195885500.0,
+        "other_median_per_process_ns": 199239000.0,
+        "paired_delta_median_per_process_ns": 6198500.0,
+        "median_paired_ratio": 1.0327470801041003,
+        "paired_lower95": 1.0079765807836187,
+        "paired_upper95": 1.0877449122692058,
+        "other_wins": 4,
+        "pairs": 16,
+        "median_paired_ratio_by_first_flag": {
+          "0": 1.029989391597232,
+          "1": 1.0483459604485588
+        }
+      },
+      "sys_ns": {
+        "base_median_per_process_ns": 11683000.0,
+        "other_median_per_process_ns": 13125500.0,
+        "paired_delta_median_per_process_ns": -1006000.0,
+        "median_paired_ratio": 0.9133806562085798,
+        "paired_lower95": 0.5822972976657277,
+        "paired_upper95": 1.3985912172048225,
+        "other_wins": 8,
+        "pairs": 16,
+        "median_paired_ratio_by_first_flag": {
+          "0": 1.0512378913558484,
+          "1": 0.7988707096896939
+        }
+      }
+    },
+    "full-vs-full-aa": {
+      "wall_ns": {
+        "base_median_per_process_ns": 223987261.0,
+        "other_median_per_process_ns": 216144402.0,
+        "paired_delta_median_per_process_ns": -2014507.5,
+        "median_paired_ratio": 0.9925879879442161,
+        "paired_lower95": 0.9114778624212087,
+        "paired_upper95": 1.0152395678182105,
+        "other_wins": 9,
+        "pairs": 16,
+        "median_paired_ratio_by_first_flag": {
+          "2": 0.908686656606865,
+          "3": 1.0151046084770412
+        }
+      },
+      "cpu_ns": {
+        "base_median_per_process_ns": 222611500.0,
+        "other_median_per_process_ns": 215539000.0,
+        "paired_delta_median_per_process_ns": -1274500.0,
+        "median_paired_ratio": 0.9958607624063508,
+        "paired_lower95": 0.9133231016589929,
+        "paired_upper95": 1.0219395175001416,
+        "other_wins": 8,
+        "pairs": 16,
+        "median_paired_ratio_by_first_flag": {
+          "2": 0.9094176570963874,
+          "3": 1.0256753134774774
+        }
+      },
+      "user_ns": {
+        "base_median_per_process_ns": 213918000.0,
+        "other_median_per_process_ns": 201984500.0,
+        "paired_delta_median_per_process_ns": -5720000.0,
+        "median_paired_ratio": 0.9702234036355257,
+        "paired_lower95": 0.9186064404115917,
+        "paired_upper95": 1.0526652421999443,
+        "other_wins": 10,
+        "pairs": 16,
+        "median_paired_ratio_by_first_flag": {
+          "2": 0.9506372215221859,
+          "3": 1.0140644014779598
+        }
+      }
+    }
+  },
+  "optimizer": {
+    "copy-vs-trim": {
+      "wall_ns": {
+        "base_median_per_process_ns": 171557850.5,
+        "other_median_per_process_ns": 168823501.5,
+        "paired_delta_median_per_process_ns": -3738290.5,
+        "median_paired_ratio": 0.9799297691869182,
+        "paired_lower95": 0.9420785084407398,
+        "paired_upper95": 1.053315920220592,
+        "other_wins": 10,
+        "pairs": 16,
+        "median_paired_ratio_by_first_flag": {
+          "0": 0.9604829452915602,
+          "1": 0.9799297691869182
+        }
+      },
+      "cpu_ns": {
+        "base_median_per_process_ns": 168426500.0,
+        "other_median_per_process_ns": 168490000.0,
+        "paired_delta_median_per_process_ns": -2015500.0,
+        "median_paired_ratio": 0.9880377057247721,
+        "paired_lower95": 0.941359136267687,
+        "paired_upper95": 1.0530138655562742,
+        "other_wins": 9,
+        "pairs": 16,
+        "median_paired_ratio_by_first_flag": {
+          "0": 0.9571028729481439,
+          "1": 1.001456163162163
+        }
+      },
+      "user_ns": {
+        "base_median_per_process_ns": 160643500.0,
+        "other_median_per_process_ns": 153132500.0,
+        "paired_delta_median_per_process_ns": -10531500.0,
+        "median_paired_ratio": 0.9386578898163968,
+        "paired_lower95": 0.912360624478311,
+        "paired_upper95": 1.0042928797306323,
+        "other_wins": 11,
+        "pairs": 16,
+        "median_paired_ratio_by_first_flag": {
+          "0": 0.8665784729132147,
+          "1": 0.9580233636856729
+        }
+      }
+    },
+    "full-vs-full-aa": {
+      "wall_ns": {
+        "base_median_per_process_ns": 182260193.0,
+        "other_median_per_process_ns": 172355409.5,
+        "paired_delta_median_per_process_ns": 5228856.5,
+        "median_paired_ratio": 1.032625538685659,
+        "paired_lower95": 0.960293177963224,
+        "paired_upper95": 1.0678488830287653,
+        "other_wins": 6,
+        "pairs": 16,
+        "median_paired_ratio_by_first_flag": {
+          "2": 1.019536117531987,
+          "3": 1.0417999939159017
+        }
+      },
+      "cpu_ns": {
+        "base_median_per_process_ns": 181994500.0,
+        "other_median_per_process_ns": 171159000.0,
+        "paired_delta_median_per_process_ns": 3605000.0,
+        "median_paired_ratio": 1.0226456450856496,
+        "paired_lower95": 0.9604296508300829,
+        "paired_upper95": 1.0748864821905588,
+        "other_wins": 6,
+        "pairs": 16,
+        "median_paired_ratio_by_first_flag": {
+          "2": 1.0129103734810143,
+          "3": 1.0390508067706934
+        }
+      },
+      "user_ns": {
+        "base_median_per_process_ns": 173855000.0,
+        "other_median_per_process_ns": 165243000.0,
+        "paired_delta_median_per_process_ns": 4852000.0,
+        "median_paired_ratio": 1.0339350278356907,
+        "paired_lower95": 0.9593460697616955,
+        "paired_upper95": 1.0805739954150098,
+        "other_wins": 6,
+        "pairs": 16,
+        "median_paired_ratio_by_first_flag": {
+          "2": 1.0657618073549493,
+          "3": 0.9897261286387811
+        }
+      }
+    }
+  },
+  "qualified": {
+    "copy-vs-trim": {
+      "wall_ns": {
+        "base_median_per_process_ns": 3963882.333333333,
+        "other_median_per_process_ns": 4140353.083333333,
+        "paired_delta_median_per_process_ns": 148385.45833333372,
+        "median_paired_ratio": 1.0356594641910002,
+        "paired_lower95": 1.0036124282067131,
+        "paired_upper95": 1.1143762369778425,
+        "other_wins": 5,
+        "pairs": 16,
+        "median_paired_ratio_by_first_flag": {
+          "0": 1.0356594641910002,
+          "1": 1.057301820933825
+        }
+      },
+      "cpu_ns": {
+        "base_median_per_process_ns": 3696041.6666666665,
+        "other_median_per_process_ns": 3797375.0,
+        "paired_delta_median_per_process_ns": 150208.33333333326,
+        "median_paired_ratio": 1.0421088065036241,
+        "paired_lower95": 0.9971535469664634,
+        "paired_upper95": 1.0954052314770086,
+        "other_wins": 5,
+        "pairs": 16,
+        "median_paired_ratio_by_first_flag": {
+          "0": 1.0586636160182146,
+          "1": 1.0353882575480378
+        }
+      },
+      "user_ns": {
+        "base_median_per_process_ns": 3313083.333333333,
+        "other_median_per_process_ns": 3047375.0,
+        "paired_delta_median_per_process_ns": -84750.0,
+        "median_paired_ratio": 0.9841350427971925,
+        "paired_lower95": 0.8195995006788647,
+        "paired_upper95": 1.1157078430880087,
+        "other_wins": 8,
+        "pairs": 16,
+        "median_paired_ratio_by_first_flag": {
+          "0": 0.924832152738012,
+          "1": 0.9841350427971925
+        }
+      }
+    },
+    "full-vs-full-aa": {
+      "wall_ns": {
+        "base_median_per_process_ns": 3915681.708333333,
+        "other_median_per_process_ns": 4020488.041666667,
+        "paired_delta_median_per_process_ns": 191735.70833333326,
+        "median_paired_ratio": 1.0532821347910883,
+        "paired_lower95": 0.9451258389564205,
+        "paired_upper95": 1.106695239178955,
+        "other_wins": 6,
+        "pairs": 16,
+        "median_paired_ratio_by_first_flag": {
+          "2": 1.09955117182828,
+          "3": 0.9920428138704062
+        }
+      },
+      "cpu_ns": {
+        "base_median_per_process_ns": 3581208.333333333,
+        "other_median_per_process_ns": 3694791.666666667,
+        "paired_delta_median_per_process_ns": 121291.66666666674,
+        "median_paired_ratio": 1.0355297835488555,
+        "paired_lower95": 0.9210226651604583,
+        "paired_upper95": 1.1158944403570483,
+        "other_wins": 7,
+        "pairs": 16,
+        "median_paired_ratio_by_first_flag": {
+          "2": 1.0954022898750848,
+          "3": 0.9508281798968627
+        }
+      },
+      "user_ns": {
+        "base_median_per_process_ns": 3071000.0,
+        "other_median_per_process_ns": 3457583.333333333,
+        "paired_delta_median_per_process_ns": 372333.33333333326,
+        "median_paired_ratio": 1.1150935929383294,
+        "paired_lower95": 0.981725633332945,
+        "paired_upper95": 1.2056533251797923,
+        "other_wins": 5,
+        "pairs": 16,
+        "median_paired_ratio_by_first_flag": {
+          "2": 1.1237289904365657,
+          "3": 1.0996000559053216
+        }
+      }
+    }
+  },
+  "empty": {
+    "copy-vs-trim": {
+      "wall_ns": {
+        "base_median_per_process_ns": 895202.7916666667,
+        "other_median_per_process_ns": 915682.7916666667,
+        "paired_delta_median_per_process_ns": 111874.58333333331,
+        "median_paired_ratio": 1.120674703520606,
+        "paired_lower95": 0.9670493870377384,
+        "paired_upper95": 1.2338754399764702,
+        "other_wins": 5,
+        "pairs": 16,
+        "median_paired_ratio_by_first_flag": {
+          "0": 0.9722590487254399,
+          "1": 1.1823159326904884
+        }
+      },
+      "cpu_ns": {
+        "base_median_per_process_ns": 686208.3333333333,
+        "other_median_per_process_ns": 702500.0,
+        "paired_delta_median_per_process_ns": 90083.33333333337,
+        "median_paired_ratio": 1.140589922409387,
+        "paired_lower95": 0.8855189498656203,
+        "paired_upper95": 1.237974777605571,
+        "other_wins": 6,
+        "pairs": 16,
+        "median_paired_ratio_by_first_flag": {
+          "0": 1.1097063786557417,
+          "1": 1.140589922409387
+        }
+      },
+      "user_ns": {
+        "base_median_per_process_ns": 581250.0,
+        "other_median_per_process_ns": 612458.3333333334,
+        "paired_delta_median_per_process_ns": -19916.666666666657,
+        "median_paired_ratio": 0.975602231311852,
+        "paired_lower95": 0.8420914887518168,
+        "paired_upper95": 1.1604040201626113,
+        "other_wins": 8,
+        "pairs": 16,
+        "median_paired_ratio_by_first_flag": {
+          "0": 0.9134340159414405,
+          "1": 1.0844950938719267
+        }
+      }
+    },
+    "full-vs-full-aa": {
+      "wall_ns": {
+        "base_median_per_process_ns": 953701.0416666667,
+        "other_median_per_process_ns": 1004533.3333333333,
+        "paired_delta_median_per_process_ns": -42565.375,
+        "median_paired_ratio": 0.9553968431074858,
+        "paired_lower95": 0.8970007188669556,
+        "paired_upper95": 1.128191611428167,
+        "other_wins": 10,
+        "pairs": 16,
+        "median_paired_ratio_by_first_flag": {
+          "2": 0.9198743770320033,
+          "3": 0.9674489062591065
+        }
+      },
+      "cpu_ns": {
+        "base_median_per_process_ns": 766125.0,
+        "other_median_per_process_ns": 750291.6666666667,
+        "paired_delta_median_per_process_ns": 22333.333333333372,
+        "median_paired_ratio": 1.0321803742407396,
+        "paired_lower95": 0.9239667862170529,
+        "paired_upper95": 1.0940952507830382,
+        "other_wins": 6,
+        "pairs": 16,
+        "median_paired_ratio_by_first_flag": {
+          "2": 1.0110998411144765,
+          "3": 1.0555694336523724
+        }
+      },
+      "user_ns": {
+        "base_median_per_process_ns": 650666.6666666667,
+        "other_median_per_process_ns": 679791.6666666667,
+        "paired_delta_median_per_process_ns": 40000.00000000006,
+        "median_paired_ratio": 1.067454607769747,
+        "paired_lower95": 0.8997286958023144,
+        "paired_upper95": 1.116222272765172,
+        "other_wins": 7,
+        "pairs": 16,
+        "median_paired_ratio_by_first_flag": {
+          "2": 0.9536951313796701,
+          "3": 1.119982292841637
+        }
+      }
+    }
+  },
+  "variant-extra": {
+    "copy-vs-trim": {
+      "wall_ns": {
+        "base_median_per_process_ns": 1653659.7083333333,
+        "other_median_per_process_ns": 1753875.75,
+        "paired_delta_median_per_process_ns": 21405.125,
+        "median_paired_ratio": 1.0142920571157428,
+        "paired_lower95": 0.9281772825924692,
+        "paired_upper95": 1.104365527301368,
+        "other_wins": 8,
+        "pairs": 16,
+        "median_paired_ratio_by_first_flag": {
+          "0": 1.1029599166535173,
+          "1": 0.9643487056072739
+        }
+      },
+      "cpu_ns": {
+        "base_median_per_process_ns": 1352000.0,
+        "other_median_per_process_ns": 1497875.0,
+        "paired_delta_median_per_process_ns": 75750.0,
+        "median_paired_ratio": 1.0505313062266088,
+        "paired_lower95": 0.9924072526771398,
+        "paired_upper95": 1.0960739069601206,
+        "other_wins": 6,
+        "pairs": 16,
+        "median_paired_ratio_by_first_flag": {
+          "0": 1.0786164184040152,
+          "1": 1.0121452538554945
+        }
+      },
+      "user_ns": {
+        "base_median_per_process_ns": 1273333.3333333335,
+        "other_median_per_process_ns": 1350458.3333333333,
+        "paired_delta_median_per_process_ns": 45791.66666666663,
+        "median_paired_ratio": 1.0310694002660563,
+        "paired_lower95": 0.9483435874933017,
+        "paired_upper95": 1.1555372920231104,
+        "other_wins": 7,
+        "pairs": 16,
+        "median_paired_ratio_by_first_flag": {
+          "0": 1.0606492353418246,
+          "1": 0.9577744910485084
+        }
+      }
+    },
+    "full-vs-full-aa": {
+      "wall_ns": {
+        "base_median_per_process_ns": 1535623.2916666667,
+        "other_median_per_process_ns": 1653842.2083333333,
+        "paired_delta_median_per_process_ns": 24081.916666666744,
+        "median_paired_ratio": 1.0137036762821092,
+        "paired_lower95": 0.9360408913803173,
+        "paired_upper95": 1.1897045567833557,
+        "other_wins": 7,
+        "pairs": 16,
+        "median_paired_ratio_by_first_flag": {
+          "2": 1.1059479971391313,
+          "3": 0.9519679187969283
+        }
+      },
+      "cpu_ns": {
+        "base_median_per_process_ns": 1253000.0,
+        "other_median_per_process_ns": 1357333.3333333335,
+        "paired_delta_median_per_process_ns": -33791.66666666663,
+        "median_paired_ratio": 0.9718946064584351,
+        "paired_lower95": 0.9378123712490911,
+        "paired_upper95": 1.1759607410115738,
+        "other_wins": 9,
+        "pairs": 16,
+        "median_paired_ratio_by_first_flag": {
+          "2": 1.1320802866148252,
+          "3": 0.9519776764533224
+        }
+      },
+      "user_ns": {
+        "base_median_per_process_ns": 1102458.3333333335,
+        "other_median_per_process_ns": 1240333.3333333335,
+        "paired_delta_median_per_process_ns": 102916.66666666669,
+        "median_paired_ratio": 1.0920326270071947,
+        "paired_lower95": 0.9690900040931747,
+        "paired_upper95": 1.1752909219809164,
+        "other_wins": 5,
+        "pairs": 16,
+        "median_paired_ratio_by_first_flag": {
+          "2": 1.1229019886191682,
+          "3": 1.0362791372052476
+        }
+      }
+    }
+  }
+}

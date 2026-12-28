@@ -51,3 +51,9 @@ Separately, [baseline CI evidence and the reorder-only patch](main-ci/README.md)
 show that pinned main did self-host on Linux x86-64, while the 1 GiB gate and
 release artifact remained unverified. That result does not apply to this
 research overlay.
+
+Follow-up: the [same-ELF copy-only control](../node_code_tag_same_elf/README.md)
+held code placement, owner, startup and original binders constant. Skipping
+only the unused payload copies did **not** reproduce the separate-image
+gain. On the main parser case it tied (8/16; -0.012 ms paired median).
+Do not attribute the 15–17% measured above to payload copying alone.
