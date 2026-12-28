@@ -1,0 +1,71 @@
+diff --git a/zag-poc/selfhost/native/ncodegen.zag b/zag-poc/selfhost/native/ncodegen.zag
+index b81d175..6d18f2b 100644
+--- a/zag-poc/selfhost/native/ncodegen.zag
++++ b/zag-poc/selfhost/native/ncodegen.zag
+@@ -433,0 +434,4 @@ struct Cg {
++    ict_mode:i32,
++    ict_phase:i32,
++    ict_map:*map.StringMap[i32],
++    ict_stats:*IctStats,
+@@ -8690,0 +8695 @@ fn cg_lower_fn(out: *ArrayList[Instr], f: FnDecl, lbl: i32, syms: ArrayList[FnSy
++    if(cg.*.ict_mode==3){cg.*.ict_phase=1;}
+@@ -8734,0 +8740 @@ fn cg_lower_fn(out: *ArrayList[Instr], f: FnDecl, lbl: i32, syms: ArrayList[FnSy
++    if(cg.*.ict_mode==3){cg.*.ict_phase=0;}
+@@ -12964,0 +12971,8 @@ fn lower_program_mode_cpu_affine(decls0in: ArrayList[*Node], errout: *i32, datao
++    let ict_arg:[]u8=_zag_arg(4);
++    let ict_mode:i32=0;
++    if(@strEq(ict_arg,"iface-suffix")){ict_mode=1;}
++    if(@strEq(ict_arg,"iface-index")){ict_mode=2;}
++    if(@strEq(ict_arg,"iface-audit")){ict_mode=3;}
++    let ict_map:map.StringMap[i32]=map.StringMap[i32]{.cap=0,.count=0,.entries=null as *map.MapEntry[i32]};
++    if(ict_mode==2){ict_map=map.make[i32](8);ict_index(decls,&ict_map);}
++    let ict_stats:IctStats=IctStats{.calls=0,.hits=0,.visits=0,.scan_calls=0,.scan_hits=0,.scan_visits=0};
+@@ -12965,0 +12980 @@ fn lower_program_mode_cpu_affine(decls0in: ArrayList[*Node], errout: *i32, datao
++        .ict_mode=ict_mode,.ict_phase=0,.ict_map=&ict_map,.ict_stats=&ict_stats,
+@@ -13030 +13045,3 @@ fn lower_program_mode_cpu_affine(decls0in: ArrayList[*Node], errout: *i32, datao
+-        map.free[i32](&word_inline_decl);
++        if(ict_mode==2){map.free[i32](&ict_map);}
++    if(ict_mode==3){ict_print(&ict_stats);}
++    map.free[i32](&word_inline_decl);
+@@ -13108,0 +13126,2 @@ fn lower_program_mode_cpu_affine(decls0in: ArrayList[*Node], errout: *i32, datao
++    if(ict_mode==2){map.free[i32](&ict_map);}
++    if(ict_mode==3){ict_print(&ict_stats);}
+diff --git a/zag-poc/selfhost/native/ncodegen_layout.zag b/zag-poc/selfhost/native/ncodegen_layout.zag
+index 16c359b..d391845 100644
+--- a/zag-poc/selfhost/native/ncodegen_layout.zag
++++ b/zag-poc/selfhost/native/ncodegen_layout.zag
+@@ -10,0 +11 @@
++@import("iface_count_trial.zag")
+@@ -15,0 +17,20 @@
++fn cg_count_iface_trial(cg:*Cg,key:[]u8) i32 {
++    if(cg.*.ict_mode==0){return iface_method_count(cg.*.decls,key);}
++    if(cg.*.ict_mode==2){return map.get[i32](cg.*.ict_map.*,key) orelse 0;}
++    let ordinal:i32=ict_find(cg.*.decls,key);
++    if(cg.*.ict_mode==3){
++        let visits:i64=cg.*.decls.len as i64;
++        if(ordinal>=0){visits=(ordinal+1) as i64;}
++        let stats:*IctStats=cg.*.ict_stats;
++        stats.*.calls=stats.*.calls+1;
++        stats.*.hits=stats.*.hits+((ordinal>=0) as i64);
++        stats.*.visits=stats.*.visits+visits;
++        if(cg.*.ict_phase==1){
++            stats.*.scan_calls=stats.*.scan_calls+1;
++            stats.*.scan_hits=stats.*.scan_hits+((ordinal>=0) as i64);
++            stats.*.scan_visits=stats.*.scan_visits+visits;
++        }
++    }
++    return ict_at(cg.*.decls,ordinal);
++}
++
+@@ -258 +279 @@ fn cg_type_size(cg: *Cg, ty0: []u8) i32 {
+-    let iM: i32 = iface_method_count(cg.*.decls, ty);
++    let iM: i32 = cg_count_iface_trial(cg, ty);
+@@ -445 +466 @@ fn cg_type_is_agg(cg: *Cg, ty: []u8) i32 {
+-    if (iface_method_count(cg.*.decls, ty) > 0) { return 1; }
++    if (cg_count_iface_trial(cg, ty) > 0) { return 1; }
+@@ -458 +479 @@ fn cg_agg_words(cg: *Cg, ty: []u8) i32 {
+-    let iM: i32 = iface_method_count(cg.*.decls, ty);
++    let iM: i32 = cg_count_iface_trial(cg, ty);
+@@ -538 +559 @@ fn cg_iface_mret(cg: *Cg, iname: []u8, mname: []u8) []u8 {
+-    let M: i32 = iface_method_count(cg.*.decls, iname);
++    let M: i32 = cg_count_iface_trial(cg, iname);

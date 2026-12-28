@@ -1,0 +1,18 @@
+@import("../../selfhost/native/iface_count_trial.zag")
+@import("../../std/map.zag") as map
+
+fn main() i32 {
+    let decls:ArrayList[*Node]=parse_program(
+        "struct __iface_Ghost { v:i32 } fn __iface_Zero() i32 { return 0; } fn __iface_Zero(x:i32) i32 { return x; } fn __iface_Named(x:i32,y:i32) i32 { return y; } fn __iface_Named(x:i32) i32 { return x; } fn __iface___iface_(x:i32) i32 { return x; } fn __iface_(x:i32) i32 { return x; }");
+    let m:map.StringMap[i32]=map.make[i32](8);
+    ict_index(decls,&m);
+    if(map.count[i32](m)!=4){return 1;}
+    if(ict_find(decls,"Zero")!=1 || !map.has[i32](m,"Zero")){return 2;}
+    if((map.get[i32](m,"Zero") orelse 0-1)!=0 || (map.get[i32](m,"Named") orelse 0-1)!=2){return 3;}
+    if((map.get[i32](m,"__iface_") orelse 0-1)!=1 || (map.get[i32](m,"") orelse 0-1)!=1){return 4;}
+    if(map.has[i32](m,"Ghost") || map.has[i32](m,"named")){return 5;}
+    if(ict_at(decls,ict_find(decls,"Named"))!=iface_method_count(decls,"Named")
+        || ict_at(decls,ict_find(decls,"Missing"))!=iface_method_count(decls,"Missing")){return 6;}
+    map.free[i32](&m);
+    return 0;
+}
