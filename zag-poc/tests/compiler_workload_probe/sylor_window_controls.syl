@@ -1,0 +1,81 @@
+// Append to the generated Sylor kernel/guard (without a benchmark main).
+extern fn _zag_malloc(n:i32) *i8 @alloc @panic;
+extern fn _zag_free(p:*i8) void @alloc;
+fn control_case(nx:i32,ny:i32,shift:i32) i32 {
+    let n:i32=nx*ny;
+    let bytes:i32=(3*n+2)*8;
+    let a:*f64=_zag_malloc(bytes) as *f64;
+    let b:*f64=_zag_malloc(bytes) as *f64;
+    let i:i32=0;
+    while(i<3*n+2) {
+        let q:i32=((i*17+7)%31)-15;
+        a[i]=q as f64;
+        b[i]=q as f64;
+        i=i+1;
+    }
+    let asrc:*f64=((a as i64)+((n as i64)*8)) as *f64;
+    let adst:*f64=((asrc as i64)+((shift as i64)*8)) as *f64;
+    let bsrc:*f64=((b as i64)+((n as i64)*8)) as *f64;
+    let bdst:*f64=((bsrc as i64)+((shift as i64)*8)) as *f64;
+    let want:i32=0;
+    if(shift>=n||shift<=0-n){want=1;}
+    let ok:i32=1;
+    if(window_disjoint(asrc as i64,adst as i64,nx,ny)!=want){ok=0;}
+    jacobi_step(asrc,adst,nx,ny);
+    replay_step(bsrc,bdst,nx,ny);
+    i=0;
+    while(i<3*n+2) {
+        if((a as *i64)[i]!=(b as *i64)[i]){ok=0;}
+        i=i+1;
+    }
+    _zag_free(a as *i8);
+    _zag_free(b as *i8);
+    return ok;
+}
+
+fn rejects_rolling_mutant() i32 {
+    let a:*f64=_zag_malloc(96) as *f64;
+    let b:*f64=_zag_malloc(96) as *f64;
+    let i:i32=0;
+    while(i<12){a[i]=0.0; b[i]=0.0; i=i+1;}
+    a[5]=8.0; b[5]=8.0;
+    jacobi_step(a,a,4,3);
+    window_step(b,b,4,3);
+    let found:i32=0;
+    if(a[5]==4.0&&a[6]==0.5&&b[5]==4.0&&b[6]==1.0){found=1;}
+    _zag_free(a as *i8);
+    _zag_free(b as *i8);
+    return found;
+}
+fn main() i32 {
+    if(rejects_rolling_mutant()!=1){return 10;}
+    if(window_disjoint(4096,4096,3,3)!=0){return 11;}
+    if(window_disjoint(4096,4104,3,3)!=0){return 12;}
+    if(window_disjoint(4096,4168,3,3)!=1){return 13;}
+    if(window_disjoint(4168,4096,3,3)!=1){return 14;}
+    if(window_disjoint(4097,8192,3,3)!=0){return 15;}
+    if(window_disjoint(0,8192,3,3)!=0){return 16;}
+    if(window_disjoint(4096,8192,4097,3)!=0){return 17;}
+    if(window_disjoint(4096,8192,2,3)!=0){return 18;}
+    if(window_disjoint(9223372036854775792,4096,3,3)!=0){return 19;}
+    if(window_disjoint(4096,8192,0-3,3)!=0){return 20;}
+    let nx:i32=3;
+    while(nx<=10){
+        let ny:i32=3;
+        while(ny<=9){
+            let n:i32=nx*ny;
+            if(control_case(nx,ny,0)==0){return 31;}
+            if(control_case(nx,ny,1)==0){return 32;}
+            if(control_case(nx,ny,0-1)==0){return 33;}
+            if(control_case(nx,ny,nx)==0){return 34;}
+            if(control_case(nx,ny,0-nx)==0){return 35;}
+            if(control_case(nx,ny,n-1)==0){return 36;}
+            if(control_case(nx,ny,0-n+1)==0){return 37;}
+            if(control_case(nx,ny,n)==0){return 38;}
+            if(control_case(nx,ny,0-n)==0){return 39;}
+            ny=ny+1;
+        }
+        nx=nx+1;
+    }
+    return 0;
+}
