@@ -1,0 +1,27 @@
+// Copy alongside research_width_selection.syl when building the test.
+@import("research_width_selection.syl")
+@import("x86.syl")
+
+fn main() i32 {
+    let raw:ArrayList[Instr]=make[Instr](4);
+    push[Instr](&raw,i_mov_imm(R_RCX(),0));
+    push[Instr](&raw,i_cmp_imm(R_RAX(),0));
+    if(!width_span_safe(raw,0)){return 1;}
+    raw.data[0]=i_mov_rr(R_RDX(),R_RCX());
+    if(width_span_safe(raw,0)){return 2;}
+    raw.data[0]=i_setcc(R_RAX(),CC_L());
+    if(width_span_safe(raw,0)){return 3;}
+    raw.data[0]=i_width_i32(R_RAX());
+    if(width_span_safe(raw,0)){return 4;}
+    raw.data[0]=i_mov_imm(R_RCX(),0);
+    raw.data[1]=i_imul(R_RAX(),R_RDX());
+    if(width_span_safe(raw,0)){return 5;}
+    let buf:ArrayList[u8]=make[u8](8);
+    let labels:ArrayList[i32]=make[i32](1);
+    if(encode_one_mode(&buf,i_movsxd(R_RAX(),R_RAX()),labels,0,0)!=0){return 6;}
+    if(encode_one_mode(&buf,i_movsxd(9,10),labels,0,0)!=0){return 7;}
+    if(buf.len!=6||buf.data[0]!=72||buf.data[1]!=99||buf.data[2]!=192||
+       buf.data[3]!=77||buf.data[4]!=99||buf.data[5]!=202){return 8;}
+    if(encode_one_mode(&buf,i_width_i32(R_RAX()),labels,0,0)!=1||buf.len!=6){return 9;}
+    return 0;
+}

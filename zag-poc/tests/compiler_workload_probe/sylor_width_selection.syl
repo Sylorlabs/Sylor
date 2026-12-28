@@ -1,0 +1,66 @@
+// Focused x86 experiment: select one real sign extension instead of
+// a synthetic mask/XOR/subtraction sequence, only when its old scratch
+// and condition outputs are both proven unobservable in the local run.
+@import("ncodegen.syl")
+
+fn width_span_safe(raw:ArrayList[Instr], start:i32) bool {
+    let rcx_live:bool=true;
+    let flags_live:bool=true;
+    let i:i32=start;
+    while(i<raw.len&&i-start<64){
+        let o:Instr=raw.data[i];
+        let k:i32=o.kind;
+        let reads_dst:bool=false;
+        let reads_src:bool=false;
+        let writes_dst:bool=false;
+        let writes_flags:bool=false;
+        if(k==K_WIDTH_I32()){if(o.dst!=R_RAX()){return false;}}
+        else if(k==K_MOV_IMM()||k==K_POP()){writes_dst=true;}
+        else if(k==K_MOV_RR()||k==K_LOAD()||k==K_LEA()){reads_src=true;writes_dst=true;}
+        else if(k==K_STORE()){reads_src=true;reads_dst=true;}
+        else if(k==K_PUSH()){reads_dst=true;}
+        else if(k==K_FMOVQ_GX()||k==K_FSI2SD()){reads_src=true;}
+        else if(k==K_FMOVQ_XG()||k==K_FTSD2SI()){writes_dst=true;}
+        else if(k==K_FADD()||k==K_FSUB()||k==K_FMUL()||k==K_FDIV()){}
+        else if(k==K_CMP_RR()){reads_dst=true;reads_src=true;writes_flags=true;}
+        else if(k==K_CMP_RI()){reads_dst=true;writes_flags=true;}
+        else if(k==K_ADD_RR()||k==K_SUB_RR()||k==K_XOR_RR()||k==K_AND_RR()||k==K_OR_RR()){
+            reads_dst=true;reads_src=true;writes_dst=true;writes_flags=true;
+        }
+        else if(k==K_ADD_RI()||k==K_SUB_RI()||k==K_NEG()){
+            reads_dst=true;writes_dst=true;writes_flags=true;
+        }
+        else if(k==K_IMUL_RR()){reads_dst=true;reads_src=true;writes_dst=true;}
+        else if(k==K_SETCC()){
+            if(flags_live){return false;}
+            // It writes only the low byte, so it cannot kill RCX.
+            if(rcx_live&&o.dst==R_RCX()){return false;}
+        }
+        else{return false;} // Unknowns, labels, transfers, and calls are barriers.
+        if(rcx_live&&((reads_src&&o.src==R_RCX())||(reads_dst&&o.dst==R_RCX()))){return false;}
+        if(writes_dst&&o.dst==R_RCX()){rcx_live=false;}
+        if(writes_flags){flags_live=false;}
+        if(!rcx_live&&!flags_live){return true;}
+        i=i+1;
+    }
+    return false;
+}
+
+fn width_select(raw:ArrayList[Instr], enabled:bool, picked:*i32, kept:*i32) ArrayList[Instr] {
+    let output:ArrayList[Instr]=make[Instr](raw.len);
+    let i:i32=0;
+    while(i<raw.len){
+        let o:Instr=raw.data[i];
+        if(o.kind==K_WIDTH_I32()){
+            if(enabled&&o.dst==R_RAX()&&width_span_safe(raw,i+1)){
+                push[Instr](&output,i_movsxd(o.dst,o.dst));
+                picked.*=picked.*+1;
+            }else{
+                cg_emit_sext_i32_legacy(&output,o.dst);
+                kept.*=kept.*+1;
+            }
+        }else{push[Instr](&output,o);}
+        i=i+1;
+    }
+    return output;
+}

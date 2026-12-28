@@ -1,0 +1,66 @@
+diff --git a/zag-poc/selfhost/native/isa.syl b/zag-poc/selfhost/native/isa.syl
+index da8bc69..be51bda 100644
+--- a/zag-poc/selfhost/native/isa.syl
++++ b/zag-poc/selfhost/native/isa.syl
+@@ -53,6 +53,8 @@ fn DATA_VBASE() i64 { return 67108864; }   // 0x4000000 (keeps clear of large te
+ fn K_LABEL()   i32 { return 0; }   // position marker for label `lbl`; emits 0 bytes
+ fn K_MOV_IMM() i32 { return 1; }   // mov dst, imm : REX.W C7 /0 id if imm fits int32,
+                                    //               else REX.W B8+rd io (movabs imm64)
++fn K_WIDTH_I32() i32 { return 159; } // selection marker, never encodable
++fn K_MOVSXD() i32 { return 160; } // REX.W 63 /r, destination in ModRM.reg
+ fn K_MOV_RR()  i32 { return 2; }   // mov  dst, src : REX.W 89 /r  (src→dst)
+ fn K_ADD_RR()  i32 { return 3; }   // add  dst, src : REX.W 01 /r
+ fn K_SUB_RR()  i32 { return 4; }   // sub  dst, src : REX.W 29 /r
+@@ -527,6 +529,8 @@ fn ins6(kind: i32, dst: i32, src: i32, imm: i64, disp: i32, lbl: i32) Instr {
+ }
+ fn i_label(id: i32)             Instr { return ins6(0,  0,   0,   0, 0, id); }
+ fn i_mov_imm(dst: i32, v: i64)  Instr { return ins6(1,  dst, 0,   v, 0, 0 - 1); }
++fn i_width_i32(reg:i32) Instr { return ins6(159,reg,reg,0,0,0-1); }
++fn i_movsxd(dst:i32,src:i32) Instr { return ins6(160,dst,src,0,0,0-1); }
+ fn i_mov_rr(dst: i32, src: i32) Instr { return ins6(2,  dst, src, 0, 0, 0 - 1); }
+ fn i_add(dst: i32, src: i32)    Instr { return ins6(3,  dst, src, 0, 0, 0 - 1); }
+ fn i_sub(dst: i32, src: i32)    Instr { return ins6(4,  dst, src, 0, 0, 0 - 1); }
+diff --git a/zag-poc/selfhost/native/ncodegen.syl b/zag-poc/selfhost/native/ncodegen.syl
+index ddfc266..6e3c454 100644
+--- a/zag-poc/selfhost/native/ncodegen.syl
++++ b/zag-poc/selfhost/native/ncodegen.syl
+@@ -2562,6 +2562,10 @@ fn cg_float_cmp_cc(op: []u8) i32 {
+ // bits. After overflow the high dword is garbage unless we mask + sign/zero-
+ // extend so `x as i64` and heap stores see the low 32 bits only.
+ fn cg_emit_sext_i32_reg(out: *ArrayList[Instr], reg: i32) void {
++    if(reg==R_RAX()){push[Instr](out,i_width_i32(reg));return;}
++    cg_emit_sext_i32_legacy(out,reg);
++}
++fn cg_emit_sext_i32_legacy(out: *ArrayList[Instr], reg: i32) void {
+     // sign-extend low 32 bits: (xu & 0xFFFFFFFF) then (xu ^ 2^31) - 2^31
+     push[Instr](out, i_mov_imm(R_RCX(), 4294967295));      // 0xFFFFFFFF
+     push[Instr](out, i_and(reg, R_RCX()));
+diff --git a/zag-poc/selfhost/native/regalloc.syl b/zag-poc/selfhost/native/regalloc.syl
+index ac0cc14..1697985 100644
+--- a/zag-poc/selfhost/native/regalloc.syl
++++ b/zag-poc/selfhost/native/regalloc.syl
+@@ -158,7 +158,7 @@ fn ra_writes_rbp(ins: Instr) i32 {
+     let k: i32 = ins.kind;
+     if (k == K_STORE()) { return 0; }
+     if (ins.dst != R_RBP()) { return 0; }
+-    if (k == K_MOV_RR())  { return 1; }
++    if (k == K_MOV_RR() || k == K_MOVSXD()) { return 1; }
+     if (k == K_MOV_IMM()) { return 1; }
+     if (k == K_LOAD())    { return 1; }
+     if (k == K_LEA())     { return 1; }
+diff --git a/zag-poc/selfhost/native/x86.syl b/zag-poc/selfhost/native/x86.syl
+index 3806a4f..600037f 100644
+--- a/zag-poc/selfhost/native/x86.syl
++++ b/zag-poc/selfhost/native/x86.syl
+@@ -641,6 +641,11 @@ fn encode_one_mode(buf: *ArrayList[u8], ins: Instr, labels: ArrayList[i32],
+     }
+ 
+     // ── reg-reg ALU/mov: opcode /r with reg=src, rm=dst ─────────────────────
++    if (k == K_WIDTH_I32()) { return 1; }
++    if (k == K_MOVSXD()) {
++        if(ins.dst<0||ins.dst>15||ins.src<0||ins.src>15){return 1;}
++        rex(buf,1,ext(ins.dst),0,ext(ins.src)); eb(buf,99); eb(buf,modrm_rr(ins.dst,ins.src)); return 0;
++    }
+     if (k == K_MOV_RR()) { rex(buf, 1, ext(ins.src), 0, ext(ins.dst)); eb(buf, 137); eb(buf, modrm_rr(ins.src, ins.dst)); return 0; }  // 0x89
+     if (k == K_ADD_RR()) { rex(buf, 1, ext(ins.src), 0, ext(ins.dst)); eb(buf, 1);   eb(buf, modrm_rr(ins.src, ins.dst)); return 0; }  // 0x01
+     if (k == K_SUB_RR()) { rex(buf, 1, ext(ins.src), 0, ext(ins.dst)); eb(buf, 41);  eb(buf, modrm_rr(ins.src, ins.dst)); return 0; }  // 0x29

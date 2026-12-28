@@ -1,0 +1,22 @@
+@import("../std/list.syl")
+
+fn fold(a:i32,b:i32) i32 {
+    let y:i32=a*33+b-100;
+    if(y<0){return y/3;}
+    return y+777;
+}
+fn main() i32 {
+    let a:i32=_zag_str_to_i64(_zag_arg(1)) as i32;
+    let b:i32=_zag_str_to_i64(_zag_arg(2)) as i32;
+    let x:i32=fold(a,b);
+    let cells:ArrayList[i32]=make[i32](8);
+    push[i32](&cells,a);
+    push[i32](&cells,x);
+    push[i32](&cells,b);
+    let at:i32=1;
+    if(x>0){at=2;}
+    let answer:i64=(get[i32](cells,at) as i64)*2+(x as i64);
+    free[i32](&cells);
+    print_i64(answer);
+    return 0;
+}
