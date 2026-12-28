@@ -1,0 +1,67 @@
+// Standalone f64 transposed direct-form-II biquad, CLI: sample-count seed.
+// stdout: binary64 samples, then terminal s1 and s2, little-endian.
+extern fn _zag_malloc(n:i32) *i8 @alloc @panic;
+extern fn _zag_free(p:*i8) void @alloc;
+extern fn _zag_argc() i32 @io;
+extern fn _zag_arg(n:i32) []u8 @io;
+extern fn _zag_print(b:[]u8) void @io;
+
+fn biquad_parse(s:[]u8,limit:i64) i32 @noalloc {
+    if(s.len==0||s.len>10){return 0-1;}
+    let i:i32=0;
+    let x:i64=0;
+    while(i<s.len){
+        let d:i64=(s[i] as i64)-48;
+        if(d<0||d>9){return 0-1;}
+        x=x*10+d;
+        if(x>limit){return 0-1;}
+        i=i+1;
+    }
+    return x as i32;
+}
+
+fn biquad_fill(src:*f64,n:i64,seed:i64) void @realtime {
+    let p:i64=seed;
+    let i:i64=0;
+    while(i<n){
+        p=(p*25173+13849)&65535;
+        let sample:i64=(p&2047)-1024;
+        src[i]=(sample as f64)*0.0009765625;
+        i=i+1;
+    }
+}
+
+fn biquad_f64(src:*f64,dst:*f64,n:i64) void @realtime {
+    let s1:f64=0.0;
+    let s2:f64=0.0;
+    let i:i64=0;
+    while(i<n){
+        let x:f64=src[i];
+        // Keep each indicated round and the old s2 in the first update.
+        let y:f64=(0.5*x)+s1;
+        let next1:f64=((0.375*x)-(0.25*y))+s2;
+        let next2:f64=(0.125*x)-(0.125*y);
+        dst[i]=y;
+        s1=next1;
+        s2=next2;
+        i=i+1;
+    }
+    dst[n]=s1;
+    dst[n+1]=s2;
+}
+
+fn main() i32 {
+    if(_zag_argc()!=3){return 2;}
+    let n:i32=biquad_parse(_zag_arg(1),1048576);
+    let seed:i32=biquad_parse(_zag_arg(2),65535);
+    if(n<0||seed<0){return 2;}
+    let bytes:i32=(n+2)*8;
+    let src:*f64=_zag_malloc(bytes) as *f64;
+    let dst:*f64=_zag_malloc(bytes) as *f64;
+    biquad_fill(src,n as i64,seed as i64);
+    biquad_f64(src,dst,n as i64);
+    _zag_print((dst as *u8)[0..bytes]);
+    _zag_free(src as *i8);
+    _zag_free(dst as *i8);
+    return 0;
+}

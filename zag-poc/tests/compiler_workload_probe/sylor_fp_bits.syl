@@ -1,0 +1,10 @@
+// The native leaf is called individually by sylor_fp_bits.py.
+fn region_bits(src:*f64, dst:*f64) void @realtime {
+    dst[0]=(src[0]+src[1])+src[2];
+    dst[1]=(src[3]*src[4])-src[5];
+    dst[2]=(src[6]-src[7])*(src[8]+src[9]);
+    dst[3]=src[10]+(src[11]*(src[12]-src[13]));
+    // Outer region cannot fit XMM4..7. A right child may be a valid island.
+    dst[4]=src[0]+(src[1]-(src[2]+(src[3]-(src[4]+src[5]))));
+}
+fn main() i32 { return 0; }

@@ -1,0 +1,20 @@
+// Legacy call-containing parent, admitted left child, and observable mutation.
+extern fn _zag_malloc(n:i32) *i8 @alloc @panic;
+extern fn _zag_free(p:*i8) void @alloc;
+fn write_then_mix(p:*f64) f64 @realtime {
+    p[0]=32.0;
+    return 2.0*p[1];
+}
+fn mixed_parent(p:*f64) f64 @realtime {
+    return ((p[0]+p[1])+p[2])+write_then_mix(p);
+}
+fn main() i32 {
+    let p:*f64=_zag_malloc(24) as *f64;
+    p[0]=1.0; p[1]=2.0; p[2]=4.0;
+    let got:f64=mixed_parent(p);
+    let change:f64=p[0];
+    _zag_free(p as *i8);
+    if(got!=11.0){return 3;}
+    if(change!=32.0){return 4;}
+    return 0;
+}

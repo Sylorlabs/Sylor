@@ -1,0 +1,11 @@
+// No f64 island is eligible. Arithmetic inside rejected roots is singleton.
+fn bump(p:*f64) f64 @realtime {
+    let old:f64=p[0]; p[0]=1.0; return old;
+}
+fn fail32(p:*f32) f32 @realtime { return (p[0]+p[1])*p[2]; }
+fn cast_inside(p:*f64,i:i64) f64 @realtime { return (p[0]+p[1])*(i as f64); }
+fn div_outside(p:*f64) f64 @realtime { return (p[0]+p[1])/p[2]; }
+fn compare_outside(p:*f64) i32 @realtime { return (p[0]+p[1])<p[2]; }
+fn call_inside(p:*f64) f64 @realtime { return (p[0]+p[1])+bump(p); }
+fn slice_inside(p:[]f64) f64 @realtime { return (p[0]+p[1])+p[2]; }
+fn main() i32 { return 0; }
