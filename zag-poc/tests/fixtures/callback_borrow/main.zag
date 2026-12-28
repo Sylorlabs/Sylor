@@ -1,7 +1,4 @@
-// Expected to compile and exit 0. Currently reports E0204 at paint(p).
-// Renaming colorize to paint in both places hides the error.
-// A separate top-level paint with the same contract also hides it,
-// even if colorize has no borrow contract.
+// The local callback contract must work regardless of the implementation name.
 fn colorize(p: @borrows *i32) i32 { return p.*; }
 
 fn apply(p: @borrows *i32, paint: fn(@borrows *i32) i32) i32 {

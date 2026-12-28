@@ -115,7 +115,9 @@ struct Switch {
 // ── expression payloads ─────────────────────────────────────────────────────
 struct IntLit { text: []u8 }
 struct StrLit { text: []u8 }
-struct Ident  { name: []u8 }
+// Set on a locally bound callee by the expression typer. Ownership passes
+// use the resolved signature while code generation still needs the slot name.
+struct Ident  { name: []u8, local_signature: []u8 }
 struct Bin    { op: []u8, l: *Node, r: *Node }
 struct Un     { op: []u8, e: *Node }
 struct Call   { callee: *Node, args: ArrayList[*Node], targs: ArrayList[[]u8] }
@@ -201,7 +203,7 @@ fn node_code(n: *Node) i32 {
 // ── constructors ────────────────────────────────────────────────────────────
 fn mk_int(text: []u8) *Node    { return new(Node{ .ilit = IntLit{ .text = text } }); }
 fn mk_str(text: []u8) *Node    { return new(Node{ .slit = StrLit{ .text = text } }); }
-fn mk_ident(name: []u8) *Node  { return new(Node{ .id = Ident{ .name = name } }); }
+fn mk_ident(name: []u8) *Node  { return new(Node{ .id = Ident{ .name = name, .local_signature = "" } }); }
 fn mk_bin(op: []u8, l: *Node, r: *Node) *Node { return new(Node{ .bin = Bin{ .op = op, .l = l, .r = r } }); }
 fn mk_un(op: []u8, e: *Node) *Node { return new(Node{ .un = Un{ .op = op, .e = e } }); }
 fn mk_field(base: *Node, fname: []u8) *Node { return new(Node{ .fld = Field{ .base = base, .fname = fname } }); }

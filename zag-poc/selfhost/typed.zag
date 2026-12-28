@@ -396,8 +396,20 @@ fn zt_validate_type(ty0: []u8, decls: ArrayList[[]u8],
     }
     if (ty.len == 0) { return zt_report_unknown(ty0, context); }
 
-    // Function type internals become structured ZType nodes in the next slice.
-    if (zt_starts(ty, "fn(") == 1) { return 0; }
+    if (zt_starts(ty, "fn(") == 1) {
+        if (zt_find(ty, '@') < 0) { return 0; }
+        let errors: i32 = zt_validate_type(fn_type_part(ty, -1), decls, tparams, context);
+        let pi: i32 = 0;
+        while (fn_type_part(ty, pi).len > 0) {
+            let part: []u8 = fn_type_part(ty, pi);
+            if (zt_starts(fn_type_contract(part), "@owned") == 1) {
+                errors = errors + zt_machine_error("@owned is a field contract, not a callback parameter contract", context);
+            }
+            errors = errors + zt_validate_type(fn_type_payload(part), decls, tparams, context);
+            pi = pi + 1;
+        }
+        return errors;
+    }
 
     let lb: i32 = zt_find(ty, '[');
     if (lb >= 0) {
@@ -579,6 +591,7 @@ fn zt_fn_ret(decls: ArrayList[*Node], name: []u8) []u8 {
 // expression checker, which then emitted a false VSA operand mismatch.
 fn zt_instantiated_call_ret(decls: ArrayList[*Node], name: []u8,
                             targs: ArrayList[[]u8]) []u8 {
+    if (zt_starts(name, "fn(") == 1) { return fn_type_part(name, -1); }
     let fallback: []u8 = "";
     let i: i32 = 0;
     while (i < decls.len) {
@@ -619,6 +632,20 @@ fn zt_subst_type(t: []u8, names: ArrayList[[]u8], vals: ArrayList[[]u8]) []u8 {
     }
     if (t.len > 2 && t[0] == '[' && t[1] == ']') {
         return _zag_str_concat("[]", zt_subst_type(t[2..], names, vals));
+    }
+    if (zt_starts(t, "fn(") == 1) {
+        if (names.len == 0 || vals.len == 0) { return t; }
+        let out: []u8 = "fn(";
+        let pi: i32 = 0;
+        while (fn_type_part(t, pi).len > 0) {
+            if (pi > 0) { out = _zag_str_concat(out, ","); }
+            let part: []u8 = fn_type_part(t, pi);
+            let ty: []u8 = fn_type_payload(part);
+            out = _zag_str_concat(out, part[0..part.len - ty.len]);
+            out = _zag_str_concat(out, zt_subst_type(ty, names, vals));
+            pi = pi + 1;
+        }
+        return _zag_str_concat(_zag_str_concat(out, ")"), zt_subst_type(fn_type_part(t, -1), names, vals));
     }
     if (is_generic_app(t)) {
         let lb: i32 = index_of(t, '[');
@@ -737,6 +764,7 @@ fn zt_generic_decl_name_candidate(candidate: []u8, base: []u8) i32 {
     return 1;
 }
 fn zt_fn_param(decls: ArrayList[*Node], name: []u8, index: i32) []u8 {
+    if (zt_starts(name, "fn(") == 1) { return fn_type_payload(fn_type_part(name, index)); }
     let i: i32 = 0;
     while (i < len[*Node](decls)) {
         switch (get[*Node](decls, i).*) {
@@ -772,6 +800,7 @@ fn zt_fn_param(decls: ArrayList[*Node], name: []u8, index: i32) []u8 {
     return "";
 }
 fn zt_fn_param_contract(decls: ArrayList[*Node], name: []u8, index: i32) []u8 {
+    if (zt_starts(name, "fn(") == 1) { return fn_type_contract(fn_type_part(name, index)); }
     let found: []u8 = "";
     let exact: i32 = 0;
     let i: i32 = 0;
@@ -967,6 +996,14 @@ fn zt_param_borrow_mode(decls:ArrayList[*Node],name:[]u8,index:i32)i32{
     return 0;
 }
 fn zt_fn_first_retained_param(decls:ArrayList[*Node],name:[]u8)i32{
+    if (zt_starts(name, "fn(") == 1) {
+        let j: i32 = 0;
+        while (fn_type_part(name, j).len > 0) {
+            if (@strEq(zt_fn_param_contract(decls, name, j), "@retained_by_return")) { return j; }
+            j = j + 1;
+        }
+        return -1;
+    }
     let found:i32=0-1;let i:i32=0;
     while(i<decls.len){switch(decls.data[i].*){.fn_decl=>|f|{
         if(@strEq(f.name,name)){let pi:i32=0;while(pi<f.params.len){
@@ -985,6 +1022,14 @@ fn zt_fn_first_retained_param(decls:ArrayList[*Node],name:[]u8)i32{
 }
 fn zt_fn_has_retained_param(decls:ArrayList[*Node],name:[]u8)i32{return (zt_fn_first_retained_param(decls,name)>=0) as i32;}
 fn zt_fn_has_consumes_contract(decls:ArrayList[*Node],name:[]u8)i32{
+    if (zt_starts(name, "fn(") == 1) {
+        let j: i32 = 0;
+        while (fn_type_part(name, j).len > 0) {
+            if (@strEq(zt_fn_param_contract(decls, name, j), "@consumes")) { return 1; }
+            j = j + 1;
+        }
+        return 0;
+    }
     if(zt_fn_has_annot(decls,name,"@consumes")==1){return 1;}
     let i:i32=0;while(i<decls.len){switch(decls.data[i].*){.fn_decl=>|f|{
         if(@strEq(f.name,name)){let pi:i32=0;while(pi<f.params.len){
@@ -1996,7 +2041,61 @@ fn zt_check_v2_cabi_exports(decls:ArrayList[*Node],file:[]u8)i32{
 }
 
 fn zt_direct_name(n: *Node) []u8 {
-    return switch (n.*) { .id => |x| x.name, else => "" };
+    switch (n.*) {
+        .id => |x| {
+            if (x.local_signature.len > 0) { return x.local_signature; }
+            return x.name;
+        }
+        else => { return ""; }
+    }
+}
+
+// Resolve once in lexical scope. Later lifetime passes include walks with no
+// environment, so their lookup key must already distinguish local callbacks
+// from declarations, generated specializations and compiler builtins.
+fn zt_resolve_callee(n: *Node, env: ArrayList[ZTBind]) []u8 {
+    let name: []u8 = zt_direct_name(n);
+    if (name.len == 0 || zt_starts(name, "fn(") == 1) { return name; }
+    let local: []u8 = zt_env_get(env, name);
+    if (zt_starts(local, "fn(") == 1) {
+        n.* = Node{ .id = Ident{ .name = name, .local_signature = local } };
+        return local;
+    }
+    return name;
+}
+
+// Unknown named functions normally defer to codegen. A contracted callback
+// needs a positive witness before the caller may rely on its lifetime rules.
+fn zt_check_callback(expected: []u8, value: *Node, actual: ZTExpr,
+                     decls: ArrayList[*Node], context: []u8) i32 {
+    if (zt_starts(expected, "fn(") == 0 || zt_find(expected, '@') < 0) { return 0; }
+    if (actual.known == 1) {
+        if (@strEq(expected, actual.ty)) { return 0; }
+        return zt_type_error(expected, actual.ty, context);
+    }
+    let name: []u8 = zt_direct_name(value);
+    let i: i32 = 0;
+    while (i < decls.len) {
+        switch (decls.data[i].*) {
+            .fn_decl => |f| {
+                if (@strEq(f.name, name)) {
+                    let j: i32 = 0;
+                    while (j < f.params.len) {
+                        let part: []u8 = fn_type_part(expected, j);
+                        if (!@strEq(fn_type_contract(part), f.params.data[j].contract) ||
+                            !@strEq(fn_type_payload(part), f.params.data[j].pty)) { break; }
+                        j = j + 1;
+                    }
+                    if (j == f.params.len && fn_type_part(expected, j).len == 0 &&
+                        @strEq(fn_type_part(expected, -1), f.ret)) { return 0; }
+                    break;
+                }
+            }
+            else => {}
+        }
+        i = i + 1;
+    }
+    return zt_machine_error(_zag_str_concat("callback signature or lifetime contract mismatch, expected ", expected), context);
 }
 fn zt_is_numeric(t: []u8) i32 {
     if (t.len == 0) { return 0; }
@@ -2073,7 +2172,7 @@ fn zt_expr_type(n: *Node, env: ArrayList[ZTBind], decls: ArrayList[*Node], conte
         }
         .cast_ => |c| {
             let inner: ZTExpr = zt_expr_type(c.expr, env, decls, context);
-            let errors: i32 = inner.errors;
+            let errors: i32 = inner.errors + zt_check_callback(c.target, c.expr, inner, decls, context);
             if (zt_is_repr_c_type(c.target, decls) == 1) {
                 errors = errors + zt_repr_c_by_value_error(context);
             }
@@ -2126,7 +2225,7 @@ fn zt_expr_type(n: *Node, env: ArrayList[ZTBind], decls: ArrayList[*Node], conte
         }
         .call => |c| {
             let errors: i32 = 0;
-            let name: []u8 = zt_direct_name(c.callee);
+            let name: []u8 = zt_resolve_callee(c.callee, env);
             if(@strEq(name,"__zag_script_map_literal")){
                 if(c.args.len<1||c.args.len%2!=1||c.args.len>129){return zt_expr_unknown(zt_machine_error("map literal requires at most 64 key/value pairs",context));}
                 let ctx:ZTExpr=zt_expr_type(c.args.data[0],env,decls,context);
@@ -2292,6 +2391,11 @@ fn zt_expr_type(n: *Node, env: ArrayList[ZTBind], decls: ArrayList[*Node], conte
                 }
                 return zt_expr_known("i64", 0, errors);
             }
+            if (zt_starts(name, "fn(") == 1 && zt_find(name, '@') >= 0 &&
+                (fn_type_part(name, c.args.len).len > 0 ||
+                 (c.args.len > 0 && fn_type_part(name, c.args.len - 1).len == 0))) {
+                errors = errors + zt_machine_error("callback argument count mismatch", context);
+            }
             let tparams: ArrayList[[]u8] = zt_fn_tparams(decls, name, c.targs);
             let i: i32 = 0;
             while (i < len[*Node](c.args)) {
@@ -2301,6 +2405,7 @@ fn zt_expr_type(n: *Node, env: ArrayList[ZTBind], decls: ArrayList[*Node], conte
                     errors = errors + zt_repr_c_by_value_error(_zag_str_concat("call to ", name));
                 }
                 let expected: []u8 = zt_subst_type(zt_fn_param(decls, name, i), tparams, c.targs);
+                errors = errors + zt_check_callback(expected, c.args.data[i], a, decls, context);
                 // Generic parameters are resolved later; do not pretend T is concrete.
                 if (expected.len > 0 && zt_is_builtin(expected) == 1 && zt_compatible(expected, a) == 0) {
                     errors = errors + zt_type_error(expected, a.ty, _zag_str_concat("call to ", name));
@@ -2426,6 +2531,7 @@ fn zt_expr_body(body: ArrayList[*Node], env: *ArrayList[ZTBind], decls: ArrayLis
                 let e: ZTExpr = zt_expr_type(l.expr, env.*, decls, context);
                 errors = errors + e.errors;
                 let ty: []u8 = l.dty;
+                if (l.has_init == 1) { errors = errors + zt_check_callback(ty, l.expr, e, decls, context); }
                 if (l.has_dty == 1 && zt_compatible(l.dty, e) == 0) {
                     errors = errors + zt_type_error(l.dty, e.ty, context);
                 }
@@ -2442,6 +2548,7 @@ fn zt_expr_body(body: ArrayList[*Node], env: *ArrayList[ZTBind], decls: ArrayLis
                     if (e.known == 1 && zt_is_repr_c_type(e.ty, decls) == 1) {
                         errors = errors + zt_repr_c_by_value_error(context);
                     }
+                    errors = errors + zt_check_callback(fn_ret, r.expr, e, decls, context);
                     if (zt_compatible(fn_ret, e) == 0) { errors = errors + zt_type_error(fn_ret, e.ty, context); }
                 }
             }
@@ -2458,6 +2565,7 @@ fn zt_expr_body(body: ArrayList[*Node], env: *ArrayList[ZTBind], decls: ArrayLis
                 }
                 let name: []u8 = zt_direct_name(a.target);
                 let expected: []u8 = zt_env_get(env.*, name);
+                errors = errors + zt_check_callback(target.ty, a.expr, e, decls, context);
                 if (expected.len > 0 && zt_compatible(expected, e) == 0) {
                     errors = errors + zt_type_error(expected, e.ty, context);
                 }
@@ -2729,6 +2837,7 @@ fn zt_check_machine_expr(n: *Node, env: ArrayList[ZTBind], decls: ArrayList[*Nod
             if (zt_is_atomic_i64(zt_machine_expr_type(n, env)) == 1) {
                 return zt_machine_error("AtomicI64 storage is opaque; use its atomic receiver operations only", context);
             }
+            if (zt_starts(zt_env_get(env, x.name), "fn(") == 1) { return 0; }
             if (zt_fn_has_annot(decls, x.name, "@unsafe") == 1 ||
                 zt_fn_has_annot(decls, x.name, "@cabi") == 1) {
                 return zt_machine_error("unsafe or C-ABI function values are not implemented; call the function directly inside unsafe", context);
