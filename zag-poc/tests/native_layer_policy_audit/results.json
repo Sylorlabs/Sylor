@@ -1,0 +1,80 @@
+{
+  "archives": {
+    "field_archive_report_wall_upper": {
+      "encoder": 1.0224,
+      "parser": 1.011
+    },
+    "field_encoder": {
+      "cpu": 0.985037354,
+      "pairs": 6,
+      "rss_base_median": 59376,
+      "rss_savings_in_every_pair": true,
+      "rss_view_median": 59232,
+      "wall": 0.98143186
+    },
+    "field_parser": {
+      "cpu": 1.005872209,
+      "pairs": 6,
+      "rss_base_median": 185764,
+      "rss_savings_in_every_pair": true,
+      "rss_view_median": 184388,
+      "wall": 1.005754929
+    },
+    "inflater_illegal_aggregate_ratio": 0.763027868,
+    "inflater_per_fixture_candidate_over_reference": {
+      "backref-fixed": 1.278408518,
+      "literal-dynamic": 0.576317479,
+      "mixed-sync": 0.982227726,
+      "short-terminal": 1.182785027,
+      "stored-only": 0.916797141
+    },
+    "isa_focused": {
+      "candidate_over_reference_paired": 0.733769394,
+      "candidate_wins": 9,
+      "pairs": 9,
+      "separate_marginal_ratio": 0.719965108
+    },
+    "isa_gcc_internal_requests": [
+      248
+    ],
+    "isa_stock": {
+      "candidate_over_reference_paired": 1.026442961,
+      "candidate_wins": 2,
+      "pairs": 5,
+      "separate_marginal_ratio": 0.954842381
+    }
+  },
+  "native_runs": 0,
+  "synthetic_contract_falsifiers": {
+    "against_old_baseline_misses_incumbent_slowdown_pct": 12.5,
+    "historical_additive_noise_allows_actual_slowdown_pct": 2,
+    "outcomes": {
+      "cost_not_strictly_improved": "keep-incumbent",
+      "different_CPU": "keep-incumbent",
+      "different_build_route": "keep-incumbent",
+      "different_fixture_bytes_same_label": "keep-incumbent",
+      "different_launch_alternate_cwd": "keep-incumbent",
+      "direct_proven_nonregression": "admit-only-if-all-other-locks",
+      "duplicate_good_and_bad_same_key": "keep-incumbent",
+      "float_rounds_false_tie": "keep-incumbent",
+      "higher_vs_lower": "keep-incumbent",
+      "inverted_ratio": "keep-incumbent",
+      "missing_upper": "keep-incumbent",
+      "nan_upper": "keep-incumbent",
+      "new_ELF_same_role_name": "keep-incumbent",
+      "no_positive_receipt": "keep-incumbent",
+      "numeric_not_positive_semantics": "keep-incumbent",
+      "old_reference_A100_candidate_E90_does_not_preserve_B80": "keep-incumbent",
+      "one_metric_regressed_despite_smaller_object": "keep-incumbent",
+      "required_metric_missing": "keep-incumbent",
+      "same_scope_but_output_throughput": "keep-incumbent",
+      "same_unit_but_per_request": "keep-incumbent",
+      "tail_is_not_p50": "keep-incumbent",
+      "truthy_not_positive_semantics": "keep-incumbent",
+      "unit_not_declared": "keep-incumbent",
+      "unknown_grade_exact_boundary": "keep-incumbent",
+      "zero_upper": "keep-incumbent"
+    },
+    "small_all_wins_6_pair_sign_tail": "1/64"
+  }
+}
