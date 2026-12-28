@@ -1,0 +1,9 @@
+fn probe(a:i64,b:i64)bool { let k1:i64=a+b; let k2:i64=k1; let k3:i64=k2; let k4:i64=k3; let k5:i64=k4; let k6:i64=k5; let k7:i64=k6; let k8:i64=k7; return k8<b; }
+fn main()i32 {
+    if(_zag_argc()!=3){return 10;}
+    let a:i64=_zag_str_to_i64(_zag_arg(1)) as i64;
+    let b:i64=_zag_str_to_i64(_zag_arg(2)) as i64;
+    print_i64(a as i64);
+    print_i64(b as i64);
+    if(probe(a,b)){return 1;} return 0;
+}

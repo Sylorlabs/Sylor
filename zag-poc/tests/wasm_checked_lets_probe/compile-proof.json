@@ -1,0 +1,201 @@
+{
+  "positive": {
+    "alias-chain-i64": {
+      "source": "bf76185e00b1ff2e544515d0a9eafb3c80faebf30ebd0b64cbddb8644a71b422",
+      "wasm": "e740b4fc5c01180a23ce4a07aa5b90d0bff9131d71f176034a523d02953e318b",
+      "native": "471f27ff43b8a4224c888bcec5437ae7f8f9f5feece229d0aa02f0d2328b73d7",
+      "witness_let_alias_ops": [
+        4,
+        3,
+        2
+      ],
+      "report_exact_bytes": true
+    },
+    "inline-i64": {
+      "source": "b7d3b9354b14369edc374777da9e48be56084a76fb3e6b5066e109199f6c1b61",
+      "wasm": "e740b4fc5c01180a23ce4a07aa5b90d0bff9131d71f176034a523d02953e318b",
+      "native": "d5ef5d19e978813c1a28982600185208cf798410dbaf23b844d1e9569dcd7b36",
+      "witness_let_alias_ops": [
+        0,
+        0,
+        2
+      ],
+      "report_exact_bytes": true
+    },
+    "ssa-reuse-i32": {
+      "source": "97c0bbc9887a3091c6d815d3f4f391054b1a17bac677abb56c482b8863b541c4",
+      "wasm": "a2b95fac3607b9c0fb2edbcbfed3e7101fd8c8c4a8c5067dab6c59d260bdc20e",
+      "native": "04f15662be2ea4cbe78e8375d8ddd2e8a35e645cbcc09fadc0a634cb7cbb6a30",
+      "witness_let_alias_ops": [
+        3,
+        1,
+        3
+      ],
+      "report_exact_bytes": true
+    },
+    "bool-let-i64": {
+      "source": "bb3667fa8942b41a9e3fe9137c08f5ec1fa2fccd43ab8e2f24924e01e90ba508",
+      "wasm": "a079fef9477a56f445a3e79686b07dd98cf9a77469abde5309f244686ed2bd92",
+      "native": "a97146f656d8a064b05c90d9582753c365bf5976a376a54650d3707163c8b5e8",
+      "witness_let_alias_ops": [
+        3,
+        1,
+        4
+      ],
+      "report_exact_bytes": true
+    },
+    "alias-only-i64": {
+      "source": "b011385b30177c899a4fe2e243ff584982e884140cf8edefa08773c01c295895",
+      "wasm": "63a5877e11a59daa2fa677b2fb4cbd78b7e5c22e9c89652b30d4770166defffb",
+      "native": "1f0dc36f25888f466cab1792bfb8918df02ac96bac2b8b503c9913e2fdd232af",
+      "witness_let_alias_ops": [
+        2,
+        2,
+        0
+      ],
+      "report_exact_bytes": true
+    },
+    "identity-i64": {
+      "source": "1bf6641315ec89298a12250d950df9c2b795bb917d79c1ccb7220db8d53477ba",
+      "wasm": "63a5877e11a59daa2fa677b2fb4cbd78b7e5c22e9c89652b30d4770166defffb",
+      "native": "1e2f161b3e73469d5d508468cef0f608275ad5258454e41c3b86499aade64230",
+      "witness_let_alias_ops": [
+        0,
+        0,
+        0
+      ],
+      "report_exact_bytes": true
+    },
+    "alias-bound-i64": {
+      "source": "a0eaf10e3762df1031fdeb3d6f29ab636e76767b66cd12577e779850b8eafd56",
+      "wasm": "e740b4fc5c01180a23ce4a07aa5b90d0bff9131d71f176034a523d02953e318b",
+      "native": "5b8a305073089a4677bd59c5acaebe01c1c5af36a724c28e68f7054c8a280164",
+      "witness_let_alias_ops": [
+        8,
+        7,
+        2
+      ],
+      "report_exact_bytes": true
+    }
+  },
+  "refused_sources": {
+    "implicit-type": {
+      "exit": 23,
+      "reason": "checked-scalar: local-type-required"
+    },
+    "missing-init": {
+      "exit": 23,
+      "reason": "checked-scalar: local-initializer-required"
+    },
+    "param-shadow": {
+      "exit": 23,
+      "reason": "checked-scalar: local-shadowing"
+    },
+    "local-shadow": {
+      "exit": 23,
+      "reason": "checked-scalar: local-shadowing"
+    },
+    "mutable-local": {
+      "exit": 23,
+      "reason": "checked-scalar: body-not-immutable-let-prefix"
+    },
+    "forward-local": {
+      "exit": 41,
+      "reason": "checked-scalar: refusal 11"
+    },
+    "self-local": {
+      "exit": 41,
+      "reason": "checked-scalar: refusal 11"
+    },
+    "u64-local": {
+      "exit": 23,
+      "reason": "checked-scalar: local-type-unsupported"
+    },
+    "float-local": {
+      "exit": 23,
+      "reason": "checked-scalar: local-type-unsupported"
+    },
+    "mixed-width-init": {
+      "exit": 41,
+      "reason": "checked-scalar: refusal 11"
+    },
+    "same-type-cast-init": {
+      "exit": 50,
+      "reason": "checked-scalar: local-initializer-ssa-mismatch"
+    },
+    "erased-unary-init": {
+      "exit": 50,
+      "reason": "checked-scalar: local-initializer-ssa-mismatch"
+    },
+    "call-init": {
+      "exit": 50,
+      "reason": "checked-scalar: local-initializer-ssa-mismatch"
+    },
+    "early-return": {
+      "exit": 23,
+      "reason": "checked-scalar: body-not-immutable-let-prefix"
+    },
+    "too-many-lets": {
+      "exit": 23,
+      "reason": "checked-scalar: statement-bound"
+    },
+    "local-outside-prefix": {
+      "exit": 23,
+      "reason": "checked-scalar: body-not-immutable-let-prefix"
+    },
+    "local-metadata": {
+      "exit": 23,
+      "reason": "checked-scalar: local-declaration-metadata"
+    }
+  },
+  "refused_ssa_mutants": {
+    "origin": {
+      "exit": 50,
+      "reason": "checked-scalar: local-initializer-ssa-mismatch"
+    },
+    "type": {
+      "exit": 50,
+      "reason": "checked-scalar: local-initializer-ssa-mismatch"
+    },
+    "swap": {
+      "exit": 50,
+      "reason": "checked-scalar: local-initializer-ssa-mismatch"
+    },
+    "false-predicate": {
+      "exit": 46,
+      "reason": "checked-scalar: refusal 16"
+    },
+    "wrong-return": {
+      "exit": 47,
+      "reason": "checked-scalar: refusal 17"
+    },
+    "undef": {
+      "exit": 43,
+      "reason": "checked-scalar: refusal 13"
+    },
+    "duplicate": {
+      "exit": 43,
+      "reason": "checked-scalar: refusal 13"
+    },
+    "coverage": {
+      "exit": 41,
+      "reason": "checked-scalar: refusal 11"
+    },
+    "transform": {
+      "exit": 41,
+      "reason": "checked-scalar: refusal 11"
+    },
+    "rebind-local": {
+      "exit": 46,
+      "reason": "checked-scalar: refusal 16"
+    }
+  },
+  "predecessor_refuses_let_input": {
+    "exit": 44,
+    "reason": "checked-scalar: refusal 14"
+  },
+  "artifact_equivalences": [
+    "alias-chain-i64 == alias-bound-i64 == inline-i64 == predecessor inline",
+    "alias-only-i64 == identity-i64 == predecessor identity"
+  ]
+}

@@ -1,0 +1,9 @@
+fn probe(a:i64,b:i64)bool { let original:i64=a; let sum:i64=original+b; let same:i64=sum; let limit:i64=b; return same<limit; }
+fn main()i32 {
+    if(_zag_argc()!=3){return 10;}
+    let a:i64=_zag_str_to_i64(_zag_arg(1)) as i64;
+    let b:i64=_zag_str_to_i64(_zag_arg(2)) as i64;
+    print_i64(a as i64);
+    print_i64(b as i64);
+    if(probe(a,b)){return 1;} return 0;
+}

@@ -1,0 +1,105 @@
+{
+  "positive": {
+    "alias-chain-i64": [
+      "i64",
+      "bool",
+      "let original:i64=a; let sum:i64=original+b; let same:i64=sum; let limit:i64=b; return same<limit;",
+      [
+        4,
+        3,
+        2
+      ]
+    ],
+    "inline-i64": [
+      "i64",
+      "bool",
+      "return (a+b)<b;",
+      [
+        0,
+        0,
+        2
+      ]
+    ],
+    "ssa-reuse-i32": [
+      "i32",
+      "bool",
+      "let sum:i32=a+b; let keep:i32=sum; let prod:i32=keep*b; return keep<=prod;",
+      [
+        3,
+        1,
+        3
+      ]
+    ],
+    "bool-let-i64": [
+      "i64",
+      "bool",
+      "let less:bool=(a+b)<b; let copy:bool=less; let other:bool=a>=b; return copy!=other;",
+      [
+        3,
+        1,
+        4
+      ]
+    ],
+    "alias-only-i64": [
+      "i64",
+      "i64",
+      "let first:i64=b; let second:i64=first; return second;",
+      [
+        2,
+        2,
+        0
+      ]
+    ],
+    "identity-i64": [
+      "i64",
+      "i64",
+      "return b;",
+      [
+        0,
+        0,
+        0
+      ]
+    ],
+    "alias-bound-i64": [
+      "i64",
+      "bool",
+      "let k1:i64=a+b; let k2:i64=k1; let k3:i64=k2; let k4:i64=k3; let k5:i64=k4; let k6:i64=k5; let k7:i64=k6; let k8:i64=k7; return k8<b;",
+      [
+        8,
+        7,
+        2
+      ]
+    ]
+  },
+  "source_refusals": {
+    "implicit-type": "local-type-required",
+    "missing-init": "local-initializer-required",
+    "param-shadow": "local-shadowing",
+    "local-shadow": "local-shadowing",
+    "mutable-local": "body-not-immutable-let-prefix",
+    "forward-local": null,
+    "self-local": null,
+    "u64-local": "local-type-unsupported",
+    "float-local": "local-type-unsupported",
+    "mixed-width-init": null,
+    "same-type-cast-init": "local-initializer-ssa-mismatch",
+    "erased-unary-init": "local-initializer-ssa-mismatch",
+    "call-init": "local-initializer-ssa-mismatch",
+    "early-return": "body-not-immutable-let-prefix",
+    "too-many-lets": "statement-bound",
+    "local-outside-prefix": "body-not-immutable-let-prefix",
+    "local-metadata": "local-declaration-metadata"
+  },
+  "ssa_mutants": {
+    "origin": "local-initializer-ssa-mismatch",
+    "type": "local-initializer-ssa-mismatch",
+    "swap": "local-initializer-ssa-mismatch",
+    "false-predicate": "refusal 16",
+    "wrong-return": "refusal 17",
+    "undef": "refusal 13",
+    "duplicate": "refusal 13",
+    "coverage": "refusal 11",
+    "transform": "refusal 11",
+    "rebind-local": "refusal 16"
+  }
+}
