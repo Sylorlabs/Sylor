@@ -1,0 +1,26 @@
+{
+  "elf_sha256": "1d7dfa89eab0f211f54a6df13bb7f1126da2d44bc203b90923e0e504afb225b1",
+  "flags": [
+    "-O3",
+    "-march=native",
+    "-flto",
+    "-std=c++20"
+  ],
+  "gcc_version": "g++ (Debian 14.2.0-19) 14.2.0",
+  "mutation_negative": {
+    "own": "7b002d936afc6106ac5368cdf15d75e25f6f5f8cde0a00ee4bb3a3fd1e1ef4cf",
+    "view": "b506e4132d40b9e306889622421e7db8202382427f9932224dee11e3c7702408"
+  },
+  "outputs_sha256": {
+    "bare-cr": "07df34e80da615cb3f175d34ea5637b89d32c9e5b5180b5f75ca2a36da99627c",
+    "crlf": "81a579f03ceb386ff527ccf3efe69e80e1f0ff94e7dec274c2e4dfeb8683baa2",
+    "empty": "22656e08ac2e21daf984d0cfdd2eb9e85f312b79bbf0fe9e7e15e76b4ef7f7ea",
+    "empty-cells": "f5828b0184a29e75bd36a1cff165408995257a105fb1ed7fff314bdb23940cdd",
+    "opaque-bytes": "728ef60ec65ec3b4d4a4031553eb74f6ab538f382c70e62734bc493686fb0a6d",
+    "trailing-empty": "02f1ea8dc11dd1417886fee414cddca095b30cec84f23d9dc1c2f7031de14ec9",
+    "wide-pure-unquoted": "1990d25e41fd716a9a186fdfc0e6c67c8122865c3fcab424c25ac93646676bec"
+  },
+  "scope": "ordinary libstdc++ string ownership vs string_view, unquoted only; not timing or a replacement parser",
+  "source_sha256": "417e7134a93197bdab0ca4d5ee30370956974f376438ce4d1bee21e4ddd57324",
+  "untimed_checks": 16
+}

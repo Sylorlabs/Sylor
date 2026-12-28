@@ -1,0 +1,72 @@
+@import("../std/csv.syl")
+
+struct CsvViewCell { bytes:[]u8, owns:i32 }
+struct CsvViewRow { cells:ArrayList[CsvViewCell] }
+struct CsvViewTable { rows:ArrayList[CsvViewRow], ok:i32 }
+
+fn view_row_new()CsvViewRow {
+    return CsvViewRow{.cells=make[CsvViewCell](4)};
+}
+fn view_table_new()CsvViewTable {
+    return CsvViewTable{.rows=make[CsvViewRow](4),.ok=1};
+}
+fn view_append(row:*CsvViewRow,cell:CsvViewCell)void { push[CsvViewCell](&row.*.cells,cell); }
+fn view_row_free(row:*CsvViewRow)void {
+    let i:i32=0;
+    while(i<row.*.cells.len) {
+        let cell:CsvViewCell=row.*.cells.data[i];
+        if(cell.owns==1){_zag_free(_zag_slice_ptr(cell.bytes));}
+        i=i+1;
+    }
+    free[CsvViewCell](&row.*.cells);
+}
+fn view_free(table:*CsvViewTable)void {
+    let i:i32=0;
+    while(i<table.*.rows.len) {view_row_free(&table.*.rows.data[i]);i=i+1;}
+    free[CsvViewRow](&table.*.rows);
+}
+
+@GENERATED@
+
+fn number(n:i32)void {
+    let s:[]u8=_zag_i64_to_str(n as i64);
+    _zag_print(s);_zag_print("|");_zag_str_free(s);
+}
+fn cell_wire(bytes:[]u8)void {number(bytes.len);_zag_print(bytes);}
+fn stock_report(table:CsvTable)void {
+    number(table.ok);number(table.rows.len);
+    let i:i32=0;
+    while(i<table.rows.len) {
+        let row:CsvRow=table.rows.data[i];number(row.cells.len);
+        let j:i32=0;
+        while(j<row.cells.len){cell_wire(row.cells.data[j]);j=j+1;}
+        i=i+1;
+    }
+}
+fn view_report(table:CsvViewTable)void {
+    number(table.ok);number(table.rows.len);
+    let i:i32=0;
+    while(i<table.rows.len) {
+        let row:CsvViewRow=table.rows.data[i];number(row.cells.len);
+        let j:i32=0;
+        while(j<row.cells.len){cell_wire(row.cells.data[j].bytes);j=j+1;}
+        i=i+1;
+    }
+}
+fn readarg(i:i32)i32{return _zag_str_to_i64(_zag_arg(i)) as i32;}
+fn main()i32 {
+    if(_zag_argc()!=7){return 2;}
+    let input:[]u8=_zag_read_file(_zag_arg(1));
+    if(input.len<0){return 2;}
+    let max_bytes:i32=readarg(2);let max_rows:i32=readarg(3);
+    let max_cells:i32=readarg(4);let max_field:i32=readarg(5);
+    if(@strEq(_zag_arg(6),"stock")){
+        let table:CsvTable=csv_parse_bounded(input,max_bytes,max_rows,max_cells,max_field);
+        stock_report(table);csv_free(&table);
+    }else{
+        let table:CsvViewTable=view_parse_bounded(input,max_bytes,max_rows,max_cells,max_field);
+        view_report(table);view_free(&table);
+    }
+    _zag_free(_zag_slice_ptr(input));
+    return 0;
+}
