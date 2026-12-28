@@ -1,0 +1,43 @@
+--- a/zag-poc/selfhost/native/ncodegen.syl
++++ b/zag-poc/selfhost/native/ncodegen.syl
+@@ -12896,9 +12896,9 @@
+ // `coverage_complete` flag or backend subset check is false; direct AST entry
+ // points above are retained as migration/differential oracles and tests.
+ // route: 1 = direct ZIR scalar backend, 0 = checked AST oracle/fallback.
+-fn lower_zir_program_mode_cpu_with_route(ir:ZirAuthority,errout:*i32,dataout:*ArrayList[u8],
++fn lower_zir_program_mode_cpu_impl(ir:ZirAuthority,errout:*i32,dataout:*ArrayList[u8],
+     dynamic_mode:i32,allow_popcnt:i32,allow_bmi1:i32,allow_avx2:i32,safety_checked:i32,
+-    sanitize_memory:i32,v2_edition:i32,object_mode:i32,route:*i32)ArrayList[Instr]{
++    sanitize_memory:i32,v2_edition:i32,object_mode:i32,route:*i32,require_consumption:i32)ArrayList[Instr]{
+     route.*=0;
+     if(ir.valid==0){errout.*=errout.*+1;
+         _zag_eprintln("native: verified Sylor IR authority is invalid; lowering refused");
+@@ -12908,13 +12908,26 @@
+        object_mode==0&&zir_native_subset_supported(ir)==1){
+         return lower_zir_scalar_program(ir,dataout,route);
+     }
++    if(require_consumption==1&&ir.transform_count!=0){
++        errout.*=errout.*+1;
++        _zag_eprintln("native: checked Sylor IR transform cannot be consumed; lowering refused");
++        return make[Instr](1);
++    }
+     return lower_program_mode_cpu(ir.ast_bridge,errout,dataout,dynamic_mode,
+         allow_popcnt,allow_bmi1,allow_avx2,safety_checked,sanitize_memory,v2_edition,object_mode);
+ }
++// Inspectors need to explain when a checked candidate is not consumable.
++fn lower_zir_program_mode_cpu_with_route(ir:ZirAuthority,errout:*i32,dataout:*ArrayList[u8],
++    dynamic_mode:i32,allow_popcnt:i32,allow_bmi1:i32,allow_avx2:i32,safety_checked:i32,
++    sanitize_memory:i32,v2_edition:i32,object_mode:i32,route:*i32)ArrayList[Instr]{
++    return lower_zir_program_mode_cpu_impl(ir,errout,dataout,dynamic_mode,
++        allow_popcnt,allow_bmi1,allow_avx2,safety_checked,sanitize_memory,v2_edition,object_mode,route,0);
++}
++// Publishing must not silently substitute a raw image for a selected transform.
+ fn lower_zir_program_mode_cpu(ir:ZirAuthority,errout:*i32,dataout:*ArrayList[u8],
+     dynamic_mode:i32,allow_popcnt:i32,allow_bmi1:i32,allow_avx2:i32,safety_checked:i32,
+     sanitize_memory:i32,v2_edition:i32,object_mode:i32)ArrayList[Instr]{
+-    let route:i32=0;return lower_zir_program_mode_cpu_with_route(ir,errout,dataout,
++    let route:i32=0;return lower_zir_program_mode_cpu_impl(ir,errout,dataout,
+         dynamic_mode,allow_popcnt,allow_bmi1,allow_avx2,safety_checked,sanitize_memory,
+-        v2_edition,object_mode,&route);
++        v2_edition,object_mode,&route,1);
+ }

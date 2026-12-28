@@ -1,0 +1,55 @@
+@import("ncodegen.syl")
+@import("regalloc.syl")
+@import("optimize.syl")
+@import("peephole.syl")
+@import("x86.syl")
+@import("elf.syl")
+@import("../zir.syl")
+@import("../sema.syl")
+@import("../typed.syl")
+
+fn emit_probe(name:[]u8,ir:ZirAuthority,diagnostic:i32)i32{
+    let err:i32=0;let route:i32=0;let data:ArrayList[u8]=make[u8](16);
+    let ins:ArrayList[Instr]=make[Instr](1);
+    if(diagnostic==1){
+        ins=lower_zir_program_mode_cpu_with_route(ir,&err,&data,0,0,0,0,0,0,0,0,&route);
+        if(route!=0){return 2;}
+    }else{
+        ins=lower_zir_program_mode_cpu(ir,&err,&data,0,0,0,0,0,0,0,0);
+    }
+    if(err!=0||ins.len==0){return 3;}
+    let p1:ArrayList[Instr]=regalloc(ins);
+    let p2:ArrayList[Instr]=optimize(p1);
+    let p3:ArrayList[Instr]=peephole(p2);
+    let code:ArrayList[u8]=encode(p3);
+    return write_elf_exec_data(name,code,0,data);
+}
+fn main()i32{
+    if(_zag_argc()!=2){return 2;}
+    let dir:[]u8=_zag_arg(1);
+    let mixed:[]u8="fn wide(n:i64) i64 { return n+2147483648; } fn main() i32 { let x:i32=2147483647+1; if (x<0 && wide(1)>2147483648) { return 42; } else { return 1; } }\n";
+    let m:CompilationUnit=parse_compilation_unit_dir(mixed,".");
+    if(typed_check_program(m.decls,"publish-mixed.syl")!=0){return 3;}
+    let me=analyze(m.decls);
+    if(report_violations(m.decls,me,mixed,"publish-mixed.syl")!=0){return 4;}
+    let raw:ZirAuthority=zir_prepare_production_with_origins(m.decls,me,m.origins);
+    let selected:ZirAuthority=zir_prepare_const_i32_add_source_policy_with_origins(
+        m.decls,me,m.origins,zir_transform_policy_const_i32_add_default());
+    if(raw.valid!=1||raw.transform_count!=0||selected.valid!=1||selected.transform_count!=1||
+       zir_native_subset_supported(selected)!=0){return 5;}
+    if(emit_probe(_zag_str_concat(dir,"/mixed-stock"),raw,0)!=0){return 6;}
+    if(emit_probe(_zag_str_concat(dir,"/mixed-diagnostic"),selected,1)!=0){return 7;}
+    let denied:i32=0;let denied_data:ArrayList[u8]=make[u8](16);
+    let denied_ins:ArrayList[Instr]=lower_zir_program_mode_cpu(selected,&denied,&denied_data,0,0,0,0,0,0,0,0);
+    if(denied!=1||denied_ins.len!=0||denied_data.len!=0){return 8;}
+    let exact:[]u8="fn main() i32 { let x:i32=2147483647+1; if(x<0){return 42;}else{return 1;} }\n";
+    let e:CompilationUnit=parse_compilation_unit_dir(exact,".");
+    if(typed_check_program(e.decls,"publish-exact.syl")!=0){return 9;}
+    let ee=analyze(e.decls);
+    if(report_violations(e.decls,ee,exact,"publish-exact.syl")!=0){return 10;}
+    let yes:ZirAuthority=zir_prepare_const_i32_add_source_policy_with_origins(
+        e.decls,ee,e.origins,zir_transform_policy_const_i32_add_default());
+    if(yes.valid!=1||yes.transform_count!=1||zir_native_subset_supported(yes)!=1){return 11;}
+    if(emit_probe(_zag_str_concat(dir,"/direct-published"),yes,0)!=0){return 12;}
+    return 0;
+}
