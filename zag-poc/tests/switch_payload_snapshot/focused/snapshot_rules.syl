@@ -1,0 +1,194 @@
+// Research-only sealed-owner and exact live-payload proof.
+fn ps_number(t0:[]u8)i32{
+    let t:[]u8=cg_norm_type(t0);
+    return (@strEq(t,"i8")||@strEq(t,"u8")||@strEq(t,"i16")||@strEq(t,"u16")||
+        @strEq(t,"i32")||@strEq(t,"u32")||@strEq(t,"i64")||@strEq(t,"u64")||
+        @strEq(t,"f32")||@strEq(t,"f64")) as i32;
+}
+fn ps_words(cg:*Cg,t0:[]u8,depth:i32)i32{
+    if(depth>4){return 0;}
+    let t:[]u8=cg_norm_type(t0);
+    if(t.len==0){return 0;}
+    if(ps_number(t)==1){return 1;}
+    if(@strEq(t,"[]u8")){return 2;}
+    // First cone deliberately excludes raw pointer and nested union payloads.
+    let sd:StructDecl=StructDecl{.name="",.fields=make[Param](1),.tparams=make[[]u8](1),.origin="<root>",.repr_c=0};
+    if(cg_find_struct(cg,t,&sd)==0||sd.tparams.len!=0||sd.annots.len!=0||
+        sd.repr_c!=0||sd.fields.len==0||sd.fields.len>64){return 0;}
+    let sum:i32=0;
+    let i:i32=0;
+    while(i<sd.fields.len){
+        let p:*Param=&sd.fields.data[i];
+        let w:i32=ps_words(cg,p.*.pty,depth+1);
+        if(w<=0||p.*.calign!=0||sum+w>128){return 0;}
+        sum=sum+w;
+        i=i+1;
+    }
+    return sum;
+}
+fn ps_direct_cap(n:*Node,cap:[]u8)i32{
+    switch(n.*){
+        .id=>|x|{return @strEq(x.name,cap) as i32;}
+        .fld=>|x|{
+            if(!@strEq(x.fname,"*")){return 0;}
+            switch(x.base.*){.id=>|y|{return @strEq(y.name,cap) as i32;}else=>{}}
+        }
+        else=>{}
+    }
+    return 0;
+}
+fn ps_known_member(cg:*Cg,ty:[]u8,name:[]u8)i32{
+    if(@strEq(cg_norm_type(ty),"[]u8")){return @strEq(name,"len") as i32;}
+    if(@strEq(name,"*")||@strEq(name,"?")||@strEq(name,"val")||@strEq(name,"has")){return 0;}
+    return (cg_field_type(cg,cg_norm_type(ty),name).len>0) as i32;
+}
+fn ps_safe_body(cg:*Cg,b:ArrayList[*Node],cap:[]u8,capty:[]u8,depth:i32,fuel:*i32)i32{
+    let i:i32=0;
+    while(i<b.len){
+        if(ps_safe_node(cg,b.data[i],cap,capty,depth+1,fuel)==0){return 0;}
+        i=i+1;
+    }
+    return 1;
+}
+fn ps_safe_node(cg:*Cg,n:*Node,cap:[]u8,capty:[]u8,depth:i32,fuel:*i32)i32{
+    if(n==null as *Node||depth>48||fuel.*<=0){return 0;}
+    fuel.*=fuel.*-1;
+    switch(n.*){
+        .ilit=>|_i|{return 1;}
+        .slit=>|_s|{return 1;}
+        .id=>|x|{return (cap.len==0||!@strEq(cap,x.name)) as i32;}
+        .break_=>|_b|{return 1;}
+        .continue_=>|_c|{return 1;}
+        .bin=>|x|{
+            return (ps_safe_node(cg,x.l,cap,capty,depth+1,fuel)==1&&
+                ps_safe_node(cg,x.r,cap,capty,depth+1,fuel)==1) as i32;
+        }
+        .un=>|x|{
+            if(!@strEq(x.op,"-")&&!@strEq(x.op,"!")){return 0;}
+            return ps_safe_node(cg,x.e,cap,capty,depth+1,fuel);
+        }
+        .cast_=>|x|{
+            if(ps_number(x.target)==0){return 0;}
+            return ps_safe_node(cg,x.expr,cap,capty,depth+1,fuel);
+        }
+        .fld=>|x|{
+            if(cap.len>0&&ps_direct_cap(x.base,cap)==1){return ps_known_member(cg,capty,x.fname);}
+            return ps_safe_node(cg,x.base,cap,capty,depth+1,fuel);
+        }
+        .slit_=>|x|{
+            let i:i32=0;
+            while(i<x.fields.len){
+                if(ps_safe_node(cg,x.fields.data[i].val,cap,capty,depth+1,fuel)==0){return 0;}
+                i=i+1;
+            }
+            return 1;
+        }
+        .let_=>|x|{
+            if(x.is_global!=0||x.calign!=0||(cap.len>0&&@strEq(cap,x.name))){return 0;}
+            if(x.has_init==0){return 1;}
+            return ps_safe_node(cg,x.expr,cap,capty,depth+1,fuel);
+        }
+        .ret=>|x|{
+            if(x.has_expr==0){return 1;}
+            return ps_safe_node(cg,x.expr,cap,capty,depth+1,fuel);
+        }
+        .estmt=>|x|{return ps_safe_node(cg,x.expr,cap,capty,depth+1,fuel);}
+        .assign=>|x|{
+            return (ps_safe_node(cg,x.target,cap,capty,depth+1,fuel)==1&&
+                ps_safe_node(cg,x.expr,cap,capty,depth+1,fuel)==1) as i32;
+        }
+        .if_=>|x|{
+            if(x.has_cap!=0){return 0;}
+            if(ps_safe_node(cg,x.cond,cap,capty,depth+1,fuel)==0||
+               ps_safe_body(cg,x.then_body,cap,capty,depth+1,fuel)==0){return 0;}
+            if(x.has_els==1){return ps_safe_body(cg,x.els_body,cap,capty,depth+1,fuel);}
+            return 1;
+        }
+        .while_=>|x|{
+            if(x.has_cap!=0||ps_safe_node(cg,x.cond,cap,capty,depth+1,fuel)==0){return 0;}
+            return ps_safe_body(cg,x.body,cap,capty,depth+1,fuel);
+        }
+        .switch_=>|x|{
+            if(cap.len>0||ps_safe_node(cg,x.subject,cap,capty,depth+1,fuel)==0){return 0;}
+            let i:i32=0;
+            while(i<x.arms.len){
+                if(ps_safe_body(cg,x.arms.data[i].body,cap,capty,depth+1,fuel)==0){return 0;}
+                i=i+1;
+            }
+            if(x.has_els==1){return ps_safe_body(cg,x.els_body,cap,capty,depth+1,fuel);}
+            return 1;
+        }
+        else=>{}
+    }
+    // Calls, addresses, unsafe, index/pointer arithmetic, slicing, defer and
+    // unknown AST forms are outside the cone.
+    return 0;
+}
+fn ps_owner_ok(cg:*Cg,f:FnDecl)i32{
+    if(f.cap_names.len!=0||f.caps!=0||f.tparams.len!=0||cg_is_clos_name(f.name)==1||
+       (ps_number(f.ret)==0&&!@strEq(f.ret,"void"))){return 0;}
+    let fuel:i32=512;
+    return ps_safe_body(cg,f.body,"","",0,&fuel);
+}
+// Refusal: 1 mode, 2 subject, 3 owner, 4 layout/tag, 5 grouped capture, 6 capture use.
+fn ps_plan(cg:*Cg,env:*Env,sw:Switch,kind:i32,actual:[]u8,uname:[]u8,p:*PsPlan)i32{
+    if(cg.*.safety_checked!=0||cg.*.sanitize_memory!=0||cg.*.object_mode!=0||
+        cg.*.dynamic_mode!=0||cg.*.v2_edition!=0){return 1;}
+    if(kind!=2||!@strEq(cg_norm_type(actual),uname)){return 2;}
+    switch(sw.subject.*){
+        .id=>|id|{
+            if(cg_slot_find(env.*,id.name)==cg_not_found()||cg_slot_byref(env.*,id.name)!=0||
+                !@strEq(cg_slot_type(env.*,id.name),uname)){return 2;}
+        }
+        .slit_=>|lit|{if(lit.targs.len!=0||!@strEq(cg_norm_type(lit.sname),uname)){return 2;}}
+        else=>{return 2;}
+    }
+    if(cg.*.ps_sealed!=1){return 3;}
+    let u:UnionDecl=UnionDecl{.name="",.fields=make[Param](1)};
+    if(cg_find_union(cg,uname,&u)==0||u.fields.len==0||u.fields.len>64||sw.arms.len>64){return 4;}
+    let top:i32=0;
+    let z:i32=0;
+    while(z<u.fields.len){
+        let w:i32=ps_words(cg,u.fields.data[z].pty,0);
+        if(w<=0){return 4;}
+        if(w>top){top=w;}
+        z=z+1;
+    }
+    // Confirm the derived sizes against the authoritative original frame path.
+    if(cg_switch_subject_words(cg,kind,uname)!=top+1){return 4;}
+    p.*.widths=make[i32](sw.arms.len+1);
+    let ai:i32=0;
+    while(ai<sw.arms.len){
+        let arm:SwitchArm=sw.arms.data[ai];
+        if(arm.tags.len==0||arm.tags.len>64){return 4;}
+        if(arm.has_cap==1&&arm.tags.len!=1){return 5;}
+        let ti:i32=0;
+        while(ti<arm.tags.len){
+            if(cg_arm_tag_value(cg,kind,uname,arm.tags.data[ti])<0){return 4;}
+            ti=ti+1;
+        }
+        let width:i32=0;
+        if(arm.has_cap==1){
+            let raw:[]u8=cg_union_payload_type(cg,uname,arm.tags.data[0]);
+            let norm:[]u8=cg_norm_type(raw);
+            width=ps_words(cg,raw,0);
+            if(width<=0||width>top||cg_agg_words(cg,norm)!=width){return 4;}
+            let aggregate:i32=cg_type_is_agg(cg,norm);
+            if(aggregate==1){
+                let fuel:i32=512;
+                if(ps_safe_body(cg,arm.body,arm.cap,norm,0,&fuel)==0){return 6;}
+            }else if(ps_number(norm)==0||width!=1){return 4;}
+        }
+        push[i32](&p.*.widths,width);
+        ai=ai+1;
+    }
+    return 0;
+}
+fn ps_copy_words(out:*ArrayList[Instr],blk:i32,start:i32,end:i32)void{
+    let i:i32=start;
+    while(i<end){
+        push[Instr](out,i_load(R_RAX(),R_RSI(),8*i));
+        push[Instr](out,i_store(R_RBP(),blk+8*i,R_RAX()));
+        i=i+1;
+    }
+}

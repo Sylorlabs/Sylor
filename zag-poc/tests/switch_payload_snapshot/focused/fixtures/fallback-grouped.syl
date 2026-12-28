@@ -1,0 +1,9 @@
+union Choice { small:i64, alt:i64 }
+fn main() i32 {
+    let v:Choice=Choice{.alt=4294967338};
+    switch(v){
+        .small,.alt=>|k|{if(k==4294967338){return 42;}return 1;}
+        else=>{return 2;}
+    }
+    return 3;
+}

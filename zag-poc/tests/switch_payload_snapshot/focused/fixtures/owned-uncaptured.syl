@@ -1,0 +1,10 @@
+struct Wide { a:i64,b:i64,c:i64,d:i64,e:i64,f:i64,g:i64,h:i64 }
+union Choice { wide:Wide, small:i64 }
+fn main()i32 {
+    switch(Choice{.small=4294967338}){
+        .wide=>{return 1;}
+        .small=>{return 42;}
+        else=>{return 2;}
+    }
+    return 3;
+}

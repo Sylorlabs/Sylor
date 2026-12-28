@@ -1,0 +1,23 @@
+struct Leaf { word:i64, guard:i64 }
+struct Small { nested:Leaf, text:[]u8 }
+struct Wide { a:i64,b:i64,c:i64,d:i64,e:i64,f:i64,g:i64,h:i64 }
+union Choice { small:Small, wide:Wide, scalar:i64 }
+fn main() i32 {
+    let v:Choice=Choice{.small=Small{.nested=Leaf{.word=4294967300,.guard=77},.text="original"}};
+    switch(v){
+        .small=>|p|{
+            v=Choice{.small=Small{.nested=Leaf{.word=9,.guard=88},.text="changed"}};
+            if(p.*.nested.word!=4294967300||p.*.nested.guard!=77||p.*.text.len!=8){return 1;}
+            p.*.nested.word=12;
+            if(p.*.nested.word!=12){return 2;}
+        }
+        .wide=>{return 3;}
+        .scalar=>|n|{return n as i32;}
+        else=>{return 4;}
+    }
+    switch(v){
+        .small=>|p|{if(p.*.nested.word==9&&p.*.nested.guard==88&&p.*.text.len==7){return 42;}}
+        else=>{}
+    }
+    return 5;
+}

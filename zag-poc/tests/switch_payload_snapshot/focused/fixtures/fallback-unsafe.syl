@@ -1,0 +1,12 @@
+union Choice { first:i32, second:i64 }
+fn main()i32 {
+    let v:Choice=Choice{.second=4294967338};
+    unsafe{
+        switch(v){
+            .first=>{return 1;}
+            .second=>|n|{if(n==4294967338){return 42;}}
+            else=>{}
+        }
+    }
+    return 2;
+}

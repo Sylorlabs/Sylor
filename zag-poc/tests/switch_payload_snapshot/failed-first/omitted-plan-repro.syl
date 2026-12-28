@@ -1,0 +1,11 @@
+@import("../../../sylor-main-validation/zag-poc/std/list.syl")
+struct PsPlan { widths:ArrayList[i32] }
+fn main()i32 {
+    let p:PsPlan=PsPlan{.widths=ArrayList[i32]{.data=null as *i32,.len=5,.cap=31}};
+    let p:PsPlan=PsPlan{};
+    // Same-scope re-let reuses the existing slot. Omitted fields are not zeroed.
+    if(p.widths.cap!=31 || p.widths.len!=5){return 1;}
+    let p:PsPlan=PsPlan{.widths=ArrayList[i32]{.data=null as *i32,.len=0,.cap=0}};
+    if(p.widths.cap!=0 || p.widths.len!=0){return 2;}
+    return 42;
+}

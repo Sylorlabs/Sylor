@@ -1,0 +1,33 @@
+struct Small { n:i64 }
+struct Wide { a:i64,b:i64,c:i64,d:i64 }
+union Choice { small:Small, wide:Wide, scalar:i64 }
+enum Kind { first, second }
+fn main()i32{
+    let u:Choice=Choice{.small=Small{.n=4294967338}};
+    let k:Kind=Kind.first;
+    let sum:i32=0;
+    let i:i32=0;
+    while(i<5){
+        switch(u){
+            .small=>|p|{if(p.*.n!=4294967338){return 1;}sum=sum+2;}
+            else=>{return 2;}
+        }
+        // This shape returns before plan allocation.
+        switch(k){
+            .first=>{sum=sum+1;}
+            else=>{return 3;}
+        }
+        // The arm list is allocated, then a later capture refusal discards it.
+        switch(u){
+            .wide=>{return 4;}
+            .small=>|p|{if((p as i64)==0||p.*.n!=4294967338){return 5;}sum=sum+3;}
+            else=>{return 6;}
+        }
+        switch(u){
+            .small=>|p|{if(p.*.n!=4294967338){return 7;}sum=sum+2;}
+            else=>{return 8;}
+        }
+        i=i+1;
+    }
+    return sum+2;
+}

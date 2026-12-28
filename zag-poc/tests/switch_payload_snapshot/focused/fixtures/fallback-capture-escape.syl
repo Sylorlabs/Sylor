@@ -1,0 +1,12 @@
+struct Small { n:i64 }
+struct Wide { a:i64,b:i64,c:i64,d:i64 }
+union Choice { small:Small, wide:Wide }
+fn main() i32 {
+    let v:Choice=Choice{.small=Small{.n=4294967338}};
+    switch(v){
+        .small=>|p|{if((p as i64)!=0 && p.*.n==4294967338){return 42;}return 1;}
+        .wide=>{return 2;}
+        else=>{return 3;}
+    }
+    return 4;
+}

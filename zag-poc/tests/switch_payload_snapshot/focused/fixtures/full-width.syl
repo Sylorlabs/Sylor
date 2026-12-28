@@ -1,0 +1,17 @@
+struct Wide { w0:i64, w1:i64, w2:i64, w3:i64, w4:i64, w5:i64, w6:i64, w7:i64, w8:i64, w9:i64, w10:i64, w11:i64, w12:i64, w13:i64, w14:i64, w15:i64, w16:i64, w17:i64, w18:i64, w19:i64, w20:i64, w21:i64, w22:i64, w23:i64, w24:i64, w25:i64, w26:i64, w27:i64 }
+union Choice { wide:Wide, small:i64 }
+fn read(p:*Choice)i64 {
+    switch(p.*) {
+        .wide => |saved| { return saved.*.w0 + saved.*.w1 + saved.*.w2 + saved.*.w3 + saved.*.w4 + saved.*.w5 + saved.*.w6 + saved.*.w7 + saved.*.w8 + saved.*.w9 + saved.*.w10 + saved.*.w11 + saved.*.w12 + saved.*.w13 + saved.*.w14 + saved.*.w15 + saved.*.w16 + saved.*.w17 + saved.*.w18 + saved.*.w19 + saved.*.w20 + saved.*.w21 + saved.*.w22 + saved.*.w23 + saved.*.w24 + saved.*.w25 + saved.*.w26 + saved.*.w27; }
+        .small => |n| { return n; }
+    }
+    return 0;
+}
+fn main()i32 {
+    let choice:Choice=Choice{.wide=Wide{.w0=90, .w1=91, .w2=92, .w3=93, .w4=94, .w5=95, .w6=96, .w7=97, .w8=98, .w9=99, .w10=100, .w11=101, .w12=102, .w13=103, .w14=104, .w15=105, .w16=106, .w17=107, .w18=108, .w19=109, .w20=110, .w21=111, .w22=112, .w23=113, .w24=114, .w25=115, .w26=116, .w27=117}};
+    let n:i32=0;
+    let sum:i64=0;
+    while(n<100) { sum=sum+read(&choice); n=n+1; }
+    if(sum==289800){return 42;}
+    return 1;
+}

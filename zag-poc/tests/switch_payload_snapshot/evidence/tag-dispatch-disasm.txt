@@ -1,0 +1,43 @@
+b0a279336e9c8b99165c8c28652949a76899400ad482621e7a04d2930b0fdf7c  base
+
+base:     file format binary
+
+
+Disassembly of section .data:
+
+0000000000400cec <.data+0xcec>:
+  400cec:	48 8d 85 f8 fe ff ff 	lea    rax,[rbp-0x108]
+  400cf3:	48 89 c6             	mov    rsi,rax
+  400cf6:	48 8b 86 00 00 00 00 	mov    rax,QWORD PTR [rsi+0x0]
+  400cfd:	48 89 c3             	mov    rbx,rax
+  400d00:	48 8b 86 08 00 00 00 	mov    rax,QWORD PTR [rsi+0x8]
+  400d07:	48 89 85 20 fb ff ff 	mov    QWORD PTR [rbp-0x4e0],rax
+  400d0e:	48 8b 86 10 00 00 00 	mov    rax,QWORD PTR [rsi+0x10]
+  400d15:	48 89 85 28 fb ff ff 	mov    QWORD PTR [rbp-0x4d8],rax
+  400d1c:	48 8b 86 18 00 00 00 	mov    rax,QWORD PTR [rsi+0x18]
+  400d23:	48 89 85 30 fb ff ff 	mov    QWORD PTR [rbp-0x4d0],rax
+  400d2a:	48 8b 86 20 00 00 00 	mov    rax,QWORD PTR [rsi+0x20]
+  400d31:	48 89 85 38 fb ff ff 	mov    QWORD PTR [rbp-0x4c8],rax
+  400d38:	48 8b      	mov    rax,QWORD PTR [rsi+0x28]
+df17b8e4fce18266fd4979cc47e6968a76cd6f9c2dde28620fe2df2d67539eee  snapshot
+
+snapshot:     file format binary
+
+
+Disassembly of section .data:
+
+0000000000400cec <.data+0xcec>:
+  400cec:	48 8d 85 f8 fe ff ff 	lea    rax,[rbp-0x108]
+  400cf3:	48 89 c6             	mov    rsi,rax
+  400cf6:	48 8b 86 00 00 00 00 	mov    rax,QWORD PTR [rsi+0x0]
+  400cfd:	48 89 c3             	mov    rbx,rax
+  400d00:	48 89 d8             	mov    rax,rbx
+  400d03:	48 81 f8 00 00 00 00 	cmp    rax,0x0
+  400d0a:	0f 84 05 00 00 00    	je     0x400d15
+  400d10:	e9 89 04 00 00       	jmp    0x40119e
+  400d15:	48 8b 86 08 00 00 00 	mov    rax,QWORD PTR [rsi+0x8]
+  400d1c:	48 89 85 20 fb ff ff 	mov    QWORD PTR [rbp-0x4e0],rax
+  400d23:	48 8b 86 10 00 00 00 	mov    rax,QWORD PTR [rsi+0x10]
+  400d2a:	48 89 85 28 fb ff ff 	mov    QWORD PTR [rbp-0x4d8],rax
+  400d31:	48 8b 86 18 00 00 00 	mov    rax,QWORD PTR [rsi+0x18]
+  400d38:	48 89      	mov    QWORD PTR [rbp-0x4d0],rax

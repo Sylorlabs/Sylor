@@ -1,0 +1,37 @@
+// Benchmark-owned payload data; no pointer or call in run_switch.
+struct WideSample { w0:i64, w1:i64, w2:i64, w3:i64, w4:i64, w5:i64, w6:i64, w7:i64, w8:i64, w9:i64, w10:i64, w11:i64, w12:i64, w13:i64, w14:i64, w15:i64, w16:i64, w17:i64, w18:i64, w19:i64, w20:i64, w21:i64, w22:i64, w23:i64, w24:i64, w25:i64, w26:i64, w27:i64 }
+union EventSample { wide:WideSample, value:i64, sample:i64 }
+fn run_switch(n:i32, shape:i32, seed:i64)i64 {
+    let event:EventSample=EventSample{.sample=0};
+    let i:i32=0;
+    let total:i64=0;
+    while(i<n){
+        if((i&127)==0){
+            let block:i32=i/128;
+            let v:i64=seed+(block as i64)*17;
+            if(shape==2||(shape==1&&(block&3)==3)){
+                event=EventSample{.wide=WideSample{.w0=v, .w1=v+1, .w2=v+2, .w3=v+3, .w4=v+4, .w5=v+5, .w6=v+6, .w7=v+7, .w8=v+8, .w9=v+9, .w10=v+10, .w11=v+11, .w12=v+12, .w13=v+13, .w14=v+14, .w15=v+15, .w16=v+16, .w17=v+17, .w18=v+18, .w19=v+19, .w20=v+20, .w21=v+21, .w22=v+22, .w23=v+23, .w24=v+24, .w25=v+25, .w26=v+26, .w27=v+27}};
+            } else {
+                if(shape==1&&(block&3)==2){event=EventSample{.value=v};}
+                else{event=EventSample{.sample=v};}
+            }
+        }
+        switch(event){
+            .wide=>|saved|{total=total+(saved.*.w0 + saved.*.w1 + saved.*.w2 + saved.*.w3 + saved.*.w4 + saved.*.w5 + saved.*.w6 + saved.*.w7 + saved.*.w8 + saved.*.w9 + saved.*.w10 + saved.*.w11 + saved.*.w12 + saved.*.w13 + saved.*.w14 + saved.*.w15 + saved.*.w16 + saved.*.w17 + saved.*.w18 + saved.*.w19 + saved.*.w20 + saved.*.w21 + saved.*.w22 + saved.*.w23 + saved.*.w24 + saved.*.w25 + saved.*.w26 + saved.*.w27)+(i as i64);}
+            .value=>|saved|{total=total+saved+(i as i64);}
+            .sample=>{total=total+3+(i as i64);}
+            else=>{return -1;}
+        }
+        i=i+1;
+    }
+    return total;
+}
+fn main()i32 {
+    if(_zag_argc()!=4){return 2;}
+    let n:i64=_zag_str_to_i64(_zag_arg(1));
+    let shape:i64=_zag_str_to_i64(_zag_arg(2));
+    let seed:i64=_zag_str_to_i64(_zag_arg(3));
+    if(n<1||n>8000000||shape<0||shape>2||seed<1||seed>60000){return 3;}
+    print_i64(run_switch(n as i32,shape as i32,seed));
+    return 0;
+}

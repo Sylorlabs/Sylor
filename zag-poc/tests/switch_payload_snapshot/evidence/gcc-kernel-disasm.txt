@@ -1,0 +1,188 @@
+66052e7a85749ef1a80b969e3c034ac9c60c70bb65145591c433119c74fbe648  gcc-whole
+
+gcc-whole:     file format elf64-x86-64
+
+
+Disassembly of section .init:
+
+Disassembly of section .plt:
+
+Disassembly of section .plt.got:
+
+Disassembly of section .text:
+
+00000000000011f0 <_ZL10run_switchiil>:
+    11f0:	41 89 f1             	mov    r9d,esi
+    11f3:	49 89 d0             	mov    r8,rdx
+    11f6:	48 63 ff             	movsxd rdi,edi
+    11f9:	83 fe 02             	cmp    esi,0x2
+    11fc:	74 3e                	je     123c <_ZL10run_switchiil+0x4c>
+    11fe:	31 c0                	xor    eax,eax
+    1200:	31 d2                	xor    edx,edx
+    1202:	31 f6                	xor    esi,esi
+    1204:	c1 fe 07             	sar    esi,0x7
+    1207:	4c 63 d6             	movsxd r10,esi
+    120a:	4c 89 d1             	mov    rcx,r10
+    120d:	48 c1 e1 04          	shl    rcx,0x4
+    1211:	4c 01 d1             	add    rcx,r10
+    1214:	4c 01 c1             	add    rcx,r8
+    1217:	41 83 f9 01          	cmp    r9d,0x1
+    121b:	74 5c                	je     1279 <_ZL10run_switchiil+0x89>
+    121d:	48 8d 54 10 03       	lea    rdx,[rax+rdx*1+0x3]
+    1222:	48 ff c0             	inc    rax
+    1225:	48 39 f8             	cmp    rax,rdi
+    1228:	74 0e                	je     1238 <_ZL10run_switchiil+0x48>
+    122a:	89 c6                	mov    esi,eax
+    122c:	a8 7f                	test   al,0x7f
+    122e:	74 d4                	je     1204 <_ZL10run_switchiil+0x14>
+    1230:	eb eb                	jmp    121d <_ZL10run_switchiil+0x2d>
+    1232:	66 0f 1f 44 00 00    	nop    WORD PTR [rax+rax*1+0x0]
+    1238:	48 89 d0             	mov    rax,rdx
+    123b:	c3                   	ret
+    123c:	31 c9                	xor    ecx,ecx
+    123e:	31 c0                	xor    eax,eax
+    1240:	31 d2                	xor    edx,edx
+    1242:	c1 f8 07             	sar    eax,0x7
+    1245:	48 98                	cdqe
+    1247:	48 6b c0 11          	imul   rax,rax,0x11
+    124b:	4c 01 c0             	add    rax,r8
+    124e:	48 89 c6             	mov    rsi,rax
+    1251:	48 c1 e6 04          	shl    rsi,0x4
+    1255:	48 8d b4 c6 14 01 00 	lea    rsi,[rsi+rax*8+0x114]
+    125c:	00
+    125d:	48 8d 74 86 66       	lea    rsi,[rsi+rax*4+0x66]
+    1262:	48 01 f2             	add    rdx,rsi
+    1265:	48 01 ca             	add    rdx,rcx
+    1268:	48 ff c1             	inc    rcx
+    126b:	48 39 cf             	cmp    rdi,rcx
+    126e:	74 c8                	je     1238 <_ZL10run_switchiil+0x48>
+    1270:	89 c8                	mov    eax,ecx
+    1272:	f6 c1 7f             	test   cl,0x7f
+    1275:	74 cb                	je     1242 <_ZL10run_switchiil+0x52>
+    1277:	eb e9                	jmp    1262 <_ZL10run_switchiil+0x72>
+    1279:	41 89 f2             	mov    r10d,esi
+    127c:	f7 d6                	not    esi
+    127e:	41 83 e2 03          	and    r10d,0x3
+    1282:	40 80 e6 03          	and    sil,0x3
+    1286:	74 20                	je     12a8 <_ZL10run_switchiil+0xb8>
+    1288:	41 83 fa 02          	cmp    r10d,0x2
+    128c:	75 8f                	jne    121d <_ZL10run_switchiil+0x2d>
+    128e:	48 01 ca             	add    rdx,rcx
+    1291:	48 01 c2             	add    rdx,rax
+    1294:	48 ff c0             	inc    rax
+    1297:	48 39 c7             	cmp    rdi,rax
+    129a:	74 9c                	je     1238 <_ZL10run_switchiil+0x48>
+    129c:	89 c6                	mov    esi,eax
+    129e:	a8 7f                	test   al,0x7f
+    12a0:	0f 84 5e ff ff ff    	je     1204 <_ZL10run_switchiil+0x14>
+    12a6:	eb e6                	jmp    128e <_ZL10run_switchiil+0x9e>
+    12a8:	48 89 ce             	mov    rsi,rcx
+    12ab:	48 c1 e6 04          	shl    rsi,0x4
+    12af:	48 8d b4 ce 14 01 00 	lea    rsi,[rsi+rcx*8+0x114]
+    12b6:	00
+    12b7:	48 8d 4c 8e 66       	lea    rcx,[rsi+rcx*4+0x66]
+    12bc:	48 01 ca             	add    rdx,rcx
+    12bf:	48 01 c2             	add    rdx,rax
+    12c2:	48 ff c0             	inc    rax
+    12c5:	48 39 c7             	cmp    rdi,rax
+    12c8:	0f 84 6a ff ff ff    	je     1238 <_ZL10run_switchiil+0x48>
+    12ce:	89 c6                	mov    esi,eax
+    12d0:	a8 7f                	test   al,0x7f
+    12d2:	0f 84 2c ff ff ff    	je     1204 <_ZL10run_switchiil+0x14>
+    12d8:	eb e2                	jmp    12bc <_ZL10run_switchiil+0xcc>
+
+Disassembly of section .fini:
+c4b4c9c34e854ee1312c285dfae47e3ac95206669eec8b5c42c62be3f5f5e241  gcc-selected
+
+gcc-selected:     file format elf64-x86-64
+
+
+Disassembly of section .init:
+
+Disassembly of section .plt:
+
+Disassembly of section .plt.got:
+
+Disassembly of section .text:
+
+00000000000011f0 <_ZL10run_switchiil>:
+    11f0:	41 89 f1             	mov    r9d,esi
+    11f3:	49 89 d0             	mov    r8,rdx
+    11f6:	48 63 ff             	movsxd rdi,edi
+    11f9:	83 fe 02             	cmp    esi,0x2
+    11fc:	74 3e                	je     123c <_ZL10run_switchiil+0x4c>
+    11fe:	31 d2                	xor    edx,edx
+    1200:	31 f6                	xor    esi,esi
+    1202:	31 c0                	xor    eax,eax
+    1204:	c1 fe 07             	sar    esi,0x7
+    1207:	4c 63 d6             	movsxd r10,esi
+    120a:	4c 89 d1             	mov    rcx,r10
+    120d:	48 c1 e1 04          	shl    rcx,0x4
+    1211:	4c 01 d1             	add    rcx,r10
+    1214:	4c 01 c1             	add    rcx,r8
+    1217:	41 83 f9 01          	cmp    r9d,0x1
+    121b:	74 5c                	je     1279 <_ZL10run_switchiil+0x89>
+    121d:	48 8d 54 10 03       	lea    rdx,[rax+rdx*1+0x3]
+    1222:	48 ff c0             	inc    rax
+    1225:	48 39 f8             	cmp    rax,rdi
+    1228:	74 0e                	je     1238 <_ZL10run_switchiil+0x48>
+    122a:	89 c6                	mov    esi,eax
+    122c:	a8 7f                	test   al,0x7f
+    122e:	74 d4                	je     1204 <_ZL10run_switchiil+0x14>
+    1230:	eb eb                	jmp    121d <_ZL10run_switchiil+0x2d>
+    1232:	66 0f 1f 44 00 00    	nop    WORD PTR [rax+rax*1+0x0]
+    1238:	48 89 d0             	mov    rax,rdx
+    123b:	c3                   	ret
+    123c:	31 c9                	xor    ecx,ecx
+    123e:	31 c0                	xor    eax,eax
+    1240:	31 d2                	xor    edx,edx
+    1242:	c1 f8 07             	sar    eax,0x7
+    1245:	48 98                	cdqe
+    1247:	48 6b c0 11          	imul   rax,rax,0x11
+    124b:	4c 01 c0             	add    rax,r8
+    124e:	48 89 c6             	mov    rsi,rax
+    1251:	48 c1 e6 04          	shl    rsi,0x4
+    1255:	48 8d b4 c6 14 01 00 	lea    rsi,[rsi+rax*8+0x114]
+    125c:	00
+    125d:	48 8d 74 86 66       	lea    rsi,[rsi+rax*4+0x66]
+    1262:	48 01 f2             	add    rdx,rsi
+    1265:	48 01 ca             	add    rdx,rcx
+    1268:	48 ff c1             	inc    rcx
+    126b:	48 39 f9             	cmp    rcx,rdi
+    126e:	74 c8                	je     1238 <_ZL10run_switchiil+0x48>
+    1270:	89 c8                	mov    eax,ecx
+    1272:	f6 c1 7f             	test   cl,0x7f
+    1275:	74 cb                	je     1242 <_ZL10run_switchiil+0x52>
+    1277:	eb e9                	jmp    1262 <_ZL10run_switchiil+0x72>
+    1279:	41 89 f2             	mov    r10d,esi
+    127c:	f7 d6                	not    esi
+    127e:	41 83 e2 03          	and    r10d,0x3
+    1282:	40 80 e6 03          	and    sil,0x3
+    1286:	74 20                	je     12a8 <_ZL10run_switchiil+0xb8>
+    1288:	41 83 fa 02          	cmp    r10d,0x2
+    128c:	75 8f                	jne    121d <_ZL10run_switchiil+0x2d>
+    128e:	48 01 ca             	add    rdx,rcx
+    1291:	48 01 c2             	add    rdx,rax
+    1294:	48 ff c0             	inc    rax
+    1297:	48 39 f8             	cmp    rax,rdi
+    129a:	74 9c                	je     1238 <_ZL10run_switchiil+0x48>
+    129c:	89 c6                	mov    esi,eax
+    129e:	a8 7f                	test   al,0x7f
+    12a0:	0f 84 5e ff ff ff    	je     1204 <_ZL10run_switchiil+0x14>
+    12a6:	eb e6                	jmp    128e <_ZL10run_switchiil+0x9e>
+    12a8:	48 89 ce             	mov    rsi,rcx
+    12ab:	48 c1 e6 04          	shl    rsi,0x4
+    12af:	48 8d b4 ce 14 01 00 	lea    rsi,[rsi+rcx*8+0x114]
+    12b6:	00
+    12b7:	48 8d 4c 8e 66       	lea    rcx,[rsi+rcx*4+0x66]
+    12bc:	48 01 ca             	add    rdx,rcx
+    12bf:	48 01 c2             	add    rdx,rax
+    12c2:	48 ff c0             	inc    rax
+    12c5:	48 39 f8             	cmp    rax,rdi
+    12c8:	0f 84 6a ff ff ff    	je     1238 <_ZL10run_switchiil+0x48>
+    12ce:	89 c6                	mov    esi,eax
+    12d0:	a8 7f                	test   al,0x7f
+    12d2:	0f 84 2c ff ff ff    	je     1204 <_ZL10run_switchiil+0x14>
+    12d8:	eb e2                	jmp    12bc <_ZL10run_switchiil+0xcc>
+
+Disassembly of section .fini:

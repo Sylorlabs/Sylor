@@ -1,0 +1,42 @@
+@import("PINNED_AST")
+struct Cg { decls:ArrayList[*Node] }
+fn cg_find_struct(cg: *Cg, sname: []u8, out: *StructDecl) i32 {
+    let di: i32 = 0;
+    while (di < len[*Node](cg.*.decls)) {
+        let d: *Node = get[*Node](cg.*.decls, di);
+        switch (d.*) {
+            .struct_ => |s| {
+                if (@strEq(s.name, sname)) { out.* = s; return 1; }
+            }
+            else => { }
+        }
+        di = di + 1;
+    }
+    return 0;
+}
+
+fn main()i32{
+    let decls:ArrayList[*Node]=make[*Node](4);
+    push[*Node](&decls,new(Node{.fn_decl=FnDecl{}}));
+    let first:ArrayList[Param]=make[Param](2);
+    push[Param](&first,Param{.name="first",.pty="i64"});
+    push[Param](&first,Param{.name="second",.pty="i32"});
+    let second:ArrayList[Param]=make[Param](1);
+    push[Param](&second,Param{.name="later",.pty="i32"});
+    push[*Node](&decls,new(Node{.struct_=StructDecl{.name="Same",.fields=first}}));
+    push[*Node](&decls,new(Node{.struct_=StructDecl{.name="Same",.fields=second}}));
+    let cg:Cg=Cg{.decls=decls};
+    let got:StructDecl=StructDecl{.name="unwritten",.repr_c=9};
+    if(cg_find_struct(&cg,"Missing",&got)!=0||!@strEq(got.name,"unwritten")||got.repr_c!=9){return 1;}
+    if(cg_find_struct(&cg,"Same",&got)!=1||!@strEq(got.name,"Same")||got.fields.len!=2||
+       !@strEq(got.fields.data[0].name,"first")||!@strEq(got.fields.data[0].pty,"i64")){return 2;}
+    got.name="local";
+    // This old/expected shallow storage alias is not a borrowed capture,
+    // so heap-backed Params retain their identity even though descriptor
+    // mutations cannot alias original union/StructDecl header storage.
+    got.fields.data[0].name="renamed_shallow";
+    let later:StructDecl=StructDecl{.name="unwritten"};
+    if(cg_find_struct(&cg,"Same",&later)!=1||!@strEq(later.name,"Same")||
+       !@strEq(later.fields.data[0].name,"renamed_shallow")){return 3;}
+    return 42;
+}

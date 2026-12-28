@@ -1,0 +1,26 @@
+
+@import("parse.syl")
+fn probe_base(path:[]u8)[]u8 {
+    let z:i32=path.len;
+    while(z>0){z=z-1;if(path[z]==47){return path[0..z];}}
+    return ".";
+}
+fn main()i32{
+    let path:[]u8=_zag_arg(1);
+    let src:[]u8=_zag_read_file(path);
+    if(src.len<0){return 1;}
+    let u:CompilationUnit=parse_compilation_unit_dir(src,probe_base(path));
+    let n:i64=0;
+    let i:i32=0;
+    while(i<u.origins.len){
+        if(u.origins.data[i].probe_direct_mark==1){n=n+1;}
+        i=i+1;
+    }
+    _zag_print("node_code_direct=");
+    _zag_println(_zag_i64_to_str(n));
+    _zag_print("origins_total=");
+    _zag_println(_zag_i64_to_str(u.origins.len as i64));
+    _zag_print("declarations=");
+    _zag_println(_zag_i64_to_str(u.decls.len as i64));
+    return 0;
+}

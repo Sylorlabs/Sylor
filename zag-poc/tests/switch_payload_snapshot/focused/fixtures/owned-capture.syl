@@ -1,0 +1,22 @@
+struct Small { value:i64, text:[]u8 }
+struct Wide { a:i64,b:i64,c:i64,d:i64,e:i64,f:i64,g:i64,h:i64 }
+union Choice { small:Small, wide:Wide, scalar:i64 }
+fn main()i32 {
+    let v:Choice=Choice{.small=Small{.value=4294967300,.text="original"}};
+    switch(v){
+        .small=>|p|{
+            v=Choice{.small=Small{.value=9,.text="changed"}};
+            if(p.*.value!=4294967300||p.*.text.len!=8){return 1;}
+            p.*.value=12;
+            if(p.*.value!=12){return 2;}
+        }
+        .wide=>{return 3;}
+        .scalar=>|n|{return n as i32;}
+        else=>{return 4;}
+    }
+    switch(v){
+        .small=>|p|{if(p.*.value==9&&p.*.text.len==7){return 42;}}
+        else=>{}
+    }
+    return 5;
+}

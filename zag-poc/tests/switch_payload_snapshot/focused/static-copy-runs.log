@@ -1,0 +1,19 @@
+owned-capture.base.elf copy-run lengths {8: 1, 9: 2} frame prologues [('0x400103', 512)]
+0x40018e 0 -160 9
+0x40029f 0 -80 9
+0x4004f9 8 -320 8
+owned-capture.snapshot.elf copy-run lengths {1: 2, 3: 2, 9: 1} frame prologues [('0x400103', 512)]
+0x40018e 0 -160 1
+0x4001ae 8 -152 3
+0x400252 0 -80 9
+0x40043b 8 -152 1
+0x4004c8 8 -320 3
+owned-full-width.base.elf copy-run lengths {28: 1} frame prologues [('0x400103', 984)]
+0x400405 8 -488 28
+owned-full-width.snapshot.elf copy-run lengths {1: 1, 28: 1} frame prologues [('0x400103', 984)]
+0x40041a 8 -488 28
+0x40088c 8 -488 1
+owned-uncaptured.base.elf copy-run lengths {9: 1} frame prologues [('0x400103', 168)]
+0x400156 0 -80 9
+owned-uncaptured.snapshot.elf copy-run lengths {1: 1} frame prologues [('0x400103', 168)]
+0x400156 0 -80 1

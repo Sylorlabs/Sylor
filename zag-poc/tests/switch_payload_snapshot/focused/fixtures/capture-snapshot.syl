@@ -1,0 +1,25 @@
+struct MatchSmall { x:i64, name:[]u8 }
+struct MatchLarge { a:i64,b:i64,c:i64,d:i64,e:i64,f:i64,g:i64,h:i64,i:i64,j:i64,k:i64,l:i64,m:i64,n:i64,o:i64,p:i64 }
+union MatchU { small:MatchSmall, large:MatchLarge, scalar:i64 }
+fn capture(v:*MatchU)i32 {
+    switch(v.*) {
+        .small=>|p|{
+            v.*=MatchU{.small=MatchSmall{.x=9,.name="changed"}};
+            if(p.*.x!=4294967300 || p.*.name.len!=8 || p.*.name[7]!=108){return 1;}
+            p.*.x=12;
+            return 0;
+        }
+        .large=>{return 2;}
+        .scalar=>|p|{return p as i32;}
+    }
+}
+fn main() i32 {
+    let v:MatchU=MatchU{.small=MatchSmall{.x=4294967300,.name="original"}};
+    let rc:i32=capture(&v);
+    if(rc!=0){return rc;}
+    switch(v) {
+        .small=>|p|{if(p.*.x==9 && p.*.name.len==7){return 42;}}
+        else=>{}
+    }
+    return 3;
+}

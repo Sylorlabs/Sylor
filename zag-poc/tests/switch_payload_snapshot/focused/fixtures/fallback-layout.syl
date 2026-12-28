@@ -1,0 +1,10 @@
+union Choice { borrowed:*i64, number:i64 }
+fn main()i32{
+    let v:Choice=Choice{.number=4294967338};
+    switch(v){
+        .borrowed=>{return 1;}
+        .number=>|n|{if(n==4294967338){return 42;}return 2;}
+        else=>{return 3;}
+    }
+    return 4;
+}

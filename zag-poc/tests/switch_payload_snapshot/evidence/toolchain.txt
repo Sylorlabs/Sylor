@@ -1,0 +1,8 @@
+Host pinned CPU 4, Intel Xeon Platinum 8573C, Linux x86-64.
+GCC g++ Debian 14.2.0-19, -O3 -march=native -std=c++20.
+WHOLE mode adds -DWHOLE (whole std::variant snapshot at source level).
+Sylor base and snapshot emitted through repaired same-binary focused x86 AST bridge.
+Bench base exact ELF match with pinned unmodified focused reference.
+Both dispatch.syl and dispatch-cached.syl also accepted by checked-in znc --strict.
+Cached-summary benchmark executable emitted by the stock focused source driver.
+ELF SHA256 in runtime-manifest.txt. No compiler-throughput timing.

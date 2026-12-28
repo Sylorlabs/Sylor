@@ -1,0 +1,62 @@
+@import("PINNED_AST")
+fn main() i32 {
+    if (@sizeOf[Node]() != 232) { return 1; }
+    if (@sizeOf[StructDecl]() != 120) { return 2; }
+    let v0:Node=Node{.fn_decl=FnDecl{}};
+    if (node_code(&v0)!=1) { return 10; }
+    let v1:Node=Node{.let_=Let{}};
+    if (node_code(&v1)!=2) { return 11; }
+    let v2:Node=Node{.ret=Return{}};
+    if (node_code(&v2)!=3) { return 12; }
+    let v3:Node=Node{.if_=If{}};
+    if (node_code(&v3)!=4) { return 13; }
+    let v4:Node=Node{.while_=While{}};
+    if (node_code(&v4)!=5) { return 14; }
+    let v5:Node=Node{.unsafe_=UnsafeBlock{}};
+    if (node_code(&v5)!=9) { return 15; }
+    let v6:Node=Node{.assign=Assign{}};
+    if (node_code(&v6)!=6) { return 16; }
+    let v7:Node=Node{.estmt=ExprStmt{}};
+    if (node_code(&v7)!=7) { return 17; }
+    let v8:Node=Node{.defer_=Defer{}};
+    if (node_code(&v8)!=37) { return 18; }
+    let v9:Node=Node{.switch_=Switch{}};
+    if (node_code(&v9)!=8) { return 19; }
+    let v10:Node=Node{.ilit=IntLit{}};
+    if (node_code(&v10)!=10) { return 20; }
+    let v11:Node=Node{.slit=StrLit{}};
+    if (node_code(&v11)!=11) { return 21; }
+    let v12:Node=Node{.id=Ident{}};
+    if (node_code(&v12)!=12) { return 22; }
+    let v13:Node=Node{.bin=Bin{}};
+    if (node_code(&v13)!=13) { return 23; }
+    let v14:Node=Node{.un=Un{}};
+    if (node_code(&v14)!=14) { return 24; }
+    let v15:Node=Node{.call=Call{}};
+    if (node_code(&v15)!=15) { return 25; }
+    let v16:Node=Node{.idx=Index{}};
+    if (node_code(&v16)!=16) { return 26; }
+    let v17:Node=Node{.fld=Field{}};
+    if (node_code(&v17)!=17) { return 27; }
+    let v18:Node=Node{.slit_=StructLit{}};
+    if (node_code(&v18)!=18) { return 28; }
+    let v19:Node=Node{.cast_=Cast{}};
+    if (node_code(&v19)!=19) { return 29; }
+    let v20:Node=Node{.slice_=Slice{}};
+    if (node_code(&v20)!=20) { return 30; }
+    let v21:Node=Node{.struct_=StructDecl{}};
+    if (node_code(&v21)!=30) { return 31; }
+    let v22:Node=Node{.enum_=EnumDecl{}};
+    if (node_code(&v22)!=31) { return 32; }
+    let v23:Node=Node{.union_=UnionDecl{}};
+    if (node_code(&v23)!=32) { return 33; }
+    let v24:Node=Node{.link_dir=LinkDir{}};
+    if (node_code(&v24)!=33) { return 34; }
+    let v25:Node=Node{.embed=EmbedLit{}};
+    if (node_code(&v25)!=34) { return 35; }
+    let no_break:Node=Node{.break_=Break{}};
+    let no_continue:Node=Node{.continue_=Continue{}};
+    if (node_code(&no_break)!=0) { return 36; }
+    if (node_code(&no_continue)!=0) { return 37; }
+    return 42;
+}

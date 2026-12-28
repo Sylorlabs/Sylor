@@ -1,0 +1,40 @@
+@import("../../../sylor-main-validation/zag-poc/std/list.syl")
+struct PsPlan { widths:ArrayList[i32] }
+fn exercise(phase:i32,p:*PsPlan)i32{
+    if(phase==0){return 1;} // early refusal, not owned
+    p.*.widths=make[i32](3);
+    push[i32](&p.*.widths,17);
+    if(phase==1){return 6;} // refusal after one entry written
+    push[i32](&p.*.widths,42);
+    return 0;
+}
+fn cleanup(p:*PsPlan)i32{
+    if(p.*.widths.cap==0){
+        if(p.*.widths.data!=null as *i32||p.*.widths.len!=0){return 9;}
+        return 0;
+    }
+    if(p.*.widths.data==null as *i32||p.*.widths.cap!=3||p.*.widths.len<1||p.*.widths.len>2||
+       p.*.widths.data[0]!=17){return 9;}
+    if(p.*.widths.len==2&&p.*.widths.data[1]!=42){return 9;}
+    free[i32](&p.*.widths);
+    return 1;
+}
+fn test(phase:i32)i32{
+    // Dirty the first same-scope stack binding, including the pointer word.
+    let p:PsPlan=PsPlan{.widths=ArrayList[i32]{.data=4096 as *i32,.len=5,.cap=31}};
+    let p:PsPlan=PsPlan{.widths=ArrayList[i32]{.data=null as *i32,.len=0,.cap=0}};
+    let why:i32=exercise(phase,&p);
+    let freed:i32=cleanup(&p);
+    return 10*why+freed;
+}
+fn main()i32{
+    let sum:i32=0;
+    let i:i32=0;
+    while(i<70){
+        if(test(0)!=10||test(1)!=61||test(2)!=1||test(0)!=10||test(2)!=1){return 1;}
+        sum=sum+1;
+        i=i+1;
+    }
+    // The focus fixture also emits real app-level value switches in one scope.
+    return sum-28;
+}
