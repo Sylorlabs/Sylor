@@ -1,0 +1,108 @@
+@import("../std/rt.syl")
+fn max_i(a:i32,b:i32)i32{if(a>b){return a;}return b;}
+fn min_i(a:i32,b:i32)i32{if(a<b){return a;}return b;}
+fn get_u16(bytes:[]u8,i:i32)u16{
+    return ((bytes[2*i] as i32)+256*(bytes[2*i+1] as i32)) as u16;
+}
+fn emit(v:i32)void{let s:[]u8=_zag_i64_to_str(v as i64);_zag_print(s);_zag_str_free(s);}
+fn readarg(i:i32)i32{return _zag_str_to_i64(_zag_arg(i)) as i32;}
+fn in_grid(x:i32,y:i32,n:i32)i32{return (x>=0&&x<n&&y>=0&&y<n) as i32;}
+fn update_good(src:*i64,dst:*i64,stride:i32,xb:i32,xe:i32,yb:i32,ye:i32,ox:i32,oy:i32)void{
+    let y:i32=yb;
+    while(y<=ye){
+        let i:i32=(y-oy)*stride+(xb-ox);
+        let end:i32=i+(xe-xb);
+        while(i<=end){
+            let s:i32=4*(src[i] as i32)+(src[i-1] as i32)+(src[i+1] as i32)+
+                       (src[i-stride] as i32)+(src[i+stride] as i32);
+            dst[i]=(s/8) as i64;
+            i=i+1;
+        }
+        y=y+1;
+    }
+}
+fn update_wrong(src:*i64,dst:*i64,stride:i32,xb:i32,xe:i32,yb:i32,ye:i32,ox:i32,oy:i32)void{
+    let y:i32=yb;
+    while(y<=ye){
+        let i:i32=(y-oy)*stride+(xb-ox);
+        let end:i32=i+(xe-xb);
+        while(i<=end){
+            let s:i32=4*(src[i] as i32)+(src[i-1] as i32)+0+
+                       (src[i-stride] as i32)+(src[i+stride] as i32);
+            dst[i]=(s/8) as i64;
+            i=i+1;
+        }
+        y=y+1;
+    }
+}
+
+
+fn main()i32{
+    let argc:i32=_zag_argc();
+    if(argc!=8&&argc!=10){return 2;}
+    let mode:[]u8=_zag_arg(1);let observation:[]u8=_zag_arg(7);
+    let n:i32=readarg(2);let steps:i32=readarg(3);
+    let xq:i32=readarg(5);let yq:i32=readarg(6);
+    if(n<3||n>512||steps<0||steps>24||in_grid(xq,yq,n)==0){return 2;}
+    let cone:i32=(!@strEq(mode,"base")) as i32;
+    let wrong:i32=@strEq(mode,"wrong") as i32;
+    if(cone==1&&wrong==0&&!@strEq(mode,"cone")){return 2;}
+    let single:i32=@strEq(observation,"one") as i32;
+    let pair:i32=@strEq(observation,"two") as i32;
+    if(single==0&&pair==0&&!@strEq(observation,"all")){return 2;}
+    if((pair==1&&argc!=10)||(pair==0&&argc!=8)){return 2;}
+    let x2:i32=0;let y2:i32=0;
+    if(pair==1){x2=readarg(8);y2=readarg(9);if(in_grid(x2,y2,n)==0){return 2;}}
+    if(cone==1&&(single==0||n==3||steps==0||xq==0||xq==n-1||yq==0||yq==n-1)){
+        _zag_println("REFUSE");return 4;
+    }
+    let input:[]u8=_zag_read_file(_zag_arg(4));
+    if(input.len!=2*n*n){return 2;}
+    let ox:i32=0;let oy:i32=0;let ex:i32=n-1;let ey:i32=n-1;
+    if(cone==1){
+        ox=max_i(0,xq-steps);oy=max_i(0,yq-steps);
+        ex=min_i(n-1,xq+steps);ey=min_i(n-1,yq+steps);
+    }
+    let stride:i32=ex-ox+1;let height:i32=ey-oy+1;
+    // Pinned native ordinary scalar pointer layout is a qword stride.
+    // Source values remain exactly u16, but the workspace is deliberately i64.
+    let byte_count:i32=8*stride*height;
+    let p:*i64=_zag_malloc(byte_count) as *i64;
+    if(p==null as *i64){return 5;}
+    let q:*i64=_zag_malloc(byte_count) as *i64;
+    if(q==null as *i64){_zag_free(p as *i8);return 5;}
+    // Only the leading source and immutable boundary cells are initialized.
+    // The other interior is written before any read by the next time layer.
+    let y:i32=oy;let i:i32=0;
+    while(y<=ey){
+        let x:i32=ox;
+        while(x<=ex){
+            if(x==0||y==0||x==n-1||y==n-1){p[i]=0;q[i]=0;}
+            else{p[i]=get_u16(input,y*n+x) as i64;}
+            x=x+1;i=i+1;
+        }
+        y=y+1;
+    }
+    let t:i32=1;
+    while(t<=steps){
+        let xb:i32=1;let yb:i32=1;let xe:i32=n-2;let ye:i32=n-2;
+        if(cone==1){
+            let r:i32=steps-t;
+            xb=max_i(1,xq-r);yb=max_i(1,yq-r);
+            xe=min_i(n-2,xq+r);ye=min_i(n-2,yq+r);
+        }
+        if(wrong==0){update_good(p,q,stride,xb,xe,yb,ye,ox,oy);}
+        else{update_wrong(p,q,stride,xb,xe,yb,ye,ox,oy);}
+        let tmp:*i64=p;p=q;q=tmp;t=t+1;
+    }
+    if(single==1){emit(p[(yq-oy)*stride+(xq-ox)] as i32);}
+    else if(pair==1){emit(p[yq*n+xq] as i32);_zag_print("|");emit(p[y2*n+x2] as i32);}
+    else{
+        i=0;
+        while(i<n*n){if(i>0){_zag_print("|");}emit(p[i] as i32);i=i+1;}
+    }
+    _zag_println("");
+    _zag_free(p as *i8);_zag_free(q as *i8);
+    _zag_free(_zag_slice_ptr(input));
+    return 0;
+}

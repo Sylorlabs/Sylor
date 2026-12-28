@@ -1,0 +1,777 @@
+{
+  "images": {
+    "sylor": "2ba036f08720603d95237ea460603321a18bb589802b8f5eb133af8a79967606",
+    "gcc": "82ecd327ab87b1434792467340223462be3fe5e66a87f9a1809d77ed2f537891"
+  },
+  "verification_sha256": "13852f012b33e8cd6bc11dacc817ab4ef87fef6ec8dd7f61a802841ace467900",
+  "cpu": 7,
+  "cpu_model": "INTEL(R) XEON(R) PLATINUM 8573C",
+  "opaque_order_key": {
+    "A": "Sylor-base",
+    "B": "GCC-word-cone",
+    "C": "GCC-word-base",
+    "D": "GCC-packed-base",
+    "E": "Sylor-cone",
+    "F": "GCC-packed-cone"
+  },
+  "num_checked_processes": 144,
+  "summary_from_original_captured_csv": true,
+  "raw_csv_sha256": "29d14d2a78338271d91f10fba9970112b60c6490881f32fb05b71063304561b1",
+  "scope": "fresh process, input file read, setup/decode/boundaries/two allocations, all T steps, observation and release; no timed counters",
+  "stats": {
+    "large-center": {
+      "mode_median_wall_user_system_ms": {
+        "Sylor-base": [
+          20.1777045,
+          19.509,
+          0.0
+        ],
+        "GCC-word-cone": [
+          1.854824,
+          1.027,
+          0.0
+        ],
+        "GCC-word-base": [
+          3.2804945,
+          2.2725,
+          0.0
+        ],
+        "GCC-packed-base": [
+          2.5861075,
+          1.7125,
+          0.0
+        ],
+        "Sylor-cone": [
+          1.873251,
+          0.602,
+          0.0
+        ],
+        "GCC-packed-cone": [
+          2.264705,
+          1.1605,
+          0.0
+        ]
+      },
+      "paired_comparisons": {
+        "Sylor-cone_over_Sylor-base": {
+          "wall": {
+            "paired_delta_ms": {
+              "median": -18.7977525,
+              "bootstrap90": [
+                -19.604623,
+                -17.740254
+              ],
+              "pairs": 12
+            },
+            "faster": 12,
+            "paired_ratio": {
+              "median": 0.09027152334550555,
+              "bootstrap90": [
+                0.04303306969423669,
+                0.1034907162110716
+              ],
+              "pairs": 12
+            }
+          },
+          "user": {
+            "paired_delta_ms": {
+              "median": -18.991,
+              "bootstrap90": [
+                -19.872,
+                -18.675
+              ],
+              "pairs": 12
+            },
+            "faster": 12,
+            "paired_ratio": {
+              "median": 0.028802916398676805,
+              "bootstrap90": [
+                0.02269401407179856,
+                0.03220347674478232
+              ],
+              "pairs": 12
+            }
+          },
+          "system": {
+            "paired_delta_ms": {
+              "median": 0.0,
+              "bootstrap90": [
+                0.0,
+                0.0
+              ],
+              "pairs": 12
+            },
+            "faster": 1
+          }
+        },
+        "GCC-word-cone_over_GCC-word-base": {
+          "wall": {
+            "paired_delta_ms": {
+              "median": -1.1728770000000002,
+              "bootstrap90": [
+                -1.6869610000000002,
+                -0.878005
+              ],
+              "pairs": 12
+            },
+            "faster": 12,
+            "paired_ratio": {
+              "median": 0.5905225085525101,
+              "bootstrap90": [
+                0.5126835206638394,
+                0.6835892940998034
+              ],
+              "pairs": 12
+            }
+          },
+          "user": {
+            "paired_delta_ms": {
+              "median": -1.218,
+              "bootstrap90": [
+                -1.823,
+                -0.997
+              ],
+              "pairs": 12
+            },
+            "faster": 11
+          },
+          "system": {
+            "paired_delta_ms": {
+              "median": 0.0,
+              "bootstrap90": [
+                0.0,
+                0.0
+              ],
+              "pairs": 12
+            },
+            "faster": 1
+          }
+        },
+        "GCC-packed-cone_over_GCC-packed-base": {
+          "wall": {
+            "paired_delta_ms": {
+              "median": -0.446847,
+              "bootstrap90": [
+                -0.988575,
+                -0.045233
+              ],
+              "pairs": 12
+            },
+            "faster": 9,
+            "paired_ratio": {
+              "median": 0.8119890533020734,
+              "bootstrap90": [
+                0.6122767289571533,
+                0.9805104938191814
+              ],
+              "pairs": 12
+            }
+          },
+          "user": {
+            "paired_delta_ms": {
+              "median": -0.6835,
+              "bootstrap90": [
+                -1.435,
+                0.969
+              ],
+              "pairs": 12
+            },
+            "faster": 8
+          },
+          "system": {
+            "paired_delta_ms": {
+              "median": 0.0,
+              "bootstrap90": [
+                -1.791,
+                0.0
+              ],
+              "pairs": 12
+            },
+            "faster": 4
+          }
+        },
+        "Sylor-base_over_GCC-word-base": {
+          "wall": {
+            "paired_delta_ms": {
+              "median": 17.3537845,
+              "bootstrap90": [
+                15.987344,
+                18.401813
+              ],
+              "pairs": 12
+            },
+            "faster": 0,
+            "paired_ratio": {
+              "median": 7.142696998212258,
+              "bootstrap90": [
+                5.283348082394337,
+                9.067962820878181
+              ],
+              "pairs": 12
+            }
+          },
+          "user": {
+            "paired_delta_ms": {
+              "median": 17.429000000000002,
+              "bootstrap90": [
+                17.117,
+                18.05
+              ],
+              "pairs": 12
+            },
+            "faster": 0
+          },
+          "system": {
+            "paired_delta_ms": {
+              "median": 0.0,
+              "bootstrap90": [
+                0.0,
+                0.0
+              ],
+              "pairs": 12
+            },
+            "faster": 1
+          }
+        },
+        "Sylor-cone_over_GCC-word-cone": {
+          "wall": {
+            "paired_delta_ms": {
+              "median": -0.18956,
+              "bootstrap90": [
+                -0.5503955,
+                0.63166
+              ],
+              "pairs": 12
+            },
+            "faster": 7,
+            "paired_ratio": {
+              "median": 0.9148795376874764,
+              "bootstrap90": [
+                0.6574561229588733,
+                1.507802419630375
+              ],
+              "pairs": 12
+            }
+          },
+          "user": {
+            "paired_delta_ms": {
+              "median": -0.428,
+              "bootstrap90": [
+                -0.665,
+                -0.3335
+              ],
+              "pairs": 12
+            },
+            "faster": 10
+          },
+          "system": {
+            "paired_delta_ms": {
+              "median": 0.0,
+              "bootstrap90": [
+                0.0,
+                0.0
+              ],
+              "pairs": 12
+            },
+            "faster": 2
+          }
+        },
+        "Sylor-base_over_GCC-packed-base": {
+          "wall": {
+            "paired_delta_ms": {
+              "median": 17.341075,
+              "bootstrap90": [
+                16.9791465,
+                18.0510205
+              ],
+              "pairs": 12
+            },
+            "faster": 0,
+            "paired_ratio": {
+              "median": 8.534788357440103,
+              "bootstrap90": [
+                6.418617905470174,
+                9.509123388229051
+              ],
+              "pairs": 12
+            }
+          },
+          "user": {
+            "paired_delta_ms": {
+              "median": 18.402,
+              "bootstrap90": [
+                17.378,
+                19.145
+              ],
+              "pairs": 12
+            },
+            "faster": 0
+          },
+          "system": {
+            "paired_delta_ms": {
+              "median": 0.0,
+              "bootstrap90": [
+                -1.791,
+                0.0
+              ],
+              "pairs": 12
+            },
+            "faster": 4
+          }
+        },
+        "Sylor-cone_over_GCC-packed-cone": {
+          "wall": {
+            "paired_delta_ms": {
+              "median": -0.4758105,
+              "bootstrap90": [
+                -0.78227,
+                0.07082549999999999
+              ],
+              "pairs": 12
+            },
+            "faster": 9,
+            "paired_ratio": {
+              "median": 0.783724170053139,
+              "bootstrap90": [
+                0.658012562909178,
+                1.1234687419762763
+              ],
+              "pairs": 12
+            }
+          },
+          "user": {
+            "paired_delta_ms": {
+              "median": -0.5485,
+              "bootstrap90": [
+                -0.749,
+                -0.443
+              ],
+              "pairs": 12
+            },
+            "faster": 10
+          },
+          "system": {
+            "paired_delta_ms": {
+              "median": 0.0,
+              "bootstrap90": [
+                0.0,
+                0.0
+              ],
+              "pairs": 12
+            },
+            "faster": 2
+          }
+        }
+      },
+      "work_counts": {
+        "full_updates": 1548384,
+        "full_row_spans": 6096,
+        "full_initial_u16_decodes": 64516,
+        "full_zero_boundary_words_both_buffers": 2040,
+        "full_buffer_cells_each": 65536,
+        "cone_updates": 18424,
+        "cone_row_spans": 576,
+        "cone_initial_u16_decodes": 2401,
+        "cone_zero_boundary_words_both_buffers": 0,
+        "cone_buffer_cells_each": 2401,
+        "cone_initial_crop": [
+          104,
+          152,
+          104,
+          152
+        ],
+        "sample_layers": [
+          [
+            105,
+            151,
+            105,
+            151
+          ],
+          [
+            128,
+            128,
+            128,
+            128
+          ]
+        ]
+      }
+    },
+    "large-near-edge": {
+      "mode_median_wall_user_system_ms": {
+        "Sylor-base": [
+          20.215881,
+          19.0825,
+          0.0
+        ],
+        "GCC-word-cone": [
+          2.0171985,
+          1.0425,
+          0.0
+        ],
+        "GCC-word-base": [
+          2.9820695,
+          2.255,
+          0.0
+        ],
+        "GCC-packed-base": [
+          2.177095,
+          1.7905,
+          0.0
+        ],
+        "Sylor-cone": [
+          0.5785835,
+          0.396,
+          0.0
+        ],
+        "GCC-packed-cone": [
+          1.846048,
+          1.0205,
+          0.0
+        ]
+      },
+      "paired_comparisons": {
+        "Sylor-cone_over_Sylor-base": {
+          "wall": {
+            "paired_delta_ms": {
+              "median": -18.7653185,
+              "bootstrap90": [
+                -20.092039,
+                -18.257154
+              ],
+              "pairs": 12
+            },
+            "faster": 12,
+            "paired_ratio": {
+              "median": 0.0304789446909079,
+              "bootstrap90": [
+                0.028548111359817285,
+                0.08111356014980191
+              ],
+              "pairs": 12
+            }
+          },
+          "user": {
+            "paired_delta_ms": {
+              "median": -18.669,
+              "bootstrap90": [
+                -19.98,
+                -18.044
+              ],
+              "pairs": 12
+            },
+            "faster": 12,
+            "paired_ratio": {
+              "median": 0.02039558152790278,
+              "bootstrap90": [
+                0.019287399438578018,
+                0.022261243910728448
+              ],
+              "pairs": 12
+            }
+          },
+          "system": {
+            "paired_delta_ms": {
+              "median": 0.0,
+              "bootstrap90": [
+                0.0,
+                0.0
+              ],
+              "pairs": 12
+            },
+            "faster": 1
+          }
+        },
+        "GCC-word-cone_over_GCC-word-base": {
+          "wall": {
+            "paired_delta_ms": {
+              "median": -0.9651959999999999,
+              "bootstrap90": [
+                -2.073202,
+                -0.465513
+              ],
+              "pairs": 12
+            },
+            "faster": 10,
+            "paired_ratio": {
+              "median": 0.6516440356829671,
+              "bootstrap90": [
+                0.402434187695206,
+                0.8232714110861729
+              ],
+              "pairs": 12
+            }
+          },
+          "user": {
+            "paired_delta_ms": {
+              "median": -1.37,
+              "bootstrap90": [
+                -1.893,
+                -0.99
+              ],
+              "pairs": 12
+            },
+            "faster": 10
+          },
+          "system": {
+            "paired_delta_ms": {
+              "median": 0.0,
+              "bootstrap90": [
+                0.0,
+                0.0
+              ],
+              "pairs": 12
+            },
+            "faster": 2
+          }
+        },
+        "GCC-packed-cone_over_GCC-packed-base": {
+          "wall": {
+            "paired_delta_ms": {
+              "median": -0.6295065,
+              "bootstrap90": [
+                -0.782821,
+                -0.177029
+              ],
+              "pairs": 12
+            },
+            "faster": 9,
+            "paired_ratio": {
+              "median": 0.7393031530344918,
+              "bootstrap90": [
+                0.5820816969229925,
+                0.9628702481056857
+              ],
+              "pairs": 12
+            }
+          },
+          "user": {
+            "paired_delta_ms": {
+              "median": -0.685,
+              "bootstrap90": [
+                -0.8714999999999999,
+                -0.524
+              ],
+              "pairs": 12
+            },
+            "faster": 10
+          },
+          "system": {
+            "paired_delta_ms": {
+              "median": 0.0,
+              "bootstrap90": [
+                0.0,
+                0.0
+              ],
+              "pairs": 12
+            },
+            "faster": 2
+          }
+        },
+        "Sylor-base_over_GCC-word-base": {
+          "wall": {
+            "paired_delta_ms": {
+              "median": 17.026902,
+              "bootstrap90": [
+                15.725483,
+                17.598025
+              ],
+              "pairs": 12
+            },
+            "faster": 0,
+            "paired_ratio": {
+              "median": 6.670554307628551,
+              "bootstrap90": [
+                5.756567579295632,
+                7.975929944289362
+              ],
+              "pairs": 12
+            }
+          },
+          "user": {
+            "paired_delta_ms": {
+              "median": 16.4865,
+              "bootstrap90": [
+                15.563,
+                18.348
+              ],
+              "pairs": 12
+            },
+            "faster": 0
+          },
+          "system": {
+            "paired_delta_ms": {
+              "median": 0.0,
+              "bootstrap90": [
+                0.0,
+                0.0
+              ],
+              "pairs": 12
+            },
+            "faster": 2
+          }
+        },
+        "Sylor-cone_over_GCC-word-cone": {
+          "wall": {
+            "paired_delta_ms": {
+              "median": -0.812569,
+              "bootstrap90": [
+                -1.4568295,
+                -0.639064
+              ],
+              "pairs": 12
+            },
+            "faster": 11,
+            "paired_ratio": {
+              "median": 0.4481793560161651,
+              "bootstrap90": [
+                0.36966319964148875,
+                0.586709228557122
+              ],
+              "pairs": 12
+            }
+          },
+          "user": {
+            "paired_delta_ms": {
+              "median": -0.619,
+              "bootstrap90": [
+                -0.747,
+                -0.42000000000000004
+              ],
+              "pairs": 12
+            },
+            "faster": 10
+          },
+          "system": {
+            "paired_delta_ms": {
+              "median": 0.0,
+              "bootstrap90": [
+                0.0,
+                0.0
+              ],
+              "pairs": 12
+            },
+            "faster": 2
+          }
+        },
+        "Sylor-base_over_GCC-packed-base": {
+          "wall": {
+            "paired_delta_ms": {
+              "median": 17.635021000000002,
+              "bootstrap90": [
+                16.986563500000003,
+                18.477783000000002
+              ],
+              "pairs": 12
+            },
+            "faster": 0,
+            "paired_ratio": {
+              "median": 9.508106270615489,
+              "bootstrap90": [
+                6.5449865157568645,
+                10.288664822807124
+              ],
+              "pairs": 12
+            }
+          },
+          "user": {
+            "paired_delta_ms": {
+              "median": 17.4375,
+              "bootstrap90": [
+                16.9295,
+                18.439
+              ],
+              "pairs": 12
+            },
+            "faster": 0
+          },
+          "system": {
+            "paired_delta_ms": {
+              "median": 0.0,
+              "bootstrap90": [
+                0.0,
+                0.0
+              ],
+              "pairs": 12
+            },
+            "faster": 2
+          }
+        },
+        "Sylor-cone_over_GCC-packed-cone": {
+          "wall": {
+            "paired_delta_ms": {
+              "median": -0.624933,
+              "bootstrap90": [
+                -1.703458,
+                -0.536457
+              ],
+              "pairs": 12
+            },
+            "faster": 9,
+            "paired_ratio": {
+              "median": 0.5003022288795779,
+              "bootstrap90": [
+                0.2419925563480183,
+                0.7444087361926002
+              ],
+              "pairs": 12
+            }
+          },
+          "user": {
+            "paired_delta_ms": {
+              "median": -0.5725,
+              "bootstrap90": [
+                -0.716,
+                -0.5475000000000001
+              ],
+              "pairs": 12
+            },
+            "faster": 11
+          },
+          "system": {
+            "paired_delta_ms": {
+              "median": 0.0,
+              "bootstrap90": [
+                0.0,
+                0.0
+              ],
+              "pairs": 12
+            },
+            "faster": 1
+          }
+        }
+      },
+      "work_counts": {
+        "full_updates": 1548384,
+        "full_row_spans": 6096,
+        "full_initial_u16_decodes": 64516,
+        "full_zero_boundary_words_both_buffers": 2040,
+        "full_buffer_cells_each": 65536,
+        "cone_updates": 5521,
+        "cone_row_spans": 323,
+        "cone_initial_u16_decodes": 676,
+        "cone_zero_boundary_words_both_buffers": 106,
+        "cone_buffer_cells_each": 729,
+        "cone_initial_crop": [
+          0,
+          26,
+          229,
+          255
+        ],
+        "sample_layers": [
+          [
+            1,
+            25,
+            230,
+            254
+          ],
+          [
+            2,
+            2,
+            253,
+            253
+          ]
+        ]
+      }
+    }
+  }
+}

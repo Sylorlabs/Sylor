@@ -1,0 +1,32 @@
+{
+  "sylor": "2ba036f08720603d95237ea460603321a18bb589802b8f5eb133af8a79967606",
+  "gcc": "82ecd327ab87b1434792467340223462be3fe5e66a87f9a1809d77ed2f537891",
+  "sylor_allocates_both_buffers_at_word_stride": {
+    "0x40247a": "mov rax,0x8",
+    "0x402481": "imul rax,rcx",
+    "0x402491": "imul rax,rcx",
+    "0x4024bc": "call 0x4035ff",
+    "0x402508": "mov rax,QWORD PTR [rbp-0x208]",
+    "0x402512": "call 0x4035ff"
+  },
+  "sylor_good_update_word_stride_idiv_and_word_store": {
+    "0x400b17": "mov rdx,0x8",
+    "0x400b1e": "imul rcx,rdx",
+    "0x400b2e": "mov rcx,0x8",
+    "0x400b5f": "idiv rcx",
+    "0x400b9d": "mov QWORD PTR [rcx+0x0],rax"
+  },
+  "gcc_word_vector_arithmetic_and_shift": {
+    "0x1a8b": "vpslld ymm0,ymm0,0x2",
+    "0x1a90": "vpaddd ymm0,ymm0,ymm2",
+    "0x1ac4": "vpsrad ymm0,ymm0,0x3",
+    "0x1ada": "vmovdqu YMMWORD PTR [rdx+rax*1],ymm2"
+  },
+  "gcc_packed_vector_arithmetic_and_shift": {
+    "0x22be": "vpmovzxwd ymm1,xmm0",
+    "0x22e0": "vpaddd ymm0,ymm0,ymm8",
+    "0x231a": "vpsrad ymm1,ymm1,0x3",
+    "0x232e": "vmovdqu16 YMMWORD PTR [rdx+rax*1],ymm1"
+  },
+  "scope": "static emitted instructions in tested artifacts, not retired counts or timing attribution alone"
+}

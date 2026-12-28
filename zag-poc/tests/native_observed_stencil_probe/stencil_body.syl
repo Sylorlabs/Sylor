@@ -1,0 +1,14 @@
+fn update_@MODE@(src:*i64,dst:*i64,stride:i32,xb:i32,xe:i32,yb:i32,ye:i32,ox:i32,oy:i32)void{
+    let y:i32=yb;
+    while(y<=ye){
+        let i:i32=(y-oy)*stride+(xb-ox);
+        let end:i32=i+(xe-xb);
+        while(i<=end){
+            let s:i32=4*(src[i] as i32)+(src[i-1] as i32)+@EAST@+
+                       (src[i-stride] as i32)+(src[i+stride] as i32);
+            dst[i]=(s/8) as i64;
+            i=i+1;
+        }
+        y=y+1;
+    }
+}

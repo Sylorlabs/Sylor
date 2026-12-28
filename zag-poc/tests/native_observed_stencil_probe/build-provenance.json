@@ -1,0 +1,41 @@
+{
+  "head": "b287e04fe118595f577f877fae29f70bb87a8133",
+  "seed_sha256": "498abcb5ab346f8cb246222a1ca63699d035a4277dedfba4782e1373137e58ef",
+  "generated_sylor_source_sha256": "cd89e6316982a8d55b661d916af3e043da01da545fae880b700e604b42d9a423",
+  "gcc_version": "g++ (Debian 14.2.0-19) 14.2.0",
+  "cpp_source_sha256": "9485a1dbb326539c8c4c926289de866817bfb4108d2c8e62f35c559368246449",
+  "sylor": {
+    "argv": [
+      "timeout",
+      "90",
+      "<PIN>/znc",
+      "tests/stencil_select.syl",
+      "--strict",
+      "--no-cache",
+      "--no-zagd",
+      "--no-analyze",
+      "-o",
+      "<WORK>/sylor-stencil"
+    ],
+    "exit": 0,
+    "stdout": "znc: wrote native binary <WORK>/sylor-stencil (16897 bytes main, 0 external tools)\n",
+    "stderr": "",
+    "sha256": "2ba036f08720603d95237ea460603321a18bb589802b8f5eb133af8a79967606"
+  },
+  "gcc": {
+    "argv": [
+      "/usr/bin/g++",
+      "-O3",
+      "-march=native",
+      "-flto",
+      "-std=c++20",
+      "<SOURCE>/stencil.cc",
+      "-o",
+      "<WORK>/gcc-stencil"
+    ],
+    "exit": 0,
+    "stdout": "",
+    "stderr": "",
+    "sha256": "82ecd327ab87b1434792467340223462be3fe5e66a87f9a1809d77ed2f537891"
+  }
+}
