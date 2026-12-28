@@ -1,0 +1,19 @@
+// Diagnostic interval proof for one original physical slot, not a name lookup.
+fn pss_fit(lo:i32, words:i32, frame_words:i32, off:i32, width:i32) bool {
+    if(words<=0 || frame_words<words || off<0 || width<=0){return false;}
+    let cap:i64=8*(words as i64);
+    let start:i64=lo as i64;
+    return start>=0-8*(frame_words as i64) && start+cap<=0 &&
+        (off as i64)+(width as i64)<=cap;
+}
+
+struct PssRecord {
+    magic:i64,kind:i64,owner:i64,disp:i64,cap:i64,requested:i64,
+    original_kind:i64,requested_kind:i64,frame:i64,fit:i64,
+}
+fn pss_record(kind:i64,owner:i32,disp:i32,cap:i32,req:i32,orig:i32,storage:i32,frame:i32,fit:bool) void {
+    let r:PssRecord=PssRecord{.magic=9688607,.kind=kind,.owner=owner as i64,
+       .disp=disp as i64,.cap=cap as i64,.requested=req as i64,.original_kind=orig as i64,
+       .requested_kind=storage as i64,.frame=frame as i64,.fit=fit as i64};
+    _zag_raw_syscall(1,2,(&r) as i64,80,0,0,0);
+}

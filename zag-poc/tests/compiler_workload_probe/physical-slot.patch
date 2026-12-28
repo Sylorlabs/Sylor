@@ -1,0 +1,44 @@
+diff --git a/zag-poc/selfhost/native/ncodegen.zag b/zag-poc/selfhost/native/ncodegen.zag
+index b81d175..f130d63 100644
+--- a/zag-poc/selfhost/native/ncodegen.zag
++++ b/zag-poc/selfhost/native/ncodegen.zag
+@@ -8737,0 +8738 @@ fn cg_lower_fn(out: *ArrayList[Instr], f: FnDecl, lbl: i32, syms: ArrayList[FnSy
++    env.pss_owner = lbl;
+diff --git a/zag-poc/selfhost/native/ncodegen_env.zag b/zag-poc/selfhost/native/ncodegen_env.zag
+index d84d3ba..1ff9f5c 100644
+--- a/zag-poc/selfhost/native/ncodegen_env.zag
++++ b/zag-poc/selfhost/native/ncodegen_env.zag
+@@ -8,0 +9 @@
++@import("physical_slot_shadow.zag")
+@@ -128,0 +130,3 @@ struct Env {
++    pss_words:   ArrayList[i32],
++    pss_kinds:   ArrayList[i32],
++    pss_owner:   i32,
+@@ -152,0 +157,3 @@ fn cg_env_new(epilogue: i32) Env {
++        .pss_words = make[i32](8),
++        .pss_kinds = make[i32](8),
++        .pss_owner = 0-1,
+@@ -179,0 +187,2 @@ fn cg_env_dispose(env: *Env) void {
++    free[i32](&env.*.pss_words);
++    free[i32](&env.*.pss_kinds);
+@@ -205,0 +215,2 @@ fn cg_scope_end(env: *Env, mark: CgScopeMark) void {
++        let _pw: i32 = pop[i32](&env.*.pss_words);
++        let _pk: i32 = pop[i32](&env.*.pss_kinds);
+@@ -266,0 +278,6 @@ fn cg_slot_alloc_br(env: *Env, name: []u8, ty: []u8, words: i32, byref: i32) i32
++            let old_disp:i32=get[i32](env.*.disps,i);
++            let cap:i32=get[i32](env.*.pss_words,i);
++            let prior:i32=get[i32](env.*.pss_kinds,i);
++            let fit:bool=words>0 && words<=268435455 && prior==byref &&
++                pss_fit(old_disp,cap,env.*.frame_words,0,8*words);
++            pss_record(1,env.*.pss_owner,old_disp,cap,words,prior,byref,env.*.frame_words,fit);
+@@ -280,0 +298,2 @@ fn cg_slot_alloc_br(env: *Env, name: []u8, ty: []u8, words: i32, byref: i32) i32
++    push[i32](&env.*.pss_words, words);
++    push[i32](&env.*.pss_kinds, byref);
+@@ -336,0 +356,3 @@ fn cg_slot_rebind(env: *Env, name: []u8, disp: i32, ty: []u8, byref: i32) void {
++            set[i32](&env.*.pss_words, i, 0);
++            set[i32](&env.*.pss_kinds, i, 0-1);
++            pss_record(2,env.*.pss_owner,disp,0,0,0-1,byref,env.*.frame_words,false);
+@@ -344,0 +367,3 @@ fn cg_slot_rebind(env: *Env, name: []u8, disp: i32, ty: []u8, byref: i32) void {
++    push[i32](&env.*.pss_words, 0);
++    push[i32](&env.*.pss_kinds, 0-1);
++    pss_record(2,env.*.pss_owner,disp,0,0,0-1,byref,env.*.frame_words,false);

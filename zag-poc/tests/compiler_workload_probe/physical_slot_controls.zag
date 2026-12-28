@@ -1,0 +1,11 @@
+@import("../../selfhost/native/physical_slot_shadow.zag")
+fn main() i32 {
+    if(!pss_fit(0-32,2,8,8,8)){return 1;}
+    // [-24,-16) is within a 64-byte frame, but not within [-32,-24).
+    if(pss_fit(0-32,1,8,8,8)){return 2;}
+    if(!pss_fit(0-64,1,8,0,8)){return 3;}
+    if(pss_fit(0-72,1,8,0,8) || pss_fit(0-8,2,8,0,8)){return 4;}
+    if(pss_fit(0-8,1,8,0-1,1) || pss_fit(0-8,1,8,0,0)){return 5;}
+    if(pss_fit(0-8,0,8,0,8) || pss_fit(0-8,1,8,2147483647,2147483647)){return 6;}
+    return 0;
+}
