@@ -1,0 +1,100 @@
+diff --git a/zag-poc/selfhost/native/ncodegen.zag b/zag-poc/selfhost/native/ncodegen.zag
+index 231c7ab..1ff3bd6 100644
+--- a/zag-poc/selfhost/native/ncodegen.zag
++++ b/zag-poc/selfhost/native/ncodegen.zag
+@@ -432,6 +432,7 @@ struct GlobalSym { name: []u8, ty: []u8, addr: i64 }
+ 
+ struct Cg {
+     iface_counts: *map.StringMap[i32],
++    named_types: *CgNamedTypes,
+     next:   i32,
+     err:    i32,
+     data:   *ArrayList[u8],
+@@ -12965,7 +12966,17 @@ fn lower_program_mode_cpu_affine(decls0in: ArrayList[*Node], errout: *i32, datao
+     let word_inline_decl:map.StringMap[i32]=cg_build_inline_decl(decls,inline_enabled);
+     let iface_counts:map.StringMap[i32]=map.StringMap[i32]{.cap=0,.count=0,.entries=null as *map.MapEntry[i32]};
+     cg_index_iface_counts(decls,&iface_counts);
++    let empty_types:ArrayList[CgNamedType]=ArrayList[CgNamedType]{.data=null as *CgNamedType,.len=0,.cap=0};
++    let named_types:CgNamedTypes=CgNamedTypes{.structs=empty_types,.unions=empty_types};
++    let prepared:*CgNamedTypes=null as *CgNamedTypes;
++    if(cg_use_named_types(decls.len)){
++        named_types.structs=make[CgNamedType](8);
++        named_types.unions=make[CgNamedType](8);
++        cg_collect_named_types(decls,&named_types.structs,&named_types.unions);
++        prepared=&named_types;
++    }
+     let cg: Cg = Cg{
++        .named_types = prepared,
+         .iface_counts = &iface_counts,
+         .next = rt_base + RT_COUNT(),
+         .err = top_err,
+@@ -13032,6 +13043,7 @@ fn lower_program_mode_cpu_affine(decls0in: ArrayList[*Node], errout: *i32, datao
+         push[Instr](&out, i_mov_imm(R_RAX(), 60));
+         push[Instr](&out, i_syscall());
+         if(iface_counts.cap>0){map.free[i32](&iface_counts);}
++        cg_release_named_types(prepared);
+         map.free[i32](&word_inline_decl);
+         cg_release_program_indexes(&syms,&rt_used,&dynamic_names);
+         free[GlobalSym](&globals);
+@@ -13112,6 +13124,7 @@ fn lower_program_mode_cpu_affine(decls0in: ArrayList[*Node], errout: *i32, datao
+     errout.* = cg.err;
+     affine_count.* = cg.affine_count;
+     if(iface_counts.cap>0){map.free[i32](&iface_counts);}
++    cg_release_named_types(prepared);
+     map.free[i32](&word_inline_decl);
+     cg_release_program_indexes(&syms,&rt_used,&dynamic_names);
+     free[GlobalSym](&globals);
+diff --git a/zag-poc/selfhost/native/ncodegen_layout.zag b/zag-poc/selfhost/native/ncodegen_layout.zag
+index 904634d..0c99ebf 100644
+--- a/zag-poc/selfhost/native/ncodegen_layout.zag
++++ b/zag-poc/selfhost/native/ncodegen_layout.zag
+@@ -59,8 +59,41 @@ fn cg_iface_count(cg:*Cg,key:[]u8) i32 {
+ //   struct/union field is its own size. Field byte sizes are always multiples
+ //   of 8, so aggregates remain a whole number of 8-byte words throughout.
+ 
++// Borrow names from final expanded declarations, retaining original order.
++struct CgNamedType { name:[]u8, ordinal:i32 }
++struct CgNamedTypes { structs:ArrayList[CgNamedType], unions:ArrayList[CgNamedType] }
++
++// Trial cutoff chosen using separate sparse/active/type-dense size pilot.
++fn cg_use_named_types(expanded_decl_count:i32) bool { return expanded_decl_count>=384; }
++
++fn cg_release_named_types(types:*CgNamedTypes) void {
++    if(types==null as *CgNamedTypes){return;}
++    free[CgNamedType](&types.*.structs);
++    free[CgNamedType](&types.*.unions);
++}
++fn cg_collect_named_types(decls:ArrayList[*Node],structs:*ArrayList[CgNamedType],unions:*ArrayList[CgNamedType]) void {
++    let i:i32=0;
++    while(i<decls.len){
++        switch(decls.data[i].*){
++          .struct_=>|s|{push[CgNamedType](structs,CgNamedType{.name=s.name,.ordinal=i});}
++          .union_=>|u|{push[CgNamedType](unions,CgNamedType{.name=u.name,.ordinal=i});}
++          else=>{}
++        }
++        i=i+1;
++    }
++}
++fn cg_find_named_type(types:ArrayList[CgNamedType],name:[]u8) i32 {
++    let i:i32=0;
++    while(i<types.len){
++        if(@strEq(types.data[i].name,name)){return types.data[i].ordinal;}
++        i=i+1;
++    }
++    return 0-1;
++}
++
+ // Zero-allocation decl index for struct `sname`, or -1 if not found.
+ fn cg_find_struct_idx(cg: *Cg, sname: []u8) i32 {
++    if(cg.*.named_types!=null as *CgNamedTypes){return cg_find_named_type(cg.*.named_types.*.structs,sname);}
+     let di: i32 = 0;
+     while (di < len[*Node](cg.*.decls)) {
+         switch (get[*Node](cg.*.decls, di).*) {
+@@ -584,6 +617,7 @@ fn cg_iface_mret(cg: *Cg, iname: []u8, mname: []u8) []u8 {
+ 
+ // Zero-allocation decl index for union `uname`, or -1 if not found.
+ fn cg_find_union_idx(cg: *Cg, uname: []u8) i32 {
++    if(cg.*.named_types!=null as *CgNamedTypes){return cg_find_named_type(cg.*.named_types.*.unions,uname);}
+     let i: i32 = 0;
+     while (i < len[*Node](cg.*.decls)) {
+         switch (get[*Node](cg.*.decls, i).*) {

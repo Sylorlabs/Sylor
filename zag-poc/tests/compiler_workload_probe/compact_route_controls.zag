@@ -1,0 +1,19 @@
+@import("../../selfhost/native/ncodegen.zag")
+
+fn main() i32 {
+    if(cg_use_named_types(0)||cg_use_named_types(383)||!cg_use_named_types(384)||!cg_use_named_types(385)){return 1;}
+    let decls:ArrayList[*Node]=parse_program("struct Same {a:i32} union Same {b:i32} struct Same {c:i32}");
+    let named:CgNamedTypes=CgNamedTypes{.structs=make[CgNamedType](1),.unions=make[CgNamedType](1)};
+    let cg:Cg=Cg{.decls=decls,.named_types=null as *CgNamedTypes};
+    if(cg_find_struct_idx(&cg,"Same")!=0||cg_find_union_idx(&cg,"Same")!=1){return 2;}
+    cg.named_types=&named;
+    // Prepared-but-empty is a distinct route, not a legacy fallback.
+    if(cg_find_struct_idx(&cg,"Same")!=0-1||cg_find_union_idx(&cg,"Same")!=0-1){return 3;}
+    cg_collect_named_types(decls,&named.structs,&named.unions);
+    if(cg_find_struct_idx(&cg,"Same")!=0||cg_find_union_idx(&cg,"Same")!=1){return 4;}
+    if(cg_find_struct_idx(&cg,"same")!=0-1||cg_find_union_idx(&cg,"missing")!=0-1){return 5;}
+    cg_release_named_types(&named);
+    cg_release_named_types(null as *CgNamedTypes);
+    free[*Node](&decls);
+    return 0;
+}

@@ -28,6 +28,7 @@ def main():
     p.add_argument("compact",type=Path)
     p.add_argument("--cpu",type=int,required=True)
     p.add_argument("--csv",type=Path,required=True)
+    p.add_argument("--balanced",action="store_true",help="use 16 pairs of each order and stratified resampling")
     args=p.parse_args()
     drivers={k:getattr(args,k).resolve() for k in ("baseline","compact")}
     os.sched_setaffinity(0,{args.cpu})
@@ -56,9 +57,13 @@ def main():
                 assert (q.returncode,q.stdout,q.stderr)==(42,b"",b""),(name,k,q)
             assert refs["baseline"]==refs["compact"]
             ratios=[]
+            balanced=["baseline"]*(blocks//2)+["compact"]*(blocks//2)
+            if args.balanced: rng.shuffle(balanced)
             for pair in range(-2,blocks):
                 order=list(drivers)
-                rng.shuffle(order)
+                if args.balanced and pair>=0:
+                    if balanced[pair]=="compact": order.reverse()
+                else: rng.shuffle(order)
                 elapsed={}
                 for k in order:
                     start=time.perf_counter_ns()
@@ -68,7 +73,13 @@ def main():
                 if pair>=0:
                     w.writerow((name,pair,order[0],elapsed["baseline"],elapsed["compact"]))
                     ratios.append(elapsed["compact"]/elapsed["baseline"])
-            sampled=sorted(statistics.median(rng.choices(ratios,k=blocks)) for _ in range(10000))
+            if args.balanced:
+                ab=[r for r,k in zip(ratios,balanced) if k=="baseline"]
+                ba=[r for r,k in zip(ratios,balanced) if k=="compact"]
+                sampled=sorted(statistics.median(rng.choices(ab,k=len(ab))+rng.choices(ba,k=len(ba)))
+                               for _ in range(10000))
+            else:
+                sampled=sorted(statistics.median(rng.choices(ratios,k=blocks)) for _ in range(10000))
             upper=sampled[9499]
             print(name,"median ratio",round(statistics.median(ratios),5),
                   "upper95",round(upper,5),"gate",upper<=1,
