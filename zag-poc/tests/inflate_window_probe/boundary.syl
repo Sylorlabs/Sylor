@@ -1,0 +1,68 @@
+@import("zlib_inflate.syl")
+fn old_value(buf: []u8, pos: i64, limit: i64, count: i32) i64 {
+    let value: i64 = 0;
+    let i: i32 = 0;
+    while (i < count && pos + i as i64 < limit) {
+        let k: i64 = pos + i as i64;
+        let bit: i64 = ((buf[(k / 8) as i32] as i64) >> ((k % 8) as i32)) & 1;
+        value = value | (bit << i);
+        i = i + 1;
+    }
+    return value;
+}
+fn main() i32 {
+    let bytes: ArrayList[u8] = make[u8](5);
+    let i: i32 = 0;
+    while (i < 5) { push[u8](&bytes, 0); i = i + 1; }
+    let cases: i64 = 0;
+    let pattern: i32 = 0;
+    while (pattern < 74) {
+        i = 0;
+        while (i < 5) {
+            let v: i32 = 0;
+            if (pattern > 0 && pattern <= 40) {
+                let bit: i32 = pattern - 1;
+                if (bit / 8 == i) { v = 1 << (bit % 8); }
+            } else if (pattern > 40) { v = (pattern * (197 + 16 * i) + i * 73) & 255; }
+            bytes.data[i] = v as u8;
+            i = i + 1;
+        }
+        let limits: i32 = 0;
+        while (limits <= 5) {
+            let limit: i64 = (limits as i64) * 8;
+            let pos: i64 = 0;
+            while (pos <= limit + 1) {
+                let count: i32 = 0 - 1;
+                while (count <= 17) {
+                    if (count >= 0 && count <= 16) {
+                        let q: InflateBits = InflateBits{.input=bytes.data[0..5],.bit_position=pos,.bit_limit=limit,.error=1};
+                        if (inflate_peek_bits(q,count) != old_value(q.input,pos,limit,count)) { return 2; }
+                        if (q.error != 1 || q.bit_position != pos) { return 3; }
+                        cases = cases + 1;
+                    }
+                    let sticky: i32 = 0;
+                    while (sticky <= 1) {
+                        let r: InflateBits = InflateBits{.input=bytes.data[0..5],.bit_position=pos,.bit_limit=limit,.error=sticky};
+                        let got: i64 = inflate_read_bits(&r,count);
+                        if (count < 0 || count > 16 || pos + count as i64 > limit) {
+                            if (got != 0 || r.error != 1 || r.bit_position != pos) { return 4; }
+                        } else {
+                            if (got != old_value(r.input,pos,limit,count) || r.error != sticky || r.bit_position != pos + count as i64) { return 5; }
+                        }
+                        cases = cases + 1;
+                        sticky = sticky + 1;
+                    }
+                    count = count + 1;
+                }
+                pos = pos + 1;
+            }
+            limits = limits + 1;
+        }
+        pattern = pattern + 1;
+    }
+    let msg: []u8 = _zag_i64_to_str(cases);
+    _zag_println(msg);
+    _zag_str_free(msg);
+    free[u8](&bytes);
+    return 0;
+}

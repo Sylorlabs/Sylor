@@ -1,0 +1,58 @@
+@import("zlib_inflate.syl")
+fn number(s: []u8) i64 {
+    let i: i32 = 0;
+    let n: i64 = 0;
+    while (i < s.len) {
+        if (s[i] < 48 || s[i] > 57) { return 0 - 1; }
+        n = n * 10 + (s[i] as i64 - 48);
+        if (n > 268435456) { return 0 - 1; }
+        i = i + 1;
+    }
+    return n;
+}
+fn print_number(n: i64) void {
+    let s: []u8 = _zag_i64_to_str(n);
+    _zag_print(s);
+    _zag_str_free(s);
+}
+fn status(e: ZlibInflateError) i32 {
+    switch(e) {
+        .none => { return 0; }
+        .invalid_limit => { return 1; }
+        .truncated => { return 2; }
+        .invalid_header => { return 3; }
+        .preset_dictionary => { return 4; }
+        .invalid_block_type => { return 5; }
+        .invalid_stored_length => { return 6; }
+        .invalid_huffman_tree => { return 7; }
+        .invalid_huffman_symbol => { return 8; }
+        .invalid_back_reference => { return 9; }
+        .output_limit => { return 10; }
+        .checksum_mismatch => { return 11; }
+        .trailing_data => { return 12; }
+    }
+    return 100;
+}
+fn main() i32 {
+    if (_zag_argc() != 5) { return 90; }
+    let contents: []u8 = _zag_read_file(_zag_arg(1));
+    let cap: i64 = number(_zag_arg(3));
+    let reps: i32 = number(_zag_arg(4)) as i32;
+    if (reps <= 0 || reps > 256) { return 91; }
+    let i: i32 = 0;
+    while (i < reps) {
+        let r: ZlibInflateResult = zlib_inflate(contents, cap);
+        i = i + 1;
+        if (i == reps || r.error != ZlibInflateError.none) {
+            print_number(status(r.error) as i64); _zag_print(" ");
+            print_number(r.error_offset); _zag_print(" ");
+            print_number(r.bytes.len as i64); _zag_println("");
+            let rc: i32 = _zag_write_file(_zag_arg(2), r.bytes.data[0..r.bytes.len]);
+            zlib_inflate_free(&r);
+            _zag_str_free(contents);
+            return rc;
+        }
+        zlib_inflate_free(&r);
+    }
+    return 92;
+}
