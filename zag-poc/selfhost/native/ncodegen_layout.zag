@@ -13,6 +13,33 @@
 @import("../vsa_type.zag")
 @import("../../std/map.zag") as map
 
+// The declaration set is finalized by x86 lowering before building this table.
+// Borrow marker names until lowering ends. Like find_iface, the first marker
+// wins even when it declares zero methods; other declaration kinds do not count.
+fn cg_index_iface_counts(decls:ArrayList[*Node],counts:*map.StringMap[i32]) void {
+    let i:i32=0;
+    while(i<decls.len){
+        switch(decls.data[i].*){
+          .fn_decl=>|f|{
+            if(f.name.len>=8&&@strEq(f.name[0..8],"__iface_")){
+                if(counts.*.cap==0){counts.*=map.make[i32](8);}
+                let key:[]u8=f.name[8..];
+                if(!map.has[i32](counts.*,key)){map.put[i32](counts,key,f.params.len);}
+            }
+          }
+          else=>{}
+        }
+        i=i+1;
+    }
+}
+
+fn cg_iface_count(cg:*Cg,key:[]u8) i32 {
+    let counts:*map.StringMap[i32]=cg.*.iface_counts;
+    if(counts==null as *map.StringMap[i32]){return iface_method_count(cg.*.decls,key);}
+    if(counts.*.cap==0){return 0;}
+    return map.get[i32](counts.*,key) orelse 0;
+}
+
 // ── struct / aggregate layout (PROPER variable-size, round-2) ────────────────
 // LAYOUT CONTRACT (corrected from the old "8 bytes per field"):
 //   • scalar / pointer / bool / enum         → 8 bytes
@@ -255,7 +282,7 @@ fn cg_type_size(cg: *Cg, ty0: []u8) i32 {
         }
     }
     // interface: (M+1) * 8 bytes — M fn-ptr slots + 1 data-ptr slot.
-    let iM: i32 = iface_method_count(cg.*.decls, ty);
+    let iM: i32 = cg_iface_count(cg, ty);
     if (iM > 0) { return (iM + 1) * 8; }
     return 8;   // scalar / enum / unknown
 }
@@ -442,7 +469,7 @@ fn cg_type_is_agg(cg: *Cg, ty: []u8) i32 {
     }
     if (cg_type_is_opt(cg, ty) == 1) { return 1; }
     // interface fat ptr: M fn-ptr slots + 1 data-ptr slot = M+1 words
-    if (iface_method_count(cg.*.decls, ty) > 0) { return 1; }
+    if (cg_iface_count(cg, ty) > 0) { return 1; }
     return 0;
 }
 
@@ -455,7 +482,7 @@ fn cg_agg_words(cg: *Cg, ty: []u8) i32 {
     if (cg_is_fn_type(ty) == 1) { return 2; }  // fn(A)B is a fat_fn, always 2 words
     if (ty.len > 1 && ty[0] == '!') { return 1 + cg_agg_words(cg, ty[1..]); }
     // interface fat ptr: M fn-ptr words + 1 data-ptr word
-    let iM: i32 = iface_method_count(cg.*.decls, ty);
+    let iM: i32 = cg_iface_count(cg, ty);
     if (iM > 0) { return iM + 1; }
     if (cg_type_is_agg(cg, ty) == 0) { return 1; }
     let sz: i32 = cg_type_size(cg, ty);
@@ -535,7 +562,7 @@ fn cg_dynamic_callback_matches(cg: *Cg, name: []u8, expected: []u8) i32 {
 
 // Return type of method `mname` on interface `iname` (searches by name).
 fn cg_iface_mret(cg: *Cg, iname: []u8, mname: []u8) []u8 {
-    let M: i32 = iface_method_count(cg.*.decls, iname);
+    let M: i32 = cg_iface_count(cg, iname);
     let mi: i32 = 0;
     while (mi < M) {
         if (@strEq(iface_method_name(cg.*.decls, iname, mi), mname)) {

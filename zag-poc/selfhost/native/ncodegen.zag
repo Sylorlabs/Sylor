@@ -431,6 +431,7 @@ fn cg_f64_bits(s: []u8, cg: *Cg) i64 {
 struct GlobalSym { name: []u8, ty: []u8, addr: i64 }
 
 struct Cg {
+    iface_counts: *map.StringMap[i32],
     next:   i32,
     err:    i32,
     data:   *ArrayList[u8],
@@ -12962,7 +12963,10 @@ fn lower_program_mode_cpu_affine(decls0in: ArrayList[*Node], errout: *i32, datao
     let globals: ArrayList[GlobalSym] = make[GlobalSym](8);
     let inline_enabled:i32=(dynamic_mode==0&&object_mode==0&&v2_edition==0&&safety_checked==0&&sanitize_memory==0) as i32;
     let word_inline_decl:map.StringMap[i32]=cg_build_inline_decl(decls,inline_enabled);
+    let iface_counts:map.StringMap[i32]=map.StringMap[i32]{.cap=0,.count=0,.entries=null as *map.MapEntry[i32]};
+    cg_index_iface_counts(decls,&iface_counts);
     let cg: Cg = Cg{
+        .iface_counts = &iface_counts,
         .next = rt_base + RT_COUNT(),
         .err = top_err,
         .data = dataout,
@@ -13027,6 +13031,7 @@ fn lower_program_mode_cpu_affine(decls0in: ArrayList[*Node], errout: *i32, datao
         push[Instr](&out, i_mov_imm(R_RDI(), 0));
         push[Instr](&out, i_mov_imm(R_RAX(), 60));
         push[Instr](&out, i_syscall());
+        if(iface_counts.cap>0){map.free[i32](&iface_counts);}
         map.free[i32](&word_inline_decl);
         cg_release_program_indexes(&syms,&rt_used,&dynamic_names);
         free[GlobalSym](&globals);
@@ -13106,6 +13111,7 @@ fn lower_program_mode_cpu_affine(decls0in: ArrayList[*Node], errout: *i32, datao
 
     errout.* = cg.err;
     affine_count.* = cg.affine_count;
+    if(iface_counts.cap>0){map.free[i32](&iface_counts);}
     map.free[i32](&word_inline_decl);
     cg_release_program_indexes(&syms,&rt_used,&dynamic_names);
     free[GlobalSym](&globals);
