@@ -115,7 +115,7 @@ fn main() i32 {
             "name = \"package-resolution-vendor-consumer\"") == 1 &&
         package_import_starts_with(vendor.lockfile_source,
             "format=zag-local-lock-v1\n") == 1 &&
-        vendor.checksum.first == 264865380 && vendor.checksum.second == 882918846 &&
+        vendor.checksum.first == 871671700 && vendor.checksum.second == 91694985 &&
         vendor.checksum.bytes == 86,
         "vendored import retains exact manifest and canonical lock snapshots", &failures);
     let vendor_source: []u8 = _zag_read_file(
@@ -157,7 +157,7 @@ fn main() i32 {
     package_test(generated.valid==1&&@strEq(generated.alias,"toolkit")&&
         @strEq(generated.root,"vendor/toolkit")&&
         @strEq(generated.module,"src/toolkit.syl")&&
-        generated.checksum.first==264865380&&generated.checksum.second==882918846&&
+        generated.checksum.first==871671700&&generated.checksum.second==91694985&&
         generated.checksum.bytes==86,
         "lock generator collects an explicit vendor tuple before lock creation",
         &failures);

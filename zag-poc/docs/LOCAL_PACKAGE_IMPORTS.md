@@ -13,13 +13,13 @@ version = "0"
 edition = "2026"
 
 [deps]
-zagkit = { path = "../zagkit" }
+kintsura = { path = "../kintsura" }
 ```
 
 Import an explicit Sylor module beneath that declared root:
 
-```zag
-@import("pkg:zagkit/src/zagkit.syl") as zagkit
+```sylor
+@import("pkg:kintsura/core/color.syl") as kintsura
 ```
 
 Build normally, from the project or with an absolute source path:
@@ -46,7 +46,7 @@ missing modules, a missing or unparseable `path` in the matching dependency
 entry, and module paths containing `.` or `..` segments. Dependency roots must
 be bounded relative paths using `/`; absolute, home-expanded, backslash, colon,
 URL, and scp-like forms are rejected. Parent segments remain valid in dependency
-roots so sibling declarations such as `../zagkit` work. Package names and module
+roots so sibling declarations such as `../kintsura` work. Package names and module
 paths are bounded, and module paths must name a `.syl` file. The manifest reader
 validates the relevant local-dependency subset; it is not a general TOML
 validator for unrelated project metadata.
@@ -68,7 +68,7 @@ offline locking:
 
 ```ini
 [deps]
-zagkit = { path = "vendor/zagkit", mode = "vendor" }
+kintsura = { path = "vendor/kintsura", mode = "vendor" }
 ```
 
 Vendor mode requires `sylor.lock` beside that `sylor.mod`. Its first version is a
@@ -77,7 +77,7 @@ literal tabs and the file ends in one LF:
 
 ```text
 format=zag-local-lock-v1
-entry=zagkit<TAB>vendor/zagkit<TAB>src/zagkit.syl<TAB>FIRST,SECOND,BYTES
+entry=kintsura<TAB>vendor/kintsura<TAB>core/color.syl<TAB>FIRST,SECOND,BYTES
 ```
 
 Create the first lock from the explicit package graph with the foreground
@@ -122,7 +122,7 @@ is `0`; other values have no leading zero). For example, a portable local
 calculation is:
 
 ```sh
-od -An -tu1 -v vendor/zagkit/src/zagkit.syl |
+od -An -tu1 -v vendor/kintsura/core/color.syl |
 awk 'BEGIN{a=216613626;b=131542391;n=0}
 {for(i=1;i<=NF;i++){a=(a*257+$i+1)%1000000007;b=(b*263+$i+1)%1000000009;n++}}
 END{printf "%.0f,%.0f,%d\n",a,b,n}'
