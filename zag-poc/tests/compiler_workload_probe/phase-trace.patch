@@ -1,0 +1,51 @@
+diff --git a/zag-poc/selfhost/native/ncodegen.zag b/zag-poc/selfhost/native/ncodegen.zag
+index b81d175..70e2a8e 100644
+--- a/zag-poc/selfhost/native/ncodegen.zag
++++ b/zag-poc/selfhost/native/ncodegen.zag
+@@ -12769,0 +12770,10 @@ fn lower_program_mode_cpu(decls0in: ArrayList[*Node], errout: *i32, dataout: *Ar
++// Diagnostic-only fixed record: i64 tag, seconds, nanoseconds to stderr.
++struct CgFocusTime { tag:i64, sec:i64, nsec:i64 }
++fn cg_focus_phase(tag:i64) void {
++    let sample:CgFocusTime=CgFocusTime{.tag=tag,.sec=0,.nsec=0};
++    let base:i64=(&sample) as i64;
++    if(_zag_raw_syscall(228,1,base+8,0,0,0,0)==0){
++        _zag_raw_syscall(1,2,base,24,0,0,0);
++    }
++}
++
+@@ -12773,0 +12784 @@ fn lower_program_mode_cpu_affine(decls0in: ArrayList[*Node], errout: *i32, datao
++    cg_focus_phase(100);
+@@ -12834,0 +12846 @@ fn lower_program_mode_cpu_affine(decls0in: ArrayList[*Node], errout: *i32, datao
++    cg_focus_phase(101);
+@@ -12840,0 +12853 @@ fn lower_program_mode_cpu_affine(decls0in: ArrayList[*Node], errout: *i32, datao
++    cg_focus_phase(102);
+@@ -12846,0 +12860 @@ fn lower_program_mode_cpu_affine(decls0in: ArrayList[*Node], errout: *i32, datao
++    cg_focus_phase(103);
+@@ -12945,0 +12960 @@ fn lower_program_mode_cpu_affine(decls0in: ArrayList[*Node], errout: *i32, datao
++    cg_focus_phase(104);
+@@ -13058,0 +13074 @@ fn lower_program_mode_cpu_affine(decls0in: ArrayList[*Node], errout: *i32, datao
++    cg_focus_phase(105);
+@@ -13077,0 +13094 @@ fn lower_program_mode_cpu_affine(decls0in: ArrayList[*Node], errout: *i32, datao
++    cg_focus_phase(106);
+diff --git a/zag-poc/selfhost/native/peephole_source_probe.zag b/zag-poc/selfhost/native/peephole_source_probe.zag
+index 84cc101..bc6ac24 100644
+--- a/zag-poc/selfhost/native/peephole_source_probe.zag
++++ b/zag-poc/selfhost/native/peephole_source_probe.zag
+@@ -18,0 +19 @@ fn main() i32 {
++    cg_focus_phase(0);
+@@ -21,0 +23 @@ fn main() i32 {
++    cg_focus_phase(1);
+@@ -22,0 +25 @@ fn main() i32 {
++    cg_focus_phase(2);
+@@ -25,0 +29 @@ fn main() i32 {
++    cg_focus_phase(3);
+@@ -28,0 +33 @@ fn main() i32 {
++    cg_focus_phase(4);
+@@ -30,0 +36 @@ fn main() i32 {
++    cg_focus_phase(5);
+@@ -34,0 +41 @@ fn main() i32 {
++    cg_focus_phase(6);
+@@ -37,0 +45 @@ fn main() i32 {
++    cg_focus_phase(7);
+@@ -39,0 +48 @@ fn main() i32 {
++    cg_focus_phase(8);
