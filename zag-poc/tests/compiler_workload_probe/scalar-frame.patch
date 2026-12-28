@@ -1,0 +1,113 @@
+diff --git a/zag-poc/selfhost/native/ncodegen.zag b/zag-poc/selfhost/native/ncodegen.zag
+index b81d175..2b0ae3a 100644
+--- a/zag-poc/selfhost/native/ncodegen.zag
++++ b/zag-poc/selfhost/native/ncodegen.zag
+@@ -32,0 +33 @@
++@import("scalar_frame_pilot.zag")
+@@ -8691,2 +8692,5 @@ fn cg_lower_fn(out: *ArrayList[Instr], f: FnDecl, lbl: i32, syms: ArrayList[FnSy
+-    let seen: ArrayList[[]u8] = make[[]u8](8);
+-    let words: i32 = 0;
++    // Research-driver-only argument. Default and unsupported modes use legacy scan.
++    let pilot_arg:[]u8=_zag_arg(4);
++    let pilot_on:bool=@strEq(pilot_arg,"frame-skip")||@strEq(pilot_arg,"frame-skip-reject");
++    let pilot:bool=pilot_on&&cg.*.dynamic_mode==0&&cg.*.object_mode==0&&cg.*.safety_checked==0&&
++        cg.*.sanitize_memory==0&&cg.*.v2_edition==0&&sfp_admit(f);
+@@ -8695,2 +8698,0 @@ fn cg_lower_fn(out: *ArrayList[Instr], f: FnDecl, lbl: i32, syms: ArrayList[FnSy
+-    if (fn_ret_agg == 1) { words = words + 1; }   // saved-sret-pointer slot
+-
+@@ -8698,4 +8700,42 @@ fn cg_lower_fn(out: *ArrayList[Instr], f: FnDecl, lbl: i32, syms: ArrayList[FnSy
+-    if (is_clos == 1) {
+-        words = words + 1;   // __zenv slot
+-        words = words + cg_count_caps(f.cap_names);   // capture unpack slots
+-    }
++    let scanned_frame_size:i32=0;
++    if(!pilot){
++        let seen: ArrayList[[]u8] = make[[]u8](8);
++        let words: i32 = 0;
++        if (fn_ret_agg == 1) { words = words + 1; }   // saved-sret-pointer slot
++
++        if (is_clos == 1) {
++            words = words + 1;   // __zenv slot
++            words = words + cg_count_caps(f.cap_names);   // capture unpack slots
++        }
++
++        // Build the scan's name→type and fn→ret maps so it can size aggregate flow.
++        let sc: ScanCtx = ScanCtx{
++            .seen = &seen, .words = &words,
++            .names = make[[]u8](8), .types = make[[]u8](8),
++            .fnames = make[[]u8](8), .frets = make[[]u8](8),
++        };
++        let si: i32 = 0;
++        while (si < len[FnSym](syms)) {
++            push[[]u8](&sc.fnames, get[FnSym](syms, si).name);
++            push[[]u8](&sc.frets, get[FnSym](syms, si).ret);
++            si = si + 1;
++        }
++        let pi: i32 = 0;
++        while (pi < len[Param](f.params)) {
++            let prm: Param = get[Param](f.params, pi);
++            let prm_pty: []u8 = cg_norm_type(prm.pty);
++            if (cg_is_fn_type(prm.pty) == 1) { prm_pty = "fat_fn"; }
++            cg_scan_rectype(&sc, prm.name, prm_pty);   // param static type
++            let _dup: i32 = cg_scan_seen(&seen, prm.name);
++            words = words + 1;
++            pi = pi + 1;
++        }
++        cg_scan_body(cg, &sc, f.body);
++        scanned_frame_size = cg_align16(8 * words);
++        // The scan is complete before lowering begins. These are compiler-only
++        // index containers; their strings borrow AST/symbol text and are not owned.
++        free[[]u8](&sc.names);
++        free[[]u8](&sc.types);
++        free[[]u8](&sc.fnames);
++        free[[]u8](&sc.frets);
++        free[[]u8](&seen);
+@@ -8703,31 +8743 @@ fn cg_lower_fn(out: *ArrayList[Instr], f: FnDecl, lbl: i32, syms: ArrayList[FnSy
+-    // Build the scan's name→type and fn→ret maps so it can size aggregate flow.
+-    let sc: ScanCtx = ScanCtx{
+-        .seen = &seen, .words = &words,
+-        .names = make[[]u8](8), .types = make[[]u8](8),
+-        .fnames = make[[]u8](8), .frets = make[[]u8](8),
+-    };
+-    let si: i32 = 0;
+-    while (si < len[FnSym](syms)) {
+-        push[[]u8](&sc.fnames, get[FnSym](syms, si).name);
+-        push[[]u8](&sc.frets, get[FnSym](syms, si).ret);
+-        si = si + 1;
+-    }
+-    let pi: i32 = 0;
+-    while (pi < len[Param](f.params)) {
+-        let prm: Param = get[Param](f.params, pi);
+-        let prm_pty: []u8 = cg_norm_type(prm.pty);
+-        if (cg_is_fn_type(prm.pty) == 1) { prm_pty = "fat_fn"; }
+-        cg_scan_rectype(&sc, prm.name, prm_pty);   // param static type
+-        let _dup: i32 = cg_scan_seen(&seen, prm.name);
+-        words = words + 1;
+-        pi = pi + 1;
+-    }
+-    cg_scan_body(cg, &sc, f.body);
+-    let scanned_frame_size: i32 = cg_align16(8 * words);
+-    // The scan is complete before lowering begins. These are compiler-only
+-    // index containers; their strings borrow AST/symbol text and are not owned.
+-    free[[]u8](&sc.names);
+-    free[[]u8](&sc.types);
+-    free[[]u8](&sc.fnames);
+-    free[[]u8](&sc.frets);
+-    free[[]u8](&seen);
++    }
+@@ -8739 +8749,2 @@ fn cg_lower_fn(out: *ArrayList[Instr], f: FnDecl, lbl: i32, syms: ArrayList[FnSy
+-    let has_async_tasks: i32 = cg_body_has_async_spawn(f.body);
++    let has_async_tasks:i32=0;
++    if(!pilot){has_async_tasks=cg_body_has_async_spawn(f.body);}
+@@ -8964,0 +8976,11 @@ fn cg_lower_fn(out: *ArrayList[Instr], f: FnDecl, lbl: i32, syms: ArrayList[FnSy
++    if(pilot){
++        let checked_size:i64=cg_align16(8*env.frame_words) as i64;
++        if(@strEq(pilot_arg,"frame-skip-reject")){checked_size=0;}
++        if(!sfp_verify(out,frame_sub_idx+1,out.*.len,checked_size)){
++            cg_err(cg,"scalar frame pilot refused emitted frame");
++        }else{
++            _zag_eprintln(_zag_str_concat("frame-skip: ",f.name));
++        }
++    }else if(pilot_on){
++        _zag_eprintln(_zag_str_concat("frame-legacy: ",f.name));
++    }

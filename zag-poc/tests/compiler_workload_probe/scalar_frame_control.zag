@@ -1,0 +1,31 @@
+fn spin(n:i32) i32 {
+    let i:i32=0;
+    let acc:i32=7;
+    while(i<n){
+        let term:i32=i*3+2;
+        if(i<11){acc=acc+term;}else{acc=acc-term;}
+        i=i+1;
+    }
+    return acc;
+}
+
+struct Pair { x:i32, y:i32 }
+fn pair(n:i32) Pair {return Pair{.x=n+19,.y=n-4};}
+fn divided(n:i32) i32 {
+    let k:i32=0;
+    while(k<2){k=k+1;}
+    return (n+81)/(k+1);
+}
+fn shifted(n:i32) i32 {
+    let k:i32=0;
+    while(k<2){k=k+1;}
+    return n<<k;
+}
+fn main() i32 {
+    let n:i32=_zag_str_to_i64(_zag_arg(1)) as i32;
+    let p:Pair=pair(n);
+    print_int(spin(n));_zag_print("\n");
+    print_int(p.x);_zag_print("\n");print_int(p.y);_zag_print("\n");
+    print_int(divided(n));_zag_print("\n");print_int(shifted(n));_zag_print("\n");
+    return 0;
+}

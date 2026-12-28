@@ -1,0 +1,92 @@
+// Focused opt-in grammar; rejects all calls and storage addresses.
+@import("../parse.zag")
+@import("frame_access_shadow.zag")
+
+fn sfp_seen(names:*ArrayList[[]u8], name:[]u8) bool {
+    let i:i32=0;
+    while(i<names.*.len){if(@strEq(names.*.data[i],name)){return true;} i=i+1;}
+    return false;
+}
+fn sfp_expr(n:*Node,names:*ArrayList[[]u8],depth:i32) bool {
+    if(depth>48){return false;}
+    switch(n.*){
+      .id=>|x| {return sfp_seen(names,x.name);}
+      .ilit=>|x| {
+        if(x.text.len==0 || x.text.len>9){return false;}
+        let i:i32=0;
+        while(i<x.text.len){
+            if(x.text[i]<48 || x.text[i]>57){return false;}
+            i=i+1;
+        }
+        return true;
+      }
+      .bin=>|b|{
+        let o:[]u8=b.op;
+        if(!(@strEq(o,"+")||@strEq(o,"-")||@strEq(o,"*")||@strEq(o,"<")||@strEq(o,">")||
+             @strEq(o,"<=")||@strEq(o,">=")||@strEq(o,"==")||@strEq(o,"!="))){return false;}
+        return sfp_expr(b.l,names,depth+1)&&sfp_expr(b.r,names,depth+1);
+      }
+      else=>{return false;}
+    }
+}
+fn sfp_body(body:ArrayList[*Node],names:*ArrayList[[]u8],loops:*i32,depth:i32) bool {
+    if(depth>24){return false;}
+    let start:i32=names.*.len;
+    let i:i32=0;
+    while(i<body.len){
+        switch(body.data[i].*){
+          .let_=>|l|{
+            if(l.has_init==0||l.has_dty==0||l.is_global!=0||l.calign!=0||l.eff.len!=0||
+               !@strEq(l.dty,"i32")||sfp_seen(names,l.name)||!sfp_expr(l.expr,names,0)){return false;}
+            push[[]u8](names,l.name);
+          }
+          .assign=>|a|{
+            switch(a.target.*){.id=>|x|{if(!sfp_seen(names,x.name)){return false;}}else=>{return false;}}
+            if(!sfp_expr(a.expr,names,0)){return false;}
+          }
+          .ret=>|r|{if(r.has_expr==0||!sfp_expr(r.expr,names,0)){return false;}}
+          .while_=>|w|{
+            if(w.has_cap!=0||!sfp_expr(w.cond,names,0)||!sfp_body(w.body,names,loops,depth+1)){return false;}
+            loops.*=loops.*+1;
+          }
+          .if_=>|b|{
+            if(b.has_cap!=0||!sfp_expr(b.cond,names,0)||!sfp_body(b.then_body,names,loops,depth+1)){return false;}
+            if(b.has_els!=0&&!sfp_body(b.els_body,names,loops,depth+1)){return false;}
+          }
+          else=>{return false;}
+        }
+        i=i+1;
+    }
+    names.*.len=start;
+    return true;
+}
+fn sfp_admit(f:FnDecl) bool {
+    if(f.is_pub!=0||f.is_extern!=0||f.params.len>6||f.caps!=0||f.cap_names.len!=0||
+       f.tparams.len!=0||f.annots.len!=0||f.ret_eff.len!=0||!@strEq(f.ret,"i32")||
+       !@strEq(f.origin,"<root>")||@strEq(f.name,"main")){return false;}
+    let ns:ArrayList[[]u8]=make[[]u8](8);
+    let i:i32=0;
+    while(i<f.params.len){
+        let p:Param=f.params.data[i];
+        if(!@strEq(p.pty,"i32")||p.eff.len!=0||p.contract.len!=0||p.calign!=0||sfp_seen(&ns,p.name)){
+            free[[]u8](&ns);return false;
+        }
+        push[[]u8](&ns,p.name);
+        i=i+1;
+    }
+    let loops:i32=0;
+    let ok:bool=sfp_body(f.body,&ns,&loops,0);
+    free[[]u8](&ns);
+    return ok&&loops>0;
+}
+fn sfp_verify(out:*ArrayList[Instr],start:i32,end:i32,frame:i64) bool {
+    if(frame<0||frame%16!=0){return false;}
+    let f:FrameAccessShadow=fas_audit(out,start,end,frame,frame);
+    if(f.escaped!=0||f.unsupported!=0||f.emit_oob!=0||f.incoming!=0){return false;}
+    let i:i32=start;
+    while(i<end){
+        if(out.*.data[i].kind==K_CALL()){return false;}
+        i=i+1;
+    }
+    return true;
+}
