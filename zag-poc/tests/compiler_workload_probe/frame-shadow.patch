@@ -1,0 +1,27 @@
+diff --git a/zag-poc/selfhost/native/ncodegen.zag b/zag-poc/selfhost/native/ncodegen.zag
+index b81d175..43b474b 100644
+--- a/zag-poc/selfhost/native/ncodegen.zag
++++ b/zag-poc/selfhost/native/ncodegen.zag
+@@ -8677,0 +8678,15 @@ fn cg_build_inline_decl(decls:ArrayList[*Node],enabled:i32)map.StringMap[i32]{
++// Diagnostic only: Linux x86-64 monotonic clock and raw stderr records.
++struct CgFrameShadowClock { sec: i64, nsec: i64 }
++struct CgFrameShadowRecord { magic: i64, line: i64, label: i64, scan: i64, emit: i64, ns: i64, nlen: i64 }
++fn cg_frame_shadow_ns() i64 {
++    let t: CgFrameShadowClock = CgFrameShadowClock{.sec=0,.nsec=0};
++    if (_zag_raw_syscall(228,1,(&t) as i64,0,0,0,0) != 0) { return 0; }
++    return t.sec * 1000000000 + t.nsec;
++}
++fn cg_frame_shadow_record(name: []u8, line: i64, label: i64, scan: i64, emit: i64, ns: i64) void {
++    let row: CgFrameShadowRecord = CgFrameShadowRecord{
++        .magic=76492031,.line=line,.label=label,.scan=scan,.emit=emit,.ns=ns,.nlen=name.len as i64};
++    _zag_raw_syscall(1,2,(&row) as i64,56,0,0,0);
++    _zag_raw_syscall(1,2,_zag_slice_ptr(name) as i64,name.len as i64,0,0,0);
++}
++
+@@ -8682,0 +8698 @@ fn cg_lower_fn(out: *ArrayList[Instr], f: FnDecl, lbl: i32, syms: ArrayList[FnSy
++    let frame_shadow_begin: i64 = cg_frame_shadow_ns();
+@@ -8734,0 +8751 @@ fn cg_lower_fn(out: *ArrayList[Instr], f: FnDecl, lbl: i32, syms: ArrayList[FnSy
++    let frame_shadow_elapsed: i64 = cg_frame_shadow_ns() - frame_shadow_begin;
+@@ -8964,0 +8982,2 @@ fn cg_lower_fn(out: *ArrayList[Instr], f: FnDecl, lbl: i32, syms: ArrayList[FnSy
++    cg_frame_shadow_record(f.name, f.line as i64, lbl as i64, scanned_frame_size as i64,
++        cg_align16(8 * env.frame_words) as i64, frame_shadow_elapsed);
