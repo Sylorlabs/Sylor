@@ -1,0 +1,2 @@
+struct Same { head:[]u8, tail:i32 }
+fn main() i32 { return (@sizeOf[Same]() + @offsetOf[Same]("tail")) as i32; }

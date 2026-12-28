@@ -1,0 +1,11 @@
+struct Inner { v:i32 }
+struct Mid { items:[]u8, item:?Inner }
+struct Outer { next:*Outer, a:Inner, b:Mid, last:u8 }
+@align(64) struct AlignedOuter { next:*AlignedOuter, a:Inner, b:Mid, last:u8 }
+fn main() i32 {
+    if (@sizeOf[Inner]() != 8 || @sizeOf[Mid]() != 32) { return 1; }
+    if (@offsetOf[Outer]("last") != 48 || @offsetOf[Outer]("b") != 16) { return 2; }
+    if (@offsetOf[Outer]("next") != 0 || @offsetOf[Outer]("a") != 8 || @sizeOf[Outer]() != 56) { return 3; }
+    if (@offsetOf[AlignedOuter]("last") != 48 || @sizeOf[AlignedOuter]() != 64 || @alignOf[AlignedOuter]() != 64) { return 4; }
+    return 0;
+}

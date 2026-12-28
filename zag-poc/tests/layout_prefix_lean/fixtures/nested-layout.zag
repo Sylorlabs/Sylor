@@ -1,0 +1,6 @@
+struct A { x:i32 }
+struct P { next:*P, left:A, right:?A, z:i32 }
+fn main() i32 {
+  if (@sizeOf[P]() != 40 || @offsetOf[P]("left")!=8 || @offsetOf[P]("right")!=16 || @offsetOf[P]("z")!=32){return 1;}
+  return 0;
+}
