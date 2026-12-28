@@ -1,0 +1,36 @@
+// Research-only checker for contiguous qword copy regions, not a lifetime proof.
+@import("isa.zag")
+fn ass_match(x:Instr, k:i32, d:i32, s:i32, b:i32) bool {
+    return x.kind==k && x.dst==d && x.src==s && x.disp==b;
+}
+// Width from actual emitted copy instructions, not from the requested allocation.
+fn ass_copy_bytes(out:*ArrayList[Instr], first:i32, last:i32, low:i32, indirect:i32) i64 {
+    let i:i32=first;
+    let off:i32=0;
+    let stride:i32=2+indirect;
+    while(i<last){
+        if(i+stride>last || !ass_match(out.*.data[i],K_LOAD(),R_RAX(),R_RSI(),off)){return 0-1;}
+        if(indirect==0){
+            if(!ass_match(out.*.data[i+1],K_STORE(),R_RBP(),R_RAX(),low+off)){return 0-1;}
+        }else{
+            if(!ass_match(out.*.data[i+1],K_LOAD(),R_RCX(),R_RBP(),low) ||
+               !ass_match(out.*.data[i+2],K_STORE(),R_RCX(),R_RAX(),off)){return 0-1;}
+        }
+        off=off+8;
+        i=i+stride;
+    }
+    return off as i64;
+}
+fn ass_interval(low:i32, before:i32, after:i32) i64 {
+    if(before<0 || after<=before || (low as i64)!=0-8*(after as i64)){return 0-1;}
+    return 8*((after as i64)-(before as i64));
+}
+fn ass_valid(cap:i64, formal:i64, copy:i64) bool {
+    return cap>0 && formal>0 && copy==formal && copy<=cap;
+}
+struct AssRecord { magic:i64, kind:i64,label:i64,index:i64,cap:i64,want:i64,actual:i64,ok:i64 }
+fn ass_record(kind:i64,label:i32,index:i32,cap:i64,want:i64,actual:i64,ok:bool) void {
+    let r:AssRecord=AssRecord{.magic=7714931,.kind=kind,.label=label as i64,
+        .index=index as i64,.cap=cap,.want=want,.actual=actual,.ok=ok as i64};
+    _zag_raw_syscall(1,2,(&r) as i64,64,0,0,0);
+}

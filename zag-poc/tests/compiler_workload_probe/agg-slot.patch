@@ -1,0 +1,50 @@
+diff --git a/zag-poc/selfhost/native/ncodegen.zag b/zag-poc/selfhost/native/ncodegen.zag
+index b81d175..1d50cf5 100644
+--- a/zag-poc/selfhost/native/ncodegen.zag
++++ b/zag-poc/selfhost/native/ncodegen.zag
+@@ -32,0 +33 @@
++@import("agg_slot_shadow.zag")
+@@ -7104,0 +7106,2 @@ fn cg_lower_call(out: *ArrayList[Instr], c: Call, env: *Env, syms: ArrayList[FnS
++    let shadow_direct: bool = dynamic_call==0 && cg.*.object_mode==0 &&
++        cg.*.safety_checked==0 && cg.*.sanitize_memory==0;
+@@ -7155,0 +7159 @@ fn cg_lower_call(out: *ArrayList[Instr], c: Call, env: *Env, syms: ArrayList[FnS
++            let shadow_before:i32=env.*.frame_words;
+@@ -7156,0 +7161 @@ fn cg_lower_call(out: *ArrayList[Instr], c: Call, env: *Env, syms: ArrayList[FnS
++            let shadow_cap:i64=ass_interval(cpy,shadow_before,env.*.frame_words);
+@@ -7158,0 +7164 @@ fn cg_lower_call(out: *ArrayList[Instr], c: Call, env: *Env, syms: ArrayList[FnS
++            let shadow_first:i32=out.*.len;
+@@ -7165,0 +7172,9 @@ fn cg_lower_call(out: *ArrayList[Instr], c: Call, env: *Env, syms: ArrayList[FnS
++            if(shadow_direct && pt.len>0 && @strEq(cg_norm_type(at),cg_norm_type(pt))){
++                let width:i64=ass_copy_bytes(out,shadow_first,out.*.len-1,cpy,0);
++                let want:i64=8*(cg_agg_words(cg,cg_norm_type(pt)) as i64);
++                let raw:i64=8*(cg_agg_words(cg,pt) as i64);
++                if(raw!=want){ass_record(5,lbl,i,shadow_cap,want,raw,true);}
++                let last:Instr=out.*.data[out.*.len-1];
++                ass_record(1,lbl,i,shadow_cap,want,width,ass_valid(shadow_cap,want,width) &&
++                    ass_match(last,K_LEA(),R_RAX(),R_RBP(),cpy));
++            }
+@@ -7276,0 +7292,2 @@ fn cg_lower_call(out: *ArrayList[Instr], c: Call, env: *Env, syms: ArrayList[FnS
++    let shadow_result_cap:i64=0;
++    let shadow_result_base:i32=0;
+@@ -7278,0 +7296 @@ fn cg_lower_call(out: *ArrayList[Instr], c: Call, env: *Env, syms: ArrayList[FnS
++        let shadow_before:i32=env.*.frame_words;
+@@ -7279,0 +7298,2 @@ fn cg_lower_call(out: *ArrayList[Instr], c: Call, env: *Env, syms: ArrayList[FnS
++        shadow_result_cap=ass_interval(res,shadow_before,env.*.frame_words);
++        shadow_result_base=res;
+@@ -7292,0 +7313,7 @@ fn cg_lower_call(out: *ArrayList[Instr], c: Call, env: *Env, syms: ArrayList[FnS
++        if(shadow_direct && ret_agg==1){
++            let ptr:Instr=out.*.data[out.*.len-2];
++            let call_ins:Instr=out.*.data[out.*.len-1];
++            ass_record(2,lbl,0,shadow_result_cap,0,0,shadow_result_cap>0 &&
++                ass_match(ptr,K_LEA(),R_R10(),R_RBP(),shadow_result_base) &&
++                call_ins.kind==K_CALL() && call_ins.lbl==lbl);
++        }
+@@ -8004,0 +8032 @@ fn cg_lower_stmt(out: *ArrayList[Instr], n: *Node, env: *Env, syms: ArrayList[Fn
++                        let shadow_first:i32=out.*.len;
+@@ -8010,0 +8039,3 @@ fn cg_lower_stmt(out: *ArrayList[Instr], n: *Node, env: *Env, syms: ArrayList[Fn
++                        let width:i64=ass_copy_bytes(out,shadow_first,out.*.len,sps,1);
++                        let want:i64=8*(env.*.sret_words as i64);
++                        ass_record(4,cg_find_fn(syms,cg.*.cur_fn),0,0,want,width,width==want);
+@@ -8764,0 +8796,2 @@ fn cg_lower_fn(out: *ArrayList[Instr], f: FnDecl, lbl: i32, syms: ArrayList[FnSy
++        ass_record(3,lbl,0,0,8*(env.sret_words as i64),0,env.sret_words>0);
++

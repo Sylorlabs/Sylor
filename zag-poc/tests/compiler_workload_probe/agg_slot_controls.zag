@@ -1,0 +1,20 @@
+@import("../../selfhost/native/agg_slot_shadow.zag")
+fn main() i32 {
+    let xs:ArrayList[Instr]=make[Instr](8);
+    push[Instr](&xs,i_load(R_RAX(),R_RSI(),0));
+    push[Instr](&xs,i_store(R_RBP(),0-24,R_RAX()));
+    push[Instr](&xs,i_load(R_RAX(),R_RSI(),8));
+    push[Instr](&xs,i_store(R_RBP(),0-16,R_RAX()));
+    let seen:i64=ass_copy_bytes(&xs,0,4,0-24,0);
+    if(seen!=16 || !ass_valid(ass_interval(0-24,1,3),16,seen)){return 1;}
+    // Check the malformed record, don't emit/execute its instructions.
+    if(ass_valid(8,16,seen) || ass_valid(16,24,seen) || ass_interval(0-16,1,3)!=0-1){return 2;}
+    xs.data[3]=i_store(R_RBP(),0-8,R_RAX()); // hole/not a contiguous copy
+    if(ass_copy_bytes(&xs,0,4,0-24,0)!=0-1){return 3;}
+    push[Instr](&xs,i_load(R_RAX(),R_RSI(),0));
+    push[Instr](&xs,i_load(R_RCX(),R_RBP(),0-8));
+    push[Instr](&xs,i_store(R_RCX(),0,R_RAX()));
+    if(ass_copy_bytes(&xs,4,7,0-8,1)!=8 || ass_copy_bytes(&xs,4,7,0-16,1)!=0-1){return 4;}
+    free[Instr](&xs);
+    return 0;
+}
