@@ -1,0 +1,59 @@
+// Copy into pinned current main's selfhost/native before compiling.
+// Focused, verified Linux x86-64 source driver. Not the full CLI.
+@import("ncodegen.syl")
+@import("regalloc.syl")
+@import("optimize.syl")
+@import("peephole.syl")
+@import("x86.syl")
+@import("elf.syl")
+@import("vecwidth.syl")
+@import("vregalloc.syl")
+@import("x86_cpu_profile.syl")
+@import("../sema.syl")
+@import("../zir.syl")
+
+fn probe_dir(path:[]u8) []u8 {
+    let i:i32=path.len;
+    while(i>0){i=i-1;if(path[i]==47){return path[0..i];}}
+    return ".";
+}
+fn main() i32 {
+    if(_zag_argc()!=3){return 1;}
+    let path:[]u8=_zag_arg(1);
+    let src:[]u8=_zag_read_file(path);
+    if(src.len==0){return 2;}
+    let unit:CompilationUnit=parse_compilation_unit_dir(src,probe_dir(path));
+    let decls:ArrayList[*Node]=unit.decls;
+    let effects=analyze(decls);
+    if(report_violations(decls,effects,src,path)>0){return 3;}
+    let auth:ZirAuthority=zir_prepare_production_with_origins(decls,effects,unit.origins);
+    if(auth.valid==0){return 4;}
+    let cpu:X86CpuProfile=parse_x86_cpu_profile("native");
+    if(cpu.valid==0){return 5;}
+    let to:i32=ZT_SSE2();
+    if(cpu.features.avx512>=1){to=ZT_AVX512();}
+    else if(cpu.features.avx2>=1){to=ZT_AVX2();}
+    let route:i32=0;
+    let errors:i32=0;
+    let data:ArrayList[u8]=make[u8](16);
+    let raw:ArrayList[Instr]=lower_zir_program_mode_cpu_with_route(auth,&errors,&data,0,
+        cpu.features.popcnt,cpu.features.bmi1,cpu.features.avx2,0,0,0,0,&route);
+    if(errors!=0||raw.len==0){return 6;}
+    let ws:VecWidthStats=VecWidthStats{.lowered=0,.split=0,.rejected=0,.chunks_max=0,.report=""};
+    let width:ArrayList[Instr]=vecwidth_lower_st(raw,to,&ws);
+    if(ws.rejected!=0){return 7;}
+    let vs:VRegStats=VRegStats{.allocated=0,.reused=0,.spilled=0,.max_pressure=0,.report=""};
+    let regs:ArrayList[Instr]=vregalloc_st(width,to,&vs);
+    if(vs.spilled!=0){return 8;}
+    let allocated:ArrayList[Instr]=regalloc(regs);
+    let opt:ArrayList[Instr]=optimize(allocated);
+    let selected:ArrayList[Instr]=peephole(opt);
+    let encoded:ArrayList[u8]=encode(selected);
+    if(encoded.len==0){return 9;}
+    if(route==1){_zag_println("zir-direct");}
+    else{
+        _zag_println("verified-ast-bridge");
+        _zag_println(zir_native_refusal_reason(auth));
+    }
+    return write_elf_exec_data(_zag_arg(2),encoded,0,data);
+}

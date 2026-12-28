@@ -1,0 +1,16 @@
+@import("../std/list.syl")
+fn main() i32 {
+    let a: ArrayList[i32] = make[i32](2);
+    let b: ArrayList[u8] = make[u8](2);
+    let c: ArrayList[i64] = make[i64](2);
+    push[i32](&a, 17);
+    push[u8](&b, 5);
+    push[u8](&b, 9);
+    push[i64](&c, 19);
+    let n: i32 = len[i32](a) * 100 + len[u8](b) * 10 + len[i64](c);
+    free[i32](&a);
+    free[u8](&b);
+    free[i64](&c);
+    if (n != 121) { return 1; }
+    return 42;
+}

@@ -1,0 +1,59 @@
+@import("wasm.syl")
+@import("../typed.syl")
+@import("../sema.syl")
+@import("wasm_borrow_check_slice.syl")
+@import("wasm_borrow_guard.syl")
+global let wr_dirty:i32;
+global let wr_trace:i32;
+global let wr_nonordinary:i32;
+fn wr_refuse(code:i32)i32 {
+    _zag_eprintln(_zag_str_concat("WUB|refuse|",_zag_i64_to_str(code as i64)));
+    return code;
+}
+fn main() i32 {
+    if(_zag_argc()!=6||!@strEq(_zag_arg(4),"--target=wasm")){return 2;}
+    let path:[]u8=_zag_arg(1);let out:[]u8=_zag_arg(2);let route:[]u8=_zag_arg(3);
+    let trace:[]u8=_zag_arg(5);
+    if(!@strEq(trace,"0")&&!@strEq(trace,"1")){return 2;}
+    if(!@strEq(route,"base")&&!@strEq(route,"unit")&&!@strEq(route,"mark")&&!@strEq(route,"move")){return 2;}
+    wr_trace=@strEq(trace,"1") as i32;
+    let src:[]u8=_zag_read_file(path);
+    if(src.len<0){return 3;}
+    if(!@strEq(v2_project_edition(path),"2026")||v2_validate_source(path,src)!=0){return wr_refuse(4);}
+    let dir:[]u8=dir_of(path);
+    if(wr_trace!=0){_zag_eprintln("WUB|check");}
+    let u:CompilationUnit=parse_compilation_unit_dir(src,dir);
+    if(u.profile!=ModuleProfile.strict){return wr_refuse(4);}
+    let c:WrTrust=WrTrust{.owner=&u,.decls=u.decls,.seen=make[*Node](8),.funcs=make[WrFun](8),.fuel=1024,.reason=0};
+    let candidate:i32=(!@strEq(route,"base")) as i32;
+    if(candidate!=0){c.reason=wr_prepare(&c,&u,path);}
+    wr_dirty=0;
+    lo_operators(u.decls);
+    if(znc_check_arity(u.decls)!=0||znc_check_dups(u.decls)!=0){return wr_refuse(1);}
+    if(typed_check_program(u.decls,path)!=0){return wr_refuse(1);}
+    let eff:map__StringMap[i32]=analyze(u.decls);
+    if(report_violations(u.decls,eff,src,path)!=0){return wr_refuse(1);}
+    if(candidate!=0){
+        if(wr_trace!=0){
+            let visited:[]u8=_zag_i64_to_str((1024-c.fuel) as i64);
+            let changed:[]u8=_zag_i64_to_str(wr_dirty as i64);
+            _zag_eprintln(_zag_str_concat("WUB|guard|",_zag_str_concat(visited,_zag_str_concat("|",changed))));
+        }
+        if(c.reason!=0){return wr_refuse(c.reason);}
+        // Diagnostic-only controls. No accepted route follows these guards.
+        if(@strEq(route,"mark")){wr_dirty=1;}
+        if(@strEq(route,"move")&&u.decls.len>1){
+            let tmp:*Node=u.decls.data[0];u.decls.data[0]=u.decls.data[1];u.decls.data[1]=tmp;
+        }
+        let code:i32=wr_verify(&c,&u);
+        if(code!=0){return wr_refuse(code);}
+        if(!@strEq(route,"unit")){return wr_refuse(18);}
+    }
+    if(wr_trace!=0){_zag_eprintln("WUB|emit");}
+    let bytes:ArrayList[u8]=make[u8](1);
+    if(candidate==0){bytes=emit_wasm_dir(src,dir);}
+    else{bytes=emit_wasm_decls(u.decls);}
+    if(_zag_write_file(out,bytes.data[0..bytes.len])!=0){return 6;}
+    if(wr_trace!=0){_zag_eprintln("WUB|written");}
+    return 0;
+}

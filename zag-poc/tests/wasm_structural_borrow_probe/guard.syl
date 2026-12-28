@@ -1,0 +1,169 @@
+// Narrow syntactic witness; no source hashing, lexing, IR/type inference, or
+// second tree walk. An exact, pinned write barrier covers actual verifier edits.
+struct WrFun { name:[]u8, argc:i32 }
+struct WrTrust {
+    owner:*CompilationUnit, decls:ArrayList[*Node], seen:ArrayList[*Node],
+    funcs:ArrayList[WrFun], fuel:i32, reason:i32
+}
+fn wr_name(s:[]u8)i32 {
+    if(s.len<1||s.len>64||cg_starts_with(s,"_")==1||
+        cg_starts_with(s,"script_")==1||cg_starts_with(s,"print_")==1||
+        @strEq(s,"new")||@strEq(s,"delete")){return 0;}
+    let i:i32=0;
+    while(i<s.len){
+        let c:u8=s[i];
+        if(!((c>=65&&c<=90)||(c>=97&&c<=122)||(i>0&&c>=48&&c<=57)||(i>0&&c==95))){return 0;}
+        i=i+1;
+    }
+    return 1;
+}
+fn wr_bound(names:ArrayList[[]u8],name:[]u8)i32 {
+    let i:i32=0;
+    while(i<names.len){if(@strEq(names.data[i],name)){return 1;}i=i+1;}
+    return 0;
+}
+fn wr_take(c:*WrTrust,n:*Node)i32 {
+    if(n==null as *Node||c.*.fuel<1){return 0;}
+    c.*.fuel=c.*.fuel-1;
+    return 1;
+}
+fn wr_positive_i32(s:[]u8)i32 {
+    if(s.len<1||s.len>10){return 0;}
+    let i:i32=0;let v:i64=0;
+    while(i<s.len){
+        let ch:i32=s[i] as i32;
+        if(ch<48||ch>57){return 0;}
+        v=v*10+(ch-48) as i64;i=i+1;
+    }
+    return (v<=2147483647) as i32;
+}
+fn wr_expr(c:*WrTrust,n:*Node,names:ArrayList[[]u8],depth:i32)i32 {
+    if(depth>32||wr_take(c,n)==0){return 0;}
+    switch(n.*){
+        .ilit=>|l|{return wr_positive_i32(l.text);}
+        .id=>|id|{return (id.local_signature.len==0&&wr_bound(names,id.name)==1) as i32;}
+        .bin=>|b|{
+            if(!@strEq(b.op,"+")&&!@strEq(b.op,"-")&&!@strEq(b.op,"*")){return 0;}
+            return (wr_expr(c,b.l,names,depth+1)==1&&wr_expr(c,b.r,names,depth+1)==1) as i32;
+        }
+        .call=>|q|{
+            if(q.targs.len!=0||wr_take(c,q.callee)==0){return 0;}
+            let argc:i32=0-1;
+            switch(q.callee.*){
+                .id=>|id|{
+                    if(id.local_signature.len!=0||wr_bound(names,id.name)==1||@strEq(id.name,"main")){return 0;}
+                    let i:i32=0;
+                    while(i<c.*.funcs.len){
+                        let f:WrFun=c.*.funcs.data[i];
+                        if(@strEq(f.name,id.name)){argc=f.argc;}
+                        i=i+1;
+                    }
+                }
+                else=>{return 0;}
+            }
+            if(argc<0||argc!=q.args.len){return 0;}
+            let j:i32=0;
+            while(j<q.args.len){if(wr_expr(c,q.args.data[j],names,depth+1)==0){return 0;}j=j+1;}
+            return 1;
+        }
+        else=>{return 0;}
+    }
+}
+fn wr_body(c:*WrTrust,f:FnDecl)i32 {
+    if(f.params.len>4||f.body.len<1||f.body.len>17){return 0;}
+    let names:ArrayList[[]u8]=make[[]u8](f.params.len+f.body.len);
+    let i:i32=0;
+    while(i<f.params.len){
+        let p:Param=f.params.data[i];
+        if(!@strEq(p.pty,"i32")||p.eff.len!=0||p.contract.len!=0||p.calign!=0||
+           wr_name(p.name)==0||wr_bound(names,p.name)==1){free[[]u8](&names);return 0;}
+        push[[]u8](&names,p.name);i=i+1;
+    }
+    i=0;
+    while(i<f.body.len){
+        let n:*Node=f.body.data[i];
+        if(wr_take(c,n)==0){free[[]u8](&names);return 0;}
+        switch(n.*){
+            .let_=>|l|{
+                if(i==f.body.len-1||l.has_init!=1||l.has_dty!=1||!@strEq(l.dty,"i32")||
+                    l.calign!=0||l.eff.len!=0||l.is_global!=0||wr_name(l.name)==0||
+                    wr_bound(names,l.name)==1||wr_expr(c,l.expr,names,1)==0){free[[]u8](&names);return 0;}
+                push[[]u8](&names,l.name);
+            }
+            .ret=>|r|{
+                if(i!=f.body.len-1||r.has_expr!=1||wr_expr(c,r.expr,names,1)==0){free[[]u8](&names);return 0;}
+            }
+            else=>{free[[]u8](&names);return 0;}
+        }
+        i=i+1;
+    }
+    free[[]u8](&names);
+    return 1;
+}
+fn wr_graph(u:*CompilationUnit,path:[]u8)i32 {
+    if(wr_nonordinary!=0||u.*.profile!=ModuleProfile.strict||u.*.resources.len!=0||
+       u.*.modules.len<1||u.*.modules.len>8||u.*.imports.len>16||
+       path.len<2||path[0]!=47){return 0;}
+    if(!@strEq(u.*.modules.data[0].path,"<root>")){return 0;}
+    let rootdir:[]u8=dir_of(path);
+    let i:i32=0;
+    while(i<u.*.imports.len){
+        let edge:ResolvedImport=u.*.imports.data[i];
+        let s:[]u8=edge.specifier;
+        if(s.len<=4||!@strEq(s[s.len-4..],".syl")||wr_name(s[0..s.len-4])==0||
+          resolved_module_index(u.*.modules,edge.importer)<0||
+          resolved_module_index(u.*.modules,edge.imported)<1||
+          !@strEq(edge.imported,join_path(rootdir,s))){return 0;}
+        i=i+1;
+    }
+    return 1;
+}
+fn wr_prepare(c:*WrTrust,u:*CompilationUnit,path:[]u8)i32 {
+    if(wr_graph(u,path)==0){return 10;}
+    if(u.*.decls.len<1||u.*.decls.len>32){return 11;}
+    // Identify operator metadata anywhere in flattened declared closure
+    // before rejecting its other unsupported shapes.
+    let i:i32=0;
+    while(i<u.*.decls.len){
+        switch(u.*.decls.data[i].*){
+            .fn_decl=>|f|{if(cg_starts_with(f.name,"__op_")==1){return 12;}}
+            else=>{}
+        }
+        i=i+1;
+    }
+    let main_seen:i32=0; i=0;
+    while(i<u.*.decls.len){
+        let n:*Node=u.*.decls.data[i];
+        if(wr_take(c,n)==0){return 11;}
+        switch(n.*){
+            .fn_decl=>|f|{
+                if(wr_name(f.name)==0||f.annots.len!=0||f.tparams.len!=0||f.caps!=0||
+                    f.cap_names.len!=0||f.cap_types.len!=0||f.ret_eff.len!=0||f.is_extern!=0||
+                    !@strEq(f.ret,"i32")||f.line<1||resolved_module_index(u.*.modules,f.origin)<0){return 13;}
+                if(@strEq(f.name,"main")){
+                    if(!@strEq(f.origin,"<root>")||f.params.len!=0||main_seen!=0){return 13;}
+                    main_seen=1;
+                }
+                if(wr_body(c,f)==0){return 14;}
+                push[WrFun](&c.*.funcs,WrFun{.name=f.name,.argc=f.params.len});
+            }
+            else=>{return 13;}
+        }
+        push[*Node](&c.*.seen,n);
+        i=i+1;
+    }
+    if(main_seen!=1){return 13;}
+    return 0;
+}
+fn wr_verify(c:*WrTrust,u:*CompilationUnit)i32 {
+    if(c.*.owner!=u||u.*.decls.data!=c.*.decls.data||
+        u.*.decls.len!=c.*.decls.len||u.*.decls.cap!=c.*.decls.cap||
+        u.*.decls.len!=c.*.seen.len){return 16;}
+    let i:i32=0;
+    while(i<c.*.seen.len){
+        if(c.*.seen.data[i]!=u.*.decls.data[i]){return 16;}
+        i=i+1;
+    }
+    if(wr_dirty!=0){return 17;}
+    return 0;
+}

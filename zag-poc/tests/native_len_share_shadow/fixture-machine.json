@@ -1,0 +1,46 @@
+{
+  "elf_sha256": "67fb89aa6d03bd8b1a16692874d5ef1f5d478c6b8f6b13dfb4b5150e5e97c478",
+  "startup_call": "0x4000eb",
+  "main": "0x4000fc",
+  "three_distinct_entries": {
+    "i32": {
+      "callsite": "0x4002fb",
+      "entry": "0x401099",
+      "end": "0x401112",
+      "length": 121,
+      "sha256": "ee66fc12726b968e66750cc182a4a1c3c86c52145d59f59431c77d98a1a6f073",
+      "loads": [
+        "mov    0x0(%rax),%eax"
+      ]
+    },
+    "u8": {
+      "callsite": "0x400370",
+      "entry": "0x401112",
+      "end": "0x401165",
+      "length": 83,
+      "sha256": "f1d019fd5fe77b6318ddad176204e27c9693313bdc889cf7ca9e3c2d2245957e",
+      "loads": [
+        "mov    0x0(%rax),%rax"
+      ]
+    },
+    "i64": {
+      "callsite": "0x400409",
+      "entry": "0x401165",
+      "end": "0x4011b8",
+      "length": 83,
+      "sha256": "f1d019fd5fe77b6318ddad176204e27c9693313bdc889cf7ca9e3c2d2245957e",
+      "loads": [
+        "mov    0x0(%rax),%rax"
+      ]
+    }
+  },
+  "literal_identical_machine_groups": [
+    [
+      "u8",
+      "i64"
+    ],
+    [
+      "i32"
+    ]
+  ]
+}

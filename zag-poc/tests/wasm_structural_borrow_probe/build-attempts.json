@@ -1,0 +1,122 @@
+[
+  {
+    "origin": "b287e04fe118595f577f877fae29f70bb87a8133",
+    "source_pins": {
+      "znc": "498abcb5ab346f8cb246222a1ca63699d035a4277dedfba4782e1373137e58ef",
+      "selfhost/parse.syl": "25d2dab0bdeb18129939468292d6f3b70b93aaf0327355be79f461e1630afdf8",
+      "selfhost/typed.syl": "a67dca219fcada09b5f4f77930a90954c2d639d8d237065bda30fb6594823189",
+      "selfhost/sema.syl": "bdcdda5c0db2552fc6680810b92263a847477a76e31db344621ce00d66f314b9",
+      "selfhost/v2_edition.syl": "dfdb6dd34e61884e48bd158a3804fab1ad707b305c2495ce5f7d9353f04764f5",
+      "selfhost/native/wasm.syl": "faf94bf0b231f5c96ce6b06f4ef7dffb40e3cb1db46382b5b38a881d8a1cbe30",
+      "selfhost/native/znc.syl": "63bcf8026b4987ad66de5013d4443a40d09473612f469a965c9fb4e702dbe23f",
+      "selfhost/native/ncodegen_generics.syl": "601b47d3d86dee9edc4234c59f040bd737ca94589b3ba5c96b3c52ba35d14b5e"
+    },
+    "probe_driver_sha256": "db008aafb0c5e32d805186766cce7bbc0cb3ef5a13f9b5a85546be134624df4a",
+    "guard_sha256": "2000a17f1da2b284132eb4082f4e89316eea475f6488f706d5baf51f737cf916",
+    "verifier_recorded_write_sites": 9,
+    "verifier_slice_sha256": "978f3927c20eb2cadf2dca1958ed8acdeccd5c4daee2608cc17c59ac8675ee90",
+    "patch_sha256": "7be1d9d200663a7250c98bae2f2cc30ec3f0a39f05171a81ac2bfe8c000cd8d1",
+    "emitter_body_sha256": "ae4cb40521b9faaf280e1c7df4bba31c474cc0920dcb96b102ca93d67900bef9",
+    "argv": [
+      "timeout",
+      "220",
+      "taskset",
+      "-c",
+      "2",
+      "<scratch>/sylor-main-validation/zag-poc/znc",
+      "selfhost/native/wasm_unit_borrow_driver.syl",
+      "--no-analyze",
+      "--no-zagd",
+      "--no-foreground-cache",
+      "-o",
+      "<scratch>/sylor-wasm-structural-borrow/work/unit-borrow"
+    ],
+    "overlay_replacements": {
+      "selfhost/native/wasm.syl": "1333982240126ea395109031d0d557ba896d44a6427e0aaf1870ae3299cdc23c",
+      "selfhost/parse.syl": "493e698d9178160a4fe5feb5ec93257c37ebc3539906abca38a5910242e3f43a",
+      "selfhost/typed.syl": "8876f4b0f6ab3f50bebf0eb1d74d7a7bb0885107f52fa1781a829cf4a05aaeb5"
+    },
+    "returncode": 1,
+    "elapsed_ns": 1136039920
+  },
+  {
+    "origin": "b287e04fe118595f577f877fae29f70bb87a8133",
+    "source_pins": {
+      "znc": "498abcb5ab346f8cb246222a1ca63699d035a4277dedfba4782e1373137e58ef",
+      "selfhost/parse.syl": "25d2dab0bdeb18129939468292d6f3b70b93aaf0327355be79f461e1630afdf8",
+      "selfhost/typed.syl": "a67dca219fcada09b5f4f77930a90954c2d639d8d237065bda30fb6594823189",
+      "selfhost/sema.syl": "bdcdda5c0db2552fc6680810b92263a847477a76e31db344621ce00d66f314b9",
+      "selfhost/v2_edition.syl": "dfdb6dd34e61884e48bd158a3804fab1ad707b305c2495ce5f7d9353f04764f5",
+      "selfhost/native/wasm.syl": "faf94bf0b231f5c96ce6b06f4ef7dffb40e3cb1db46382b5b38a881d8a1cbe30",
+      "selfhost/native/znc.syl": "63bcf8026b4987ad66de5013d4443a40d09473612f469a965c9fb4e702dbe23f",
+      "selfhost/native/ncodegen_generics.syl": "601b47d3d86dee9edc4234c59f040bd737ca94589b3ba5c96b3c52ba35d14b5e"
+    },
+    "probe_driver_sha256": "42e5ff240c0db72089bdae7ebea8219c77e92fa06cb6baa87ad943c69dbe77be",
+    "guard_sha256": "2000a17f1da2b284132eb4082f4e89316eea475f6488f706d5baf51f737cf916",
+    "verifier_recorded_write_sites": 9,
+    "verifier_slice_sha256": "9403334b96867474c1bc212219ecf1458b164c683f9e6949b732f780c2f9e5cc",
+    "patch_sha256": "7be1d9d200663a7250c98bae2f2cc30ec3f0a39f05171a81ac2bfe8c000cd8d1",
+    "emitter_body_sha256": "ae4cb40521b9faaf280e1c7df4bba31c474cc0920dcb96b102ca93d67900bef9",
+    "argv": [
+      "timeout",
+      "220",
+      "taskset",
+      "-c",
+      "2",
+      "<scratch>/sylor-main-validation/zag-poc/znc",
+      "selfhost/native/wasm_unit_borrow_driver.syl",
+      "--no-analyze",
+      "--no-zagd",
+      "--no-foreground-cache",
+      "-o",
+      "<scratch>/sylor-wasm-structural-borrow/work-root-globals/unit-borrow"
+    ],
+    "overlay_replacements": {
+      "selfhost/native/wasm.syl": "1333982240126ea395109031d0d557ba896d44a6427e0aaf1870ae3299cdc23c",
+      "selfhost/parse.syl": "493e698d9178160a4fe5feb5ec93257c37ebc3539906abca38a5910242e3f43a",
+      "selfhost/typed.syl": "8876f4b0f6ab3f50bebf0eb1d74d7a7bb0885107f52fa1781a829cf4a05aaeb5"
+    },
+    "returncode": 1,
+    "elapsed_ns": 4922947
+  },
+  {
+    "origin": "b287e04fe118595f577f877fae29f70bb87a8133",
+    "source_pins": {
+      "znc": "498abcb5ab346f8cb246222a1ca63699d035a4277dedfba4782e1373137e58ef",
+      "selfhost/parse.syl": "25d2dab0bdeb18129939468292d6f3b70b93aaf0327355be79f461e1630afdf8",
+      "selfhost/typed.syl": "a67dca219fcada09b5f4f77930a90954c2d639d8d237065bda30fb6594823189",
+      "selfhost/sema.syl": "bdcdda5c0db2552fc6680810b92263a847477a76e31db344621ce00d66f314b9",
+      "selfhost/v2_edition.syl": "dfdb6dd34e61884e48bd158a3804fab1ad707b305c2495ce5f7d9353f04764f5",
+      "selfhost/native/wasm.syl": "faf94bf0b231f5c96ce6b06f4ef7dffb40e3cb1db46382b5b38a881d8a1cbe30",
+      "selfhost/native/znc.syl": "63bcf8026b4987ad66de5013d4443a40d09473612f469a965c9fb4e702dbe23f",
+      "selfhost/native/ncodegen_generics.syl": "601b47d3d86dee9edc4234c59f040bd737ca94589b3ba5c96b3c52ba35d14b5e"
+    },
+    "probe_driver_sha256": "42e5ff240c0db72089bdae7ebea8219c77e92fa06cb6baa87ad943c69dbe77be",
+    "guard_sha256": "2000a17f1da2b284132eb4082f4e89316eea475f6488f706d5baf51f737cf916",
+    "verifier_recorded_write_sites": 9,
+    "verifier_slice_sha256": "9403334b96867474c1bc212219ecf1458b164c683f9e6949b732f780c2f9e5cc",
+    "patch_sha256": "7be1d9d200663a7250c98bae2f2cc30ec3f0a39f05171a81ac2bfe8c000cd8d1",
+    "emitter_body_sha256": "ae4cb40521b9faaf280e1c7df4bba31c474cc0920dcb96b102ca93d67900bef9",
+    "argv": [
+      "timeout",
+      "220",
+      "taskset",
+      "-c",
+      "2",
+      "<scratch>/sylor-main-validation/zag-poc/znc",
+      "selfhost/native/wasm_unit_borrow_driver.syl",
+      "--no-analyze",
+      "--no-zagd",
+      "--no-foreground-cache",
+      "-o",
+      "<scratch>/sylor-wasm-structural-borrow/work-ready/unit-borrow"
+    ],
+    "overlay_replacements": {
+      "selfhost/native/wasm.syl": "1333982240126ea395109031d0d557ba896d44a6427e0aaf1870ae3299cdc23c",
+      "selfhost/parse.syl": "493e698d9178160a4fe5feb5ec93257c37ebc3539906abca38a5910242e3f43a",
+      "selfhost/typed.syl": "8876f4b0f6ab3f50bebf0eb1d74d7a7bb0885107f52fa1781a829cf4a05aaeb5"
+    },
+    "returncode": 124,
+    "elapsed_ns": 220016337542
+  }
+]

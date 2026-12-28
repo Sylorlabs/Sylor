@@ -1,0 +1,2 @@
+fn lift(n:i32)i32 {return n+2147483647;}
+fn main()i32{return lift(2)-2147483647;}
