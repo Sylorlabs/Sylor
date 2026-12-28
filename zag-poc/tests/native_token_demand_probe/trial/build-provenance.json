@@ -1,0 +1,24 @@
+{
+  "head": "b287e04fe118595f577f877fae29f70bb87a8133",
+  "seed_sha256": "498abcb5ab346f8cb246222a1ca63699d035a4277dedfba4782e1373137e58ef",
+  "argv": [
+    "timeout",
+    "150",
+    "taskset",
+    "-c",
+    "2",
+    "<PIN>/znc",
+    "selfhost/research_parser_frontend.syl",
+    "--no-analyze",
+    "--no-zagd",
+    "--no-foreground-cache",
+    "-o",
+    "<WORK>/token-probe"
+  ],
+  "driver_sha256": "a43e1c58dbb916b106215559b86071fe521425d601ceaad729fd9bffd7f8a754",
+  "parser_sha256": "214cd568d014f69278c5d3e16e1ec47e6bd1cc577c0f369bfcb5c66980fbd41b",
+  "formatter_sha256": "1bef14b887a84636ff385aa52c6ef3d273492f6de7867d49cf975c1ca8cc6180",
+  "returncode": 0,
+  "elapsed_ns": 16241044536,
+  "elf_sha256": "502a4d85abd949df1ba0cf3cbb40e226204fcf456ffe7f067bb77d3d65ee8410"
+}

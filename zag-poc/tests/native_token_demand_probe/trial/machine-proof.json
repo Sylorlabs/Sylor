@@ -1,0 +1,44 @@
+{
+  "elf_sha256": "502a4d85abd949df1ba0cf3cbb40e226204fcf456ffe7f067bb77d3d65ee8410",
+  "main_entry": "0x4000e8",
+  "diagnostic_anchored_adv": "0x45980a",
+  "at_k_calls": {
+    "0x45930f": "call 0x45913c",
+    "0x459326": "call 0x401b71",
+    "0x45941c": "call 0x45913c",
+    "0x459433": "call 0x401b71",
+    "0x4594e8": "call 0x4591b6",
+    "0x459511": "call 0x458fd9",
+    "0x4596b9": "call 0x401b71",
+    "0x4596cc": "call 0x401b71"
+  },
+  "P1_helper_calls": {},
+  "P1_stride_bytes": 56,
+  "P1_kind_offset": 0,
+  "P0_cur_copy_offsets": [
+    0,
+    8,
+    16,
+    24,
+    32,
+    40,
+    48
+  ],
+  "P0_get_copy_offsets": [
+    0,
+    8,
+    16,
+    24,
+    32,
+    40,
+    48
+  ],
+  "E1_direct_compare": "0x459684",
+  "E1_core_has_no_call": true,
+  "E1_keeps_bounds": true,
+  "E0_mapping_calls": [
+    "0x4596b9",
+    "0x4596cc"
+  ],
+  "note": "guarded single-image structural evidence, not instruction retirement"
+}

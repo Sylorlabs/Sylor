@@ -1,0 +1,2914 @@
+{
+  "elf_sha256": "502a4d85abd949df1ba0cf3cbb40e226204fcf456ffe7f067bb77d3d65ee8410",
+  "check_proof_sha256": "dbccadce564a998a892ece0f7bcb6258d2e76804fb14cc4191e4633d36433509",
+  "machine_proof_sha256": "d347b9bed55592f5cc130447a821865cdb6729509a60ab8165d3fa5352e4a68b",
+  "raw_csv_sha256": "ea8b2b18742f299cb0c373e8a85f01fb6d35513506124d71c7354bb9df1bd843",
+  "cpu_model": "INTEL(R) XEON(R) PLATINUM 8573C",
+  "cpu": 7,
+  "private_order_key_after_campaign": {
+    "A": "00",
+    "B": "21",
+    "C": "20",
+    "D": "11",
+    "E": "01",
+    "F": "10"
+  },
+  "rows": 2088,
+  "blocks_by_case": 12,
+  "scope": "fresh native frontend process, includes startup and file inputs, no diagnostics or counters enabled in timed role; ordinary 00 has shared scaffold; no release/default decision",
+  "cases": {
+    "parser": {
+      "role": "small",
+      "processes_per_cell": 1,
+      "input": "<PIN>/selfhost/parse_test.syl",
+      "stdout_sha256": "2d050202ae4faa736e2749ec6f3be2c2098d071eda417ed90b394490a2f8dfa6"
+    },
+    "encoder": {
+      "role": "small",
+      "processes_per_cell": 1,
+      "input": "<PIN>/tests/aarch64_memory_offset_encoder.syl",
+      "stdout_sha256": "12cae4a2eb50948699361987ce07c890b6b1c2dfb020a1e24cbb2f72971e5433"
+    },
+    "x86": {
+      "role": "small",
+      "processes_per_cell": 1,
+      "input": "<PIN>/selfhost/native/x86_test.syl",
+      "stdout_sha256": "98969f75b293dbd9793f5f39b405ccdd9bbf9d3a90823231085b4d90b8586f7f"
+    },
+    "optimizer": {
+      "role": "small",
+      "processes_per_cell": 1,
+      "input": "<PIN>/selfhost/native/aoptimize_test.syl",
+      "stdout_sha256": "aa955e5ec3b4144166955414756cdfd14507a98509fdf85e69c8103bcc1b8df6"
+    },
+    "qualified": {
+      "role": "small",
+      "processes_per_cell": 5,
+      "input": "<WORK>/fixtures/qualified-root.syl",
+      "stdout_sha256": "9cf5387242c44a2a45abafb50620b56030138f49a013a197638bab19c2332131"
+    },
+    "empty": {
+      "role": "small",
+      "processes_per_cell": 5,
+      "input": "<WORK>/fixtures/empty.syl",
+      "stdout_sha256": "5d842aa83f9532f572ca138465642f58f1da24ae56ead71dc0c96bbf095b5f48"
+    },
+    "variant-extra": {
+      "role": "small",
+      "processes_per_cell": 5,
+      "input": "<WORK>/fixtures/variant-extra.syl",
+      "stdout_sha256": "0583c4b08ea4aa528d99f38a93e5262952e4e6f42af653e1989e291373dcd2fb"
+    },
+    "interp": {
+      "role": "small",
+      "processes_per_cell": 5,
+      "input": "<WORK>/fixtures/interp.syl",
+      "stdout_sha256": "b0a1bdbe16111c4d96fad258b9e22aee2e69a673fc5e61049b38173b3ae1ffcf"
+    },
+    "formatter": {
+      "role": "fmt",
+      "processes_per_cell": 5,
+      "input": "<WORK>/fixtures/format.syl",
+      "stdout_sha256": "2728b9e418b9a4666d293c4fd120d564704fc9a0f57854922ddb0ebd85481dd1"
+    }
+  },
+  "contrasts": {
+    "P_given_E0": {
+      "10": 1,
+      "00": -1
+    },
+    "P_given_E1": {
+      "11": 1,
+      "01": -1
+    },
+    "E_given_P0": {
+      "01": 1,
+      "00": -1
+    },
+    "E_given_P1": {
+      "11": 1,
+      "10": -1
+    },
+    "interaction_PE": {
+      "11": 1,
+      "10": -1,
+      "01": -1,
+      "00": 1
+    },
+    "AA": {
+      "21": 1,
+      "20": -1
+    }
+  },
+  "statistics": {
+    "parser": {
+      "P_given_E0": {
+        "wall_ms": {
+          "median": -0.4322454999999934,
+          "bootstrap90": [
+            -12.068135999999981,
+            9.75090700000004
+          ],
+          "negative_blocks": 6,
+          "blocks": 12,
+          "order_strata": {
+            "candidate_first": {
+              "n": 6,
+              "median": 0.22704750000002605
+            },
+            "reference_first": {
+              "n": 6,
+              "median": -5.799036000000001
+            }
+          },
+          "paired_ratio": {
+            "median": 0.9985098550850372,
+            "bootstrap90": [
+              0.9585603366648323,
+              1.035342743501937
+            ],
+            "negative_blocks": 0,
+            "blocks": 12
+          }
+        },
+        "user_ms": {
+          "median": -3.1990000000000123,
+          "bootstrap90": [
+            -10.412500000000023,
+            3.8530000000000086
+          ],
+          "negative_blocks": 7,
+          "blocks": 12,
+          "order_strata": {
+            "candidate_first": {
+              "n": 6,
+              "median": -3.9325000000000045
+            },
+            "reference_first": {
+              "n": 6,
+              "median": -1.9894999999999925
+            }
+          },
+          "paired_ratio": {
+            "median": 0.9879402884853495,
+            "bootstrap90": [
+              0.9660566205478867,
+              1.0133605190247827
+            ],
+            "negative_blocks": 0,
+            "blocks": 12
+          }
+        }
+      },
+      "P_given_E1": {
+        "wall_ms": {
+          "median": -4.0149555000000134,
+          "bootstrap90": [
+            -9.265640999999988,
+            5.847168000000011
+          ],
+          "negative_blocks": 6,
+          "blocks": 12,
+          "order_strata": {
+            "candidate_first": {
+              "n": 6,
+              "median": -8.157472500000011
+            },
+            "reference_first": {
+              "n": 6,
+              "median": 3.8910199999999975
+            }
+          },
+          "paired_ratio": {
+            "median": 0.9851376363902922,
+            "bootstrap90": [
+              0.9656928266390337,
+              1.0160333490646551
+            ],
+            "negative_blocks": 0,
+            "blocks": 12
+          }
+        },
+        "user_ms": {
+          "median": -4.673999999999992,
+          "bootstrap90": [
+            -12.268,
+            3.837999999999994
+          ],
+          "negative_blocks": 8,
+          "blocks": 12,
+          "order_strata": {
+            "candidate_first": {
+              "n": 6,
+              "median": -4.673999999999992
+            },
+            "reference_first": {
+              "n": 6,
+              "median": -8.164500000000004
+            }
+          },
+          "paired_ratio": {
+            "median": 0.9814008332639634,
+            "bootstrap90": [
+              0.9495563358853957,
+              1.0157219049803783
+            ],
+            "negative_blocks": 0,
+            "blocks": 12
+          }
+        }
+      },
+      "E_given_P0": {
+        "wall_ms": {
+          "median": -17.608848499999993,
+          "bootstrap90": [
+            -27.269608000000005,
+            -12.191141000000016
+          ],
+          "negative_blocks": 11,
+          "blocks": 12,
+          "order_strata": {
+            "candidate_first": {
+              "n": 6,
+              "median": -18.614989999999977
+            },
+            "reference_first": {
+              "n": 6,
+              "median": -14.754558000000003
+            }
+          },
+          "paired_ratio": {
+            "median": 0.93807618724039,
+            "bootstrap90": [
+              0.9163752036041328,
+              0.9570336959386414
+            ],
+            "negative_blocks": 0,
+            "blocks": 12
+          }
+        },
+        "user_ms": {
+          "median": -20.37299999999999,
+          "bootstrap90": [
+            -27.206500000000005,
+            -14.045000000000016
+          ],
+          "negative_blocks": 10,
+          "blocks": 12,
+          "order_strata": {
+            "candidate_first": {
+              "n": 6,
+              "median": -28.603000000000023
+            },
+            "reference_first": {
+              "n": 6,
+              "median": -14.947000000000003
+            }
+          },
+          "paired_ratio": {
+            "median": 0.9262630954736943,
+            "bootstrap90": [
+              0.9028708377967236,
+              0.9556432322227877
+            ],
+            "negative_blocks": 0,
+            "blocks": 12
+          }
+        }
+      },
+      "E_given_P1": {
+        "wall_ms": {
+          "median": -20.205288500000023,
+          "bootstrap90": [
+            -27.165340000000015,
+            -10.979228000000006
+          ],
+          "negative_blocks": 10,
+          "blocks": 12,
+          "order_strata": {
+            "candidate_first": {
+              "n": 6,
+              "median": -25.96802150000002
+            },
+            "reference_first": {
+              "n": 6,
+              "median": -14.072070999999994
+            }
+          },
+          "paired_ratio": {
+            "median": 0.9289228656988755,
+            "bootstrap90": [
+              0.9061107618149901,
+              0.9545456358051564
+            ],
+            "negative_blocks": 0,
+            "blocks": 12
+          }
+        },
+        "user_ms": {
+          "median": -13.30149999999999,
+          "bootstrap90": [
+            -30.38499999999999,
+            -10.814000000000021
+          ],
+          "negative_blocks": 10,
+          "blocks": 12,
+          "order_strata": {
+            "candidate_first": {
+              "n": 6,
+              "median": -13.30149999999999
+            },
+            "reference_first": {
+              "n": 6,
+              "median": -20.848499999999987
+            }
+          },
+          "paired_ratio": {
+            "median": 0.9488287778475579,
+            "bootstrap90": [
+              0.8960272378866685,
+              0.9569962360939277
+            ],
+            "negative_blocks": 0,
+            "blocks": 12
+          }
+        }
+      },
+      "interaction_PE": {
+        "wall_ms": {
+          "median": 2.734215999999975,
+          "bootstrap90": [
+            -18.831965000000025,
+            14.83416699999998
+          ],
+          "negative_blocks": 5,
+          "blocks": 12
+        },
+        "user_ms": {
+          "median": 2.5590000000000117,
+          "bootstrap90": [
+            -7.211000000000013,
+            13.736999999999966
+          ],
+          "negative_blocks": 6,
+          "blocks": 12
+        }
+      },
+      "AA": {
+        "wall_ms": {
+          "median": 3.122943499999991,
+          "bootstrap90": [
+            -13.106409000000014,
+            9.468084999999974
+          ],
+          "negative_blocks": 4,
+          "blocks": 12,
+          "order_strata": {
+            "candidate_first": {
+              "n": 6,
+              "median": -13.8285305
+            },
+            "reference_first": {
+              "n": 6,
+              "median": 6.557358499999992
+            }
+          },
+          "paired_ratio": {
+            "median": 1.0110666406564925,
+            "bootstrap90": [
+              0.9669804845906869,
+              1.0330273265744476
+            ],
+            "negative_blocks": 0,
+            "blocks": 12
+          }
+        },
+        "user_ms": {
+          "median": 10.805000000000007,
+          "bootstrap90": [
+            -1.7265000000000157,
+            13.732000000000028
+          ],
+          "negative_blocks": 4,
+          "blocks": 12,
+          "order_strata": {
+            "candidate_first": {
+              "n": 6,
+              "median": -3.678500000000014
+            },
+            "reference_first": {
+              "n": 6,
+              "median": 13.06049999999999
+            }
+          },
+          "paired_ratio": {
+            "median": 1.0403188426209056,
+            "bootstrap90": [
+              0.994473467040579,
+              1.056304071507647
+            ],
+            "negative_blocks": 0,
+            "blocks": 12
+          }
+        }
+      }
+    },
+    "encoder": {
+      "P_given_E0": {
+        "wall_ms": {
+          "median": 0.07241100000000245,
+          "bootstrap90": [
+            -4.378637999999995,
+            2.5541865
+          ],
+          "negative_blocks": 6,
+          "blocks": 12,
+          "order_strata": {
+            "candidate_first": {
+              "n": 6,
+              "median": 1.7144089999999963
+            },
+            "reference_first": {
+              "n": 6,
+              "median": -1.9649009999999905
+            }
+          },
+          "paired_ratio": {
+            "median": 1.00074635782909,
+            "bootstrap90": [
+              0.9394937473576099,
+              1.0249330582352367
+            ],
+            "negative_blocks": 0,
+            "blocks": 12
+          }
+        },
+        "user_ms": {
+          "median": -5.840000000000003,
+          "bootstrap90": [
+            -10.963999999999999,
+            6.631999999999991
+          ],
+          "negative_blocks": 8,
+          "blocks": 12,
+          "order_strata": {
+            "candidate_first": {
+              "n": 6,
+              "median": 2.0749999999999957
+            },
+            "reference_first": {
+              "n": 6,
+              "median": -9.021999999999998
+            }
+          },
+          "paired_ratio": {
+            "median": 0.9367116885994806,
+            "bootstrap90": [
+              0.8865127833557603,
+              1.0729568881115035
+            ],
+            "negative_blocks": 0,
+            "blocks": 12
+          }
+        }
+      },
+      "P_given_E1": {
+        "wall_ms": {
+          "median": -1.299694499999994,
+          "bootstrap90": [
+            -7.578935999999999,
+            6.399229999999989
+          ],
+          "negative_blocks": 7,
+          "blocks": 12,
+          "order_strata": {
+            "candidate_first": {
+              "n": 6,
+              "median": -7.270078499999997
+            },
+            "reference_first": {
+              "n": 6,
+              "median": 0.4193350000000038
+            }
+          },
+          "paired_ratio": {
+            "median": 0.9854879717615576,
+            "bootstrap90": [
+              0.9180125379024834,
+              1.0691809673274866
+            ],
+            "negative_blocks": 0,
+            "blocks": 12
+          }
+        },
+        "user_ms": {
+          "median": 4.878499999999995,
+          "bootstrap90": [
+            -8.125,
+            6.600999999999999
+          ],
+          "negative_blocks": 5,
+          "blocks": 12,
+          "order_strata": {
+            "candidate_first": {
+              "n": 6,
+              "median": -5.707499999999996
+            },
+            "reference_first": {
+              "n": 6,
+              "median": 6.598000000000006
+            }
+          },
+          "paired_ratio": {
+            "median": 1.0573015532132042,
+            "bootstrap90": [
+              0.9106278599084829,
+              1.0784740302198128
+            ],
+            "negative_blocks": 0,
+            "blocks": 12
+          }
+        }
+      },
+      "E_given_P0": {
+        "wall_ms": {
+          "median": -2.718809499999992,
+          "bootstrap90": [
+            -6.467549999999996,
+            -0.5237719999999939
+          ],
+          "negative_blocks": 9,
+          "blocks": 12,
+          "order_strata": {
+            "candidate_first": {
+              "n": 6,
+              "median": -1.8717524999999924
+            },
+            "reference_first": {
+              "n": 6,
+              "median": -5.966626499999997
+            }
+          },
+          "paired_ratio": {
+            "median": 0.9716843134832618,
+            "bootstrap90": [
+              0.9340971386784074,
+              0.9945802301474435
+            ],
+            "negative_blocks": 0,
+            "blocks": 12
+          }
+        },
+        "user_ms": {
+          "median": -2.5660000000000096,
+          "bootstrap90": [
+            -5.7635000000000005,
+            0.2669999999999959
+          ],
+          "negative_blocks": 8,
+          "blocks": 12,
+          "order_strata": {
+            "candidate_first": {
+              "n": 6,
+              "median": 0.4555000000000007
+            },
+            "reference_first": {
+              "n": 6,
+              "median": -7.4964999999999975
+            }
+          },
+          "paired_ratio": {
+            "median": 0.9729100058176625,
+            "bootstrap90": [
+              0.9345777545893921,
+              1.003050173642844
+            ],
+            "negative_blocks": 0,
+            "blocks": 12
+          }
+        }
+      },
+      "E_given_P1": {
+        "wall_ms": {
+          "median": -6.501693500000002,
+          "bootstrap90": [
+            -10.0349505,
+            0.38975999999999544
+          ],
+          "negative_blocks": 8,
+          "blocks": 12,
+          "order_strata": {
+            "candidate_first": {
+              "n": 6,
+              "median": -8.024447499999994
+            },
+            "reference_first": {
+              "n": 6,
+              "median": -4.454005500000008
+            }
+          },
+          "paired_ratio": {
+            "median": 0.9307747680468617,
+            "bootstrap90": [
+              0.904782428501459,
+              1.0075802327406058
+            ],
+            "negative_blocks": 0,
+            "blocks": 12
+          }
+        },
+        "user_ms": {
+          "median": -3.8044999999999973,
+          "bootstrap90": [
+            -8.715999999999994,
+            5.192999999999998
+          ],
+          "negative_blocks": 8,
+          "blocks": 12,
+          "order_strata": {
+            "candidate_first": {
+              "n": 6,
+              "median": -6.602499999999992
+            },
+            "reference_first": {
+              "n": 6,
+              "median": 0.22149999999999892
+            }
+          },
+          "paired_ratio": {
+            "median": 0.9561523794891554,
+            "bootstrap90": [
+              0.9123438662831628,
+              1.058187481791901
+            ],
+            "negative_blocks": 0,
+            "blocks": 12
+          }
+        }
+      },
+      "interaction_PE": {
+        "wall_ms": {
+          "median": -4.596082500000001,
+          "bootstrap90": [
+            -6.851067499999999,
+            12.124453999999986
+          ],
+          "negative_blocks": 7,
+          "blocks": 12
+        },
+        "user_ms": {
+          "median": 0.8560000000000016,
+          "bootstrap90": [
+            -9.36,
+            15.963000000000001
+          ],
+          "negative_blocks": 6,
+          "blocks": 12
+        }
+      },
+      "AA": {
+        "wall_ms": {
+          "median": 3.2592300000000023,
+          "bootstrap90": [
+            -0.6957740000000001,
+            8.832139000000005
+          ],
+          "negative_blocks": 4,
+          "blocks": 12,
+          "order_strata": {
+            "candidate_first": {
+              "n": 6,
+              "median": 2.800515499999996
+            },
+            "reference_first": {
+              "n": 6,
+              "median": 3.2592300000000023
+            }
+          },
+          "paired_ratio": {
+            "median": 1.0274162850302662,
+            "bootstrap90": [
+              0.9931661549456361,
+              1.085477373708942
+            ],
+            "negative_blocks": 0,
+            "blocks": 12
+          }
+        },
+        "user_ms": {
+          "median": 3.2824999999999918,
+          "bootstrap90": [
+            -4.326000000000008,
+            5.902000000000001
+          ],
+          "negative_blocks": 5,
+          "blocks": 12,
+          "order_strata": {
+            "candidate_first": {
+              "n": 6,
+              "median": 5.3104999999999976
+            },
+            "reference_first": {
+              "n": 6,
+              "median": -0.8950000000000031
+            }
+          },
+          "paired_ratio": {
+            "median": 1.0348096493804053,
+            "bootstrap90": [
+              0.9613071770487364,
+              1.067935074930627
+            ],
+            "negative_blocks": 0,
+            "blocks": 12
+          }
+        }
+      }
+    },
+    "x86": {
+      "P_given_E0": {
+        "wall_ms": {
+          "median": -0.9079529999999991,
+          "bootstrap90": [
+            -3.8664389999999997,
+            11.529178000000002
+          ],
+          "negative_blocks": 6,
+          "blocks": 12,
+          "order_strata": {
+            "candidate_first": {
+              "n": 6,
+              "median": 0.40291649999999635
+            },
+            "reference_first": {
+              "n": 6,
+              "median": -2.2932044999999945
+            }
+          },
+          "paired_ratio": {
+            "median": 0.9905654921635563,
+            "bootstrap90": [
+              0.9597151515690151,
+              1.1166983947654336
+            ],
+            "negative_blocks": 0,
+            "blocks": 12
+          }
+        },
+        "user_ms": {
+          "median": 3.8290000000000006,
+          "bootstrap90": [
+            -2.987000000000009,
+            5.009999999999998
+          ],
+          "negative_blocks": 4,
+          "blocks": 12,
+          "order_strata": {
+            "candidate_first": {
+              "n": 6,
+              "median": 3.6869999999999976
+            },
+            "reference_first": {
+              "n": 6,
+              "median": 3.9720000000000013
+            }
+          },
+          "paired_ratio": {
+            "median": 1.0403297569006376,
+            "bootstrap90": [
+              0.9675544600092186,
+              1.0553235543871486
+            ],
+            "negative_blocks": 0,
+            "blocks": 12
+          }
+        }
+      },
+      "P_given_E1": {
+        "wall_ms": {
+          "median": -2.1821900000000056,
+          "bootstrap90": [
+            -3.691115999999994,
+            0.6923939999999931
+          ],
+          "negative_blocks": 8,
+          "blocks": 12,
+          "order_strata": {
+            "candidate_first": {
+              "n": 6,
+              "median": -3.0666399999999996
+            },
+            "reference_first": {
+              "n": 6,
+              "median": 0.03834099999999552
+            }
+          },
+          "paired_ratio": {
+            "median": 0.9759768343164076,
+            "bootstrap90": [
+              0.9596508574125572,
+              1.0081292378748477
+            ],
+            "negative_blocks": 0,
+            "blocks": 12
+          }
+        },
+        "user_ms": {
+          "median": -3.5194999999999936,
+          "bootstrap90": [
+            -6.153000000000006,
+            0.7259999999999991
+          ],
+          "negative_blocks": 8,
+          "blocks": 12,
+          "order_strata": {
+            "candidate_first": {
+              "n": 6,
+              "median": -4.043999999999997
+            },
+            "reference_first": {
+              "n": 6,
+              "median": -2.189
+            }
+          },
+          "paired_ratio": {
+            "median": 0.9599238932814116,
+            "bootstrap90": [
+              0.9311668431701472,
+              1.0229647376764133
+            ],
+            "negative_blocks": 0,
+            "blocks": 12
+          }
+        }
+      },
+      "E_given_P0": {
+        "wall_ms": {
+          "median": -7.791385499999997,
+          "bootstrap90": [
+            -11.194455000000005,
+            -6.478262999999998
+          ],
+          "negative_blocks": 11,
+          "blocks": 12,
+          "order_strata": {
+            "candidate_first": {
+              "n": 6,
+              "median": -7.7556894999999955
+            },
+            "reference_first": {
+              "n": 6,
+              "median": -7.791385499999997
+            }
+          },
+          "paired_ratio": {
+            "median": 0.9203045673699293,
+            "bootstrap90": [
+              0.8902681015573023,
+              0.9351386099063056
+            ],
+            "negative_blocks": 0,
+            "blocks": 12
+          }
+        },
+        "user_ms": {
+          "median": -6.619500000000002,
+          "bootstrap90": [
+            -13.122,
+            -4.4225000000000065
+          ],
+          "negative_blocks": 10,
+          "blocks": 12,
+          "order_strata": {
+            "candidate_first": {
+              "n": 6,
+              "median": -5.902000000000001
+            },
+            "reference_first": {
+              "n": 6,
+              "median": -8.476000000000006
+            }
+          },
+          "paired_ratio": {
+            "median": 0.9282478959571141,
+            "bootstrap90": [
+              0.868514399086154,
+              0.9602853142255137
+            ],
+            "negative_blocks": 0,
+            "blocks": 12
+          }
+        }
+      },
+      "E_given_P1": {
+        "wall_ms": {
+          "median": -9.908121999999992,
+          "bootstrap90": [
+            -19.869117000000003,
+            -7.096046999999999
+          ],
+          "negative_blocks": 11,
+          "blocks": 12,
+          "order_strata": {
+            "candidate_first": {
+              "n": 6,
+              "median": -15.385551499999998
+            },
+            "reference_first": {
+              "n": 6,
+              "median": -8.839410999999998
+            }
+          },
+          "paired_ratio": {
+            "median": 0.8980199226294077,
+            "bootstrap90": [
+              0.8199018659938546,
+              0.9252137236081732
+            ],
+            "negative_blocks": 0,
+            "blocks": 12
+          }
+        },
+        "user_ms": {
+          "median": -15.082999999999998,
+          "bootstrap90": [
+            -15.528000000000006,
+            -10.091000000000001
+          ],
+          "negative_blocks": 12,
+          "blocks": 12,
+          "order_strata": {
+            "candidate_first": {
+              "n": 6,
+              "median": -15.082999999999998
+            },
+            "reference_first": {
+              "n": 6,
+              "median": -10.990500000000004
+            }
+          },
+          "paired_ratio": {
+            "median": 0.8490463927394587,
+            "bootstrap90": [
+              0.8377381938690969,
+              0.8876366296139859
+            ],
+            "negative_blocks": 0,
+            "blocks": 12
+          }
+        }
+      },
+      "interaction_PE": {
+        "wall_ms": {
+          "median": -0.6562994999999958,
+          "bootstrap90": [
+            -9.123493000000003,
+            2.2801970000000154
+          ],
+          "negative_blocks": 6,
+          "blocks": 12
+        },
+        "user_ms": {
+          "median": -6.406999999999989,
+          "bootstrap90": [
+            -13.615000000000002,
+            -0.5190000000000055
+          ],
+          "negative_blocks": 9,
+          "blocks": 12
+        }
+      },
+      "AA": {
+        "wall_ms": {
+          "median": 4.8002375000000015,
+          "bootstrap90": [
+            1.0362030000000004,
+            7.833214000000012
+          ],
+          "negative_blocks": 3,
+          "blocks": 12,
+          "order_strata": {
+            "candidate_first": {
+              "n": 6,
+              "median": 4.8002375000000015
+            },
+            "reference_first": {
+              "n": 6,
+              "median": 1.733915500000002
+            }
+          },
+          "paired_ratio": {
+            "median": 1.049080467873693,
+            "bootstrap90": [
+              1.0111477555967245,
+              1.084153159637062
+            ],
+            "negative_blocks": 0,
+            "blocks": 12
+          }
+        },
+        "user_ms": {
+          "median": 0.9035000000000011,
+          "bootstrap90": [
+            -1.4440000000000026,
+            8.091000000000008
+          ],
+          "negative_blocks": 5,
+          "blocks": 12,
+          "order_strata": {
+            "candidate_first": {
+              "n": 6,
+              "median": 0.9035000000000011
+            },
+            "reference_first": {
+              "n": 6,
+              "median": 3.45300000000001
+            }
+          },
+          "paired_ratio": {
+            "median": 1.0099667249696558,
+            "bootstrap90": [
+              0.9875518672199172,
+              1.0865671876253618
+            ],
+            "negative_blocks": 0,
+            "blocks": 12
+          }
+        }
+      }
+    },
+    "optimizer": {
+      "P_given_E0": {
+        "wall_ms": {
+          "median": -0.6095364999999973,
+          "bootstrap90": [
+            -2.6937799999999896,
+            7.009297999999987
+          ],
+          "negative_blocks": 6,
+          "blocks": 12,
+          "order_strata": {
+            "candidate_first": {
+              "n": 6,
+              "median": 4.8262934999999985
+            },
+            "reference_first": {
+              "n": 6,
+              "median": -2.491856999999996
+            }
+          },
+          "paired_ratio": {
+            "median": 0.9925753975988854,
+            "bootstrap90": [
+              0.9655763991543552,
+              1.0907993729422765
+            ],
+            "negative_blocks": 0,
+            "blocks": 12
+          }
+        },
+        "user_ms": {
+          "median": 1.7660000000000053,
+          "bootstrap90": [
+            -2.027000000000001,
+            8.694000000000003
+          ],
+          "negative_blocks": 5,
+          "blocks": 12,
+          "order_strata": {
+            "candidate_first": {
+              "n": 6,
+              "median": 4.9580000000000055
+            },
+            "reference_first": {
+              "n": 6,
+              "median": -0.09299999999999642
+            }
+          },
+          "paired_ratio": {
+            "median": 1.0237717676169278,
+            "bootstrap90": [
+              0.9724063763459889,
+              1.1131833231975132
+            ],
+            "negative_blocks": 0,
+            "blocks": 12
+          }
+        }
+      },
+      "P_given_E1": {
+        "wall_ms": {
+          "median": -1.941557000000003,
+          "bootstrap90": [
+            -4.0732519999999965,
+            2.5149430000000024
+          ],
+          "negative_blocks": 7,
+          "blocks": 12,
+          "order_strata": {
+            "candidate_first": {
+              "n": 6,
+              "median": -3.637292499999994
+            },
+            "reference_first": {
+              "n": 6,
+              "median": 2.650290500000004
+            }
+          },
+          "paired_ratio": {
+            "median": 0.9729697968137352,
+            "bootstrap90": [
+              0.9445092213075114,
+              1.0356297776771906
+            ],
+            "negative_blocks": 0,
+            "blocks": 12
+          }
+        },
+        "user_ms": {
+          "median": -2.554000000000002,
+          "bootstrap90": [
+            -5.844999999999999,
+            -0.33050000000000423
+          ],
+          "negative_blocks": 9,
+          "blocks": 12,
+          "order_strata": {
+            "candidate_first": {
+              "n": 6,
+              "median": -5.270500000000002
+            },
+            "reference_first": {
+              "n": 6,
+              "median": -1.3230000000000004
+            }
+          },
+          "paired_ratio": {
+            "median": 0.9630999212248139,
+            "bootstrap90": [
+              0.915704004961133,
+              1.0218904459482299
+            ],
+            "negative_blocks": 0,
+            "blocks": 12
+          }
+        }
+      },
+      "E_given_P0": {
+        "wall_ms": {
+          "median": -5.165941500000002,
+          "bootstrap90": [
+            -7.138576999999998,
+            -2.865848000000007
+          ],
+          "negative_blocks": 10,
+          "blocks": 12,
+          "order_strata": {
+            "candidate_first": {
+              "n": 6,
+              "median": -5.743623000000007
+            },
+            "reference_first": {
+              "n": 6,
+              "median": -4.638431499999996
+            }
+          },
+          "paired_ratio": {
+            "median": 0.9353787835853543,
+            "bootstrap90": [
+              0.9068466658775729,
+              0.9617081578801046
+            ],
+            "negative_blocks": 0,
+            "blocks": 12
+          }
+        },
+        "user_ms": {
+          "median": -4.142500000000005,
+          "bootstrap90": [
+            -8.137999999999991,
+            -2.737000000000002
+          ],
+          "negative_blocks": 11,
+          "blocks": 12,
+          "order_strata": {
+            "candidate_first": {
+              "n": 6,
+              "median": -8.109999999999996
+            },
+            "reference_first": {
+              "n": 6,
+              "median": -3.2734999999999985
+            }
+          },
+          "paired_ratio": {
+            "median": 0.9436522664042811,
+            "bootstrap90": [
+              0.8914108055455481,
+              0.9563702201227896
+            ],
+            "negative_blocks": 0,
+            "blocks": 12
+          }
+        }
+      },
+      "E_given_P1": {
+        "wall_ms": {
+          "median": -5.336181000000003,
+          "bootstrap90": [
+            -13.07799700000001,
+            -2.7363200000000063
+          ],
+          "negative_blocks": 11,
+          "blocks": 12,
+          "order_strata": {
+            "candidate_first": {
+              "n": 6,
+              "median": -9.851236499999999
+            },
+            "reference_first": {
+              "n": 6,
+              "median": -3.4034805000000006
+            }
+          },
+          "paired_ratio": {
+            "median": 0.9287438820558289,
+            "bootstrap90": [
+              0.8763539108131391,
+              0.9629469487408371
+            ],
+            "negative_blocks": 0,
+            "blocks": 12
+          }
+        },
+        "user_ms": {
+          "median": -7.25,
+          "bootstrap90": [
+            -10.957,
+            -5.565499999999993
+          ],
+          "negative_blocks": 12,
+          "blocks": 12,
+          "order_strata": {
+            "candidate_first": {
+              "n": 6,
+              "median": -9.495000000000001
+            },
+            "reference_first": {
+              "n": 6,
+              "median": -5.565499999999993
+            }
+          },
+          "paired_ratio": {
+            "median": 0.9011839825508028,
+            "bootstrap90": [
+              0.8570734825063864,
+              0.9176430071664312
+            ],
+            "negative_blocks": 0,
+            "blocks": 12
+          }
+        }
+      },
+      "interaction_PE": {
+        "wall_ms": {
+          "median": -4.5909810000000135,
+          "bootstrap90": [
+            -8.462425999999994,
+            1.4158510000000035
+          ],
+          "negative_blocks": 7,
+          "blocks": 12
+        },
+        "user_ms": {
+          "median": -3.622,
+          "bootstrap90": [
+            -6.917999999999999,
+            -1.9340000000000046
+          ],
+          "negative_blocks": 9,
+          "blocks": 12
+        }
+      },
+      "AA": {
+        "wall_ms": {
+          "median": 0.31696200000000374,
+          "bootstrap90": [
+            -2.2587449999999976,
+            1.6783279999999934
+          ],
+          "negative_blocks": 6,
+          "blocks": 12,
+          "order_strata": {
+            "candidate_first": {
+              "n": 6,
+              "median": -0.8599214999999987
+            },
+            "reference_first": {
+              "n": 6,
+              "median": 0.9470455000000015
+            }
+          },
+          "paired_ratio": {
+            "median": 1.0041198100842055,
+            "bootstrap90": [
+              0.9768830072082337,
+              1.0365281039572407
+            ],
+            "negative_blocks": 0,
+            "blocks": 12
+          }
+        },
+        "user_ms": {
+          "median": -0.28299999999999415,
+          "bootstrap90": [
+            -2.189000000000007,
+            5.634999999999991
+          ],
+          "negative_blocks": 6,
+          "blocks": 12,
+          "order_strata": {
+            "candidate_first": {
+              "n": 6,
+              "median": 0.6754999999999995
+            },
+            "reference_first": {
+              "n": 6,
+              "median": -0.9739999999999966
+            }
+          },
+          "paired_ratio": {
+            "median": 0.9965031973027763,
+            "bootstrap90": [
+              0.9680116507261407,
+              1.0797165006790401
+            ],
+            "negative_blocks": 0,
+            "blocks": 12
+          }
+        }
+      }
+    },
+    "qualified": {
+      "P_given_E0": {
+        "wall_ms": {
+          "median": -0.2785892,
+          "bootstrap90": [
+            -0.5071916000000003,
+            0.09966059999999999
+          ],
+          "negative_blocks": 8,
+          "blocks": 12,
+          "order_strata": {
+            "candidate_first": {
+              "n": 6,
+              "median": -0.41402190000000005
+            },
+            "reference_first": {
+              "n": 6,
+              "median": -0.0136234999999999
+            }
+          },
+          "paired_ratio": {
+            "median": 0.855639851933896,
+            "bootstrap90": [
+              0.7540044299336557,
+              1.0565118484207794
+            ],
+            "negative_blocks": 0,
+            "blocks": 12
+          }
+        },
+        "user_ms": {
+          "median": -0.10039999999999993,
+          "bootstrap90": [
+            -0.1724000000000001,
+            0.08520000000000016
+          ],
+          "negative_blocks": 7,
+          "blocks": 12,
+          "order_strata": {
+            "candidate_first": {
+              "n": 6,
+              "median": -0.1462
+            },
+            "reference_first": {
+              "n": 6,
+              "median": 0.15380000000000016
+            }
+          },
+          "paired_ratio": {
+            "median": 0.9312879422696743,
+            "bootstrap90": [
+              0.8859952902063997,
+              1.0594142259414228
+            ],
+            "negative_blocks": 0,
+            "blocks": 12
+          }
+        }
+      },
+      "P_given_E1": {
+        "wall_ms": {
+          "median": -0.07547989999999993,
+          "bootstrap90": [
+            -0.33391890000000013,
+            0.024704400000000293
+          ],
+          "negative_blocks": 6,
+          "blocks": 12,
+          "order_strata": {
+            "candidate_first": {
+              "n": 6,
+              "median": 0.018472300000000108
+            },
+            "reference_first": {
+              "n": 6,
+              "median": -0.17807869999999992
+            }
+          },
+          "paired_ratio": {
+            "median": 0.9600227312508409,
+            "bootstrap90": [
+              0.8303115886361054,
+              1.0136867528405482
+            ],
+            "negative_blocks": 0,
+            "blocks": 12
+          }
+        },
+        "user_ms": {
+          "median": -0.1079000000000001,
+          "bootstrap90": [
+            -0.13779999999999992,
+            -0.029999999999999805
+          ],
+          "negative_blocks": 9,
+          "blocks": 12,
+          "order_strata": {
+            "candidate_first": {
+              "n": 6,
+              "median": -0.0687000000000001
+            },
+            "reference_first": {
+              "n": 6,
+              "median": -0.12160000000000004
+            }
+          },
+          "paired_ratio": {
+            "median": 0.9116201090496008,
+            "bootstrap90": [
+              0.8890767669935746,
+              0.9772968064174362
+            ],
+            "negative_blocks": 0,
+            "blocks": 12
+          }
+        }
+      },
+      "E_given_P0": {
+        "wall_ms": {
+          "median": -0.23171900000000012,
+          "bootstrap90": [
+            -0.284192,
+            0.13894800000000007
+          ],
+          "negative_blocks": 8,
+          "blocks": 12,
+          "order_strata": {
+            "candidate_first": {
+              "n": 6,
+              "median": 0.1426687000000002
+            },
+            "reference_first": {
+              "n": 6,
+              "median": -0.2770652
+            }
+          },
+          "paired_ratio": {
+            "median": 0.875358894192817,
+            "bootstrap90": [
+              0.8549932357185491,
+              1.0645630752384532
+            ],
+            "negative_blocks": 0,
+            "blocks": 12
+          }
+        },
+        "user_ms": {
+          "median": -0.11160000000000003,
+          "bootstrap90": [
+            -0.18920000000000003,
+            0.012800000000000145
+          ],
+          "negative_blocks": 8,
+          "blocks": 12,
+          "order_strata": {
+            "candidate_first": {
+              "n": 6,
+              "median": -0.08289999999999986
+            },
+            "reference_first": {
+              "n": 6,
+              "median": -0.11160000000000003
+            }
+          },
+          "paired_ratio": {
+            "median": 0.9241562474691437,
+            "bootstrap90": [
+              0.837177437558245,
+              1.011996251171509
+            ],
+            "negative_blocks": 0,
+            "blocks": 12
+          }
+        }
+      },
+      "E_given_P1": {
+        "wall_ms": {
+          "median": -0.06687599999999994,
+          "bootstrap90": [
+            -0.2305940000000002,
+            0.08256700000000006
+          ],
+          "negative_blocks": 7,
+          "blocks": 12,
+          "order_strata": {
+            "candidate_first": {
+              "n": 6,
+              "median": -0.06719180000000002
+            },
+            "reference_first": {
+              "n": 6,
+              "median": -0.06687599999999994
+            }
+          },
+          "paired_ratio": {
+            "median": 0.9592971299922912,
+            "bootstrap90": [
+              0.8762373368072223,
+              1.058853500424328
+            ],
+            "negative_blocks": 0,
+            "blocks": 12
+          }
+        },
+        "user_ms": {
+          "median": -0.1069000000000001,
+          "bootstrap90": [
+            -0.18799999999999994,
+            -0.034600000000000186
+          ],
+          "negative_blocks": 10,
+          "blocks": 12,
+          "order_strata": {
+            "candidate_first": {
+              "n": 6,
+              "median": -0.1069000000000001
+            },
+            "reference_first": {
+              "n": 6,
+              "median": -0.118
+            }
+          },
+          "paired_ratio": {
+            "median": 0.92851509839122,
+            "bootstrap90": [
+              0.8218279598670164,
+              0.9744082840236685
+            ],
+            "negative_blocks": 0,
+            "blocks": 12
+          }
+        }
+      },
+      "interaction_PE": {
+        "wall_ms": {
+          "median": 0.1807789999999999,
+          "bootstrap90": [
+            -0.1064099999999999,
+            0.31423420000000024
+          ],
+          "negative_blocks": 5,
+          "blocks": 12
+        },
+        "user_ms": {
+          "median": -0.0404000000000001,
+          "bootstrap90": [
+            -0.18290000000000006,
+            0.1501999999999999
+          ],
+          "negative_blocks": 7,
+          "blocks": 12
+        }
+      },
+      "AA": {
+        "wall_ms": {
+          "median": 0.050283599999999984,
+          "bootstrap90": [
+            -0.14629139999999974,
+            0.14171460000000025
+          ],
+          "negative_blocks": 5,
+          "blocks": 12,
+          "order_strata": {
+            "candidate_first": {
+              "n": 6,
+              "median": -0.002288399999999746
+            },
+            "reference_first": {
+              "n": 6,
+              "median": 0.050283599999999984
+            }
+          },
+          "paired_ratio": {
+            "median": 1.0286056886560386,
+            "bootstrap90": [
+              0.8846297349988561,
+              1.0970167380103226
+            ],
+            "negative_blocks": 0,
+            "blocks": 12
+          }
+        },
+        "user_ms": {
+          "median": 0.09559999999999996,
+          "bootstrap90": [
+            -0.14360000000000017,
+            0.12220000000000009
+          ],
+          "negative_blocks": 5,
+          "blocks": 12,
+          "order_strata": {
+            "candidate_first": {
+              "n": 6,
+              "median": -0.02310000000000001
+            },
+            "reference_first": {
+              "n": 6,
+              "median": 0.09559999999999996
+            }
+          },
+          "paired_ratio": {
+            "median": 1.0684031358451946,
+            "bootstrap90": [
+              0.8951824817518247,
+              1.0998966842082165
+            ],
+            "negative_blocks": 0,
+            "blocks": 12
+          }
+        }
+      }
+    },
+    "empty": {
+      "P_given_E0": {
+        "wall_ms": {
+          "median": -0.012141700000000033,
+          "bootstrap90": [
+            -0.12471399999999999,
+            0.05022869999999996
+          ],
+          "negative_blocks": 7,
+          "blocks": 12,
+          "order_strata": {
+            "candidate_first": {
+              "n": 6,
+              "median": -0.06319230000000003
+            },
+            "reference_first": {
+              "n": 6,
+              "median": 0.0036428000000000293
+            }
+          },
+          "paired_ratio": {
+            "median": 0.986943275742826,
+            "bootstrap90": [
+              0.8251257284792077,
+              1.0674644364376642
+            ],
+            "negative_blocks": 0,
+            "blocks": 12
+          }
+        },
+        "user_ms": {
+          "median": -0.0022000000000000075,
+          "bootstrap90": [
+            -0.0691,
+            0.014000000000000012
+          ],
+          "negative_blocks": 6,
+          "blocks": 12,
+          "order_strata": {
+            "candidate_first": {
+              "n": 6,
+              "median": -0.02009999999999998
+            },
+            "reference_first": {
+              "n": 6,
+              "median": 0.0401
+            }
+          },
+          "paired_ratio": {
+            "median": 0.9912385632985171,
+            "bootstrap90": [
+              0.8700175208059571,
+              1.097024999084953
+            ],
+            "negative_blocks": 0,
+            "blocks": 12
+          }
+        }
+      },
+      "P_given_E1": {
+        "wall_ms": {
+          "median": 0.0332992,
+          "bootstrap90": [
+            -0.2867014000000001,
+            0.17995040000000007
+          ],
+          "negative_blocks": 5,
+          "blocks": 12,
+          "order_strata": {
+            "candidate_first": {
+              "n": 6,
+              "median": -0.04893199999999995
+            },
+            "reference_first": {
+              "n": 6,
+              "median": 0.0332992
+            }
+          },
+          "paired_ratio": {
+            "median": 1.0901704378260444,
+            "bootstrap90": [
+              0.6193692379147777,
+              1.2295647044445517
+            ],
+            "negative_blocks": 0,
+            "blocks": 12
+          }
+        },
+        "user_ms": {
+          "median": -0.017599999999999977,
+          "bootstrap90": [
+            -0.027999999999999997,
+            0.03090000000000001
+          ],
+          "negative_blocks": 7,
+          "blocks": 12,
+          "order_strata": {
+            "candidate_first": {
+              "n": 6,
+              "median": -0.024400000000000005
+            },
+            "reference_first": {
+              "n": 6,
+              "median": -0.0022999999999999687
+            }
+          },
+          "paired_ratio": {
+            "median": 0.9390363279869234,
+            "bootstrap90": [
+              0.907103825136612,
+              1.0823844608171467
+            ],
+            "negative_blocks": 0,
+            "blocks": 12
+          }
+        }
+      },
+      "E_given_P0": {
+        "wall_ms": {
+          "median": -0.058846900000000035,
+          "bootstrap90": [
+            -0.23117699999999997,
+            0.05958960000000002
+          ],
+          "negative_blocks": 8,
+          "blocks": 12,
+          "order_strata": {
+            "candidate_first": {
+              "n": 6,
+              "median": -0.11425270000000004
+            },
+            "reference_first": {
+              "n": 6,
+              "median": -0.026154799999999978
+            }
+          },
+          "paired_ratio": {
+            "median": 0.9341329452689847,
+            "bootstrap90": [
+              0.7593607179065023,
+              1.088354262616469
+            ],
+            "negative_blocks": 0,
+            "blocks": 12
+          }
+        },
+        "user_ms": {
+          "median": -0.0401,
+          "bootstrap90": [
+            -0.0741,
+            0.004599999999999993
+          ],
+          "negative_blocks": 8,
+          "blocks": 12,
+          "order_strata": {
+            "candidate_first": {
+              "n": 6,
+              "median": -0.009899999999999992
+            },
+            "reference_first": {
+              "n": 6,
+              "median": -0.052800000000000014
+            }
+          },
+          "paired_ratio": {
+            "median": 0.8861175201650723,
+            "bootstrap90": [
+              0.7979926456557986,
+              1.0151116951379764
+            ],
+            "negative_blocks": 0,
+            "blocks": 12
+          }
+        }
+      },
+      "E_given_P1": {
+        "wall_ms": {
+          "median": -0.014061299999999999,
+          "bootstrap90": [
+            -0.16560700000000006,
+            0.11636059999999987
+          ],
+          "negative_blocks": 7,
+          "blocks": 12,
+          "order_strata": {
+            "candidate_first": {
+              "n": 6,
+              "median": -0.014061299999999999
+            },
+            "reference_first": {
+              "n": 6,
+              "median": -0.057065100000000035
+            }
+          },
+          "paired_ratio": {
+            "median": 0.9795451476521699,
+            "bootstrap90": [
+              0.7185707259990571,
+              1.2168441933709009
+            ],
+            "negative_blocks": 0,
+            "blocks": 12
+          }
+        },
+        "user_ms": {
+          "median": -0.02260000000000001,
+          "bootstrap90": [
+            -0.046999999999999986,
+            0.03319999999999998
+          ],
+          "negative_blocks": 8,
+          "blocks": 12,
+          "order_strata": {
+            "candidate_first": {
+              "n": 6,
+              "median": -0.027400000000000008
+            },
+            "reference_first": {
+              "n": 6,
+              "median": -0.016600000000000004
+            }
+          },
+          "paired_ratio": {
+            "median": 0.9174291599956743,
+            "bootstrap90": [
+              0.8230255582654106,
+              1.0940807043205565
+            ],
+            "negative_blocks": 0,
+            "blocks": 12
+          }
+        }
+      },
+      "interaction_PE": {
+        "wall_ms": {
+          "median": 0.10979159999999999,
+          "bootstrap90": [
+            -0.21131460000000002,
+            0.21573379999999998
+          ],
+          "negative_blocks": 4,
+          "blocks": 12
+        },
+        "user_ms": {
+          "median": -0.003899999999999987,
+          "bootstrap90": [
+            -0.0474,
+            0.09359999999999996
+          ],
+          "negative_blocks": 7,
+          "blocks": 12
+        }
+      },
+      "AA": {
+        "wall_ms": {
+          "median": -0.19163439999999998,
+          "bootstrap90": [
+            -0.4278374,
+            -0.08758070000000001
+          ],
+          "negative_blocks": 9,
+          "blocks": 12,
+          "order_strata": {
+            "candidate_first": {
+              "n": 6,
+              "median": -0.4257034999999999
+            },
+            "reference_first": {
+              "n": 6,
+              "median": -0.10099370000000002
+            }
+          },
+          "paired_ratio": {
+            "median": 0.7580184010245112,
+            "bootstrap90": [
+              0.5272704008966713,
+              0.8870664511522952
+            ],
+            "negative_blocks": 0,
+            "blocks": 12
+          }
+        },
+        "user_ms": {
+          "median": 0.013899999999999968,
+          "bootstrap90": [
+            -0.033399999999999985,
+            0.026400000000000035
+          ],
+          "negative_blocks": 5,
+          "blocks": 12,
+          "order_strata": {
+            "candidate_first": {
+              "n": 6,
+              "median": 0.00019999999999997797
+            },
+            "reference_first": {
+              "n": 6,
+              "median": 0.018799999999999983
+            }
+          },
+          "paired_ratio": {
+            "median": 1.046016666710393,
+            "bootstrap90": [
+              0.879335260115607,
+              1.0816191108161912
+            ],
+            "negative_blocks": 0,
+            "blocks": 12
+          }
+        }
+      }
+    },
+    "variant-extra": {
+      "P_given_E0": {
+        "wall_ms": {
+          "median": 0.0008463999999999139,
+          "bootstrap90": [
+            -0.1725954000000003,
+            0.12907400000000013
+          ],
+          "negative_blocks": 6,
+          "blocks": 12,
+          "order_strata": {
+            "candidate_first": {
+              "n": 6,
+              "median": 0.0008463999999999139
+            },
+            "reference_first": {
+              "n": 6,
+              "median": -0.047763399999999845
+            }
+          },
+          "paired_ratio": {
+            "median": 1.0007901307511622,
+            "bootstrap90": [
+              0.8621715286702837,
+              1.121775437843052
+            ],
+            "negative_blocks": 0,
+            "blocks": 12
+          }
+        },
+        "user_ms": {
+          "median": -0.04090000000000005,
+          "bootstrap90": [
+            -0.1352,
+            0.03259999999999996
+          ],
+          "negative_blocks": 7,
+          "blocks": 12,
+          "order_strata": {
+            "candidate_first": {
+              "n": 6,
+              "median": -0.10249999999999998
+            },
+            "reference_first": {
+              "n": 6,
+              "median": 0.038899999999999935
+            }
+          },
+          "paired_ratio": {
+            "median": 0.9411325547168019,
+            "bootstrap90": [
+              0.7772652388797364,
+              1.0787060636525398
+            ],
+            "negative_blocks": 0,
+            "blocks": 12
+          }
+        }
+      },
+      "P_given_E1": {
+        "wall_ms": {
+          "median": -0.31863060000000004,
+          "bootstrap90": [
+            -0.4155329000000001,
+            -0.015320200000000117
+          ],
+          "negative_blocks": 9,
+          "blocks": 12,
+          "order_strata": {
+            "candidate_first": {
+              "n": 6,
+              "median": -0.3821758
+            },
+            "reference_first": {
+              "n": 6,
+              "median": -0.029565000000000008
+            }
+          },
+          "paired_ratio": {
+            "median": 0.7450079283732525,
+            "bootstrap90": [
+              0.6744303256557572,
+              0.9876656063949936
+            ],
+            "negative_blocks": 0,
+            "blocks": 12
+          }
+        },
+        "user_ms": {
+          "median": 0.06619999999999998,
+          "bootstrap90": [
+            -0.013399999999999967,
+            0.1652
+          ],
+          "negative_blocks": 4,
+          "blocks": 12,
+          "order_strata": {
+            "candidate_first": {
+              "n": 6,
+              "median": -0.0267
+            },
+            "reference_first": {
+              "n": 6,
+              "median": 0.124
+            }
+          },
+          "paired_ratio": {
+            "median": 1.1133037608163103,
+            "bootstrap90": [
+              0.9747360482654601,
+              1.3098089850795214
+            ],
+            "negative_blocks": 0,
+            "blocks": 12
+          }
+        }
+      },
+      "E_given_P0": {
+        "wall_ms": {
+          "median": 0.1921319000000002,
+          "bootstrap90": [
+            -0.1173519999999999,
+            0.35019579999999983
+          ],
+          "negative_blocks": 5,
+          "blocks": 12,
+          "order_strata": {
+            "candidate_first": {
+              "n": 6,
+              "median": 0.19297300000000006
+            },
+            "reference_first": {
+              "n": 6,
+              "median": -0.10029229999999989
+            }
+          },
+          "paired_ratio": {
+            "median": 1.1631656649599105,
+            "bootstrap90": [
+              0.888808393075103,
+              1.264659665447933
+            ],
+            "negative_blocks": 0,
+            "blocks": 12
+          }
+        },
+        "user_ms": {
+          "median": -0.08250000000000002,
+          "bootstrap90": [
+            -0.14560000000000006,
+            -0.00019999999999997797
+          ],
+          "negative_blocks": 9,
+          "blocks": 12,
+          "order_strata": {
+            "candidate_first": {
+              "n": 6,
+              "median": -0.03470000000000001
+            },
+            "reference_first": {
+              "n": 6,
+              "median": -0.11860000000000004
+            }
+          },
+          "paired_ratio": {
+            "median": 0.861675757963777,
+            "bootstrap90": [
+              0.7727996095739262,
+              0.9995497523638002
+            ],
+            "negative_blocks": 0,
+            "blocks": 12
+          }
+        }
+      },
+      "E_given_P1": {
+        "wall_ms": {
+          "median": -0.15127340000000006,
+          "bootstrap90": [
+            -0.18295779999999995,
+            0.16845320000000008
+          ],
+          "negative_blocks": 8,
+          "blocks": 12,
+          "order_strata": {
+            "candidate_first": {
+              "n": 6,
+              "median": -0.1717376
+            },
+            "reference_first": {
+              "n": 6,
+              "median": -0.12597170000000002
+            }
+          },
+          "paired_ratio": {
+            "median": 0.850241405149072,
+            "bootstrap90": [
+              0.7839159378128293,
+              1.1591736620170006
+            ],
+            "negative_blocks": 0,
+            "blocks": 12
+          }
+        },
+        "user_ms": {
+          "median": 0.050199999999999995,
+          "bootstrap90": [
+            -0.08699999999999997,
+            0.13839999999999997
+          ],
+          "negative_blocks": 5,
+          "blocks": 12,
+          "order_strata": {
+            "candidate_first": {
+              "n": 6,
+              "median": -0.03719999999999998
+            },
+            "reference_first": {
+              "n": 6,
+              "median": 0.09210000000000002
+            }
+          },
+          "paired_ratio": {
+            "median": 1.0888437015756314,
+            "bootstrap90": [
+              0.8559602649006623,
+              1.2284149484536082
+            ],
+            "negative_blocks": 0,
+            "blocks": 12
+          }
+        }
+      },
+      "interaction_PE": {
+        "wall_ms": {
+          "median": -0.2609196000000001,
+          "bootstrap90": [
+            -0.3527720000000003,
+            0.07635509999999995
+          ],
+          "negative_blocks": 7,
+          "blocks": 12
+        },
+        "user_ms": {
+          "median": 0.14429999999999996,
+          "bootstrap90": [
+            -0.01849999999999996,
+            0.21389999999999995
+          ],
+          "negative_blocks": 3,
+          "blocks": 12
+        }
+      },
+      "AA": {
+        "wall_ms": {
+          "median": -0.11891520000000005,
+          "bootstrap90": [
+            -0.3946856000000001,
+            0.03678519999999996
+          ],
+          "negative_blocks": 8,
+          "blocks": 12,
+          "order_strata": {
+            "candidate_first": {
+              "n": 6,
+              "median": -0.11891520000000005
+            },
+            "reference_first": {
+              "n": 6,
+              "median": -0.12069050000000009
+            }
+          },
+          "paired_ratio": {
+            "median": 0.8828461829188902,
+            "bootstrap90": [
+              0.7193912583122729,
+              1.038485794911219
+            ],
+            "negative_blocks": 0,
+            "blocks": 12
+          }
+        },
+        "user_ms": {
+          "median": -0.032299999999999995,
+          "bootstrap90": [
+            -0.09540000000000004,
+            -0.016199999999999992
+          ],
+          "negative_blocks": 10,
+          "blocks": 12,
+          "order_strata": {
+            "candidate_first": {
+              "n": 6,
+              "median": -0.027700000000000002
+            },
+            "reference_first": {
+              "n": 6,
+              "median": -0.03689999999999999
+            }
+          },
+          "paired_ratio": {
+            "median": 0.9461897496390048,
+            "bootstrap90": [
+              0.8549173427850489,
+              0.9755656108597285
+            ],
+            "negative_blocks": 0,
+            "blocks": 12
+          }
+        }
+      }
+    },
+    "interp": {
+      "P_given_E0": {
+        "wall_ms": {
+          "median": -0.18834020000000007,
+          "bootstrap90": [
+            -0.39344769999999996,
+            0.153783
+          ],
+          "negative_blocks": 7,
+          "blocks": 12,
+          "order_strata": {
+            "candidate_first": {
+              "n": 6,
+              "median": -0.011926800000000015
+            },
+            "reference_first": {
+              "n": 6,
+              "median": -0.2684463
+            }
+          },
+          "paired_ratio": {
+            "median": 0.8541271191231643,
+            "bootstrap90": [
+              0.7553432700956608,
+              1.1220157774795545
+            ],
+            "negative_blocks": 0,
+            "blocks": 12
+          }
+        },
+        "user_ms": {
+          "median": 0.08580000000000002,
+          "bootstrap90": [
+            -0.04960000000000003,
+            0.12720000000000004
+          ],
+          "negative_blocks": 5,
+          "blocks": 12,
+          "order_strata": {
+            "candidate_first": {
+              "n": 6,
+              "median": 0.09970000000000001
+            },
+            "reference_first": {
+              "n": 6,
+              "median": 0.026199999999999973
+            }
+          },
+          "paired_ratio": {
+            "median": 1.1496560225122336,
+            "bootstrap90": [
+              0.9178860013103298,
+              1.2599100939926442
+            ],
+            "negative_blocks": 0,
+            "blocks": 12
+          }
+        }
+      },
+      "P_given_E1": {
+        "wall_ms": {
+          "median": 0.15553659999999997,
+          "bootstrap90": [
+            -0.13471979999999995,
+            0.3587002
+          ],
+          "negative_blocks": 4,
+          "blocks": 12,
+          "order_strata": {
+            "candidate_first": {
+              "n": 6,
+              "median": 0.383687
+            },
+            "reference_first": {
+              "n": 6,
+              "median": 0.14003509999999997
+            }
+          },
+          "paired_ratio": {
+            "median": 1.1968653534046885,
+            "bootstrap90": [
+              0.8675156091271968,
+              1.54319034729939
+            ],
+            "negative_blocks": 0,
+            "blocks": 12
+          }
+        },
+        "user_ms": {
+          "median": 0.10150000000000003,
+          "bootstrap90": [
+            0.006000000000000005,
+            0.1638
+          ],
+          "negative_blocks": 3,
+          "blocks": 12,
+          "order_strata": {
+            "candidate_first": {
+              "n": 6,
+              "median": 0.10830000000000001
+            },
+            "reference_first": {
+              "n": 6,
+              "median": 0.08250000000000005
+            }
+          },
+          "paired_ratio": {
+            "median": 1.1944946254258362,
+            "bootstrap90": [
+              1.007051611905243,
+              1.4482758620689655
+            ],
+            "negative_blocks": 0,
+            "blocks": 12
+          }
+        }
+      },
+      "E_given_P0": {
+        "wall_ms": {
+          "median": -0.3639466999999999,
+          "bootstrap90": [
+            -0.6216180000000001,
+            0.026032200000000116
+          ],
+          "negative_blocks": 9,
+          "blocks": 12,
+          "order_strata": {
+            "candidate_first": {
+              "n": 6,
+              "median": -0.40253219999999995
+            },
+            "reference_first": {
+              "n": 6,
+              "median": -0.20509419999999995
+            }
+          },
+          "paired_ratio": {
+            "median": 0.7182699895440245,
+            "bootstrap90": [
+              0.5054792711909163,
+              1.1320189326399586
+            ],
+            "negative_blocks": 0,
+            "blocks": 12
+          }
+        },
+        "user_ms": {
+          "median": -0.13129999999999997,
+          "bootstrap90": [
+            -0.27459999999999996,
+            -0.04340000000000005
+          ],
+          "negative_blocks": 10,
+          "blocks": 12,
+          "order_strata": {
+            "candidate_first": {
+              "n": 6,
+              "median": -0.13129999999999997
+            },
+            "reference_first": {
+              "n": 6,
+              "median": -0.13019999999999998
+            }
+          },
+          "paired_ratio": {
+            "median": 0.76646874894857,
+            "bootstrap90": [
+              0.5905159558604236,
+              0.9133386581469648
+            ],
+            "negative_blocks": 0,
+            "blocks": 12
+          }
+        }
+      },
+      "E_given_P1": {
+        "wall_ms": {
+          "median": -0.2366165,
+          "bootstrap90": [
+            -0.3909566,
+            0.10183560000000003
+          ],
+          "negative_blocks": 7,
+          "blocks": 12,
+          "order_strata": {
+            "candidate_first": {
+              "n": 6,
+              "median": 0.11205749999999998
+            },
+            "reference_first": {
+              "n": 6,
+              "median": -0.4208711999999999
+            }
+          },
+          "paired_ratio": {
+            "median": 0.8297952342270898,
+            "bootstrap90": [
+              0.7112378956546708,
+              1.0982933817434355
+            ],
+            "negative_blocks": 0,
+            "blocks": 12
+          }
+        },
+        "user_ms": {
+          "median": -0.15089999999999998,
+          "bootstrap90": [
+            -0.17020000000000002,
+            -0.03390000000000001
+          ],
+          "negative_blocks": 9,
+          "blocks": 12,
+          "order_strata": {
+            "candidate_first": {
+              "n": 6,
+              "median": -0.018500000000000016
+            },
+            "reference_first": {
+              "n": 6,
+              "median": -0.16029999999999994
+            }
+          },
+          "paired_ratio": {
+            "median": 0.785394497475665,
+            "bootstrap90": [
+              0.7543273610689342,
+              0.9516783410350215
+            ],
+            "negative_blocks": 0,
+            "blocks": 12
+          }
+        }
+      },
+      "interaction_PE": {
+        "wall_ms": {
+          "median": 0.2671576,
+          "bootstrap90": [
+            -0.3073068,
+            0.7234536000000001
+          ],
+          "negative_blocks": 5,
+          "blocks": 12
+        },
+        "user_ms": {
+          "median": -0.007400000000000073,
+          "bootstrap90": [
+            -0.1183999999999999,
+            0.13159999999999994
+          ],
+          "negative_blocks": 6,
+          "blocks": 12
+        }
+      },
+      "AA": {
+        "wall_ms": {
+          "median": -0.07849800000000007,
+          "bootstrap90": [
+            -0.2250285999999999,
+            0.13892799999999994
+          ],
+          "negative_blocks": 7,
+          "blocks": 12,
+          "order_strata": {
+            "candidate_first": {
+              "n": 6,
+              "median": 0.035711099999999885
+            },
+            "reference_first": {
+              "n": 6,
+              "median": -0.14099979999999995
+            }
+          },
+          "paired_ratio": {
+            "median": 0.9304331260013812,
+            "bootstrap90": [
+              0.8494735790138522,
+              1.1518632309247814
+            ],
+            "negative_blocks": 0,
+            "blocks": 12
+          }
+        },
+        "user_ms": {
+          "median": 0.027000000000000024,
+          "bootstrap90": [
+            -0.018199999999999994,
+            0.06260000000000004
+          ],
+          "negative_blocks": 4,
+          "blocks": 12,
+          "order_strata": {
+            "candidate_first": {
+              "n": 6,
+              "median": 0.041700000000000015
+            },
+            "reference_first": {
+              "n": 6,
+              "median": -0.0041999999999999815
+            }
+          },
+          "paired_ratio": {
+            "median": 1.0547526442790738,
+            "bootstrap90": [
+              0.9718788627935723,
+              1.1096561271644667
+            ],
+            "negative_blocks": 0,
+            "blocks": 12
+          }
+        }
+      }
+    },
+    "formatter": {
+      "P_given_E0": {
+        "wall_ms": {
+          "median": -0.1572285,
+          "bootstrap90": [
+            -0.3135733,
+            -0.018274899999999983
+          ],
+          "negative_blocks": 9,
+          "blocks": 12,
+          "order_strata": {
+            "candidate_first": {
+              "n": 6,
+              "median": -0.1572285
+            },
+            "reference_first": {
+              "n": 6,
+              "median": -0.14205540000000005
+            }
+          },
+          "paired_ratio": {
+            "median": 0.8829502564285918,
+            "bootstrap90": [
+              0.7732266836052337,
+              1.0076657405476503
+            ],
+            "negative_blocks": 0,
+            "blocks": 12
+          }
+        },
+        "user_ms": {
+          "median": -0.020799999999999985,
+          "bootstrap90": [
+            -0.07039999999999996,
+            0.004799999999999971
+          ],
+          "negative_blocks": 8,
+          "blocks": 12,
+          "order_strata": {
+            "candidate_first": {
+              "n": 6,
+              "median": -0.003700000000000009
+            },
+            "reference_first": {
+              "n": 6,
+              "median": -0.04989999999999997
+            }
+          },
+          "paired_ratio": {
+            "median": 0.9416131227365964,
+            "bootstrap90": [
+              0.7956290608387476,
+              1.0129799891833422
+            ],
+            "negative_blocks": 0,
+            "blocks": 12
+          }
+        }
+      },
+      "P_given_E1": {
+        "wall_ms": {
+          "median": -0.12983399999999978,
+          "bootstrap90": [
+            -0.440049,
+            0.18798690000000007
+          ],
+          "negative_blocks": 7,
+          "blocks": 12,
+          "order_strata": {
+            "candidate_first": {
+              "n": 6,
+              "median": 0.051437900000000036
+            },
+            "reference_first": {
+              "n": 6,
+              "median": -0.37143509999999996
+            }
+          },
+          "paired_ratio": {
+            "median": 0.9186977734274779,
+            "bootstrap90": [
+              0.6778622081100284,
+              1.1339472348579573
+            ],
+            "negative_blocks": 0,
+            "blocks": 12
+          }
+        },
+        "user_ms": {
+          "median": -0.017199999999999993,
+          "bootstrap90": [
+            -0.05160000000000002,
+            0.034999999999999976
+          ],
+          "negative_blocks": 7,
+          "blocks": 12,
+          "order_strata": {
+            "candidate_first": {
+              "n": 6,
+              "median": -0.0030999999999999917
+            },
+            "reference_first": {
+              "n": 6,
+              "median": -0.05160000000000002
+            }
+          },
+          "paired_ratio": {
+            "median": 0.9401295496607033,
+            "bootstrap90": [
+              0.8317118553960658,
+              1.1148293963254592
+            ],
+            "negative_blocks": 0,
+            "blocks": 12
+          }
+        }
+      },
+      "E_given_P0": {
+        "wall_ms": {
+          "median": 0.0133915,
+          "bootstrap90": [
+            -0.06490219999999991,
+            0.17255830000000005
+          ],
+          "negative_blocks": 6,
+          "blocks": 12,
+          "order_strata": {
+            "candidate_first": {
+              "n": 6,
+              "median": 0.21967800000000004
+            },
+            "reference_first": {
+              "n": 6,
+              "median": -0.02757070000000006
+            }
+          },
+          "paired_ratio": {
+            "median": 1.0072947622664494,
+            "bootstrap90": [
+              0.9273320087961399,
+              1.089265655986983
+            ],
+            "negative_blocks": 0,
+            "blocks": 12
+          }
+        },
+        "user_ms": {
+          "median": -0.009000000000000008,
+          "bootstrap90": [
+            -0.058599999999999985,
+            0.013799999999999979
+          ],
+          "negative_blocks": 6,
+          "blocks": 12,
+          "order_strata": {
+            "candidate_first": {
+              "n": 6,
+              "median": 0.012399999999999994
+            },
+            "reference_first": {
+              "n": 6,
+              "median": -0.04770000000000002
+            }
+          },
+          "paired_ratio": {
+            "median": 0.9726693755650984,
+            "bootstrap90": [
+              0.8269344359125813,
+              1.0321079571893903
+            ],
+            "negative_blocks": 0,
+            "blocks": 12
+          }
+        }
+      },
+      "E_given_P1": {
+        "wall_ms": {
+          "median": -0.004694900000000057,
+          "bootstrap90": [
+            -0.13301500000000005,
+            0.2842449000000001
+          ],
+          "negative_blocks": 6,
+          "blocks": 12,
+          "order_strata": {
+            "candidate_first": {
+              "n": 6,
+              "median": 0.11887470000000006
+            },
+            "reference_first": {
+              "n": 6,
+              "median": -0.07178010000000001
+            }
+          },
+          "paired_ratio": {
+            "median": 0.9927574894229697,
+            "bootstrap90": [
+              0.8753156204583618,
+              1.2277926027871018
+            ],
+            "negative_blocks": 0,
+            "blocks": 12
+          }
+        },
+        "user_ms": {
+          "median": -0.020299999999999985,
+          "bootstrap90": [
+            -0.07139999999999996,
+            0.025999999999999968
+          ],
+          "negative_blocks": 8,
+          "blocks": 12,
+          "order_strata": {
+            "candidate_first": {
+              "n": 6,
+              "median": 0.012199999999999989
+            },
+            "reference_first": {
+              "n": 6,
+              "median": -0.04909999999999998
+            }
+          },
+          "paired_ratio": {
+            "median": 0.9336884180551112,
+            "bootstrap90": [
+              0.8008923591745678,
+              1.0773809523809523
+            ],
+            "negative_blocks": 0,
+            "blocks": 12
+          }
+        }
+      },
+      "interaction_PE": {
+        "wall_ms": {
+          "median": -0.21740429999999988,
+          "bootstrap90": [
+            -0.31716239999999984,
+            0.4637975999999999
+          ],
+          "negative_blocks": 8,
+          "blocks": 12
+        },
+        "user_ms": {
+          "median": -0.006599999999999995,
+          "bootstrap90": [
+            -0.05679999999999999,
+            0.05940000000000001
+          ],
+          "negative_blocks": 6,
+          "blocks": 12
+        }
+      },
+      "AA": {
+        "wall_ms": {
+          "median": 0.08906359999999991,
+          "bootstrap90": [
+            -0.11209359999999968,
+            0.2412578000000002
+          ],
+          "negative_blocks": 5,
+          "blocks": 12,
+          "order_strata": {
+            "candidate_first": {
+              "n": 6,
+              "median": 0.11073060000000012
+            },
+            "reference_first": {
+              "n": 6,
+              "median": 0.08906359999999991
+            }
+          },
+          "paired_ratio": {
+            "median": 1.0767096016937638,
+            "bootstrap90": [
+              0.9186702309665142,
+              1.2006772266189516
+            ],
+            "negative_blocks": 0,
+            "blocks": 12
+          }
+        },
+        "user_ms": {
+          "median": 0.032200000000000006,
+          "bootstrap90": [
+            -0.019600000000000006,
+            0.07919999999999999
+          ],
+          "negative_blocks": 5,
+          "blocks": 12,
+          "order_strata": {
+            "candidate_first": {
+              "n": 6,
+              "median": 0.01730000000000001
+            },
+            "reference_first": {
+              "n": 6,
+              "median": 0.042899999999999994
+            }
+          },
+          "paired_ratio": {
+            "median": 1.0910068133342379,
+            "bootstrap90": [
+              0.9452207937395193,
+              1.228110599078341
+            ],
+            "negative_blocks": 0,
+            "blocks": 12
+          }
+        }
+      }
+    }
+  },
+  "original_results_sha256": "198b0465c28f2c33c774acae55d54f9c5ee3133c25c4f13e07ad4442c9466b0a"
+}
