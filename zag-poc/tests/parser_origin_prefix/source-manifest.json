@@ -1,0 +1,31 @@
+{
+  "head": "b287e04fe118595f577f877fae29f70bb87a8133",
+  "baseline": {
+    "parse.syl": "25d2dab0bdeb18129939468292d6f3b70b93aaf0327355be79f461e1630afdf8",
+    "fmt.syl": "bd70529f53632ec576acf56582634a4ecd86f275f237ae2c70a75a0008e0f4c0",
+    "script_interpolation_parse.syl": "73b6a4952580e8a2c436cf3fbe4ad53ecbb12dd21d846d77da9d288fa05fae99",
+    "ast.syl": "9038416f9aa743192404056ccfddb9077f7030bd6a79e709be80c018657be4a7"
+  },
+  "candidate": {
+    "trace": {
+      "ast.syl": "9038416f9aa743192404056ccfddb9077f7030bd6a79e709be80c018657be4a7",
+      "fmt.syl": "7c10115f11dc5e005af66c9f2eba6fd9488d4c17e4e9322f9f6760252c2e13a8",
+      "parse.syl": "fd1effe5bc372b76408972a9ad5132e58b9e68c1807cf019a698158eb116fb26",
+      "research_parser_frontend.syl": "13f7146ebd259f4d1b4edbc7cc284a00951b4880efdc64c7eb0e05d8be7e5374",
+      "script_interpolation_parse.syl": "73b6a4952580e8a2c436cf3fbe4ad53ecbb12dd21d846d77da9d288fa05fae99"
+    },
+    "timed": {
+      "ast.syl": "9038416f9aa743192404056ccfddb9077f7030bd6a79e709be80c018657be4a7",
+      "fmt.syl": "7c10115f11dc5e005af66c9f2eba6fd9488d4c17e4e9322f9f6760252c2e13a8",
+      "parse.syl": "543802bfba276cbc7eb1549df41ed1e9917f18930897dbe4cfa103c312eddc0c",
+      "research_parser_frontend.syl": "edd105e69279e9bd65f50165c8183826aae82da86d7305b9a472ab62b42a0838",
+      "script_interpolation_parse.syl": "73b6a4952580e8a2c436cf3fbe4ad53ecbb12dd21d846d77da9d288fa05fae99"
+    }
+  },
+  "legacy_helper_sha256": "4ef38ad462d54a71740b86a65e2838407cdec6ee464210489f93190d5579acb0",
+  "known_constructors": [
+    "selfhost/fmt.syl:715:    let p: Parser = Parser{",
+    "selfhost/parse.syl:18:struct Parser {",
+    "selfhost/parse.syl:3101:    let p: Parser = Parser{ .toks = toks, .i = 0, .closures = make[*Node](2), .cctr = 0, .fn_eff = \"\", .consts = make[[]u8](4), .unsafe_next = 0, .pipe_op = 1, .origin = current_path, .base_dir = base_dir, .source = parse_src, .resources = resources,.origins=origins,.origin_projection=normalized.origins,.compact_source=src,.compact_cst=normalized.cst };"
+  ]
+}

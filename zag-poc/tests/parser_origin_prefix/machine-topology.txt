@@ -1,0 +1,9 @@
+Identical 1821-byte node_code [0x400103,0x400820) in all three
+pristine executables: 051f0810f7ae8173ee1ee548f8faa6917afde66f6893008f122cd3b328eef847.
+Astra boot independent sectionless ELF source/disassembly:
+separate-image base one legacy complete-ID call at 0x45eb5a -> 0x45c051,
+after node_code call at 0x45eb3a.
+Separate-image prefix legacy helper 0x45c05f has zero static callers;
+resolve_src calls module prefix 0x45c338 at 0x4a8819; parser mark calls
+suffix 0x45c4db at 0x45edad after node_code call at 0x45ed0d.
+This does not assert any other code or call address remains the same.

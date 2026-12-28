@@ -1,0 +1,10 @@
+@import("PINNED_FMT_IMPORT")
+fn main()i32{
+    let raw:[]u8="fn sum(a:i32,b:i32)i32{return a+b;}\nfn answer()i32{return sum(39,3);}\n";
+    let f:ArrayList[u8]=fmt_program(raw);
+    let pretty:[]u8=f.data[0..f.len];
+    let g:ArrayList[u8]=fmt_program(pretty);
+    if(f.len<40||!@strEq(pretty,g.data[0..g.len])){return 1;}
+    _zag_print(pretty);
+    return 42;
+}
