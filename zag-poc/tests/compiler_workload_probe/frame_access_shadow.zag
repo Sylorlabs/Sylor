@@ -1,0 +1,95 @@
+// Research diagnostic: inspect raw x86 instruction selection, not a verifier
+// for indirect provenance, call alignment, regalloc, or permission to shrink.
+@import("isa.zag")
+
+struct FrameAccessShadow {
+    local: i64, incoming: i64, escaped: i64, unsupported: i64,
+    emit_oob: i64, legacy_oob: i64, deepest: i64,
+}
+
+fn fas_frame_reg(r: i32) bool { return r == R_RBP() || r == R_RSP(); }
+
+fn fas_plain_pair(k:i32) bool {
+    return k == K_MOV_RR() || k == K_ADD_RR() || k == K_SUB_RR() || k == K_IMUL_RR()
+        || k == K_CMP_RR() || k == K_AND_RR() || k == K_OR_RR() || k == K_XOR_RR()
+        || k == K_MOVSXD() || k == K_ZEXT32() || k == K_POPCNT() || k == K_TZCNT()
+        || k == K_BSR();
+}
+
+fn fas_plain_single(k:i32) bool {
+    return k == K_MOV_IMM() || k == K_ADD_RI() || k == K_SUB_RI() || k == K_CMP_RI()
+        || k == K_AND_RI() || k == K_NEG() || k == K_BSWAP() || k == K_SHL_CL()
+        || k == K_SHR_CL() || k == K_SAR_CL() || k == K_SHR_RI() || k == K_SAR_RI()
+        || k == K_SETCC() || k == K_PUSH() || k == K_POP() || k == K_LEA_LBL();
+}
+
+fn fas_read(x:Instr) i32 {
+    let k:i32 = x.kind;
+    if(k==K_LOAD8()){return 1;}
+    if(k==K_LOAD16()){return 2;}
+    if(k==K_LOAD32()){return 4;}
+    if(k==K_LOAD() || k==K_X87_LOAD()){return 8;}
+    if(k==K_MOVDQU_LOAD()){return 16;}
+    return 0;
+}
+fn fas_write(x:Instr) i32 {
+    let k:i32 = x.kind;
+    if(k==K_STORE8()){return 1;}
+    if(k==K_STORE16()){return 2;}
+    if(k==K_STORE32()){return 4;}
+    if(k==K_STORE() || k==K_X87_STORE() || k==K_XCHG_MEM()
+       || k==K_XADD_MEM() || k==K_CMPXCHG_MEM()){return 8;}
+    if(k==K_MOVDQU_STORE()){return 16;}
+    return 0;
+}
+
+fn fas_one(x:Instr, emit:i64, legacy:i64, f:*FrameAccessShadow) void {
+    let k:i32=x.kind;
+    let read:i32=fas_read(x);
+    let write:i32=fas_write(x);
+    if(read>0 || write>0) {
+        let width:i64=(read+write) as i64;
+        let base:i32=x.src;
+        let other:i32=x.dst;
+        if(write>0) { base=x.dst; other=x.src; }
+        if(k!=K_MOVDQU_LOAD() && k!=K_MOVDQU_STORE()
+           && k!=K_X87_LOAD() && k!=K_X87_STORE() && fas_frame_reg(other)){
+            f.*.escaped=f.*.escaped+1;
+        }
+        if(base==R_RSP()){ f.*.unsupported=f.*.unsupported+1; return; }
+        if(base!=R_RBP()){return;}
+        let d:i64=x.disp as i64;
+        if(d>=16 && read>0 && width<=8 && d%8==0){ f.*.incoming=f.*.incoming+1; return; }
+        f.*.local=f.*.local+1;
+        if(0-d>f.*.deepest){f.*.deepest=0-d;}
+        if(d<0-emit || d+width>0){f.*.emit_oob=f.*.emit_oob+1;}
+        if(d<0-legacy || d+width>0){f.*.legacy_oob=f.*.legacy_oob+1;}
+        return;
+    }
+    if(k==K_LEA()){
+        if(fas_frame_reg(x.src) || fas_frame_reg(x.dst)){f.*.escaped=f.*.escaped+1;}
+        return;
+    }
+    if(k==K_LABEL() || (k>=K_JMP() && k<=K_JGE()) || k==K_CALL()){return;}
+    if(fas_plain_pair(k)){
+        if(fas_frame_reg(x.dst) || fas_frame_reg(x.src)){f.*.escaped=f.*.escaped+1;}
+        return;
+    }
+    if(k==K_IDIV() || k==K_UDIV()){
+        if(fas_frame_reg(x.src)){f.*.escaped=f.*.escaped+1;}
+        return;
+    }
+    if(fas_plain_single(k)){
+        if(fas_frame_reg(x.dst)){f.*.escaped=f.*.escaped+1;}
+        return;
+    }
+    f.*.unsupported=f.*.unsupported+1;
+}
+
+fn fas_audit(xs:*ArrayList[Instr], first:i32, end:i32, emit:i64, legacy:i64) FrameAccessShadow {
+    let f:FrameAccessShadow=FrameAccessShadow{
+        .local=0,.incoming=0,.escaped=0,.unsupported=0,.emit_oob=0,.legacy_oob=0,.deepest=0};
+    let i:i32=first;
+    while(i<end){fas_one(xs.*.data[i],emit,legacy,&f);i=i+1;}
+    return f;
+}

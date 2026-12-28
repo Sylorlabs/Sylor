@@ -13,21 +13,28 @@ from phase_trace import INPUTS, ROOT
 from scan_symbols_trial import HERE, REGRESSIONS, fixture
 
 ROW = struct.Struct("<7q")
+ACCESS_ROW = struct.Struct("<15q")
+ACCESS_FIELDS = ("local_accesses","incoming_accesses","address_escapes","unsupported",
+                 "emit_oob","legacy_oob","deepest","excluded_mode")
 
 
-def decode(raw):
+def decode(raw, access=False):
     cursor = 0
     seen = set()
+    schema, tag = (ACCESS_ROW,76492032) if access else (ROW,76492031)
     while cursor < len(raw):
-        magic, line, label, scan, emit, ns, nlen = ROW.unpack_from(raw, cursor)
-        cursor += ROW.size
-        if (magic != 76492031 or label in seen or scan < 0 or emit < 0
+        magic,line,label,scan,emit,ns,nlen,*more = schema.unpack_from(raw, cursor)
+        cursor += schema.size
+        if (magic != tag or label in seen or scan < 0 or emit < 0
                 or scan % 16 or emit % 16 or ns <= 0 or not 0 < nlen <= len(raw)-cursor):
             raise ValueError((magic, line, label, scan, emit, ns, nlen))
         name = raw[cursor:cursor+nlen].decode("utf8")
         cursor += nlen
         seen.add(label)
-        yield name, line, label, scan, emit, ns
+        if access and (any(x<0 for x in more) or more[7] not in (0,1)
+                       or max(more[4],more[5])>more[0]):
+            raise ValueError(more)
+        yield name,line,label,scan,emit,ns,*more
     if not seen:
         raise ValueError("no non-leaf function records")
 
@@ -37,6 +44,7 @@ def main():
     p.add_argument("base", type=Path)
     p.add_argument("shadow", type=Path)
     p.add_argument("--cpu", type=int, required=True)
+    p.add_argument("--access",action="store_true",help="decode extended frame access audit records")
     p.add_argument("--repeats", type=int, default=3)
     p.add_argument("--csv", type=Path, required=True)
     args = p.parse_args()
@@ -62,7 +70,8 @@ def main():
         cases.update({name: (src, None) for name, src in INPUTS.items()})
         w = csv.writer(f, lineterminator="\n")
         w.writerow(("workload","repeat","name","line","label","scan_bytes",
-                    "emit_bytes","scan_ns","base_wall_ns","shadow_wall_ns","elf_sha256"))
+                    "emit_bytes","scan_ns",*(ACCESS_FIELDS if args.access else ()),
+                    "base_wall_ns","shadow_wall_ns","elf_sha256"))
         for name, (src, expected) in cases.items():
             reference = None
             for rep in range(args.repeats if name in INPUTS else 1):
@@ -82,14 +91,19 @@ def main():
                 bwall, a, _ = samples[base]
                 swall, b, records = samples[shadow]
                 assert a == b, name
-                rows = list(decode(records))
-                sig = [row[:-1] for row in rows]
+                rows = list(decode(records,args.access))
+                sig = [row[:5]+row[6:] for row in rows]
                 if reference is not None:
                     assert sig == reference, name
                 reference = sig
                 digest = sha256(a).hexdigest()
                 w.writerows((name,rep,*row,bwall,swall,digest) for row in rows)
                 f.flush()
+                if args.access:
+                    print("access",name,rep,"eligible shape",
+                          sum(not any((r[8],r[9],r[10],r[13])) for r in rows),
+                          "emit OOB",sum(r[10] for r in rows),
+                          "legacy OOB",sum(r[11] for r in rows),flush=True)
                 print(name, rep, len(rows), sum(r[3]<r[4] for r in rows),
                       sum(r[3]==r[4] for r in rows), sum(r[3]>r[4] for r in rows),
                       max(r[3]-r[4] for r in rows),

@@ -1,0 +1,25 @@
+@import("../../selfhost/native/frame_access_shadow.zag")
+
+fn main() i32 {
+    let xs:ArrayList[Instr]=make[Instr](16);
+    push[Instr](&xs,i_load(R_RAX(),R_RBP(),0-16));      // exactly on the low bound
+    push[Instr](&xs,i_load(R_RAX(),R_RBP(),16));        // legal incoming argument
+    push[Instr](&xs,i_store(R_RBP(),0-24,R_RAX()));      // fails 16B, passes 32B
+    push[Instr](&xs,i_movdqu_store(R_RBP(),0-8,0));     // crosses the upper bound
+    push[Instr](&xs,i_lea(R_RDI(),R_RBP(),0-16));       // address passed to a call
+    push[Instr](&xs,i_call(10));
+    push[Instr](&xs,i_load(R_RAX(),R_RSP(),0));         // unknown dynamic stack reference
+    push[Instr](&xs,i_mov_rr(R_RAX(),R_RBP()));          // raw frame-address copy
+    push[Instr](&xs,i_idiv(R_RBP()));                   // non-dst GPR operand
+    push[Instr](&xs,ins6(9999,0,R_RBP(),0,0-8,0-1));   // unknown opcode
+    let f:FrameAccessShadow=fas_audit(&xs,0,xs.len,16,32);
+    if(f.local!=3 || f.incoming!=1 || f.escaped!=3 || f.unsupported!=2){return 1;}
+    if(f.emit_oob!=2 || f.legacy_oob!=1 || f.deepest!=24){return 2;}
+    let ok:FrameAccessShadow=fas_audit(&xs,0,2,16,16);
+    if(ok.emit_oob!=0 || ok.legacy_oob!=0 || ok.local!=1 || ok.incoming!=1 ||
+       ok.escaped!=0 || ok.unsupported!=0){return 3;}
+    let bad:FrameAccessShadow=fas_audit(&xs,0,1,8,16);
+    if(bad.emit_oob!=1 || bad.legacy_oob!=0){return 4;}
+    free[Instr](&xs);
+    return 0;
+}

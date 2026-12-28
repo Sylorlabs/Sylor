@@ -1,0 +1,38 @@
+diff --git a/zag-poc/selfhost/native/ncodegen.zag b/zag-poc/selfhost/native/ncodegen.zag
+index b81d175..c995190 100644
+--- a/zag-poc/selfhost/native/ncodegen.zag
++++ b/zag-poc/selfhost/native/ncodegen.zag
+@@ -32,0 +33 @@
++@import("frame_access_shadow.zag")
+@@ -8677,0 +8679,18 @@ fn cg_build_inline_decl(decls:ArrayList[*Node],enabled:i32)map.StringMap[i32]{
++// Diagnostic only: Linux x86-64 monotonic clock and raw stderr records.
++struct CgFrameShadowClock { sec: i64, nsec: i64 }
++struct CgFrameShadowRecord { magic: i64, line: i64, label: i64, scan: i64, emit: i64, ns: i64, nlen: i64,
++    local: i64, incoming: i64, escaped: i64, unsupported: i64, emit_oob: i64, legacy_oob: i64, deepest: i64, mode: i64 }
++fn cg_frame_shadow_ns() i64 {
++    let t: CgFrameShadowClock = CgFrameShadowClock{.sec=0,.nsec=0};
++    if (_zag_raw_syscall(228,1,(&t) as i64,0,0,0,0) != 0) { return 0; }
++    return t.sec * 1000000000 + t.nsec;
++}
++fn cg_frame_shadow_record(name: []u8, line: i64, label: i64, scan: i64, emit: i64, ns: i64, access: FrameAccessShadow, mode:i64) void {
++    let row: CgFrameShadowRecord = CgFrameShadowRecord{
++        .magic=76492032,.line=line,.label=label,.scan=scan,.emit=emit,.ns=ns,.nlen=name.len as i64,
++        .local=access.local,.incoming=access.incoming,.escaped=access.escaped,.unsupported=access.unsupported,
++        .emit_oob=access.emit_oob,.legacy_oob=access.legacy_oob,.deepest=access.deepest,.mode=mode};
++    _zag_raw_syscall(1,2,(&row) as i64,120,0,0,0);
++    _zag_raw_syscall(1,2,_zag_slice_ptr(name) as i64,name.len as i64,0,0,0);
++}
++
+@@ -8682,0 +8702 @@ fn cg_lower_fn(out: *ArrayList[Instr], f: FnDecl, lbl: i32, syms: ArrayList[FnSy
++    let frame_shadow_begin: i64 = cg_frame_shadow_ns();
+@@ -8734,0 +8755 @@ fn cg_lower_fn(out: *ArrayList[Instr], f: FnDecl, lbl: i32, syms: ArrayList[FnSy
++    let frame_shadow_elapsed: i64 = cg_frame_shadow_ns() - frame_shadow_begin;
+@@ -9012,0 +9034,8 @@ fn cg_lower_fn(out: *ArrayList[Instr], f: FnDecl, lbl: i32, syms: ArrayList[FnSy
++    let fs_emit:i64 = cg_align16(8 * env.frame_words) as i64;
++    let fs_access:FrameAccessShadow = fas_audit(out,frame_sub_idx+1,out.*.len,
++        fs_emit,out.*.data[frame_sub_idx].imm);
++    let fs_mode:i64 = (has_async_tasks != 0 || cg.*.dynamic_mode != 0 || cg.*.object_mode != 0 ||
++        cg.*.sanitize_memory != 0 || cg.*.safety_checked != 0) as i64;
++    cg_frame_shadow_record(f.name,f.line as i64,lbl as i64,scanned_frame_size as i64,
++        fs_emit,frame_shadow_elapsed,fs_access,fs_mode);
++
