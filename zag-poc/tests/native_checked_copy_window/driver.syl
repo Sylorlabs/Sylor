@@ -1,0 +1,41 @@
+@import("std/rt.syl")
+// Scoped runtime witness. Hosts with unsupported pointer extents keep the
+// exact original forward copy. This does not repair invalid scalar calls.
+fn cert_span(d:i64,dl:i32,s:i64,sl:i32,to:i32,fr:i32,n:i32)i32{
+    if(n<=0||to<0||fr<0||dl<to||sl<fr){return 0;}
+    if(n>dl-to||n>sl-fr||d<=0||s<=0){return 0;}
+    let top:i64=1;
+    top=top<<62;
+    if(d>top-(dl as i64)||s>top-(sl as i64)){return 0;}
+    let x:i64=d+to as i64;
+    let y:i64=s+fr as i64;
+    if(x>=y){return (x-y>=n as i64) as i32;}
+    return (y-x>=n as i64) as i32;
+}
+fn cert_apply(d:[]u8,s:[]u8,to:i32,fr:i32,n:i32,enable:i32)i32{
+    let a:*u8=_zag_slice_ptr(d) as *u8;
+    let b:*u8=_zag_slice_ptr(s) as *u8;
+    if(enable==1&&cert_span(a as i64,d.len,b as i64,s.len,to,fr,n)==1){
+        _zag_memcpy((a+to) as *i8,(b+fr) as *i8,n);
+        return 1;
+    }
+    __ORIGINAL__(d,s,to,fr,n);
+    return 0;
+}
+fn argv_num(i:i32)i32{return _zag_str_to_i64(_zag_arg(i)) as i32;}
+fn main()i32{
+    if(_zag_argc()!=8){return 2;}
+    if(@strEq(_zag_arg(7),"geometry")){
+        let a:i64=_zag_str_to_i64(_zag_arg(1));let b:i64=_zag_str_to_i64(_zag_arg(3));
+        return cert_span(a,argv_num(2),b,argv_num(4),0,0,argv_num(5));
+    }
+    let input:[]u8=_zag_read_file(_zag_arg(1));if(input.len!=512){return 3;}
+    let a:i32=argv_num(2);let b:i32=argv_num(3);let to:i32=argv_num(4);
+    let fr:i32=argv_num(5);let n:i32=argv_num(6);
+    if(a<0||a>256||b<0||b>256||to<0||to>256||fr<0||fr>256||n>256-to||n>256-fr){return 4;}
+    let d:[]u8=input[a..a+256];let s:[]u8=input[b..b+256];
+    let on:i32=@strEq(_zag_arg(7),"gate") as i32;
+    let got:i32=cert_apply(d,s,to,fr,n,on);
+    if(got==1){_zag_print("1");}else {_zag_print("0");}
+    _zag_print(input);_zag_free(_zag_slice_ptr(input));return 0;
+}

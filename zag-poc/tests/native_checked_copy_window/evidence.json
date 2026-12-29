@@ -1,0 +1,33 @@
+{
+  "source_sha256": "1fc2f90e1fd9969012336f85c5f97608d35556e6241083df430bd978aff4f103",
+  "elf_sha256": "86b597cc79f12e6fe82b2e17fb07b705d14cf9ce5fb731da0abaf0792fc2e9d6",
+  "accepted": [
+    "ordinary",
+    "renamed",
+    "comments"
+  ],
+  "refused": {
+    "reversed-store": 6,
+    "source-shift": 6,
+    "reverse-latch": 6,
+    "stride-two": 6,
+    "inclusive-bound": 6,
+    "nonzero-init": 6,
+    "mutated-bound": 6,
+    "extra-observation": 6,
+    "added-cast": 6,
+    "extra-branch": 6,
+    "different-width": 6,
+    "pointer-type": 6,
+    "extra-global": 1,
+    "returned-induction": 6,
+    "duplicate-param": 6,
+    "unused-import": 4,
+    "imported-helper": 4
+  },
+  "paired_cases": 1160,
+  "bulk_selected": 646,
+  "hazardous_forward_overlap_fallbacks": 203,
+  "snapshot_counterexamples": 203,
+  "geometry": 14
+}

@@ -1,0 +1,7 @@
+fn move_bytes(target:[]u8,source:[]u8,to:i32,from:i32,count:i32)void {
+    let k:i32=0;
+    while(k<count){
+        target[to+k]=source[from+k];
+        k=k+1;
+    }
+}
