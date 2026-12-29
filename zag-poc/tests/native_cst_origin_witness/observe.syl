@@ -1,0 +1,30 @@
+@import("zir.syl")
+fn pr_origin_num(v:i64)void{
+    let s:[]u8=_zag_i64_to_str(v);_zag_print(s);_zag_str_free(s);
+}
+fn pr_origin_field(v:i64)void{_zag_print("|");pr_origin_num(v);}
+fn main()i32{
+    let src:[]u8=_zag_read_file(_zag_arg(1));if(src.len<0){return 3;}
+    let unit:CompilationUnit=parse_compilation_unit_dir(src,_zag_arg(2));
+    let total:i32=unit.origins.len;if(total<0||total>1048576){return 4;}
+    let cap:i32=1;while(cap<2*total+1){cap=cap*2;}
+    let keys:ArrayList[i64]=make[i64](cap);
+    let ids:ArrayList[i32]=make[i32](cap);
+    let i:i32=0;while(i<cap){push[i64](&keys,0);push[i32](&ids,0);i=i+1;}
+    _zag_print("N|");pr_origin_num(total as i64);_zag_println("");
+    i=0;let next:i32=0;
+    while(i<total){
+        let row:NodeOrigin=unit.origins.data[i];let key:i64=row.node as i64;
+        let slot:i32=(((key / 16) ^ (key / 524288)) & ((cap-1) as i64)) as i32;
+        while(ids.data[slot]!=0&&keys.data[slot]!=key){slot=(slot+1)&(cap-1);}
+        if(ids.data[slot]==0){next=next+1;keys.data[slot]=key;ids.data[slot]=next;}
+        let tag:i32=0-1;if(row.node!=0 as *Node){tag=node_code(row.node);}
+        _zag_print("O");pr_origin_field(i as i64);pr_origin_field(ids.data[slot] as i64);
+        pr_origin_field(tag as i64);pr_origin_field(row.line as i64);pr_origin_field(row.col as i64);
+        pr_origin_field(row.byte_start as i64);pr_origin_field(row.byte_end as i64);
+        pr_origin_field(row.stable_id);pr_origin_field(row.exact as i64);
+        pr_origin_field(row.module.len as i64);_zag_print(":");_zag_print(row.module);_zag_println("");
+        i=i+1;
+    }
+    free[i64](&keys);free[i32](&ids);return 0;
+}
