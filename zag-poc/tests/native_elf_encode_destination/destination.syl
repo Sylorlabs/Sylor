@@ -1,0 +1,79 @@
+@import("x86.syl")
+@import("elf.syl")
+struct DexImage{image:ArrayList[u8], labels:ArrayList[i32], errors:i32, text_bytes:i32, rels:i32}
+fn dex_empty()DexImage{return DexImage{.image=make[u8](1),.labels=make[i32](1),.errors=1,.text_bytes=0,.rels=0};}
+fn dex_rel(k:i32)i32{
+    if(k==K_LEA_LBL()){return 7;}
+    if(k==K_CALL()||k==K_JMP()){return 5;}
+    if(is_jcc(k)==1){return 6;}
+    return 0;
+}
+fn dex_compatible(prog:ArrayList[Instr])i32{
+    if(prog.len<1||prog.len>262144){return 0;}
+    let i:i32=0;while(i<prog.len){
+        let op:Instr=prog.data[i];
+        if(op.kind==K_CALL_EXT()||op.lbl>65535||
+           ((op.kind==K_LABEL()||dex_rel(op.kind)!=0)&&op.lbl<0)){return 0;}
+        i=i+1;
+    }
+    return 1;
+}
+fn dex_encode(prog:ArrayList[Instr],data:ArrayList[u8],entry_off:i32,file_pc:i32)DexImage{
+    if(dex_compatible(prog)!=1){return dex_empty();}
+    let driver_mode:i32=0;
+@PASS1@
+    let tlen:i64=scratch.len as i64;
+    let dlen:i64=data.len as i64;
+    let code_filesz:i64=HDRS3()+tlen;
+    let entry:i64=VBASE()+code_filesz-tlen+(entry_off as i64);
+    let pad:i64=(PAGE()-(code_filesz%PAGE()))%PAGE();
+    let data_file_off:i64=code_filesz+pad;
+    if(errs!=0||entry_off<0||(entry_off as i64)>=tlen||dlen<0||dlen>4194304||
+       tlen<1||tlen>4194304||data_file_off>DVBASE()-VBASE()||
+       dlen+PAGE()-1>BSS_VADDR()-DVBASE()){
+        free[u8](&scratch);free[i32](&labels);return dex_empty();
+    }
+    let seen:ArrayList[u8]=make[u8](labels.len+1);
+    i=0;while(i<labels.len){push[u8](&seen,0);i=i+1;}
+    i=0;while(i<n){
+        let op:Instr=prog.data[i];
+        if(op.kind==K_LABEL()){
+            if(seen.data[op.lbl]!=0){errs=errs+1;}
+            seen.data[op.lbl]=1;
+        }
+        i=i+1;
+    }
+    i=0;while(i<n){
+        let op:Instr=prog.data[i];
+        if(dex_rel(op.kind)>0){
+            if(seen.data[op.lbl]==0||labels.data[op.lbl]>=scratch.len){errs=errs+1;}
+        }
+        i=i+1;
+    }
+    free[u8](&seen);
+    if(errs!=0){free[u8](&scratch);free[i32](&labels);return dex_empty();}
+    let size:i32=(data_file_off+dlen) as i32;
+    let buf:ArrayList[u8]=make[u8](size);
+@HEADERS@
+    let base:i32=buf.len;
+    let owner:i64=buf.data as i64;
+    let rels:i32=0;
+    if((base as i64)!=HDRS3()){errs=errs+1;}
+    i=0;while(i<n&&errs==0){
+        let op:Instr=prog.data[i];
+        let off:i32=buf.len-base;
+        if(dex_rel(op.kind)>0){rels=rels+1;}
+        let pc:i32=off;if(file_pc!=0){pc=buf.len;}
+        errs=errs+encode_one_mode(&buf,op,labels,pc,0);
+        if((op.kind!=K_LABEL()&&buf.len-base<=off)||(op.kind==K_LABEL()&&buf.len-base!=off)){errs=errs+1;}
+        i=i+1;
+    }
+    if(buf.len-base!=scratch.len){errs=errs+1;}
+    free[u8](&scratch);
+    if(errs!=0){free[i32](&labels);free[u8](&buf);return dex_empty();}
+@TAIL@
+    if(buf.len!=size||buf.cap!=size||(buf.data as i64)!=owner){
+        free[i32](&labels);free[u8](&buf);return dex_empty();
+    }
+    return DexImage{.image=buf,.labels=labels,.errors=0,.text_bytes=tlen as i32,.rels=rels};
+}

@@ -1,0 +1,15 @@
+fn verify(p:ArrayList[Instr],output:[]u8,data:ArrayList[u8],mode:i32)i32{
+    let optimized:ArrayList[Instr]=peephole(optimize(regalloc(p)));
+    let base:X86Encoded=encode_with_labels(optimized);
+    let out:DexImage=dex_encode(optimized,data,0,0);
+    if(base.errors!=0||out.errors!=0||out.text_bytes!=base.text.len||
+       out.labels.len!=base.labels.len||base.relocs.len!=0){return 0;}
+    let want:ArrayList[u8]=build_elf_exec_data(base.text,0,data);
+    if(want.len!=out.image.len){return 0;}
+    let i:i32=0;while(i<want.len){if(want.data[i]!=out.image.data[i]){return 0;}i=i+1;}
+    i=0;while(i<base.labels.len){if(base.labels.data[i]!=out.labels.data[i]){return 0;}i=i+1;}
+    _zag_print(_zag_i64_to_str(mode as i64));_zag_print(" ");
+    _zag_print(_zag_i64_to_str(out.rels as i64));_zag_print(" ");
+    _zag_println(_zag_i64_to_str(out.text_bytes as i64));
+    return (_zag_write_exec(output,out.image.data[0..out.image.len])==0) as i32;
+}

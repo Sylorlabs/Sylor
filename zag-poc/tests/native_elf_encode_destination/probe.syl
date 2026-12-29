@@ -1,0 +1,64 @@
+@import("destination_gen.syl")
+@import("destination_control.syl")
+fn cert_file(p:ArrayList[Instr],d:ArrayList[u8],entry:i32) i32 {
+    let stock:X86Encoded=encode_with_labels(p);
+    let image:DexImage=dex_encode(p,d,entry,0);
+    let mutant:DexImage=dex_encode(p,d,entry,1);
+    if(stock.errors!=0||stock.relocs.len!=0||image.errors!=0||mutant.errors!=0||
+       image.labels.len!=stock.labels.len||image.text_bytes!=stock.text.len||image.image.len!=mutant.image.len||
+       image.rels!=10){return 3;}
+    let i:i32=0;
+    while(i<stock.labels.len){if(image.labels.data[i]!=stock.labels.data[i]){return 4;}i=i+1;}
+    let want:ArrayList[u8]=build_elf_exec_data(stock.text,entry,d);
+    let corrected:ArrayList[u8]=dex_corrected_copy(stock.text,entry,d);
+    if(want.len!=image.image.len||corrected.len!=want.len||corrected.cap!=want.len){return 5;}
+    let differs:i32=0;i=0;
+    while(i<want.len){
+        if(want.data[i]!=image.image.data[i]||corrected.data[i]!=want.data[i]){return 6;}
+        if(want.data[i]!=mutant.image.data[i]){differs=1;}
+        i=i+1;
+    }
+    if(differs!=1){return 7;}
+    if(_zag_write_exec(_zag_arg(2),image.image.data[0..image.image.len])!=0){return 8;}
+    if(_zag_write_file(_zag_arg(3),mutant.image.data[0..mutant.image.len])!=0){return 9;}
+    return 0;
+}
+fn rejected(p:ArrayList[Instr],d:ArrayList[u8])i32{
+    let o:DexImage=dex_encode(p,d,0,0);
+    return (o.errors!=0&&o.image.len==0) as i32;
+}
+fn main()i32{
+    if(_zag_argc()!=4){return 2;}
+    let len_wanted:i32=_zag_str_to_i64(_zag_arg(1)) as i32;
+    let p:ArrayList[Instr]=make[Instr](8192);
+    push[Instr](&p,i_ret());
+    push[Instr](&p,i_label(0));
+    push[Instr](&p,i_mov_imm(R_RAX(),7));
+    push[Instr](&p,i_label(1));push[Instr](&p,i_sub_imm(R_RAX(),1));
+    push[Instr](&p,i_cmp_imm(R_RAX(),0));push[Instr](&p,i_jg(1));
+    push[Instr](&p,i_call(2));push[Instr](&p,i_jmp(3));
+    push[Instr](&p,i_label(2));
+    push[Instr](&p,i_lea_lbl(R_R10(),2));push[Instr](&p,i_lea_lbl(R_R11(),3));
+    push[Instr](&p,i_cmp(R_R10(),R_R11()));push[Instr](&p,i_je(4));push[Instr](&p,i_jge(4));
+    push[Instr](&p,i_jle(5));push[Instr](&p,i_label(4));
+    push[Instr](&p,i_mov_imm(R_RAX(),1));push[Instr](&p,i_ret());
+    push[Instr](&p,i_label(5));
+    push[Instr](&p,i_mov_imm(R_R10(),DATA_VBASE()));push[Instr](&p,i_load8(R_RAX(),R_R10(),0));push[Instr](&p,i_ret());
+    push[Instr](&p,i_label(3));push[Instr](&p,i_mov_rr(R_RDI(),R_RAX()));push[Instr](&p,i_mov_imm(R_RAX(),60));push[Instr](&p,i_syscall());
+    push[Instr](&p,i_jne(0));push[Instr](&p,i_jl(2));
+    let e:X86Encoded=encode_with_labels(p);
+    let j:i32=e.text.len;
+    if(j>len_wanted||len_wanted>100000){return 10;}
+    while(j<len_wanted){push[Instr](&p,i_ret());j=j+1;}
+    let data:ArrayList[u8]=make[u8](5);
+    push[u8](&data,42);push[u8](&data,0);push[u8](&data,255);push[u8](&data,129);push[u8](&data,96);
+    let bad:ArrayList[Instr]=make[Instr](4);
+    push[Instr](&bad,i_jmp(5));if(rejected(bad,data)!=1){return 11;}
+    bad.len=0;push[Instr](&bad,i_label(1));push[Instr](&bad,i_label(1));push[Instr](&bad,i_ret());if(rejected(bad,data)!=1){return 12;}
+    bad.len=0;push[Instr](&bad,i_call_ext(1));if(rejected(bad,data)!=1){return 13;}
+    bad.len=0;push[Instr](&bad,i_jmp(0-1));if(rejected(bad,data)!=1){return 14;}
+    bad.len=0;push[Instr](&bad,i_label(1048576));if(rejected(bad,data)!=1){return 15;}
+    bad.len=0;push[Instr](&bad,i_ret());push[Instr](&bad,ins6(999999,0,0,0,0,0-1));if(rejected(bad,data)!=1){return 16;}
+    bad.len=0;push[Instr](&bad,i_jmp(1));push[Instr](&bad,i_label(1));if(rejected(bad,data)!=1){return 17;}
+    return cert_file(p,data,1);
+}
