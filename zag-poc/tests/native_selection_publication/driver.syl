@@ -1,0 +1,13 @@
+fn main()i32 {
+    if(znc_host_is_macos()==1||_zag_argc()!=4){return 2;}
+    let action:[]u8=_zag_arg(1);let src:[]u8=_zag_arg(2);let out:[]u8=_zag_arg(3);
+    let image:[]u8=_zag_read_file(src);
+    if(image.len<=0||out.len==0){return 3;}
+    if(@strEq(action,"stage")){
+        if(znc_write_new_staging_mode(out,image,448)==1){return 0;}
+        return 1;
+    }
+    if(!@strEq(action,"publish")){return 2;}
+    if(znc_publish_new_file_mode(out,image,448)==1){return 0;}
+    return 1;
+}
