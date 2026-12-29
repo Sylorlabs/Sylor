@@ -99,3 +99,37 @@ The 253-byte input generates 254 matches covering 65,501 bytes. The
 capacity gate admits 246 matches (63,437 bytes) in 984 disjoint copies;
 eight matches (2,064 bytes) still use stock growth. These are counts
 of copy calls and bytes, not time or a claim about hardware instructions.
+
+## Matched optimized C/C++ control: decoded-event replay only
+
+Run `python trace_replay.py SCRATCH CPU` from the populated match-clock
+scratch, then `python trace_events.py SCRATCH`. The timing driver
+compares identical three-qword operation records, including packed-byte
+literal writes and original logical capacity-fit decisions. The
+capacity schedule is recomputed and verified while preparing the trace.
+An independent real-decoder logging run then reconstructs the measured
+wire hashes from actual literal symbols and match events, rather than
+trusting the initial reconstruction from stock output gaps.
+
+The timed paths replay into the same preallocated byte-buffer plan.
+They **do not measure** parsing, checksum, allocation, capacity checks,
+real relocation, or production ArrayList calls. A growth-marked event
+keeps the byte loop but no physical growth takes place. The executables
+are harnesses for prevalidated traces, not general-purpose decoders.
+Every sample checks returned size per repetition and byte-exact output
+for the final repetition (513 recorded, 54 warmup, all exact).
+Both C controls use GCC 14.2 -O3 -march=native -flto. Both call libc
+memcpy; Sylor calls its native runtime. This matches the algorithm and
+observable work, not the runtime library, and thus is not a pure
+compiler-codegen or full-decoder comparison.
+
+The long-match trace's staged/legacy ratio was 0.071 in Sylor (19/19)
+and 0.433 in C++ (18/19). Despite the removed work, optimized C++ was
+still 2.12x faster on the same staged long-match trace
+[1.49,3.57]; it was 7.32x faster on the literal-heavy staged trace
+[5.24,10.06]. This projected replay is much narrower than the separate
+1.59x whole-Sylor-decoder speedup. The wide control intervals and the
+non-wins on tiny/literal-heavy prevent a default change. The numbers
+cannot attribute the gap solely to memcpy: for example, the complete
+Sylor replay body still has 49 frame-relative qword loads and 17
+frame-relative qword stores (static counts, not retired instructions).

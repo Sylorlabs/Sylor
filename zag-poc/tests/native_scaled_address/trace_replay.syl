@@ -1,0 +1,52 @@
+// Decode already happened. Each operation is [distance, literal-or-length,
+// steady-capacity-fit], stored as three signed qwords. Fit=0 keeps the
+// decoded trace's stock match loop, but backing memory is preallocated.
+fn replay(ops:*i64,count:i32,dst:*u8,bulk:i32)i32{
+    let pos:i32=0;let k:i32=0;
+    while(k<count){
+        let distance:i32=ops[k*3] as i32;
+        let n:i32=ops[k*3+1] as i32;
+        if(distance==0){dst[pos]=n as u8;pos=pos+1;}
+        else if(bulk==0||ops[k*3+2]==0){
+            let j:i32=0;
+            while(j<n){dst[pos]=dst[pos-distance];pos=pos+1;j=j+1;}
+        }else{
+            let copied:i32=distance;if(copied>n){copied=n;}
+            _zag_memcpy((&dst[pos]) as *i8,(&dst[pos-distance]) as *i8,copied);
+            while(copied<n){
+                let take:i32=n-copied;if(take>copied){take=copied;}
+                _zag_memcpy((&dst[pos+copied]) as *i8,(&dst[pos]) as *i8,take);
+                copied=copied+take;
+            }
+            pos=pos+n;
+        }
+        k=k+1;
+    }
+    return pos;
+}
+fn ns(t:*i64)i64{
+    if(_zag_raw_syscall(228,1,t as i64,0,0,0,0)!=0){return 0-1;}
+    return t[0]*1000000000+t[1];
+}
+fn main()i32{
+    if(_zag_argc()!=7){return 2;}
+    let raw:[]u8=_zag_read_file(_zag_arg(1));
+    let n:i32=_zag_str_to_i64(_zag_arg(2)) as i32;
+    let reps:i32=_zag_str_to_i64(_zag_arg(3)) as i32;
+    let bulk:i32=@strEq(_zag_arg(4),"staged") as i32;
+    let count:i32=_zag_str_to_i64(_zag_arg(6)) as i32;
+    if(n<=0||n>1048576||count<1||raw.len!=count*24||reps<1||reps>2048){return 3;}
+    let ops:*i64=(&raw[0]) as *i64;
+    let dst:*u8=_zag_malloc(n) as *u8;
+    let t:*i64=_zag_malloc(16) as *i64;
+    let i:i32=0;while(i<n){dst[i]=0 as u8;i=i+1;}
+    i=0;let total:i64=0;
+    while(i<reps){
+        let a:i64=ns(t);let size:i32=replay(ops,count,dst,bulk);let b:i64=ns(t);
+        if(a<0||b<a||size!=n){return 4;}
+        total=total+b-a;i=i+1;
+    }
+    _zag_println(_zag_i64_to_str(total));
+    let rc:i32=_zag_write_file(_zag_arg(5),dst[0..n]);
+    _zag_free(dst as *i8);_zag_free(t as *i8);return rc;
+}

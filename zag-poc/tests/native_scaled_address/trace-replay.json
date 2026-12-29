@@ -1,0 +1,244 @@
+{
+  "cpu": "2",
+  "gcc": "14.2.0",
+  "binaries": {
+    "sylor": "411be46ebd75c5ddef977891e5d28484f87377303fae6dbc58e7ce8348e353d9",
+    "c17": "b19ee99da5465155846611fd7ab6692f414f1fa0957889b9c89090f2758071cd",
+    "cpp20": "1c4098c4c948ea210b392699e91fc21967548edbd8ff0a1790c5eb3b600cfdf2"
+  },
+  "verified": 513,
+  "warmup": 54,
+  "cases": {
+    "long": {
+      "operations": 289,
+      "matches": 254,
+      "fits": 246,
+      "decoded": 65536,
+      "trace_sha256": "892b866362de1dbf97bb033f0dd1b2e2490f5ca5b10c714d4d84fefea37eb0e3",
+      "cases": {
+        "sylor": {
+          "legacy_ns": 462502.234375,
+          "staged_ns": 30570.15625,
+          "staged_legacy": {
+            "ratio": 0.07097,
+            "interval": [
+              0.05691,
+              0.09033
+            ],
+            "wins": 19
+          },
+          "aa": {
+            "ratio": 0.907,
+            "interval": [
+              0.73198,
+              1.21213
+            ],
+            "wins": 10
+          }
+        },
+        "c17": {
+          "legacy_ns": 33556.8203125,
+          "staged_ns": 11585.5625,
+          "staged_legacy": {
+            "ratio": 0.38697,
+            "interval": [
+              0.27689,
+              0.83661
+            ],
+            "wins": 17
+          },
+          "aa": {
+            "ratio": 1.0766,
+            "interval": [
+              0.65448,
+              1.74606
+            ],
+            "wins": 8
+          }
+        },
+        "cpp20": {
+          "legacy_ns": 33193.296875,
+          "staged_ns": 13078.03125,
+          "staged_legacy": {
+            "ratio": 0.43276,
+            "interval": [
+              0.30621,
+              0.651
+            ],
+            "wins": 18
+          },
+          "aa": {
+            "ratio": 1.02875,
+            "interval": [
+              0.72624,
+              1.67003
+            ],
+            "wins": 7
+          }
+        }
+      },
+      "sylor_cpp20_staged": {
+        "ratio": 2.11564,
+        "interval": [
+          1.48614,
+          3.5658
+        ],
+        "wins": 2
+      }
+    },
+    "literals": {
+      "operations": 22290,
+      "matches": 4704,
+      "fits": 4703,
+      "decoded": 32768,
+      "trace_sha256": "52d75323776576c07fb3bc86e1d4eff73e4e783a3360be30bcd32be2f507c096",
+      "cases": {
+        "sylor": {
+          "legacy_ns": 328118.625,
+          "staged_ns": 359223.0,
+          "staged_legacy": {
+            "ratio": 1.03766,
+            "interval": [
+              0.84483,
+              1.56706
+            ],
+            "wins": 8
+          },
+          "aa": {
+            "ratio": 1.01449,
+            "interval": [
+              0.87892,
+              1.40392
+            ],
+            "wins": 9
+          }
+        },
+        "c17": {
+          "legacy_ns": 52245.90625,
+          "staged_ns": 38337.15625,
+          "staged_legacy": {
+            "ratio": 0.82553,
+            "interval": [
+              0.53071,
+              1.30748
+            ],
+            "wins": 11
+          },
+          "aa": {
+            "ratio": 0.76493,
+            "interval": [
+              0.35936,
+              1.56816
+            ],
+            "wins": 13
+          }
+        },
+        "cpp20": {
+          "legacy_ns": 51766.28125,
+          "staged_ns": 44279.96875,
+          "staged_legacy": {
+            "ratio": 0.74555,
+            "interval": [
+              0.58687,
+              1.93382
+            ],
+            "wins": 10
+          },
+          "aa": {
+            "ratio": 0.99201,
+            "interval": [
+              0.74788,
+              1.50422
+            ],
+            "wins": 10
+          }
+        }
+      },
+      "sylor_cpp20_staged": {
+        "ratio": 7.32039,
+        "interval": [
+          5.24432,
+          10.06176
+        ],
+        "wins": 0
+      }
+    },
+    "tiny": {
+      "operations": 7,
+      "matches": 1,
+      "fits": 1,
+      "decoded": 19,
+      "trace_sha256": "bed28c3777c56bacfab8dbb8b1e45e93e4c8ac9522989fdd98881a6909ecfa8c",
+      "cases": {
+        "sylor": {
+          "legacy_ns": 193.94140625,
+          "staged_ns": 179.14453125,
+          "staged_legacy": {
+            "ratio": 0.89987,
+            "interval": [
+              0.7626,
+              1.14944
+            ],
+            "wins": 12
+          },
+          "aa": {
+            "ratio": 0.99836,
+            "interval": [
+              0.86361,
+              1.01215
+            ],
+            "wins": 11
+          }
+        },
+        "c17": {
+          "legacy_ns": 108.32421875,
+          "staged_ns": 111.765625,
+          "staged_legacy": {
+            "ratio": 1.05071,
+            "interval": [
+              0.81254,
+              1.11557
+            ],
+            "wins": 6
+          },
+          "aa": {
+            "ratio": 0.98061,
+            "interval": [
+              0.75914,
+              1.03101
+            ],
+            "wins": 14
+          }
+        },
+        "cpp20": {
+          "legacy_ns": 106.955078125,
+          "staged_ns": 113.205078125,
+          "staged_legacy": {
+            "ratio": 1.05063,
+            "interval": [
+              1.02574,
+              1.64105
+            ],
+            "wins": 3
+          },
+          "aa": {
+            "ratio": 1.00372,
+            "interval": [
+              0.95825,
+              1.04679
+            ],
+            "wins": 9
+          }
+        }
+      },
+      "sylor_cpp20_staged": {
+        "ratio": 1.55322,
+        "interval": [
+          1.42117,
+          2.60757
+        ],
+        "wins": 4
+      }
+    }
+  }
+}
