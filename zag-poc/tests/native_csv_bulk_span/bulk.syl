@@ -1,0 +1,51 @@
+// Scratch-only x86 native experiment. Closed input owner and stock push
+// geometry are premises; no public mutable array or arbitrary slice ABI.
+fn q_piece_interval(src:i64,slen:i32,dst:i64,storage:i32,used:i32,a:i32,b:i32)i32 {
+    if(slen<0 || a<0 || b<a || b>slen || storage<1 || used<0 || used>storage){return 0;}
+    if(a==b){return 1;}
+    if(src<=0 || dst<=0){return 0;}
+    let one:i64=1;
+    let hi:i64=one << 62;
+    let sn:i64=slen as i64;let dn:i64=storage as i64;
+    if(src>hi-sn || dst>hi-dn){return 0;}
+    if(src>=dst){if(src-dst<dn){return 0;}}
+    else {if(dst-src<sn){return 0;}}
+    return 1;
+}
+fn q_piece_refuse(s:*FusionSink)void {s.*.parse_ok=0;s.*.limited=1;}
+fn q_piece_bulk(s:*FusionSink,input:[]u8,a:i32,b:i32)void {
+    if(s.*.limited==1){return;}
+    let used:i32=s.*.out.len;
+    let have:i32=s.*.out.cap;
+    let base:*u8=_zag_slice_ptr(input) as *u8;
+    if(q_piece_interval(base as i64,input.len,s.*.out.data as i64,have,used,a,b)==0 ||
+       s.*.cap<used){q_piece_refuse(s);return;}
+    let n:i32=b-a;
+    if(n>s.*.cap-used){s.*.limited=1;return;}
+    if(n==0){return;}
+    let need:i32=used+n;
+    // The fixture owns a 64-byte starting list with geometric capacities.
+    // Avoid stock push's signed doubling overflow. The large-but-representable
+    // region is left to the exact existing scalar implementation on purpose.
+    if(need>1073741824){q_piece_refuse(s);return;}
+    if(need>1048576 || have>1048576){
+        if(s.*.track!=0){s.*.fallbacks=s.*.fallbacks+1;}
+        q_piece(s,input,a,b);return;
+    }
+    if(need>have){
+        let next:i32=have;
+        while(next<need){
+            next=next*2;
+            if(next<4){next=4;}
+        }
+        // Reallocation of this separate live owner cannot invalidate input
+        // or overlap any bytes of its still-live input allocation.
+        let fresh:*i8=_zag_realloc(s.*.out.data as *i8,next);
+        if(fresh==null as *i8){q_piece_refuse(s);return;}
+        s.*.out.data=fresh as *u8;s.*.out.cap=next;
+        if(s.*.track!=0){s.*.grows=s.*.grows+1;}
+    }
+    _zag_memcpy((s.*.out.data+used) as *i8,(base+a) as *i8,n);
+    s.*.out.len=need;
+    if(s.*.track!=0){s.*.copies=s.*.copies+1;s.*.copied=s.*.copied+n;}
+}

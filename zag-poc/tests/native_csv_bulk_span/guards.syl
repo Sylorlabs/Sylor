@@ -1,0 +1,59 @@
+// Linux x86-64 4096-byte guard pages. Test borrowed mapping-backed descriptors
+// of exact capacity, never passed to realloc or list.free.
+fn q_guard_one(n:i32) i32 {
+    if(n<1 || n>=4096){return 0;}
+    let map:i64=_zag_raw_syscall(9,0,16384,3,34,0-1,0);
+    if(map<=0){return 0;}
+    let bad0:i64=_zag_raw_syscall(10,map+4096,4096,0,0,0,0);
+    let bad1:i64=_zag_raw_syscall(10,map+12288,4096,0,0,0,0);
+    let good:i32=1;
+    if(bad0!=0 || bad1!=0){good=0;}
+    if(good!=0){
+        let sa:i64=map+4096-(n as i64);
+        let da:i64=map+12288-(n as i64);
+        let src:*u8=sa as *u8;let dst:*u8=da as *u8;
+        let before_src:*u8=(sa-1) as *u8;
+        let before_dst:*u8=(da-1) as *u8;
+        before_src[0]=202;before_dst[0]=203;
+        let k:i32=0;
+        while(k<n){src[k]=((31*k+7*n)%251) as u8;dst[k]=255;k=k+1;}
+        let storage:ArrayList[u8]=ArrayList[u8]{.data=dst,.len=0,.cap=n};
+        let s:FusionSink=FusionSink{.out=storage,.limited=0,.format=0,.cap=n,
+                                   .rows=0,.cells=0,.in_row=0,.parse_ok=1,
+                                   .bulk=1,.track=1,.copies=0,.copied=0,.grows=0,.fallbacks=0};
+        q_piece_bulk(&s,src[0..n],0,n);
+        if(s.out.len!=n || s.limited!=0 || s.parse_ok!=1 || s.copies!=1 ||
+           s.copied!=n || s.grows!=0 || s.fallbacks!=0 || before_src[0]!=202 ||
+           before_dst[0]!=203){good=0;}
+        k=0;
+        while(k<n){
+            let want:u8=((31*k+7*n)%251) as u8;
+            if(dst[k]!=want || src[k]!=want){good=0;}
+            k=k+1;
+        }
+    }
+    if(_zag_raw_syscall(11,map,16384,0,0,0,0)!=0){good=0;}
+    return good;
+}
+fn q_guard_cases()i32 {
+    let one:i64=1;let hi:i64=one<<62;
+    if(q_piece_interval(100,10,110,10,0,0,10)!=1){return 10;}
+    if(q_piece_interval(110,10,100,10,10,4,6)!=1){return 11;}
+    if(q_piece_interval(100,10,109,10,0,0,10)!=0){return 12;}
+    if(q_piece_interval(109,10,100,10,0,0,10)!=0){return 13;}
+    if(q_piece_interval(100,10,100,10,0,0,1)!=0){return 14;}
+    if(q_piece_interval(100,10,200,10,11,0,1)!=0){return 15;}
+    if(q_piece_interval(100,10,200,10,0,1,11)!=0){return 16;}
+    if(q_piece_interval(100,10,200,10,0,4,3)!=0){return 17;}
+    if(q_piece_interval(100,10,200,10,0,0-1,3)!=0){return 18;}
+    if(q_piece_interval(0,10,200,10,0,0,1)!=0){return 19;}
+    if(q_piece_interval(hi-5,10,200,10,0,0,1)!=0){return 20;}
+    if(q_piece_interval(100,10,hi-5,10,0,0,1)!=0){return 21;}
+    if(q_piece_interval(0,0,200,10,0,0,0)!=1){return 22;}
+    if(q_guard_one(1)!=1 || q_guard_one(7)!=1 || q_guard_one(8)!=1 ||
+       q_guard_one(9)!=1 || q_guard_one(15)!=1 || q_guard_one(16)!=1 ||
+       q_guard_one(17)!=1 || q_guard_one(31)!=1 || q_guard_one(32)!=1 ||
+       q_guard_one(33)!=1 || q_guard_one(63)!=1 || q_guard_one(64)!=1 ||
+       q_guard_one(65)!=1 || q_guard_one(127)!=1 || q_guard_one(4095)!=1){return 23;}
+    _zag_print("guards-pass");return 0;
+}

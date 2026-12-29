@@ -1,0 +1,164 @@
+{
+  "cpu": 2,
+  "rounds": 11,
+  "exact_wire_checks": 5796,
+  "images": {
+    "sylor": "ce68c15f0109af9cc5fa126f2fb2cef0a7ff25f15f5597d15d1fb4af3341a1a4",
+    "c17": "15519101e469e85616f62c1671ec05f914a07fa834502690dc5828851bcb245b",
+    "cpp20": "c46bb4858cc6204e520586861e55cd4a8d9dc7233bd2dd9389e922888f64ec4c"
+  },
+  "work": [
+    {
+      "case": "empty",
+      "input_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "input_bytes": 0,
+      "cap": [
+        1048576,
+        30000,
+        150000,
+        1000,
+        65536,
+        0
+      ],
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "output_bytes": 0,
+      "parse_ok": 1,
+      "encode_ok": 1,
+      "repeats": 1500,
+      "warmup": 32
+    },
+    {
+      "case": "tiny",
+      "input_sha256": "f46f496783421a7b9da107aff6b7f515d03cdd3e5891e212a6fbb96a63330674",
+      "input_bytes": 10,
+      "cap": [
+        1048576,
+        30000,
+        150000,
+        1000,
+        65536,
+        0
+      ],
+      "output_sha256": "85167e866fae53ff4256e8368251a6d6d930d62432a5034d68928d1d77fe9d98",
+      "output_bytes": 9,
+      "parse_ok": 1,
+      "encode_ok": 1,
+      "repeats": 1500,
+      "warmup": 32
+    },
+    {
+      "case": "wide-unquoted",
+      "input_sha256": "7a40912dbeeb334dd803531a48f7f8abf5a504c41bf7b00eee29c9f024777bda",
+      "input_bytes": 12479,
+      "cap": [
+        1048576,
+        30000,
+        150000,
+        1000,
+        65536,
+        0
+      ],
+      "output_sha256": "7a40912dbeeb334dd803531a48f7f8abf5a504c41bf7b00eee29c9f024777bda",
+      "output_bytes": 12479,
+      "parse_ok": 1,
+      "encode_ok": 1,
+      "repeats": 23,
+      "warmup": 5
+    },
+    {
+      "case": "wide-gratuitous",
+      "input_sha256": "8b4d52cd486ab5a8fc886acd0b6ef57a607be47a4600f2295ea8ca95663aeae3",
+      "input_bytes": 12863,
+      "cap": [
+        1048576,
+        30000,
+        150000,
+        1000,
+        65536,
+        0
+      ],
+      "output_sha256": "7a40912dbeeb334dd803531a48f7f8abf5a504c41bf7b00eee29c9f024777bda",
+      "output_bytes": 12479,
+      "parse_ok": 1,
+      "encode_ok": 1,
+      "repeats": 16,
+      "warmup": 4
+    },
+    {
+      "case": "wide-escape",
+      "input_sha256": "ce807cd9f2bacdf7be6f81b2d819401c68e9a015b62079c695571cb7a760b217",
+      "input_bytes": 12694,
+      "cap": [
+        1048576,
+        30000,
+        150000,
+        1000,
+        65536,
+        1
+      ],
+      "output_sha256": "ce807cd9f2bacdf7be6f81b2d819401c68e9a015b62079c695571cb7a760b217",
+      "output_bytes": 12694,
+      "parse_ok": 1,
+      "encode_ok": 1,
+      "repeats": 43,
+      "warmup": 10
+    },
+    {
+      "case": "late-malformed",
+      "input_sha256": "9005a969280d7126d6affd4cc4a03a8dc8241f65016640a2768cc15de8e6cfa6",
+      "input_bytes": 1543,
+      "cap": [
+        1048576,
+        30000,
+        150000,
+        1000,
+        1,
+        1
+      ],
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "output_bytes": 0,
+      "parse_ok": 0,
+      "encode_ok": 0,
+      "repeats": 572,
+      "warmup": 32
+    },
+    {
+      "case": "mixed-half-meg",
+      "input_sha256": "f5bae0e22b63e2e143933552bd515a8e12c7743c6b1d58a126711361d0d952e1",
+      "input_bytes": 558888,
+      "cap": [
+        1048576,
+        30000,
+        150000,
+        1000,
+        1048576,
+        1
+      ],
+      "output_sha256": "6f81251f7b3a977b029454a863734022b2cc5c7e398bb38e6017af59ef3d77e4",
+      "output_bytes": 538888,
+      "parse_ok": 1,
+      "encode_ok": 1,
+      "repeats": 1,
+      "warmup": 1
+    },
+    {
+      "case": "late-valid-cap",
+      "input_sha256": "4e6d47b1e7345706e5b9b03e746091c22b96b931172e36ebd474692dcd0c358c",
+      "input_bytes": 1544,
+      "cap": [
+        1048576,
+        30000,
+        150000,
+        1000,
+        1,
+        1
+      ],
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "output_bytes": 0,
+      "parse_ok": 1,
+      "encode_ok": 0,
+      "repeats": 562,
+      "warmup": 32
+    }
+  ]
+}
