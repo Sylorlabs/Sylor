@@ -1,0 +1,57 @@
+@import("../zir_contract.syl")
+
+fn shape_origin(id:i64)ZOrigin{
+    return ZOrigin{.module="<root>",.line=1,.byte_start=0,.byte_end=1,.stable_id=id,.complete=1,.exact=1};
+}
+fn shape_param(n:[]u8,o:ZOrigin)ZVal{
+    return ZVal{.name=n,.ty="i32",.ownership="borrowed",.alias_region="param",.lifetime="function",.layout="declared",.origin=o};
+}
+fn shape_op(n:[]u8,o:ZOrigin)ZOp{
+    return ZOp{.name=n,.results=make[ZVal](1),.operands=make[ZVal](2),.attrs=make[ZAttr](1),
+        .regions=make[ZRegion](2),.effects=0,.reads="none",.writes="none",.origin=o};
+}
+fn shape_region(b:ZBlock)ZRegion{
+    let r:ZRegion=ZRegion{.blocks=make[ZBlock](1)};push[ZBlock](&r.blocks,b);return r;
+}
+fn shape_return(p:ZVal,id:i64)ZBlock{
+    let r:ZOp=shape_op("func.return",shape_origin(id));
+    push[ZVal](&r.operands,p);
+    let b:ZBlock=ZBlock{.ops=make[ZOp](1)};push[ZOp](&b.ops,r);return b;
+}
+fn shape_fork(a:ZVal,b:ZVal,y:ZBlock,n:ZBlock,name:[]u8,pred:[]u8,id:i64)ZBlock{
+    let o:ZOrigin=shape_origin(id);
+    let cmp:ZOp=shape_op("arith.cmpi",o);let cond:ZOp=shape_op("scf.if",shape_origin(id+100));
+    let v:ZVal=ZVal{.name=name,.ty="bool",.ownership="ssa",.alias_region="none",.lifetime="function",
+        .layout="target-default",.origin=o};
+    push[ZVal](&cmp.operands,a);push[ZVal](&cmp.operands,b);push[ZVal](&cmp.results,v);
+    push[ZAttr](&cmp.attrs,ZAttr{.key="predicate",.val=pred});
+    push[ZVal](&cond.operands,v);
+    push[ZRegion](&cond.regions,shape_region(y));push[ZRegion](&cond.regions,shape_region(n));
+    let out:ZBlock=ZBlock{.ops=make[ZOp](2)};
+    push[ZOp](&out.ops,cmp);push[ZOp](&out.ops,cond);
+    return out;
+}
+fn shape_function(k:i32,mutation:i32)ZFunc{
+    let o:ZOrigin=shape_origin(1);
+    let a:ZVal=shape_param("%a",o);let b:ZVal=shape_param("%b",o);
+    let c:ZVal=shape_param("%c",o);let d:ZVal=shape_param("%d",o);
+    let ps:ArrayList[ZVal]=make[ZVal](4);
+    push[ZVal](&ps,a);push[ZVal](&ps,b);push[ZVal](&ps,c);
+    let entry:ZBlock=ZBlock{.ops=make[ZOp](2)};
+    if(k==1){
+        push[ZVal](&ps,d);
+        let p:[]u8="slt";if(mutation==1){p="sle";}
+        let t:ZVal=c;if(mutation==2){t=b;}
+        let name:[]u8="%cc";if(mutation==3){name="%a";}
+        entry=shape_fork(a,b,shape_return(t,11),shape_return(d,12),name,p,10);
+    }else{
+        let p:[]u8="%ccn";if(mutation==4){p="%ccy";}
+        let y:ZBlock=shape_fork(a,b,shape_return(b,21),shape_return(a,22),"%ccy","slt",20);
+        let n:ZBlock=shape_fork(b,c,shape_return(c,31),shape_return(b,32),p,"slt",30);
+        entry=shape_fork(a,c,y,n,"%cc","slt",10);
+    }
+    let complete:i32=1;if(mutation==5){complete=0;}
+    let fx:i32=0;if(mutation==6){fx=2;}
+    return ZFunc{.name="anonymous_leaf",.params=ps,.ret="i32",.body=entry,.effects=fx,.origin=o,
+        .coverage_complete=complete,.coverage_errors=0};
+}

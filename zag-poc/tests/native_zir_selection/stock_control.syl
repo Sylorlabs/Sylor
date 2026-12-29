@@ -1,0 +1,36 @@
+fn renamed_rank(k0:i32,k1:i32,left_value:i32,right_value:i32)i32 {
+    if(k0<k1){return left_value;}else{return right_value;}
+}
+fn total_clamp(x:i32,lo:i32,hi:i32)i32 {
+    if(x<hi){if(x<lo){return lo;}else{return x;}}
+    else{if(lo<hi){return hi;}else{return lo;}}
+}
+fn guards_trap(x:i32,y:i32,a:i32,b:i32)i32 {
+    if(x<y){return a/b;}else{return b;}
+}
+fn reversed_ties(x:i32,y:i32,a:i32,b:i32)i32 {
+    if(x<=y){return a;}else{return b;}
+}
+// utils.syl — simple utility functions for testing qualified @import
+
+fn clamp(v: i32, lo: i32, hi: i32) i32 {
+    if (v < lo) { return lo; }
+    if (v > hi) { return hi; }
+    return v;
+}
+
+fn abs_i32(v: i32) i32 {
+    if (v < 0) { return 0 - v; }
+    return v;
+}
+
+fn max_i32(a: i32, b: i32) i32 {
+    if (a > b) { return a; }
+    return b;
+}
+
+fn min_i32(a: i32, b: i32) i32 {
+    if (a < b) { return a; }
+    return b;
+}
+fn main()i32 { if (clamp(3,2,1)!=1) {return 2;} if (total_clamp(3,2,1)!=2) {return 3;} if (renamed_rank(1,1,-7,99)!=99){return 4;} if (guards_trap(1,0,42,0)!=0){return 5;} return 42; }

@@ -1,0 +1,85 @@
+@import("isa.syl")
+@import("../zir_contract.syl")
+
+struct ZirSelFork { name:[]u8, yes:ZBlock, no:ZBlock }
+fn zsel_same_origin(a:ZOrigin,b:ZOrigin)i32{
+    return (@strEq(a.module,b.module)&&a.line==b.line&&a.byte_start==b.byte_start&&
+        a.byte_end==b.byte_end&&a.stable_id==b.stable_id&&a.complete==b.complete&&a.exact==b.exact) as i32;
+}
+fn zsel_same_value(a:ZVal,b:ZVal)i32{
+    return (@strEq(a.name,b.name)&&@strEq(a.ty,b.ty)&&@strEq(a.ownership,b.ownership)&&
+        @strEq(a.alias_region,b.alias_region)&&@strEq(a.lifetime,b.lifetime)&&
+        @strEq(a.layout,b.layout)&&zsel_same_origin(a.origin,b.origin)==1) as i32;
+}
+fn zsel_op_clean(o:ZOp,owner:[]u8)i32{
+    return (o.effects==0&&@strEq(o.reads,"none")&&@strEq(o.writes,"none")&&
+        o.origin.complete==1&&o.origin.exact==1&&@strEq(o.origin.module,owner)) as i32;
+}
+fn zsel_return(b:ZBlock,p:ZVal,owner:[]u8)i32{
+    if(b.ops.len!=1){return 0;}
+    let o:ZOp=b.ops.data[0];
+    if(zsel_op_clean(o,owner)==0||!@strEq(o.name,"func.return")||o.operands.len!=1||
+       o.results.len!=0||o.attrs.len!=0||o.regions.len!=0){return 0;}
+    return zsel_same_value(o.operands.data[0],p);
+}
+fn zsel_fork(b:ZBlock,f:ZFunc,l:i32,r:i32,parent:[]u8)ZirSelFork{
+    let rejected:ZirSelFork=ZirSelFork{.name="",.yes=b,.no=b};
+    if(b.ops.len!=2||l<0||r<0||l>=f.params.len||r>=f.params.len){return rejected;}
+    let c:ZOp=b.ops.data[0];let i:ZOp=b.ops.data[1];
+    if(zsel_op_clean(c,f.origin.module)==0||zsel_op_clean(i,f.origin.module)==0||
+       !@strEq(c.name,"arith.cmpi")||c.results.len!=1||c.operands.len!=2||c.regions.len!=0||c.attrs.len!=1||
+       !@strEq(c.attrs.data[0].key,"predicate")||!@strEq(c.attrs.data[0].val,"slt")||
+       !@strEq(i.name,"scf.if")||i.results.len!=0||i.operands.len!=1||i.regions.len!=2||i.attrs.len!=0){return rejected;}
+    if(zsel_same_value(c.operands.data[0],f.params.data[l])==0||
+       zsel_same_value(c.operands.data[1],f.params.data[r])==0){return rejected;}
+    let v:ZVal=c.results.data[0];
+    if(v.name.len==0||@strEq(v.name,"%undef")||@strEq(v.name,parent)||!@strEq(v.ty,"bool")||
+       !@strEq(v.ownership,"ssa")||!@strEq(v.alias_region,"none")||!@strEq(v.lifetime,"function")||
+       !@strEq(v.layout,"target-default")||
+       zsel_same_origin(v.origin,c.origin)==0||zsel_same_value(i.operands.data[0],v)==0){return rejected;}
+    let pi:i32=0;while(pi<f.params.len){
+        if(@strEq(f.params.data[pi].name,v.name)){return rejected;}
+        pi=pi+1;
+    }
+    if(i.regions.data[0].blocks.len!=1||i.regions.data[1].blocks.len!=1){return rejected;}
+    return ZirSelFork{.name=v.name,.yes=i.regions.data[0].blocks.data[0],.no=i.regions.data[1].blocks.data[0]};
+}
+fn zsel_classify(f:ZFunc)i32{
+    if(f.name.len==0||@strEq(f.name,"main")||f.effects!=0||!@strEq(f.ret,"i32")||
+       f.coverage_complete!=1||f.coverage_errors!=0||f.origin.complete!=1||f.origin.exact!=1||
+       (f.params.len!=3&&f.params.len!=4)){return 0;}
+    let i:i32=0;while(i<f.params.len){let p:ZVal=f.params.data[i];
+        if(p.name.len==0||@strEq(p.name,"%undef")||!@strEq(p.ty,"i32")||
+           !@strEq(p.ownership,"borrowed")||!@strEq(p.alias_region,"param")||
+           !@strEq(p.lifetime,"function")||!@strEq(p.layout,"declared")||zsel_same_origin(p.origin,f.origin)==0){return 0;}
+        let j:i32=0;while(j<i){if(@strEq(p.name,f.params.data[j].name)){return 0;}j=j+1;}
+        i=i+1;
+    }
+    let module:[]u8=f.origin.module;
+    if(f.params.len==4){
+        let k:ZirSelFork=zsel_fork(f.body,f,0,1,"");
+        if(k.name.len>0&&zsel_return(k.yes,f.params.data[2],module)==1&&
+            zsel_return(k.no,f.params.data[3],module)==1){return 1;}
+        return 0;
+    }
+    let c:ZirSelFork=zsel_fork(f.body,f,0,2,"");if(c.name.len==0){return 0;}
+    let y:ZirSelFork=zsel_fork(c.yes,f,0,1,c.name);if(y.name.len==0){return 0;}
+    let n:ZirSelFork=zsel_fork(c.no,f,1,2,c.name);
+    if(n.name.len==0||@strEq(n.name,y.name)){return 0;}
+    if(zsel_return(y.yes,f.params.data[1],module)==1&&zsel_return(y.no,f.params.data[0],module)==1&&
+       zsel_return(n.yes,f.params.data[2],module)==1&&zsel_return(n.no,f.params.data[1],module)==1){return 2;}
+    return 0;
+}
+fn zsel_emit(out:*ArrayList[Instr],lbl:i32,class:i32)i32{
+    if(class!=1&&class!=2){return 0;}
+    let a:i32=R_RAX();push[Instr](out,i_label(lbl));
+    if(class==1){
+        push[Instr](out,i_mov_rr(a,arg_reg(3)));push[Instr](out,i_cmp(arg_reg(0),arg_reg(1)));
+        push[Instr](out,i_cmov(a,arg_reg(2),CC_L()));
+    }else{
+        push[Instr](out,i_mov_rr(a,arg_reg(0)));push[Instr](out,i_cmp(a,arg_reg(2)));
+        push[Instr](out,i_cmov(a,arg_reg(2),CC_G()));push[Instr](out,i_cmp(a,arg_reg(1)));
+        push[Instr](out,i_cmov(a,arg_reg(1),CC_L()));
+    }
+    push[Instr](out,i_ret());return 1;
+}

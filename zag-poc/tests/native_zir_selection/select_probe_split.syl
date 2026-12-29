@@ -1,0 +1,77 @@
+@import("zir_select.syl")
+@import("../zir.syl")
+@import("../sema.syl")
+@import("x86.syl")
+@import("regalloc.syl")
+@import("optimize.syl")
+@import("peephole.syl")
+@import("elf.syl")
+
+fn check_rank_case(p:*ArrayList[Instr],k0:i64,k1:i64,v0:i64,v1:i64,want:i64)void{
+    push[Instr](p,i_mov_imm(arg_reg(0),k0));push[Instr](p,i_mov_imm(arg_reg(1),k1));
+    push[Instr](p,i_mov_imm(arg_reg(2),v0));push[Instr](p,i_mov_imm(arg_reg(3),v1));
+    push[Instr](p,i_call(1));push[Instr](p,i_mov_imm(R_R11(),want));
+    push[Instr](p,i_cmp(R_RAX(),R_R11()));push[Instr](p,i_jne(9));
+}
+fn check_clamp_case(p:*ArrayList[Instr],x:i64,lo:i64,hi:i64,want:i64)void{
+    push[Instr](p,i_mov_imm(arg_reg(0),x));push[Instr](p,i_mov_imm(arg_reg(1),lo));
+    push[Instr](p,i_mov_imm(arg_reg(2),hi));push[Instr](p,i_call(2));
+    push[Instr](p,i_mov_imm(R_R11(),want));push[Instr](p,i_cmp(R_RAX(),R_R11()));
+    push[Instr](p,i_jne(9));
+}
+fn main()i32{
+    let path:[]u8=_zag_arg(1);
+    let src:[]u8=_zag_read_file(path);
+    let unit:CompilationUnit=parse_compilation_unit_dir(src,".");
+    let eff=analyze(unit.decls);
+    if(report_violations(unit.decls,eff,src,path)!=0){return 3;}
+    let a:ZirAuthority=zir_prepare_production_with_origins(unit.decls,eff,unit.origins);
+    if(a.valid!=1||a.verify_errors!=0||a.coverage_complete!=1||a.coverage_errors!=0||
+       a.origin_complete!=1||a.origin_exact!=1||a.transform_count!=0||
+       !@strEq(a.transform_status,"verified_no_transform")){return 4;}
+    let p:ArrayList[Instr]=make[Instr](128);
+    let mn:i64=0-2147483648;
+    let mx:i64=2147483647;
+    let vals:ArrayList[i64]=make[i64](3);
+    push[i64](&vals,mn);push[i64](&vals,0);push[i64](&vals,mx);
+    let i:i32=0;
+    while(i<3){
+        let j:i32=0;
+        while(j<3){
+            let k:i32=0;
+            while(k<3){
+                let x:i64=vals.data[i];let y:i64=vals.data[j];let z:i64=vals.data[k];
+                let w:i64=z;if(x<z){w=x;}if(w<y){w=y;}
+                check_clamp_case(&p,x,y,z,w);
+                let l:i32=0;
+                while(l<3){
+                    let w2:i64=vals.data[l];if(x<y){w2=z;}
+                    check_rank_case(&p,x,y,z,vals.data[l],w2);
+                    l=l+1;
+                }
+                k=k+1;
+            }j=j+1;
+        }i=i+1;
+    }
+    check_rank_case(&p,4294967296,1,17,4294967325,4294967325);
+    check_rank_case(&p,0-4294967296,0,4294967313,29,4294967313);
+    check_clamp_case(&p,4294967296,0-7,44,44);
+    check_clamp_case(&p,3,2,1,2);
+    push[Instr](&p,i_mov_imm(R_RDI(),42));push[Instr](&p,i_jmp(10));
+    push[Instr](&p,i_label(9));push[Instr](&p,i_mov_imm(R_RDI(),1));
+    push[Instr](&p,i_label(10));push[Instr](&p,i_mov_imm(R_RAX(),60));push[Instr](&p,i_syscall());
+    i=0;let selected:i32=0;
+    while(i<a.module.funcs.len){
+        let f:ZFunc=a.module.funcs.data[i];let k:i32=zsel_classify(f);
+        let expect:i32=0;
+        if(@strEq(f.name,"renamed_rank")){expect=1;}
+        if(@strEq(f.name,"total_clamp")){expect=2;}
+        if(k!=expect){_zag_eprintln(_zag_str_concat("Unexpected class for ",f.name));return 5;}
+        if(k!=0){if(zsel_emit(&p,k,k)!=1){return 6;}selected=selected+1;}
+        i=i+1;
+    }
+    if(selected!=2||a.module.funcs.len!=8){return 7;}
+    let got:X86Encoded=encode_with_labels(peephole(optimize(regalloc(p))));
+    if(got.errors!=0||got.text.len==0){return 8;}
+    return write_elf_exec(_zag_arg(2),got.text,0);
+}
