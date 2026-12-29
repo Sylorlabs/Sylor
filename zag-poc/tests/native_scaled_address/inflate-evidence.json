@@ -1,0 +1,144 @@
+{
+  "cpu": 2,
+  "model": "AMD EPYC 9V74 80-Core Processor",
+  "zlib": "1.4",
+  "exact_measured": 285,
+  "exact_warmups": 30,
+  "negative_pairs": 3,
+  "driver_outputs": {
+    "off": {
+      "raw": 11559,
+      "selected": 8613,
+      "text": 44007,
+      "sha256": "1578f843acb8238cfe71290b6553e611ba59aa769b52bbbed210f03127e323f2"
+    },
+    "on": {
+      "raw": 11531,
+      "selected": 8589,
+      "text": 43932,
+      "sha256": "561e5e3b397873202f0c89e7a7fef10aa4a00da22d8982d484aba98b0ea11026"
+    }
+  },
+  "cases": {
+    "dynamic_literal_heavy": {
+      "compressed": 21024,
+      "decoded": 32768,
+      "btype": 2,
+      "sha256": "f74bc26eef65fc7aa61acbff90d7dcc4715ae9020159afc2db00f9afcf9769d4",
+      "off_ns": 6981928.0,
+      "on_ns": 7668722.75,
+      "on_off": {
+        "ratio": 1.24132,
+        "sign_interval": [
+          0.88669,
+          1.32982
+        ],
+        "wins": 8
+      },
+      "aa": {
+        "ratio": 1.12436,
+        "sign_interval": [
+          0.96239,
+          1.36597
+        ],
+        "wins": 6
+      }
+    },
+    "dynamic_long_matches": {
+      "compressed": 253,
+      "decoded": 65536,
+      "btype": 2,
+      "sha256": "def71e8c89a83d6c15b812bbf6e0df43e43e3da952a25dc79cb82eded87298d2",
+      "off_ns": 2139929.25,
+      "on_ns": 1854407.25,
+      "on_off": {
+        "ratio": 0.84987,
+        "sign_interval": [
+          0.67468,
+          1.16778
+        ],
+        "wins": 11
+      },
+      "aa": {
+        "ratio": 1.09749,
+        "sign_interval": [
+          0.79005,
+          1.70876
+        ],
+        "wins": 8
+      }
+    },
+    "fixed_literal_heavy": {
+      "compressed": 30122,
+      "decoded": 32768,
+      "btype": 1,
+      "sha256": "f74bc26eef65fc7aa61acbff90d7dcc4715ae9020159afc2db00f9afcf9769d4",
+      "off_ns": 4674714.75,
+      "on_ns": 4446700.0,
+      "on_off": {
+        "ratio": 0.91096,
+        "sign_interval": [
+          0.82696,
+          1.06329
+        ],
+        "wins": 12
+      },
+      "aa": {
+        "ratio": 0.98522,
+        "sign_interval": [
+          0.84156,
+          1.17654
+        ],
+        "wins": 11
+      }
+    },
+    "stored_control": {
+      "compressed": 32784,
+      "decoded": 32768,
+      "btype": 0,
+      "sha256": "f74bc26eef65fc7aa61acbff90d7dcc4715ae9020159afc2db00f9afcf9769d4",
+      "off_ns": 752682.5,
+      "on_ns": 613763.0,
+      "on_off": {
+        "ratio": 1.04621,
+        "sign_interval": [
+          0.71124,
+          1.27926
+        ],
+        "wins": 7
+      },
+      "aa": {
+        "ratio": 0.99918,
+        "sign_interval": [
+          0.79233,
+          1.28772
+        ],
+        "wins": 10
+      }
+    },
+    "tiny_fixed": {
+      "compressed": 15,
+      "decoded": 19,
+      "btype": 1,
+      "sha256": "2ab0622fc59ebab4ff49640da68b85da83620c895f9938bfc94c32e811d79c71",
+      "off_ns": 158898.5,
+      "on_ns": 122419.46875,
+      "on_off": {
+        "ratio": 0.86392,
+        "sign_interval": [
+          0.59296,
+          1.11994
+        ],
+        "wins": 11
+      },
+      "aa": {
+        "ratio": 1.03777,
+        "sign_interval": [
+          0.63871,
+          1.71832
+        ],
+        "wins": 9
+      }
+    }
+  }
+}

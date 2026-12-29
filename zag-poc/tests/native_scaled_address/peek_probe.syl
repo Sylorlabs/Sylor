@@ -1,0 +1,32 @@
+@import("std/peek_window_experiment.syl")
+fn main()i32{
+    let data:*u8=_zag_malloc(5) as *u8;
+    let pattern:i32=0;
+    let checked:i64=0;
+    while(pattern<64){
+        let k:i32=0;
+        while(k<5){
+            let v:i32=(pattern*73+k*137+pattern*k*19)&255;
+            if(pattern==0){v=0;}
+            if(pattern==1){v=255;}
+            data[k]=v as u8;k=k+1;
+        }
+        let limit:i64=0;
+        while(limit<=40){
+            let pos:i64=0;
+            while(pos<=41){
+                let reader:InflateBits=InflateBits{.input=data[0..5],.bit_position=pos,.bit_limit=limit,.error=0};
+                let n:i32=0;
+                while(n<=16){
+                    if(inflate_peek_bits(reader,n)!=inflate_peek_bits_stock(reader,n)){return 3;}
+                    checked=checked+1;n=n+1;
+                }
+                pos=pos+1;
+            }
+            limit=limit+1;
+        }
+        pattern=pattern+1;
+    }
+    _zag_println(_zag_i64_to_str(checked));_zag_free(data as *i8);
+    return 0;
+}

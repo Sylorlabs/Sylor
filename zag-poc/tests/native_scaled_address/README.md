@@ -39,3 +39,37 @@ diagnostic; byte reads, i64 reads, and i32 writes also stay byte-identical.
 The wide-index fixture actually grows by three selected records after
 the other passes, despite a smaller raw stream. This is not a blanket
 code-size win or evidence to change the default.
+
+## Whole-inflate timing and a do-less-work follow-up
+
+After replaying the focused build, run `python inflate_clock.py SCRATCH CPU`
+and `python peek_clock.py SCRATCH CPU`. Timing includes the entire
+inflate call (allocation, table build, decoding and trailer checksum).
+It excludes caller release, input/output file I/O and validation. Each
+process's final repetition is checked byte-for-byte with the Python zlib
+fixture, plus exact success offset/status. Each trial has 285 recorded
+observations, 30 warmup observations and three untimed rejection pairs
+(APIs can return identical partial bytes on failure). Off/on are two
+ELFs from the same focused driver; an off/off alias in each randomized
+block tracks environmental noise. No C/C++ throughput comparison here.
+
+The scaled-address-only trial has **no reliable win** in any fixture.
+The same-route control is noisy. These timings apply to the module-wide
+narrow i32 read gate, not just the two loads in the decoder.
+
+The follow-up changes how Huffman peek gets its bits: a single bounded
+window touches exactly the intersecting byte positions, up to three,
+then projects the requested bit range. It does not advance the cursor
+or borrow lookahead from the trailer. Outside that window contract it
+uses stock. One native differential probe matches 1,873,536
+pattern/cursor/limit/width checks, including partially visible bytes,
+zero-bit and exhausted windows, and width 16 fallback; both full smoke
+and cursor fixtures still match. Address optimization is off on both
+sides of this second trial.
+
+With the window, literal-heavy dynamic input took 0.502x the stock
+time [0.429,0.668], 18/19; the same data in a fixed Huffman stream took
+0.588x [0.455,0.778], 17/19. The long-match case and stored control
+were inconclusive and do not certify a protected performance floor.
+These are exact-output workload results on one machine, not compiler
+defaults, nor a claim about all compressed inputs.

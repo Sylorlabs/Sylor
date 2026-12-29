@@ -1,0 +1,32 @@
+@import("std/zlib_inflate.syl")
+fn nanoseconds(t:*i64)i64{
+    if(_zag_raw_syscall(228,1,t as i64,0,0,0,0)!=0){return 0-1;}
+    return t[0]*1000000000+t[1];
+}
+fn main()i32{
+    if(_zag_argc()!=5){return 2;}
+    let input:[]u8=_zag_read_file(_zag_arg(1));
+    let count:i64=_zag_str_to_i64(_zag_arg(2));
+    let cap:i64=_zag_str_to_i64(_zag_arg(3));
+    if(count<=0||count>1024||cap<=0||cap>1048576){return 3;}
+    let t:*i64=_zag_malloc(16) as *i64;
+    let i:i64=0;let total:i64=0;
+    while(i<count){
+        let a:i64=nanoseconds(t);
+        let decoded:ZlibInflateResult=zlib_inflate(input,cap);
+        let b:i64=nanoseconds(t);
+        if(a<0||b<a){return 4;}
+        total=total+b-a;
+        if(i==count-1){
+            _zag_println(_zag_i64_to_str(total));
+            _zag_println(_zag_i64_to_str(decoded.error as i64));
+            _zag_println(_zag_i64_to_str(decoded.error_offset));
+            let rc:i32=_zag_write_file(_zag_arg(4),decoded.bytes.data[0..decoded.bytes.len]);
+            if(rc!=0){return rc;}
+        }
+        zlib_inflate_free(&decoded);
+        i=i+1;
+    }
+    _zag_free(t as *i8);
+    return 0;
+}

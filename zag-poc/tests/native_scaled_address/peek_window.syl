@@ -1,0 +1,20 @@
+// Bounded, read-only peek. The old path remains authoritative outside the
+// decoder's certified small window. Read only bytes touched by the old loop.
+fn inflate_peek_bits(reader:InflateBits,count:i32)i64{
+    let pos:i64=reader.bit_position;
+    let limit:i64=reader.bit_limit;
+    if(pos<0||count>15||limit>(reader.input.len as i64)*8){
+        return inflate_peek_bits_stock(reader,count);
+    }
+    if(count<=0||pos>=limit){return 0;}
+    let available:i64=limit-pos;
+    let used:i32=count;
+    if(available<count as i64){used=available as i32;}
+    let first:i32=(pos>>3) as i32;
+    let skip:i32=(pos&7) as i32;
+    let end:i32=skip+used;
+    let v:i64=reader.input[first] as i64;
+    if(end>8){v=v|((reader.input[first+1] as i64)<<8);}
+    if(end>16){v=v|((reader.input[first+2] as i64)<<16);}
+    return (v>>skip)&((1 as i64)<<used)-1;
+}
