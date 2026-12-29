@@ -1,0 +1,182 @@
+{
+  "elf_sha256": "e007e4405c0d078b79bc92db8cfbb53f467417fc77d47c4ac78698e73f7c31b5",
+  "baseline": 9,
+  "plan_image_observations": 73,
+  "executions": 16,
+  "refusals": 6,
+  "actual_nonblocking_short_prefix": 4096,
+  "cases": [
+    {
+      "case": "empty-map",
+      "text_bytes": 0,
+      "data_bytes": 0,
+      "entry": 0,
+      "expected_bytes": 4096,
+      "sha256": "0b3987a59811e78653f6a7ccf2a78fa14b28ab713eac57211a66720011539468",
+      "chunks": [
+        1,
+        17,
+        231,
+        232,
+        233,
+        4095,
+        4096,
+        65536,
+        16777216
+      ],
+      "source_payload_bytes_not_recopied": 0
+    },
+    {
+      "case": "small",
+      "text_bytes": 34,
+      "data_bytes": 7,
+      "entry": 0,
+      "expected_bytes": 4103,
+      "sha256": "372ee58463e9494691c3e98d12df8ec29dbbd7c66abf1a896b31cf133756e318",
+      "chunks": [
+        1,
+        17,
+        231,
+        232,
+        233,
+        4095,
+        4096,
+        65536,
+        16777216
+      ],
+      "source_payload_bytes_not_recopied": 41
+    },
+    {
+      "case": "one-short",
+      "text_bytes": 3863,
+      "data_bytes": 0,
+      "entry": 0,
+      "expected_bytes": 4096,
+      "sha256": "66fcbc15e92cd7bde63f2398b7e1af8b7c5a13063a84f204d75d615915ac2305",
+      "chunks": [
+        1,
+        17,
+        231,
+        232,
+        233,
+        4095,
+        4096,
+        65536,
+        16777216
+      ],
+      "source_payload_bytes_not_recopied": 3863
+    },
+    {
+      "case": "exact-page",
+      "text_bytes": 3864,
+      "data_bytes": 0,
+      "entry": 0,
+      "expected_bytes": 4096,
+      "sha256": "bdf18ebf886458391b6338cb251cb8edab70de3efb7901e70d96d8926a7518bc",
+      "chunks": [
+        1,
+        17,
+        231,
+        232,
+        233,
+        4095,
+        4096,
+        65536,
+        16777216
+      ],
+      "source_payload_bytes_not_recopied": 3864
+    },
+    {
+      "case": "exact-page-data",
+      "text_bytes": 3864,
+      "data_bytes": 40,
+      "entry": 0,
+      "expected_bytes": 4136,
+      "sha256": "6bae9a913e599d1f3a847aac6af51cf59af633c68beb7e40f6aaf51080f9bdfa",
+      "chunks": [
+        1,
+        17,
+        231,
+        232,
+        233,
+        4095,
+        4096,
+        65536,
+        16777216
+      ],
+      "source_payload_bytes_not_recopied": 3904
+    },
+    {
+      "case": "over-page",
+      "text_bytes": 3865,
+      "data_bytes": 3,
+      "entry": 0,
+      "expected_bytes": 8195,
+      "sha256": "08ec71e5c34955b944f3e4e547b0996eb930771274c4ef27b812fcccf0618445",
+      "chunks": [
+        1,
+        17,
+        231,
+        232,
+        233,
+        4095,
+        4096,
+        65536,
+        16777216
+      ],
+      "source_payload_bytes_not_recopied": 3868
+    },
+    {
+      "case": "second-page-edge",
+      "text_bytes": 7960,
+      "data_bytes": 5,
+      "entry": 11,
+      "expected_bytes": 8197,
+      "sha256": "0f2fb1baa9cc5a3de9e45b5cf6834de947379f1f752eb9c57d56af77b4e96211",
+      "chunks": [
+        1,
+        17,
+        231,
+        232,
+        233,
+        4095,
+        4096,
+        65536,
+        16777216
+      ],
+      "source_payload_bytes_not_recopied": 7965
+    },
+    {
+      "case": "large-data",
+      "text_bytes": 32789,
+      "data_bytes": 119357,
+      "entry": 5,
+      "expected_bytes": 156221,
+      "sha256": "e2e08f90f844a6054874c532a8791df8b7e2328a9e60bbf7efa430ce1c4d707f",
+      "chunks": [
+        231,
+        4095,
+        4096,
+        65536,
+        16777216
+      ],
+      "source_payload_bytes_not_recopied": 152146
+    },
+    {
+      "case": "two-large-lanes",
+      "text_bytes": 524317,
+      "data_bytes": 641237,
+      "entry": 17,
+      "expected_bytes": 1169621,
+      "sha256": "4e1d853857443fb0acfa0249fcacf67ab290b38906341b137ebc744149ad1513",
+      "chunks": [
+        231,
+        4095,
+        4096,
+        65536,
+        16777216
+      ],
+      "source_payload_bytes_not_recopied": 1165554
+    }
+  ]
+}
