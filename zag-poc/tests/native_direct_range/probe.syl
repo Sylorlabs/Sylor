@@ -1,0 +1,40 @@
+@import("std/range.syl")
+struct RClock{sec:i64,ns:i64}
+fn nstime()i64{
+    let t:RClock=RClock{.sec=0,.ns=0};
+    if(_zag_raw_syscall(228,3,(&t) as i64,0,0,0,0)!=0){return 0-1;}
+    return t.sec*1000000000+t.ns;
+}
+fn field(x:i64)void{
+    let s:[]u8=_zag_i64_to_str(x);_zag_print(s);_zag_print("|");_zag_str_free(s);
+}
+fn arg(i:i32)i64{return _zag_str_to_i64(_zag_arg(i));}
+fn role(start:i64,stop:i64,step:i64,cap:i32,k:i32,mode:i32)RangeNextI64{
+    if(mode==1){return range_item_certified(start,stop,step,cap,k);}
+    return range_item_i64(start,stop,step,cap,k);
+}
+fn repeat(start:i64,stop:i64,step:i64,cap:i32,k:i32,mode:i32,count:i32)i64{
+    let j:i32=0;let tally:i64=0;
+    while(j<count){
+        let value:RangeNextI64=role(start,stop,step,cap,k,mode);
+        tally=tally+value.status+(value.value&65535)+(value.index as i64);
+        j=j+1;
+    }
+    return tally;
+}
+fn main()i32{
+    let argc:i32=_zag_argc();if(argc!=7&&argc!=9){return 2;}
+    let start:i64=arg(1);let stop:i64=arg(2);let step:i64=arg(3);
+    let cap:i32=arg(4) as i32;let k:i32=arg(5) as i32;let mode:i32=arg(6) as i32;
+    if(argc==7){
+        let value:RangeNextI64=role(start,stop,step,cap,k,mode);
+        field(value.status);field(value.value);field(value.index as i64);return 0;
+    }
+    let count:i32=arg(7) as i32;let warm:i32=arg(8) as i32;
+    let wt:i64=repeat(start,stop,step,cap,k,mode,warm);
+    let t0:i64=nstime();
+    let got:i64=repeat(start,stop,step,cap,k,mode,count);
+    let t1:i64=nstime();
+    if(t0<0||t1<=t0){return 3;}
+    field(t1-t0);field(got);field(wt);return 0;
+}

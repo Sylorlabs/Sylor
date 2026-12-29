@@ -1,0 +1,53 @@
+// Nonnegative limbs represent unsigned distances without signed overflow.
+// hi can exceed one word's high limb for an inadmissible product.
+struct RangeMagnitude{hi:i64,lo:i64}
+fn rhi(x:i64)i64{return (x>>32)&4294967295;}
+fn rlo(x:i64)i64{return x&4294967295;}
+fn rdistance(hi:i64,lo:i64)RangeMagnitude{
+    let low:i64=rlo(hi)-rlo(lo);let high:i64=rhi(hi)-rhi(lo);
+    if(low<0){low=low+4294967296;high=high-1;}
+    return RangeMagnitude{.hi=rlo(high),.lo=low};
+}
+fn rproduct(m:RangeMagnitude,k:i32)RangeMagnitude{
+    let low:i64=m.lo*(k as i64);
+    return RangeMagnitude{.hi=m.hi*(k as i64)+(low>>32),.lo=rlo(low)};
+}
+fn rmember(m:RangeMagnitude,d:RangeMagnitude,k:i32)i32{
+    let p:RangeMagnitude=rproduct(m,k);
+    return (p.hi<d.hi||(p.hi==d.hi&&p.lo<d.lo)) as i32;
+}
+fn rvalue(base:i64,p:RangeMagnitude,ascending:i32)i64{
+    let low:i64=rlo(base);let high:i64=rhi(base);
+    if(ascending==1){low=low+p.lo;high=high+p.hi+(low>>32);}
+    else{
+        low=low-p.lo;high=high-p.hi;
+        if(low<0){low=low+4294967296;high=high-1;}
+    }
+    return (rlo(high)<<32)|rlo(low);
+}
+fn range_item_certified(start:i64,stop:i64,step:i64,cap:i32,k:i32)RangeNextI64{
+    if(k<0){return RangeNextI64{.status=4,.value=0,.index=k};}
+    if(step==0||cap<0){return RangeNextI64{.status=4,.value=0,.index=0};}
+    let asc:i32=(step>0) as i32;
+    if((asc==1&&start>=stop)||(asc==0&&start<=stop)){
+        return RangeNextI64{.status=2,.value=0,.index=0};
+    }
+    let dist:RangeMagnitude=rdistance(stop,start);
+    let mag:RangeMagnitude=rdistance(step,0);
+    if(asc==0){dist=rdistance(start,stop);mag=rdistance(0,step);}
+    let probe:i32=k;
+    if(probe>cap){probe=cap;}
+    if(rmember(mag,dist,probe)==1){
+        if(k>=cap){return RangeNextI64{.status=3,.value=0,.index=cap};}
+        let product:RangeMagnitude=rproduct(mag,k);
+        return RangeNextI64{.status=1,.value=rvalue(start,product,asc),.index=k};
+    }
+    // Already exhausted at probe. Search first excluded index, not query index.
+    let lo:i32=0;let hi:i32=probe;
+    while(lo<hi){
+        let mid:i32=lo+(hi-lo)/2;
+        if(rmember(mag,dist,mid)==1){lo=mid+1;}
+        else {hi=mid;}
+    }
+    return RangeNextI64{.status=2,.value=0,.index=lo};
+}
