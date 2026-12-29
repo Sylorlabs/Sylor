@@ -59,7 +59,7 @@ echo
 echo "── [1/4] compiler and target identity"
 version=$("$ZNC" version)
 case "$version" in
-    "znc "*" (edition "*) ;;
+    "Archimedes "*" (edition "*|"znc "*" (edition "*) ;;
     *) fail "unexpected compiler identity: $version" ;;
 esac
 echo "  ok  compiler identity: $version"

@@ -41,7 +41,7 @@ for expected in tests/diag/*.expected; do
     raw=$("$ZNC" "$zag" -o "$artifact" 2>&1)
     rc=$?
     set -e
-    actual=$(printf '%s\n' "$raw" | sed '/^znc:/d')
+    actual=$(printf '%s\n' "$raw" | sed -e '/^znc:/d' -e '/^archimedes:/d')
 
     if [ "$rc" -eq 1 ] && [ ! -e "$artifact" ] && diff -q <(echo "$actual") "$expected" >/dev/null 2>&1; then
         echo "  ok    $zag"

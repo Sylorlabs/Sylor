@@ -327,11 +327,11 @@ zag_run_bounded() {
 zag_compiler_version() {
     local zag_version_banner zag_version_pattern
     zag_version_banner=$(zag_run_bounded 30 "$1" version) || return 1
-    zag_version_pattern='^znc ([0-9][0-9A-Za-z._-]*) \(edition [0-9]+\)$'
+    zag_version_pattern='^(Archimedes|znc) ([0-9][0-9A-Za-z._-]*) \(edition [0-9]+\)$'
     if [[ $zag_version_banner =~ $zag_version_pattern ]]; then
-        printf '%s\n' "${BASH_REMATCH[1]}"
+        printf '%s\n' "${BASH_REMATCH[2]}"
     else
-        echo 'compiler version: expected one znc VERSION (edition YEAR) banner' >&2
+        echo 'compiler version: expected one Archimedes or znc VERSION (edition YEAR) banner' >&2
         return 1
     fi
 }

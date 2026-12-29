@@ -8,6 +8,13 @@ case "$ZNC" in
     /*) ;;
     *) ZNC="$PWD/${ZNC#./}" ;;
 esac
+case "${ZNC##*/}" in
+    archimedes|archimedes-linux-arm64|archimedes-macos-arm64)
+        command_name=archimedes
+        banner_name=Archimedes
+        ;;
+    *) command_name=znc; banner_name=znc ;;
+esac
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/zag-tooling.XXXXXX")
 trap 'rm -rf "$tmp"' EXIT
 pass=0
@@ -30,7 +37,7 @@ check() {
 }
 
 check_version() {
-    test "$("$ZNC" version)" = "znc $expected_version (edition $expected_edition)"
+    test "$("$ZNC" version)" = "$banner_name $expected_version (edition $expected_edition)"
 }
 
 check_format() {
@@ -63,19 +70,22 @@ check_format_prefix_annotations() {
 check_init() {
     mkdir "$tmp/project" || return 1
     (cd "$tmp/project" && "$ZNC" init --name tooling-example >"$tmp/init.out") || return 1
-    grep -q 'Run:  znc src/main.syl -o app --run' "$tmp/init.out" || return 1
+    grep -Fq "Run:  $command_name src/main.syl -o app --run" "$tmp/init.out" || return 1
     grep -q 'Note: early systems language' "$tmp/init.out" || return 1
     grep -q '^name = "tooling-example"$' "$tmp/project/sylor.mod" || return 1
     grep -q '^edition = "2026"$' "$tmp/project/sylor.mod" || return 1
     grep -q '^script;$' "$tmp/project/src/main.syl" || return 1
     grep -q '^script;$' "$tmp/project/tests/smoke.syl" || return 1
     grep -q 'no package registry' "$tmp/project/deps/README.md" || return 1
-    grep -q 'znc src/main.syl -o app --run' "$tmp/project/README.md" || return 1
+    grep -Fq "$command_name src/main.syl -o app --run" "$tmp/project/README.md" || return 1
     grep -q 'Early systems language' "$tmp/project/README.md" || return 1
     grep -q 'RAII/destructors, async/await, and full' "$tmp/project/README.md" || return 1
     grep -q 'docs/SUPPORT.md' "$tmp/project/README.md" || return 1
     (cd "$tmp/project" && "$ZNC" src/main.syl -o app --run --no-zagd >"$tmp/init-run.out" 2>"$tmp/init-run.err") || return 1
     grep -q '^Hello from Sylor$' "$tmp/init-run.out" || return 1
+    grep -Fxq "$command_name: program exited 0" "$tmp/init-run.out" || return 1
+    if (cd "$tmp/project" && "$ZNC" init >"$tmp/again.out" 2>"$tmp/again.err"); then return 1; fi
+    grep -Fq "$command_name init: sylor.mod already exists" "$tmp/again.err" || return 1
     [ ! -s "$tmp/init-run.err" ] || return 1
     (cd "$tmp/project" && "$ZNC" tests/smoke.syl -o smoke --run --no-zagd >"$tmp/init-test.out" 2>"$tmp/init-test.err") || return 1
     grep -q '^smoke: ok$' "$tmp/init-test.out" || return 1
@@ -88,15 +98,15 @@ check_init() {
 
 check_help() {
     "$ZNC" --help >"$tmp/help.out" 2>"$tmp/help.err" || return 1
-    grep -q 'znc init \[--name project-name\]' "$tmp/help.out" || return 1
-    grep -q 'start: znc init' "$tmp/help.out" || return 1
+    grep -Fq "$command_name init [--name project-name]" "$tmp/help.out" || return 1
+    grep -Fq "start: $command_name init" "$tmp/help.out" || return 1
     grep -q 'no package registry or network resolver' "$tmp/help.out" || return 1
     [ ! -s "$tmp/help.err" ]
 }
 
 check_no_args_help() {
     "$ZNC" >"$tmp/no-args.out" 2>"$tmp/no-args.err" || return 1
-    grep -q '^usage: znc ' "$tmp/no-args.out" || return 1
+    grep -q "^usage: $command_name " "$tmp/no-args.out" || return 1
     [ ! -s "$tmp/no-args.err" ]
 }
 

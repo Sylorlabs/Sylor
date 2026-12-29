@@ -1,4 +1,8 @@
-# Installing Sylor
+# Installing Archimedes for Sylor
+
+The installed compiler command is `archimedes`. The `znc` compatibility name
+uses the same executable and keeps its original version banner. The compiler
+source, seed paths, `ZNC` setting and `znc:allow` lint directives keep their names.
 
 ## Prerequisites
 
@@ -25,38 +29,39 @@ backend parity.
 
 ---
 
-## Quick start (pre-built binaries)
+## Quick start from source
 
 ```sh
-git clone https://github.com/Sylorlabs/Sylor zag
-cd zag/zag-poc
+git clone https://github.com/Sylorlabs/Sylor.git
+cd Sylor/zag-poc
 chmod +x znc bootstrap.sh tests/*.sh
 sudo make install
+archimedes --version
 ```
 
-`make install` builds and installs `znc`, `zagd`, and `zag-lsp`.
+`make install` installs Archimedes, the `znc` compatibility name, `zagd` and `zag-lsp`.
 The snippet above starts from the committed Linux x86-64 seed. On Apple
 Silicon, complete the checksum-verified seed intake below first.
 
 Create a project:
 
 ```sh
-mkdir my-zag-app && cd my-zag-app
-znc init --name my-zag-app
-znc src/main.syl -o app --run
-znc tests/smoke.syl -o smoke --run
+mkdir my-sylor-app && cd my-sylor-app
+archimedes init --name my-sylor-app
+archimedes src/main.syl -o app --run
+archimedes tests/smoke.syl -o smoke --run
 ```
 
-Compile and run a Sylor program:
+From the compiler checkout, compile and run a Sylor program on Linux x86-64.
 
 ```sh
-./znc examples/numeric.syl -o numeric && ./numeric
+./archimedes examples/numeric.syl -o numeric && ./numeric
 ```
 
 Build and run in one native step:
 
 ```sh
-./znc examples/numeric.syl -o numeric --run
+./archimedes examples/numeric.syl -o numeric --run
 ```
 
 ### Apple Silicon macOS
@@ -73,7 +78,17 @@ commit you reviewed and download its
 `zag-znc-macos-arm64-verified-<commit>` artifact. Do not use the similarly named
 `-cross-` artifact: it is only the bootstrap precursor supplied to the physical
 Mac job. Confirm `SOURCE_COMMIT`, compare the SHA-256 printed in the job summary
-with `znc-macos-arm64.sha256`, then run:
+with `znc-macos-arm64.sha256`. Verify the actual executable against that
+digest. With an independently verified seed, you can build Archimedes from
+source even in a checkout that lacks the release intake helper.
+
+```sh
+ZAG_BOOTSTRAP_SEED=/path/to/verified/znc-macos-arm64 bash bootstrap.sh
+./archimedes-macos-arm64 --version
+```
+
+For distributions that include the release intake helper, run the full
+verification procedure with the matching seed and checksum.
 
 ```sh
 bash tools/bootstrap-macos-seed.sh \
@@ -98,14 +113,14 @@ native gate can certify that later source.
 Exercise the scoped native path directly:
 
 ```sh
-./znc-macos-arm64 examples/numeric.syl -o numeric --run
+./archimedes-macos-arm64 examples/numeric.syl -o numeric --run
 ```
 
 A macOS-hosted compiler defaults to signed `macos-arm64` executable output.
 The explicit spelling is useful for cross-compilation and reproducible scripts:
 
 ```sh
-./znc-macos-arm64 examples/numeric.syl --target macos-arm64 -o numeric
+./archimedes-macos-arm64 examples/numeric.syl --target macos-arm64 -o numeric
 ./numeric
 ```
 
@@ -148,8 +163,8 @@ links also accept SDK `libNAME.tbd` fallback plus `-framework NAME` and `-F PATH
 `pub @cabi_export` definitions and an application with matching `@cabi` imports:
 
 ```sh
-./znc-macos-arm64 library.syl --emit-dylib --install-name @rpath/libexample.dylib -o libexample.dylib
-./znc-macos-arm64 app.syl --dynamic -L . -l example --rpath @loader_path -o app
+./archimedes-macos-arm64 library.syl --emit-dylib --install-name @rpath/libexample.dylib -o libexample.dylib
+./archimedes-macos-arm64 app.syl --dynamic -L . -l example --rpath @loader_path -o app
 ./app
 ```
 
@@ -165,8 +180,8 @@ inputs on dylib or custom-executable builds. Inputs can be positional or use
 `--static-input`:
 
 ```sh
-./znc-macos-arm64 library.syl helper.o --emit-dylib -o libexample.dylib
-./znc-macos-arm64 app.syl --static-input libhelper.a --dynamic -o app
+./archimedes-macos-arm64 library.syl helper.o --emit-dylib -o libexample.dylib
+./archimedes-macos-arm64 app.syl --static-input libhelper.a --dynamic -o app
 ```
 
 The static-input reader is bounded to 64 MiB regular-file snapshots and the
@@ -218,10 +233,10 @@ binary.  No host C compiler or assembler is invoked.
 
 ```sh
 ./bootstrap.sh
-# Rebuilds: ./znc and builds sibling ./zagd in pure Sylor
+# On Linux x86-64 this rebuilds ./znc, links ./archimedes and builds ./zagd.
 ```
 
-After bootstrap, verify the fixpoint (znc compiling itself produces an
+After bootstrap, verify the fixpoint (Archimedes compiling itself produces an
 identical binary):
 
 ```sh
@@ -286,7 +301,7 @@ or syscall boundary in `docs/SUPPORT.md`.
 
 ```sh
 sudo make install
-# Installs znc, zagd, zag-lsp, zagd-user-service, and the macOS
+# Installs archimedes, znc, zagd, zag-lsp, zagd-user-service and the macOS
 # zagd-launchd-service helper → /usr/local/bin
 # Installs the strict and Script standard-library modules → /usr/local/lib/zag/std
 # Installs the editable project policy template → /usr/local/share/zag/zagd.conf.example
@@ -297,13 +312,15 @@ use `make install`, which selects and renames the platform-qualified compiler,
 daemon, and LSP artifacts correctly:
 
 ```sh
-./znc selfhost/lsp/zag-lsp.syl -o zag-lsp --no-zagd
-sudo install -m755 znc zagd zag-lsp /usr/local/bin/
+./archimedes selfhost/lsp/zag-lsp.syl -o zag-lsp --no-zagd
+sudo install -m755 znc /usr/local/bin/archimedes
+sudo ln -f /usr/local/bin/archimedes /usr/local/bin/znc
+sudo install -m755 zagd zag-lsp /usr/local/bin/
 sudo install -m755 tools/zagd-user-service.sh /usr/local/bin/zagd-user-service
 sudo install -m755 tools/zagd-launchd-service.sh /usr/local/bin/zagd-launchd-service
 sudo install -d /usr/local/lib/zag/std
 sudo install -m644 std/*.syl /usr/local/lib/zag/std/
-sudo install -m644 selfhost/std/process.syl selfhost/std/script_*.syl \
+sudo install -m644 selfhost/std/process.syl selfhost/std/process_platform.syl selfhost/std/script_*.syl \
   /usr/local/lib/zag/std/
 sudo install -d /usr/local/share/zag
 sudo install -m644 examples/zagd.conf /usr/local/share/zag/zagd.conf.example
@@ -312,7 +329,7 @@ sudo install -m644 examples/zagd.conf /usr/local/share/zag/zagd.conf.example
 After installing, you can compile Sylor programs from anywhere:
 
 ```sh
-znc myprogram.syl -o myprogram
+archimedes myprogram.syl -o myprogram
 ./myprogram
 ```
 
@@ -376,24 +393,24 @@ a foreground build correctness dependency.
 
 ```sh
 # Compile to ELF (native backend):
-./znc source.syl -o output
+./archimedes source.syl -o output
 
 # Compile and run (native backend):
-./znc source.syl -o output --run
+./archimedes source.syl -o output --run
 
 # Format source or update it in place:
-./znc fmt source.syl
-./znc fmt --in-place source.syl
+./archimedes fmt source.syl
+./archimedes fmt --in-place source.syl
 
 # Emit DWARF debug sections:
-./znc source.syl -o output --debug
+./archimedes source.syl -o output --debug
 ```
 
 ---
 
-## What `./znc` is
+## How Archimedes compiles a program
 
-`znc` (Sylor Native Compiler) performs the full compilation pipeline in Sylor.
+Archimedes performs the full compilation pipeline in Sylor.
 On Linux x86-64 the default path is:
 
 ```

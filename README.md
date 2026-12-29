@@ -1,6 +1,8 @@
 # Sylor
 
-Use `.syl` for Sylor source, `.syls` for compact SylorScript, `sylor.mod` for project manifests and `sylor.lock` for vendor locks. After migrating a checkout, rebuild the compiler before using standard-library imports or edition 2027. Change explicit imports and regenerate vendor locks after renaming the sources. The compiler command remains `znc`.
+**Archimedes** is the Sylor compiler. Run `archimedes` after installation. Existing `znc` commands still work.
+
+Use `.syl` for Sylor source, `.syls` for compact SylorScript, `sylor.mod` for project manifests and `sylor.lock` for vendor locks. After migrating a checkout, rebuild the compiler before using standard-library imports or edition 2027. Change explicit imports and regenerate vendor locks after renaming the sources.
 
 **Sylor is a systems language in the lineage of Zig, except the Zen of Zig stops being a convention you promise and becomes a property the compiler proves.**
 
@@ -27,7 +29,7 @@ Zig's philosophy is "no hidden allocations, no hidden control flow." It enforces
 
 ### The three tiers Zig never touches
 
-**Tier 1: proven capabilities.** The compiler is not a linter. It does not warn. It either proves the claim or the program does not compile. The proof is a call-graph reachability analysis over an effect lattice (`Alloc`, `Lock`, `IO`, `Panic`). On the supported `./znc` path this covers call-graph effects today. Deeper `@total` arithmetic proofs are gated separately and must be checked with the native total gate; they are not a blanket claim that every arithmetic precondition is solved.
+**Tier 1: proven capabilities.** The compiler is not a linter. It does not warn. It either proves the claim or the program does not compile. The proof is a call-graph reachability analysis over an effect lattice (`Alloc`, `Lock`, `IO`, `Panic`). On the supported Archimedes path this covers call-graph effects today. Deeper `@total` arithmetic proofs are gated separately and must be checked with the native total gate; they are not a blanket claim that every arithmetic precondition is solved.
 
 ```
 ✗ VIOLATION  renderBad @realtime
@@ -71,31 +73,27 @@ libc build chain is required for the compiler itself.
 git clone https://github.com/Sylorlabs/Sylor.git
 cd Sylor/zag-poc
 chmod +x znc bootstrap.sh
-./bootstrap.sh    # build the Sylor-aware compiler from the committed seed
-./znc examples/numeric.syl -o numeric --run
+./bootstrap.sh    # build Archimedes from the committed seed
+./archimedes --version
+./archimedes examples/numeric.syl -o numeric --run
 ```
 
-On Apple Silicon macOS, download the
-`zag-znc-macos-arm64-verified-<commit>` artifact from a successful physical-Mac
-CI gate for a commit you reviewed. Confirm its `SOURCE_COMMIT` and compare the
-job-summary SHA-256 with the included checksum, then bootstrap the clean tree:
+On Apple Silicon macOS, use a trusted, independently verified native seed.
+See the [seed verification instructions](zag-poc/INSTALL.md#apple-silicon-macos)
+for the physical-Mac CI artifact and the release archive. From `Sylor/zag-poc`
+you can build the current source with that seed.
 
 ```bash
-bash tools/bootstrap-macos-seed.sh /path/to/znc-macos-arm64 \
-  /path/to/znc-macos-arm64.sha256
-./znc-macos-arm64 examples/numeric.syl -o numeric --run
+ZAG_BOOTSTRAP_SEED=/path/to/verified/znc-macos-arm64 bash bootstrap.sh
+./archimedes-macos-arm64 --version
+./archimedes-macos-arm64 examples/numeric.syl -o numeric --run
 ```
 
-The similarly named `-cross-` artifact is not a verified seed. The helper does
-not download or choose trust for you; it validates the signed Mach-O input and
-rebuilds the current source to a byte-identical fixed point. This remains the
-scoped support contract, not a general macOS or Linux-parity claim.
-A verified `macos-arm64` release archive is the durable alternative; after
-checking its published outer checksum, the same helper accepts the archive's
-normalized `znc` and included `znc.sha256`.
+The `-cross-` artifact is only a build precursor. A local bootstrap checks that
+the compiler reproduces itself. Release eligibility requires the full native gate.
 
-`./znc` is the supported v1 compiler on its documented Linux release path: it
-lexes, parses, type-checks, proves capabilities, optimizes, and emits Linux ELF
+On the supported Linux v1 release path, Archimedes lexes, parses, checks
+types, proves capabilities, optimizes and emits Linux ELF
 without external tools. The Apple Silicon writer emits the scoped Mach-O
 executable, object/archive and dynamic-library slices described by the support
 contract. See
@@ -120,41 +118,45 @@ site will show the Sylor name and blue color. Local editors use the Sylor gramma
 
 ## Start a project
 
+After [installing Archimedes](zag-poc/INSTALL.md#permanent-install), run the following commands.
+
 ```bash
-mkdir my-zag-app && cd my-zag-app
-znc init --name my-zag-app
-znc src/main.syl -o app --run
-znc tests/smoke.syl -o smoke --run
+mkdir my-sylor-app && cd my-sylor-app
+archimedes init --name my-sylor-app
+archimedes src/main.syl -o app --run
+archimedes tests/smoke.syl -o smoke --run
 ```
 
 The scaffold includes a runnable source file, smoke test, project README, and
-ignore rules. `znc --help` lists the compiler's supported commands.
+ignore rules. `archimedes --help` lists the compiler's supported commands.
 
-To explore Sylor's capability proofs from the compiler checkout:
+From a bootstrapped Linux x86-64 checkout, try the capability checks below.
 
 ```bash
 cd Sylor/zag-poc
-./znc examples/audio_render.syl -o audio_render --run
+./archimedes examples/audio_render.syl -o audio_render --run
 
 # Watch the prover reject a transitive allocation under @realtime
-./znc examples/audio_render_bad.syl -o /tmp/bad   # exits non-zero with E0002 diagnostics
+./archimedes examples/audio_render_bad.syl -o /tmp/bad   # exits non-zero with E0002 diagnostics
 
-# Try the heterogeneous numeric types
-./znc examples/embedded_sensor.syl -o embedded_sensor --run   # u11 + sat_i16 + fixed_8_8
-./znc examples/hpc_rns.syl -o hpc_rns --run                   # rns_3 residue arithmetic
-./znc examples/safe_bignum.syl -o safe_bignum --run           # u_any overflow-safe sums
+# Try bounded numeric types
+./archimedes examples/embedded_sensor.syl -o embedded_sensor --run   # u11 + sat_i16 + fixed_8_8
 
 # Run the host-scoped release gates
 make test
 ```
 
-**What the bad-program check reports:**
+The current compiler rejects `u_any` in `hpc_rns.syl` and `safe_bignum.syl`.
+On Apple Silicon, use `examples/numeric.syl` for a first run. The audio sample
+uses `sinf`, which the native macOS backend currently rejects.
+
+**Expected diagnostics for the invalid audio program**
 ```
 error[E0002]: capability violation — `@realtime` constraint broken in function `gain`
    = effect path [Alloc]: gain -> reverbScratch -> zalloc() [Alloc]
 error[E0002]: capability violation — `@realtime` constraint broken in function `renderBlock`
    = effect path [Alloc]: renderBlock -> gain -> reverbScratch -> zalloc() [Alloc]
-znc: capability check FAILED
+archimedes: capability check FAILED
 ```
 
 The proof propagates effects through the call graph without annotations on
@@ -183,10 +185,10 @@ and recursive cycles terminate without hiding a reachable source operation.
     │             ├─ walks the call graph collecting effects (Alloc/Lock/IO/Panic)
     │             └─ checks every @annotation claim, emits E0002 on failure
     │
-    └── native codegen ──► static x86-64 ELF (./znc)
+    └── native codegen ──► static x86-64 ELF (Archimedes)
 ```
 
-The supported compiler is a self-hosted Sylor program in `zag-poc/selfhost/native/`
+Archimedes is a self-hosted Sylor program in `zag-poc/selfhost/native/`
 (`znc.syl`). The Python prototype, Zig bootstrap, and C-emitting `zagc` path
 live only in Git history. The supported tree emits x86-64 and experimental
 ARM64 machine code, WASM output, and bounded GPU frontend/bundle artifacts
@@ -340,10 +342,10 @@ The supported v1 compiler emits **x86-64 Linux ELF** as its primary target and
 supports a scoped **AArch64 Linux** target:
 
 ```bash
-./znc file.syl -o program
-./znc file.syl -o program --run
-./znc file.syl -o program --debug
-./znc file.syl --target arm64 -o program
+./archimedes file.syl -o program
+./archimedes file.syl -o program --run
+./archimedes file.syl -o program --debug
+./archimedes file.syl --target arm64 -o program
 ```
 
 Static AArch64 v1 output is verified through qemu-user and native ARM CI;
@@ -376,7 +378,7 @@ examples/
 
 ## Project status
 
-Sylor v1 is a self-hosted native compiler (`./znc`) that boots from a committed seed, rebuilds itself without a host C toolchain, and ships a growing stdlib under `selfhost/std/`.
+Archimedes is Sylor’s self-hosted native compiler. It boots from a committed seed, rebuilds itself without a host C toolchain, and ships a growing stdlib under `selfhost/std/`.
 
 ### Readiness boundary
 
@@ -449,7 +451,7 @@ zag-poc/
   BOOTSTRAP.md                       bootstrap history and seed chain
   docs/V1_LANGUAGE_SPEC.md         frozen v1 language boundary
   znc                              committed native seed compiler
-  bootstrap.sh                     rebuild ./znc from selfhost/native/znc.syl
+  bootstrap.sh                     rebuild Archimedes from selfhost/native/znc.syl
   selfhost/                        compiler sources (lexer, parser, sema, native codegen, LSP)
   tests/                           v1 release gates
   examples/                        small demonstration programs

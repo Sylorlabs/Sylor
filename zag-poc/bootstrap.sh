@@ -53,6 +53,22 @@ esac
 bootstrap_output=${ZAG_BOOTSTRAP_OUTPUT:-$bootstrap_default_output}
 bootstrap_daemon_output=${ZAG_BOOTSTRAP_DAEMON_OUTPUT:-$bootstrap_default_daemon_output}
 
+# Give the fixed-point compiler a public name without copying a second seed.
+# Match the platform suffix so Linux and macOS builds can share one checkout.
+# Custom output paths belong to the caller and must not change checkout links.
+compiler_link=
+if [ "$bootstrap_output" = "$bootstrap_default_output" ] ||
+   [ "$bootstrap_output" = "$PWD/${bootstrap_default_output#./}" ]; then
+    compiler_link="./archimedes${bootstrap_default_output#./znc}"
+    compiler_target=${bootstrap_default_output#./}
+    if [ -e "$compiler_link" ] || [ -L "$compiler_link" ]; then
+        if [ ! -L "$compiler_link" ] || [ "$(readlink "$compiler_link")" != "$compiler_target" ]; then
+            echo "bootstrap: refusing to replace unrelated $compiler_link" >&2
+            exit 1
+        fi
+    fi
+fi
+
 bootstrap_legacy_seed_compatible() {
     zag_assert_native_executable "$1"
 }
@@ -299,5 +315,8 @@ echo "   $bootstrap_output rebuilt itself and reached a byte-identical fixpoint 
 mv -f "$bootstrap_tmp/zagd" "$bootstrap_daemon_output"
 echo "   $bootstrap_daemon_output built from $zagd_source with the fixed-point compiler"
 
-echo "== done. Supported compiler: $bootstrap_output; automatic planner: $bootstrap_daemon_output =="
+if [ -n "$compiler_link" ] && [ ! -L "$compiler_link" ]; then
+    ln -s "$compiler_target" "$compiler_link"
+fi
+echo "== done. Archimedes: ${compiler_link:-$bootstrap_output}; automatic planner: $bootstrap_daemon_output =="
 echo "   retired bootstrap implementations are available only through Git history."

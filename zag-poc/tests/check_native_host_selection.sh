@@ -135,6 +135,15 @@ else
 fi
 
 for host in Darwin-arm64 Linux-aarch64 Linux-x86_64; do
+    make -n HOST_ID=$host archimedes >"$work/public-$host.out"
+    make -n HOST_ID=$host znc >"$work/legacy-$host.out"
+    if cmp -s "$work/public-$host.out" "$work/legacy-$host.out" &&
+       grep -Fq 'bash bootstrap.sh' "$work/public-$host.out"; then
+        ok "both compiler names require the same bootstrap on $host"
+    else
+        bad "compiler bootstrap targets differ on $host"
+    fi
+
     make -n HOST_ID=$host clean >"$work/clean-$host.out"
     if grep -Eq 'rm .*\b(znc|zagd|zag-lsp)-(macos|linux)-arm64\b' "$work/clean-$host.out"; then
         bad "make clean preserves platform toolchain on $host"
@@ -142,6 +151,42 @@ for host in Darwin-arm64 Linux-aarch64 Linux-x86_64; do
         ok "make clean preserves platform toolchain on $host"
     else
         bad "make clean preservation message on $host"
+    fi
+done
+
+# Check alias handling before any seed runs, even on a non-native test host.
+mkdir -p "$work/checkout/tests"
+cp bootstrap.sh "$work/checkout/"
+cp tests/portable.sh "$work/checkout/tests/"
+probe_compiler_link() {
+    ZAG_FAKE_UNAME_SYSTEM=$1 ZAG_FAKE_UNAME_MACHINE=$2 PATH="$work/bin:$PATH" \
+        ZAG_BOOTSTRAP_OUTPUT=$3 ZAG_BOOTSTRAP_SEED=./missing-seed \
+        bash "$work/checkout/bootstrap.sh" >"$work/link.log" 2>&1
+}
+for host in Darwin-arm64 Linux-aarch64 Linux-x86_64; do
+    case "$host" in
+        Darwin-arm64) name=archimedes-macos-arm64 ;;
+        Linux-aarch64) name=archimedes-linux-arm64 ;;
+        Linux-x86_64) name=archimedes ;;
+    esac
+    printf 'existing file\n' >"$work/checkout/$name"
+    if ! probe_compiler_link "${host%-*}" "${host#*-}" "" &&
+       grep -Fq "refusing to replace unrelated ./$name" "$work/link.log" &&
+       grep -Fxq 'existing file' "$work/checkout/$name"; then
+        ok "bootstrap preserves an existing $name file"
+    else
+        bad "bootstrap failed to protect $name"
+    fi
+    mv "$work/checkout/$name" "$work/checkout/$name.other"
+    ln -s "$name.other" "$work/checkout/$name"
+    if ! probe_compiler_link "${host%-*}" "${host#*-}" "" &&
+       grep -Fq "refusing to replace unrelated ./$name" "$work/link.log" &&
+       ! probe_compiler_link "${host%-*}" "${host#*-}" ./custom-output &&
+       grep -Fq 'missing or not executable: ./missing-seed' "$work/link.log" &&
+       [ "$(readlink "$work/checkout/$name")" = "$name.other" ]; then
+        ok "bootstrap preserves an unrelated $name link and respects custom outputs"
+    else
+        bad "bootstrap mishandled $name link or custom output"
     fi
 done
 

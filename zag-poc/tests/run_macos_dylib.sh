@@ -553,7 +553,7 @@ zag_run_bounded 30 "$work/bin/sdk-lib-named"
 build "$work/project/src/app.syl" --dynamic -L "$work/libs" -l helper \
     --run -o "$work/bin/app with 'quote';exit 91" >"$work/run.log"
 grep -Fxq linked-app-ok "$work/run.log"
-grep -Fxq 'znc: program exited 0' "$work/run.log"
+grep -Exq '(archimedes|znc): program exited 0' "$work/run.log"
 
 # A versioned symlink is a normal library input; cache readers remain no-follow.
 ln -s libhelper.dylib "$work/libs/libalias.dylib"

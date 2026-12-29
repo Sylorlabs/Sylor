@@ -1,10 +1,10 @@
-# Sylor compiler Makefile
+# Archimedes, the Sylor compiler
 #
-# Native compiler: ./znc on Linux x86-64; platform-qualified on ARM hosts
+# Native compiler: ./archimedes on Linux x86-64, platform-qualified on ARM hosts
 # (zero cc/as/ld/libc on every supported bootstrap path)
 #
 # Supported workflow:
-#   make           — rebuild znc from seed (= bootstrap)
+#   make           — rebuild Archimedes from seed (= bootstrap)
 #   make test      — run the authoritative v1 test suite
 #   make install   — install under PREFIX (default: /usr/local)
 #   make clean     — remove scratch artifacts (keeps native toolchain seeds)
@@ -17,7 +17,7 @@
 # single evidence stream even when callers pass `-j`; GNU make 3.81 supports
 # this global special target on the oldest macOS toolchain in scope.
 .NOTPARALLEL:
-.PHONY: test-process-platform test-source-closure test-evidence-codec test-native-evidence
+.PHONY: archimedes test-process-platform test-source-closure test-evidence-codec test-native-evidence
 
 test-source-closure:
 	bash tests/run_source_closure.sh
@@ -81,12 +81,13 @@ all: bootstrap
 
 # ── Build the native compiler from seed ──────────────────────────────────────
 bootstrap: selfhost/native/znc.syl selfhost/zagd_daemon.syl selfhost/zagd_macos_daemon.syl
-	@echo "── rebuilding fixed-point znc + zagd (no cc/as/ld/libc) ──"
+	@echo "── rebuilding Archimedes + zagd (no cc/as/ld/libc) ──"
 	ZAG_BOOTSTRAP_OUTPUT="$(NATIVE_ZNC)" \
 	ZAG_BOOTSTRAP_DAEMON_OUTPUT="$(NATIVE_ZAGD)" bash bootstrap.sh
 
-# Keep the historical target names, but route both through the fixpoint
-# bootstrap so `make znc` cannot install an unproven stage-1 compiler.
+# Both command names must build the same fixed-point compiler.
+archimedes: bootstrap
+
 znc: bootstrap
 
 zagd: bootstrap
@@ -482,7 +483,8 @@ test: znc $(DEFAULT_TEST_TARGETS)
 # ── Install ───────────────────────────────────────────────────────────────────
 install: znc zagd zag-lsp
 	$(INSTALL) -d "$(DESTDIR)$(BINDIR)" "$(DESTDIR)$(LIBDIR)/zag/std" "$(DESTDIR)$(DATADIR)/zag"
-	$(INSTALL) -m755 "$(NATIVE_ZNC)" "$(DESTDIR)$(BINDIR)/znc"
+	$(INSTALL) -m755 "$(NATIVE_ZNC)" "$(DESTDIR)$(BINDIR)/archimedes"
+	ln -f "$(DESTDIR)$(BINDIR)/archimedes" "$(DESTDIR)$(BINDIR)/znc"
 	$(INSTALL) -m755 "$(NATIVE_ZAGD)" "$(DESTDIR)$(BINDIR)/zagd"
 	$(INSTALL) -m755 "$(NATIVE_LSP)" "$(DESTDIR)$(BINDIR)/zag-lsp"
 	$(INSTALL) -m755 tools/zagd-user-service.sh "$(DESTDIR)$(BINDIR)/zagd-user-service"
@@ -490,6 +492,7 @@ install: znc zagd zag-lsp
 	$(INSTALL) -m644 examples/zagd.conf "$(DESTDIR)$(DATADIR)/zag/zagd.conf.example"
 	$(INSTALL) -m644 std/*.syl "$(DESTDIR)$(LIBDIR)/zag/std/"
 	$(INSTALL) -m644 selfhost/std/process.syl "$(DESTDIR)$(LIBDIR)/zag/std/process.syl"
+	$(INSTALL) -m644 selfhost/std/process_platform.syl "$(DESTDIR)$(LIBDIR)/zag/std/process_platform.syl"
 	$(INSTALL) -m644 selfhost/std/script_io.syl "$(DESTDIR)$(LIBDIR)/zag/std/script_io.syl"
 	$(INSTALL) -m644 selfhost/std/script_input.syl "$(DESTDIR)$(LIBDIR)/zag/std/script_input.syl"
 	$(INSTALL) -m644 selfhost/std/script_string_builder.syl "$(DESTDIR)$(LIBDIR)/zag/std/script_string_builder.syl"

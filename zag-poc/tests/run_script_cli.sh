@@ -29,7 +29,7 @@ test "$markerless_status" -eq 5
 printf '%s\n' 'let code: i32 = 0; return code;' >"$tmp_dir/run-markerless.syl"
 "$znc_bin" script "$tmp_dir/run-markerless.syl" --run --no-zagd --no-analyze \
     >"$tmp_dir/run-markerless.out"
-grep -q 'znc: program exited 0' "$tmp_dir/run-markerless.out"
+grep -Exq '(archimedes|znc): program exited 0' "$tmp_dir/run-markerless.out"
 
 "$znc_bin" explain tests/script_frontend/basic.syl --format json >"$tmp_dir/explain.json"
 grep -q '"profile":{"value":"script","basis":"proven"}' "$tmp_dir/explain.json"

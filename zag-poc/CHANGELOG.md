@@ -9,6 +9,9 @@ Pacific Time. Tags are listed in chronological order; all tags preceded
 ## [Unreleased]
 
 ### Added
+- **Archimedes** is the public name of the Sylor compiler. Use `archimedes`
+  after installation. The `znc` command keeps its version banner and continues
+  to use the same native compiler.
 - **AArch64 stack-machine optimizer** (`selfhost/native/aoptimize.syl`), the
   counterpart of the x86-64 `optimize.syl`, wired into `znc_macos_lower_code`
   and into `znc_hot_patch_macos`. The AArch64 backend emitted expression

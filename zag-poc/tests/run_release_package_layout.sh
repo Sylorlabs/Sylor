@@ -12,7 +12,10 @@ cd "$(dirname "$0")/.."
     test "$(zag_compiler_version ignored)" = 2026.07.0-dev
     test_banner='znc 2026.07.0 (edition 2027)'
     test "$(zag_compiler_version ignored)" = 2026.07.0
+    test_banner='Archimedes 2026.07.0-dev (edition 2026)'
+    test "$(zag_compiler_version ignored)" = 2026.07.0-dev
     for test_banner in '2026.07.0' 'znc ../../bad (edition 2026)' \
+        'Other 2026.07.0 (edition 2026)' 'Archimedes ../../bad (edition 2026)' \
         'znc 2026.07.0 (edition unknown)' $'znc 2026.07.0 (edition 2026)\nextra'; do
         if zag_compiler_version ignored >/dev/null 2>&1; then
             echo 'release layout self-test: invalid version banner accepted' >&2

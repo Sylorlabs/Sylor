@@ -1,7 +1,7 @@
 # Sylor — the bootstrap, and how to walk its history
 
-Sylor is a from-scratch, self-hosting systems language. The compiler that builds
-Sylor is **written in Sylor**, and the native backend emits Linux ELF or Apple
+Archimedes is the self-hosted compiler for Sylor. It is **written in Sylor**.
+Its native backend emits Linux ELF or Apple
 Silicon Mach-O executables **with no `cc`, `as`, `ld`, `libc`, `Zig`, or
 `LLVM`** — only the CPU instruction set and the target object/runtime ABI sit
 beneath it.
@@ -69,7 +69,9 @@ No generated Apple binary is committed to the source tree. For a clean
 Apple-Silicon checkout, the physical-Mac CI gate publishes a
 `zag-znc-macos-arm64-verified-<commit>` artifact containing its fixed-point
 compiler, SHA-256 record, and source commit. After reviewing the successful job
-and comparing its printed digest, use the explicit intake helper:
+and checking the executable against its printed digest, follow the
+[Apple Silicon instructions](INSTALL.md#apple-silicon-macos).
+For distributions with the explicit intake helper, use the following command.
 
 ```sh
 bash tools/bootstrap-macos-seed.sh /path/to/znc-macos-arm64 \
@@ -87,6 +89,11 @@ never downloads or chooses a binary; the `-cross-` CI artifact remains
 development evidence and is not a trusted native-gate seed.
 
 ### Single compiler binary
+
+A default bootstrap links `./archimedes` to `./znc` on Linux x86-64. On ARM
+the link and compiler both use the `-macos-arm64` or `-linux-arm64` suffix.
+A custom output path leaves these links alone. The installed names
+`archimedes` and `znc` share one executable.
 
 | Binary | Source | Role |
 |--------|--------|------|

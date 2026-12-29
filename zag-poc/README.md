@@ -1,6 +1,12 @@
-# Sylor compiler (`zag-poc`)
+# Archimedes, the Sylor compiler
 
-The supported compiler is `znc`. It writes static Linux ELF binaries,
+Build Archimedes with `./bootstrap.sh` or `make archimedes`. The examples use
+`./archimedes` on Linux x86-64. Use `./archimedes-macos-arm64` on an Apple
+Silicon development host or `./archimedes-linux-arm64` on Linux ARM64.
+After installation, use `archimedes` on any supported host. The `znc` name
+remains available for scripts and existing toolchains.
+
+Archimedes writes static Linux ELF binaries,
 WebAssembly (`--target wasm`), or GPU MLIR frontend output (`--target gpu-*`).
 Its scoped Apple Silicon development path can write signed PIE Mach-O
 executables, edition-2027 bounded C-ABI objects/static archives (including
@@ -26,20 +32,20 @@ means bounded, documented, and fail-closed defaults for the implemented
 profile; it is not a claim of general ownership, borrowing, or memory safety.
 
 ```sh
-./znc script examples/script_hello.syl --run
-./znc explain examples/script_hello.syl
-./znc harden examples/script_harden.syl
-./znc check examples/script_hello.syl --strict
+./archimedes script examples/script_hello.syl --run
+./archimedes explain examples/script_hello.syl
+./archimedes harden examples/script_harden.syl
+./archimedes check examples/script_hello.syl --strict
 ```
 
 See [the Sylor Script guide](docs/ZAGSCRIPT_GUIDE.md), [its exact semantics and
 safety boundary](docs/ZAGSCRIPT_SEMANTICS.md), and [the `zagd`
 guide](docs/ZAGD_GUIDE.md). A `.syl` file containing `script;` selects the same
-compiler profile as `znc script`; Sylor Script is not a second compiler or type
+compiler profile as `archimedes script`; Sylor Script is not a second compiler or type
 system.
 
 ```sh
-./znc examples/numeric.syl -o numeric --run
+./archimedes examples/numeric.syl -o numeric --run
 ```
 
 Rebuild the compiler from source:
@@ -63,19 +69,19 @@ More detail lives in [INSTALL.md](INSTALL.md) and [BOOTSTRAP.md](BOOTSTRAP.md). 
 ## Everyday commands
 
 ```sh
-./znc version
-./znc init
-./znc fmt --in-place source.syl
-./znc source.syl -o program --run
-./znc source.syl -o program --debug
-./znc --emit-closure source.syl -o dependency-closure.manifest
+./archimedes version
+./archimedes init
+./archimedes fmt --in-place source.syl
+./archimedes source.syl -o program --run
+./archimedes source.syl -o program --debug
+./archimedes --emit-closure source.syl -o dependency-closure.manifest
 make test
 ```
 
 `--emit-closure` emits the actual transitive source/import graph, resource and
-manifest snapshots, SHA-256 identities, and declared compiler pins. `znc
-emit-closure source.syl` is the equivalent subcommand spelling; the supported
-compiler binary is `znc`, not the retired `zagc`. Manifest toolchain requirements
+manifest snapshots, SHA-256 identities, and declared compiler pins.
+`archimedes emit-closure source.syl` is the equivalent subcommand.
+Manifest toolchain requirements
 are enforced during compilation, including requirements discovered through
 relative imports. Inspection alone does not enforce the recorded pins.
 
@@ -105,7 +111,7 @@ the contract.
 
 ## Static Analyzer
 
-`znc` runs a built-in static analyzer on every compile. Findings are warnings
+Archimedes runs a built-in static analyzer on every compile. Findings are warnings
 on stderr (never affect the output binary) unless `--analyze-strict` upgrades
 them to errors.
 
@@ -127,8 +133,8 @@ them to errors.
 for file-wide suppression.
 
 ```sh
-./znc examples/lint_bloat.syl -o /tmp/lint_bloat      # see B0xxx warnings
-./znc examples/lint_agent.syl -o /tmp/lint_agent      # see A0xxx warnings
+./archimedes examples/lint_bloat.syl -o /tmp/lint_bloat      # see B0xxx warnings
+./archimedes examples/lint_agent.syl -o /tmp/lint_agent      # see A0xxx warnings
 bash tests/run_native_lint.sh                          # lint test gate
 ```
 
@@ -137,17 +143,21 @@ bash tests/run_native_lint.sh                          # lint test gate
 Build the language server:
 
 ```sh
-./znc selfhost/lsp/zag-lsp.syl -o zag-lsp
+./archimedes selfhost/lsp/zag-lsp.syl -o zag-lsp
 ```
 
 The VS Code client is in `../editors/vscode/`.
 
 ## Examples worth running first
 
+The following commands use the Linux x86-64 build. On Apple Silicon,
+start with `./archimedes-macos-arm64 examples/numeric.syl -o numeric --run`.
+The native macOS backend currently rejects the audio example's `sinf` call.
+
 ```sh
-./znc examples/audio_render.syl -o audio_render --run
-./znc examples/audio_render_bad.syl -o /tmp/bad        # fails with E0002 capability diagnostics
-./znc examples/embedded_sensor.syl -o embedded_sensor --run
+./archimedes examples/audio_render.syl -o audio_render --run
+./archimedes examples/audio_render_bad.syl -o /tmp/bad        # fails with E0002 capability diagnostics
+./archimedes examples/embedded_sensor.syl -o embedded_sensor --run
 ```
 
 Larger programs under `programs/` are documented in [programs/GAPS.md](programs/GAPS.md).
@@ -270,7 +280,7 @@ git log --all -- zag-poc/selfhost/zagc.syl zag-poc/selfhost/codegen.syl
 git show <commit>:zag-poc/selfhost/codegen.syl
 ```
 
-The supported compiler is self-hosted `./znc`; x86-64 and ARM64 machine code,
+Archimedes is self-hosted. Its x86-64 and ARM64 machine code,
 Linux ELF, WASM, GPU MLIR frontend output, and the scoped signed macOS Mach-O
 executable slice are emitted by Sylor sources without Python, C, or Zig. The
 Mach-O slice has the explicit unsupported modes in `docs/SUPPORT.md`; GPU MLIR
