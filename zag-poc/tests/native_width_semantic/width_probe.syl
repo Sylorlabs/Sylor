@@ -1,0 +1,33 @@
+fn ext(raw:i64)i64 { return (raw as i32) as i64; }
+fn from_word(p:*i32)i64 { return p[0] as i64; }
+fn arithmetic(a:i64,b:i64, dst:*i64)void {
+    let x:i32=a as i32;
+    let y:i32=b as i32;
+    let z:i32=x+y;
+    dst[0]=z as i64;
+    z=x-y;
+    dst[1]=z as i64;
+    z=x*y;
+    dst[2]=z as i64;
+    if (z<0) {dst[3]=1;} else {dst[3]=0;}
+    z=x;
+    if (z==y) {dst[4]=1;} else {dst[4]=0;}
+    dst[5]=(a as u32) as u64 as i64;
+    dst[6]=ext(a);
+}
+fn main()i32{
+    let raw:[]u8=_zag_read_file(_zag_arg(1));
+    let p:*i64=(&raw[0]) as *i64;
+    let count:i32=raw.len/16;
+    let dst:*i64=_zag_malloc(count*64) as *i64;
+    let i:i32=0;
+    while(i<count){
+        arithmetic(p[i*2],p[i*2+1],&dst[i*8]);
+        dst[i*8+7]=from_word((&p[i*2]) as *i32);
+        i=i+1;
+    }
+    let b:*u8=dst as *u8;
+    let rc:i32=_zag_write_file(_zag_arg(2),b[0..count*64]);
+    _zag_free(dst as *i8);
+    return rc;
+}

@@ -1,0 +1,30 @@
+fn nested(a:i64,b:i64,c:i32,d:i64,e:i32,f:i64, out:*i64)void {
+    let x:i32=a as i32;
+    let y:i32=b as i32;
+    if(y==0){y=1;}
+    let sh:i32=(d&31) as i32;
+    let left:i32=x<<sh;let right:i32=x>>sh;
+    out[0]=left as i64;
+    out[1]=right as i64;
+    out[2]=(x/y) as i64;
+    out[3]=(x%y) as i64;
+    out[4]=((x+c)<(y+e)) as i64;
+    out[5]=((x as u32) < (y as u32)) as i64;
+    out[6]=f+(left as i64);
+    out[7]=((x+c)-(y+e)) as i64;
+}
+fn main()i32{
+    let raw:[]u8=_zag_read_file(_zag_arg(1));
+    let p:*i64=(&raw[0]) as *i64;
+    let count:i32=raw.len/16;
+    let dst:*i64=_zag_malloc(count*64) as *i64;
+    let i:i32=0;
+    while(i<count){
+        let a:i64=p[i*2];let b:i64=p[i*2+1];
+        nested(a,b,a as i32,b,b as i32,17,&dst[i*8]);
+        i=i+1;
+    }
+    let b:*u8=dst as *u8;
+    let rc:i32=_zag_write_file(_zag_arg(2),b[0..count*64]);
+    _zag_free(dst as *i8);return rc;
+}

@@ -1,0 +1,30 @@
+@import("ncodegen.syl")
+@import("x86.syl")
+@import("elf.syl")
+@import("regalloc.syl")
+@import("optimize.syl")
+@import("peephole.syl")
+fn main()i32{
+    if(_zag_argc()!=6){return 2;}
+    let u:CompilationUnit=parse_compilation_unit_dir(_zag_read_file(_zag_arg(1)),".");
+    if(u.profile!=ModuleProfile.strict){return 3;}
+    let err:i32=0;let data:ArrayList[u8]=make[u8](128);
+    let mode:i32=0;
+    if(@strEq(_zag_arg(4),"literal")){mode=1;}
+    if(@strEq(_zag_arg(4),"on")){mode=2;}
+    let checks:i32=@strEq(_zag_arg(5),"checked") as i32;
+    let p:ArrayList[Instr]=lower_program_width_probe(u.decls,&err,&data,0,0,0,0,checks,0,0,0,mode);
+    if(err!=0){return 4;}
+    let r:ArrayList[Instr]=regalloc(p);
+    let o:ArrayList[Instr]=optimize(r);
+    let q:ArrayList[Instr]=peephole(o);
+    let e:X86Encoded=encode_with_labels(q);
+    if(e.errors!=0||e.relocs.len!=0){return 5;}
+    let image:ArrayList[u8]=build_elf_exec_data(e.text,0,data);
+    let raw:*u8=q.data as *u8;
+    if(_zag_write_file(_zag_arg(2),raw[0..q.len*48])!=0){return 6;}
+    _zag_println(_zag_i64_to_str(p.len as i64));
+    _zag_println(_zag_i64_to_str(q.len as i64));
+    _zag_println(_zag_i64_to_str(e.text.len as i64));
+    return _zag_write_exec(_zag_arg(3),image.data[0..image.len]);
+}
