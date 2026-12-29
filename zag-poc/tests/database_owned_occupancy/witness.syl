@@ -1,0 +1,91 @@
+@import("occupancy.syl")
+
+fn same(a:*MemoryKv,b:*MemoryKv,bits:u64)bool{
+    if(a.*.open!=b.*.open||a.*.capacity!=b.*.capacity||a.*.count!=b.*.count||a.*.status!=b.*.status){return false;}
+    if(a.*.open==0){return a.*.entries==null as *MemoryKvSlot && b.*.entries==null as *MemoryKvSlot && bits==0;}
+    let check:u64=0;let i:i32=0;
+    while(i<a.*.capacity){
+        if(a.*.entries[i].used!=b.*.entries[i].used||a.*.entries[i].key!=b.*.entries[i].key||a.*.entries[i].value!=b.*.entries[i].value){return false;}
+        if(b.*.entries[i].used!=0){check=check|occ_bit(i);}
+        i=i+1;
+    }
+    return check==bits;
+}
+fn operation(a:*MemoryKv,b:*MemoryKv,bits:*u64,op:i32,k:i64,v:i64)bool{
+    let x:i64=99;let y:i64=98;
+    if(op==0){
+        if(memory_kv_put(a,k,v)!=occ_put(b,bits,k,v)){return false;}
+    }else if(op==1){
+        if(memory_kv_delete(a,k)!=occ_delete(b,bits,k)){return false;}
+    }else{
+        if(memory_kv_get(a,k,&x)!=occ_get(b,bits.*,k,&y)||x!=y){return false;}
+    }
+    return memory_kv_find(a,k)==occ_find(b,bits.*,k)&&same(a,b,bits.*);
+}
+fn main()i32{
+    if(@sizeOf[MemoryKvSlot]()!=24||trailing_zeros(occ_bit(63) as i64)!=63){return 2;}
+    let n:i32=0;let rng:i64=345;let checked:i64=0;
+    while(n<=65){
+        let a:MemoryKv=memory_kv_open(n);
+        let b:MemoryKv=memory_kv_open(n);
+        let bits:u64=0;
+        if(!same(&a,&b,bits)){return 3;}
+        if(a.open!=0){
+            let i:i32=0;
+            while(i<n){
+                let key:i64=(i as i64)*4294967296;
+                if(!operation(&a,&b,&bits,0,key,0-key)){return 4;}
+                if(memory_kv_find(&b,key)!=i){return 5;}
+                checked=checked+1;i=i+1;
+            }
+            if(!operation(&a,&b,&bits,0,0,333)||!operation(&a,&b,&bits,0,0-1,345)){return 6;}
+            if(!operation(&a,&b,&bits,1,0,0)||!operation(&a,&b,&bits,0,0-1,345)||memory_kv_find(&b,0-1)!=0){return 7;}
+            checked=checked+4;
+            i=0;
+            while(i<128){
+                rng=(rng*25173+13849)%65536;
+                let op:i32=(rng%5) as i32; if(op>2){op=0;}
+                let k:i64=((rng/5)%80)*4294967296;
+                if(i%5==0){k=0-k;}
+                if(!operation(&a,&b,&bits,op,k,rng)){return 8;}
+                checked=checked+1;i=i+1;
+            }
+        }
+        if(memory_kv_close(&a)!=occ_close(&b,&bits)||!same(&a,&b,bits)){return 9;}
+        if(!operation(&a,&b,&bits,2,0,0)||!operation(&a,&b,&bits,0,0,0)||!operation(&a,&b,&bits,1,0,0)){return 10;}
+        checked=checked+3;n=n+1;
+    }
+    let a:MemoryKv=memory_kv_open(64);let b:MemoryKv=memory_kv_open(64);let bits:u64=0;
+    let min_key:i64=0-9223372036854775807-1;
+    let max_key:i64=9223372036854775807;
+    let i:i32=0;
+    while(i<64){
+        let k:i64=i as i64;
+        if(i==0){k=min_key;}
+        if(i==63){k=max_key;}
+        if(!operation(&a,&b,&bits,0,k,0)){return 13;}
+        checked=checked+1;i=i+1;
+    }
+    i=1;
+    while(i<63){
+        if(i!=17 && i!=34){
+            if(!operation(&a,&b,&bits,1,i as i64,0)){return 14;}
+            checked=checked+1;
+        }
+        i=i+1;
+    }
+    if(bits!=(occ_bit(0)|occ_bit(17)|occ_bit(34)|occ_bit(63))){return 15;}
+    if(!operation(&a,&b,&bits,2,0-99,0)||!operation(&a,&b,&bits,2,max_key,0)){return 16;}
+    if(!operation(&a,&b,&bits,0,0,0)||memory_kv_find(&b,0)!=1){return 17;}
+    if(!operation(&a,&b,&bits,1,max_key,0)||!operation(&a,&b,&bits,2,min_key,0)){return 18;}
+    checked=checked+5;
+    if(memory_kv_close(&a)!=occ_close(&b,&bits)||!same(&a,&b,bits)){return 19;}
+    // Raw mutation demonstrates why the optimizer must know full ownership.
+    let changed:MemoryKv=memory_kv_open(2);let mask:u64=0;
+    changed.entries[0].used=1;changed.entries[0].key=51;
+    if(memory_kv_find(&changed,51)!=0||occ_find(&changed,mask,51)!=0-1){return 11;}
+    if(memory_kv_close(&changed)!=database_kv_ok()){return 12;}
+    let printed:[]u8=_zag_i64_to_str(checked);
+    _zag_println(printed);_zag_str_free(printed);
+    return 0;
+}

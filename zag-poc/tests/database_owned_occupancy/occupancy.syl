@@ -1,0 +1,55 @@
+@import("database_memory.syl")
+extern fn trailing_zeros(value:i64)i64;
+
+// Private borrower inside a closed owner. These operations do not admit
+// callers that can write entries or let an output alias the owner.
+fn occ_bit(i:i32)u64 { return (1 as u64)<<i; }
+fn occ_domain(n:i32)u64{
+    if(n==64){return (0 as u64)-1;}
+    return occ_bit(n)-1;
+}
+fn occ_find(db:*MemoryKv,bits:u64,key:i64)i32{
+    if(db.*.open==0){return 0-1;}
+    let pending:u64=bits;
+    while(pending!=0){
+        let i:i32=trailing_zeros(pending as i64) as i32;
+        if(db.*.entries[i].key==key){return i;}
+        pending=pending & (pending-1);
+    }
+    return 0-1;
+}
+fn occ_put(db:*MemoryKv,bits:*u64,key:i64,value:i64)i32{
+    if(db.*.open==0){return database_kv_invalid();}
+    let i:i32=occ_find(db,bits.*,key);
+    if(i>=0){db.*.entries[i].value=value;return database_kv_ok();}
+    if(db.*.count>=db.*.capacity){return database_kv_limit();}
+    let free:u64=occ_domain(db.*.capacity)^bits.*;
+    if(free==0){return database_kv_backend_error();}
+    i=trailing_zeros(free as i64) as i32;
+    db.*.entries[i].key=key;db.*.entries[i].value=value;db.*.entries[i].used=1;
+    db.*.count=db.*.count+1;
+    bits.*=bits.*|occ_bit(i);
+    return database_kv_ok();
+}
+fn occ_get(db:*MemoryKv,bits:u64,key:i64,value:*i64)i32{
+    value.*=0;
+    if(db.*.open==0){return database_kv_invalid();}
+    let i:i32=occ_find(db,bits,key);
+    if(i<0){return database_kv_missing();}
+    value.*=db.*.entries[i].value;
+    return database_kv_ok();
+}
+fn occ_delete(db:*MemoryKv,bits:*u64,key:i64)i32{
+    if(db.*.open==0){return database_kv_invalid();}
+    let i:i32=occ_find(db,bits.*,key);
+    if(i<0){return database_kv_missing();}
+    db.*.entries[i].key=0;db.*.entries[i].value=0;db.*.entries[i].used=0;
+    db.*.count=db.*.count-1;
+    bits.*=bits.*^occ_bit(i);
+    return database_kv_ok();
+}
+fn occ_close(db:*MemoryKv,bits:*u64)i32{
+    let status:i32=memory_kv_close(db);
+    if(status==database_kv_ok()){bits.*=0;}
+    return status;
+}
