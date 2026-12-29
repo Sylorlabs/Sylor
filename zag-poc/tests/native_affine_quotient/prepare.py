@@ -32,5 +32,6 @@ p=p.replace('    return range_item_i64(start,stop,step,cap,k);','''    if(mode==
     if(mode==3){return range_item_one_div(start,stop,step,cap,k);}
     return range_item_i64(start,stop,step,cap,k);''')
 (out/'probe.syl').write_text(p)
+if "--sources-only" in sys.argv[3:]: sys.exit(0)
 subprocess.run([pin/'znc','build','probe.syl','--strict','--no-analyze','--no-zagd','--no-foreground-cache','-o','probe'],
                cwd=out,check=True,timeout=90)

@@ -1,0 +1,19 @@
+@import("std/range.syl")
+fn range_gate_query(a:i64,b:i64,s:i64,c:i32,k:i32)RangeNextI64{
+    return range_item_i64(a,b,s,c,k);
+}
+fn range_gate_field(x:i64)void{
+    let s:[]u8=_zag_i64_to_str(x);_zag_print(s);_zag_print("|");_zag_str_free(s);
+}
+fn range_gate_arg(i:i32)i64{
+    range_gate_field(i as i64);
+    return _zag_str_to_i64(_zag_arg(i));
+}
+fn main()i32{
+    if(_zag_argc()!=7){return 9;}
+    let r:RangeNextI64=range_gate_query(range_gate_arg(1),range_gate_arg(2),range_gate_arg(3),
+        range_gate_arg(4) as i32,range_gate_arg(5) as i32);
+    if(@strEq(_zag_arg(6),"index")){range_gate_field(r.index as i64);return 0;}
+    range_gate_field(r.status);range_gate_field(r.value);range_gate_field(r.index as i64);
+    return 0;
+}
