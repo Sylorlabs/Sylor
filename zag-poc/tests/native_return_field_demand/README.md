@@ -23,7 +23,8 @@ are rejected, not silently erased.
 
 Exact root origin and shape checking are not general symbol resolution.
 The pinned backend handles intrinsic spellings before ordinary symbol
-lookup and pseudo-literals or synthetic closure spellings before local slots.
+lookup. The grammar also excludes pseudo-literal and closure-like binders
+conservatively; the tested bound local slots take precedence over those cases.
 Consequently the prototype confines functions, types and value binders to
 isolated namespaces, with negative controls for `popcount`, `main`,
 `true`, `null` and `__clos_0`. A real implementation must bind the
