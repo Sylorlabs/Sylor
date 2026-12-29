@@ -1,0 +1,151 @@
+{
+  "fixtures": {
+    "tiny": {
+      "records_sha256": "87e9db4d254768209fa81aab32f7084b7a04f378e62e212f463051931a160113",
+      "labels_sha256": "df3f619804a92fdb4057192dc43dd748ea778adc52bc498ce80524c014b81119",
+      "elf_sha256": "01cbfa0dcd8e50960c2c6e7073ec8e3da494f6756dc4a44af1cb786818ccacb9",
+      "instructions": 3,
+      "stock_encoder_calls": 6,
+      "ledger_encoder_calls": 3,
+      "linked_encoder_calls": 3,
+      "ledger_disp_rewrites": 0,
+      "linked_forward_fixups": 0,
+      "linked_known_target": 0,
+      "signed_forward_initial_writes": 0,
+      "signed_forward_final_patches": 0,
+      "signed_table_slots": 1,
+      "timings": {
+        "stock": {
+          "ms": 0.034234,
+          "paired": 1.0,
+          "upper24": 1.0,
+          "wins": 0
+        },
+        "ledger": {
+          "ms": 0.041299,
+          "paired": 1.1527,
+          "upper24": 1.4557,
+          "wins": 8
+        },
+        "linked": {
+          "ms": 0.035011,
+          "paired": 0.9336,
+          "upper24": 1.2819,
+          "wins": 20
+        },
+        "signed": {
+          "ms": 0.025414,
+          "paired": 0.7303,
+          "upper24": 0.9256,
+          "wins": 25
+        },
+        "copy": {
+          "ms": 0.037776,
+          "paired": 1.0779,
+          "upper24": 1.3459,
+          "wins": 11
+        }
+      }
+    },
+    "strings": {
+      "records_sha256": "a5543d872847ea3fe789567b011b7b5db9ec3fc7a2a1fe9f0a4a6b3a8d4b3cd8",
+      "labels_sha256": "5bbb02b83682efe0342c8dcf01fde19c30b169dedeead689e1e5e15228133fc3",
+      "elf_sha256": "13fac0f733fec24f5a3abdb812b6260074bf285efe538e73f46c68625ef1d112",
+      "instructions": 710,
+      "stock_encoder_calls": 1420,
+      "ledger_encoder_calls": 710,
+      "linked_encoder_calls": 669,
+      "ledger_disp_rewrites": 66,
+      "linked_forward_fixups": 58,
+      "linked_known_target": 8,
+      "signed_forward_initial_writes": 58,
+      "signed_forward_final_patches": 58,
+      "signed_table_slots": 67,
+      "timings": {
+        "stock": {
+          "ms": 0.623667,
+          "paired": 1.0,
+          "upper24": 1.0,
+          "wins": 0
+        },
+        "ledger": {
+          "ms": 0.562382,
+          "paired": 0.9433,
+          "upper24": 1.1027,
+          "wins": 19
+        },
+        "linked": {
+          "ms": 0.401843,
+          "paired": 0.6648,
+          "upper24": 0.8812,
+          "wins": 26
+        },
+        "signed": {
+          "ms": 0.366732,
+          "paired": 0.5715,
+          "upper24": 0.6964,
+          "wins": 29
+        },
+        "copy": {
+          "ms": 0.691681,
+          "paired": 1.1679,
+          "upper24": 1.3525,
+          "wins": 12
+        }
+      }
+    },
+    "patterns": {
+      "records_sha256": "a8e8c1f4b94dfc97a0524c8ee0d1b1f21007af64274e8d7c844bc8e96c8a689e",
+      "labels_sha256": "3a50303737a891689815e61dadd138e936d059143656595b3382474123ec4a29",
+      "elf_sha256": "66782fc965b1bfaeb207351530dbbee0ca8d2fe9f566286b3364e32e1d5fb2ee",
+      "instructions": 1342,
+      "stock_encoder_calls": 2684,
+      "ledger_encoder_calls": 1342,
+      "linked_encoder_calls": 1226,
+      "ledger_disp_rewrites": 188,
+      "linked_forward_fixups": 166,
+      "linked_known_target": 22,
+      "signed_forward_initial_writes": 166,
+      "signed_forward_final_patches": 166,
+      "signed_table_slots": 142,
+      "timings": {
+        "stock": {
+          "ms": 1.197467,
+          "paired": 1.0,
+          "upper24": 1.0,
+          "wins": 0
+        },
+        "ledger": {
+          "ms": 0.85291,
+          "paired": 0.7026,
+          "upper24": 0.8986,
+          "wins": 24
+        },
+        "linked": {
+          "ms": 0.705312,
+          "paired": 0.5752,
+          "upper24": 0.7088,
+          "wins": 30
+        },
+        "signed": {
+          "ms": 0.622862,
+          "paired": 0.5592,
+          "upper24": 0.7166,
+          "wins": 29
+        },
+        "copy": {
+          "ms": 1.190569,
+          "paired": 1.0203,
+          "upper24": 1.1703,
+          "wins": 13
+        }
+      }
+    }
+  },
+  "timing_rows": 450,
+  "cpu": 2,
+  "legacy_fallbacks": 5,
+  "unsafe_index_refusals": 2,
+  "admitted_edge_holds": 4,
+  "strict_predecessor_holds": 9
+}

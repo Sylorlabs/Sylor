@@ -1,0 +1,70 @@
+struct SignedEncode{encoded:X86Encoded,calls:i64,rel:i64,patched:i64,route:i32}
+fn signed_trial(p:ArrayList[Instr])SignedEncode{
+    let i:i32=0;let max:i32=0;let bad:i32=0;
+    if(p.len<0||p.len>8388608){bad=2;}
+    while(i<p.len&&bad!=2){
+        let ins:Instr=p.data[i];
+        let k:i32=ins.kind;let width:i32=fixed_rel_width(k);
+        if((width>0||k==K_LABEL())&&ins.lbl<0){bad=2;}
+        if(ins.lbl>1048575){bad=2;}
+        if(k==K_CALL_EXT()&&bad==0){bad=1;}
+        if(ins.lbl>max&&bad!=2){max=ins.lbl;}
+        i=i+1;
+    }
+    let table:ArrayList[i32]=make[i32](max+1);
+    let text:ArrayList[u8]=make[u8](64);
+    let relocs:ArrayList[X86ObjectReloc]=make[X86ObjectReloc](1);
+    let pending:i32=0;let calls:i64=0;let fixed:i64=0;let rel:i64=0;
+    if(bad==0){
+        i=0;while(i<=max){push[i32](&table,0);i=i+1;}
+    }
+    i=0;
+    while(i<p.len&&bad==0){
+        let ins:Instr=p.data[i];let k:i32=ins.kind;let ptr:i32=text.len;
+        let width:i32=fixed_rel_width(k);
+        if(ptr>536870911){bad=2;break;}
+        if(k==K_LABEL()){
+            let state:i32=table.data[ins.lbl];
+            if(state>0){bad=1;break;}
+            table.data[ins.lbl]=ptr+1;
+            let end:i32=0-state;
+            while(end!=0&&bad==0){
+                if(end<4||end>ptr){bad=2;break;}
+                let back:i32=linked_read(text,end-4);
+                if(back<0||back>=end){bad=2;break;}
+                write_rel32(&text,end-4,(ptr as i64)-(end as i64));
+                pending=pending-1;fixed=fixed+1;end=back;
+            }
+        }else if(width>0){
+            let end:i32=ptr+width;let state:i32=table.data[ins.lbl];
+            let disp:i64=0-(state as i64);
+            if(state>0){disp=(state as i64)-1-(end as i64);}
+            else{table.data[ins.lbl]=0-end;pending=pending+1;}
+            bad=signed_rel_emit(&text,ins,disp);calls=calls+1;rel=rel+1;
+            if(text.len!=end){bad=2;}
+        }else{
+            bad=encode_one_mode(&text,ins,table,ptr,0);calls=calls+1;
+            let extent:i32=text.len-ptr;
+            // Expanding pseudos in the pinned encoder are legal up to this cap.
+            if(extent<1||extent>64){bad=1;}
+        }
+        i=i+1;
+    }
+    if(bad==0&&pending!=0){bad=1;}
+    if(bad==0){
+        i=0;while(i<table.len){
+            let state:i32=table.data[i];
+            if(state>0){table.data[i]=state-1;}
+            i=i+1;
+        }
+        return SignedEncode{.encoded=X86Encoded{.text=text,.labels=table,.relocs=relocs,.errors=0},
+                            .calls=calls,.rel=rel,.patched=fixed,.route=1};
+    }
+    free[u8](&text);free[i32](&table);free[X86ObjectReloc](&relocs);
+    if(bad==1){
+        let old:X86Encoded=encode_with_labels(p);
+        return SignedEncode{.encoded=old,.calls=calls+(2*p.len as i64),.rel=rel,.patched=fixed,.route=0};
+    }
+    return SignedEncode{.encoded=X86Encoded{.text=make[u8](1),.labels=make[i32](1),
+                        .relocs=make[X86ObjectReloc](1),.errors=1},.calls=calls,.rel=rel,.patched=fixed,.route=0-1};
+}

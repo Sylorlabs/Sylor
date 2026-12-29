@@ -1,0 +1,54 @@
+fn signed_equal(a:X86Encoded,b:X86Encoded)i32{
+    if(a.errors!=b.errors||a.text.len!=b.text.len||a.labels.len!=b.labels.len||a.relocs.len!=b.relocs.len){return 0;}
+    let j:i32=0;while(j<a.text.len){if(a.text.data[j]!=b.text.data[j]){return 0;}j=j+1;}
+    j=0;while(j<a.labels.len){if(a.labels.data[j]!=b.labels.data[j]){return 0;}j=j+1;}
+    j=0;while(j<a.relocs.len){
+        let p:X86ObjectReloc=a.relocs.data[j];let q:X86ObjectReloc=b.relocs.data[j];
+        if(p.offset!=q.offset||p.import!=q.import||p.kind!=q.kind||p.data_offset!=q.data_offset){return 0;}
+        j=j+1;
+    }
+    return 1;
+}
+fn signed_hold(p:ArrayList[Instr],want:i32)i32{
+    let a:SignedEncode=signed_trial(p);
+    if(a.route!=want){return 0;}
+    if(want>=0){
+        let ref:X86Encoded=encode_with_labels(p);
+        if(signed_equal(ref,a.encoded)!=1){return 0;}
+        el_free(ref);
+    }else if(a.encoded.text.len!=0||a.encoded.errors==0){return 0;}
+    el_free(a.encoded);return 1;
+}
+fn signed_holds()i32{
+    let p:ArrayList[Instr]=make[Instr](20);
+    // Legacy sparse hole/last duplicate/relocation/unknown must use stock.
+    push[Instr](&p,i_jmp(5));if(signed_hold(p,0)!=1){return 0;}
+    p.len=0;push[Instr](&p,i_label(0));push[Instr](&p,i_ret());push[Instr](&p,i_label(0));
+    if(signed_hold(p,0)!=1){return 0;}
+    p.len=0;push[Instr](&p,i_call_ext(2));if(signed_hold(p,0)!=1){return 0;}
+    p.len=0;push[Instr](&p,ins6(999999,0,0,0,0,0-1));if(signed_hold(p,0)!=1){return 0;}
+    p.len=0;push[Instr](&p,i_jmp(0-1));if(signed_hold(p,0-1)!=1){return 0;}
+    p.len=0;push[Instr](&p,i_label(1048576));if(signed_hold(p,0-1)!=1){return 0;}
+    // Valid expanded EVEX: compare bytes, don't run the instruction.
+    p.len=0;push[Instr](&p,i_vselect(0,0,1,2,VW_512()));if(signed_hold(p,1)!=1){return 0;}
+    p.len=0;push[Instr](&p,i_label(0));push[Instr](&p,i_jmp(0));if(signed_hold(p,1)!=1){return 0;}
+    p.len=0;
+    push[Instr](&p,i_call(7));push[Instr](&p,i_jmp(3));push[Instr](&p,i_jle(7));push[Instr](&p,i_label(3));
+    push[Instr](&p,i_lea_lbl(14,7));push[Instr](&p,i_label(7));push[Instr](&p,i_jmp(3));push[Instr](&p,i_ret());
+    if(signed_hold(p,1)!=1){return 0;}
+    p.len=0;push[Instr](&p,i_jmp(7));push[Instr](&p,i_vselect(0,0,1,2,VW_512()));
+    push[Instr](&p,i_label(7));push[Instr](&p,i_ret());
+    if(signed_hold(p,1)!=1){return 0;}
+    let wide:SignedEncode=signed_trial(p);
+    if(wide.encoded.labels.data[7]!=23||wide.encoded.text.data[1]!=18){return 0;}
+    el_free(wide.encoded);
+    // Fallback after a link has been placed: repeated encoder errors must
+    // come only from the stock result, not a mixture of partial paths.
+    p.len=0;push[Instr](&p,i_jmp(7));push[Instr](&p,i_vpmullq(0,1,2,VW_256()));
+    push[Instr](&p,i_label(7));push[Instr](&p,i_ret());
+    if(signed_hold(p,0)!=1){return 0;}
+    let rejected:SignedEncode=signed_trial(p);
+    if(rejected.encoded.errors!=2){return 0;}
+    el_free(rejected.encoded);
+    free[Instr](&p);return 1;
+}
