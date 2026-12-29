@@ -1,0 +1,251 @@
+{
+  "build": {
+    "images": {
+      "c17": {
+        "command": [
+          "gcc",
+          "-x",
+          "c",
+          "-std=c17",
+          "-O3",
+          "-march=native",
+          "-flto",
+          "-Wall",
+          "-Wextra",
+          "-Werror",
+          "csv_common.c",
+          "-o",
+          "c17"
+        ],
+        "compiler_version": "14.2.0",
+        "elf_sha256": "2ce20110af10a3a1ce839400bc8fd94a2f446ef06b29de7eafe197ca28374af5",
+        "text_bytes": 4424,
+        "text_sha256": "3f1fb1b15fd9ae0a0a31a1ebdc7a81d5e76becd04e530d156c041e66d40e81a0"
+      },
+      "c17-diagnostic": {
+        "command": [
+          "gcc",
+          "-x",
+          "c",
+          "-std=c17",
+          "-O3",
+          "-march=native",
+          "-flto",
+          "-Wall",
+          "-Wextra",
+          "-Werror",
+          "-DCSV_DIAGNOSTIC",
+          "csv_common.c",
+          "-o",
+          "c17-diagnostic"
+        ],
+        "compiler_version": "14.2.0",
+        "elf_sha256": "7e597cc3f96b8b170617232eb7dd351fa9da22427075e1ea5e07763061a286d0",
+        "text_bytes": 5305,
+        "text_sha256": "eddfeeda87656be44a072fc93d93e44235092d21fdd21a2e5d014d538be9aa89"
+      },
+      "cpp20": {
+        "command": [
+          "g++",
+          "-x",
+          "c++",
+          "-std=c++20",
+          "-O3",
+          "-march=native",
+          "-flto",
+          "-Wall",
+          "-Wextra",
+          "-Werror",
+          "csv_common.c",
+          "-o",
+          "cpp20"
+        ],
+        "compiler_version": "14.2.0",
+        "elf_sha256": "686f0c82157f2bf12f78be6273f72dbeca56517dd364e89d78a1c96e661d634a",
+        "text_bytes": 4456,
+        "text_sha256": "3772ae14bc409316fbd376d515fc3f6a3d8f82b8225a67f23679ee7634409d66"
+      },
+      "cpp20-diagnostic": {
+        "command": [
+          "g++",
+          "-x",
+          "c++",
+          "-std=c++20",
+          "-O3",
+          "-march=native",
+          "-flto",
+          "-Wall",
+          "-Wextra",
+          "-Werror",
+          "-DCSV_DIAGNOSTIC",
+          "csv_common.c",
+          "-o",
+          "cpp20-diagnostic"
+        ],
+        "compiler_version": "14.2.0",
+        "elf_sha256": "707d272395a54b15e5560e878f8e51b929ffbfe2fdb640d731b8c76615dd55c2",
+        "text_bytes": 5498,
+        "text_sha256": "40f659a57541c31f343711aed141279331ff179dd82cff608a9d46869eb57dea"
+      }
+    },
+    "source_sha256": "c3852d6b24b5c427ee585aded1a2bd0ab3e370c96c657f6d0e5f2793a459d921"
+  },
+  "counter_columns": [
+    "input_extent",
+    "accepted_cells",
+    "materialized_cell_records",
+    "decoded_bytes_staged",
+    "encoded_classification_byte_visits",
+    "committed_output_bytes"
+  ],
+  "diagnostic_native_executions": 24,
+  "diagnostics": {
+    "malformed-after-full": {
+      "cap": 1,
+      "crlf": 1,
+      "results": {
+        "fused": [
+          11,
+          1,
+          0,
+          0,
+          0,
+          0
+        ],
+        "materialized": [
+          11,
+          1,
+          1,
+          3,
+          0,
+          0
+        ]
+      },
+      "source_sha256": "f3d0a645d0da56ab0bc0c4c7c681993b43e29a6ccbf889c677049518bb52cdf4",
+      "wire_sha256": "afab0217b6eef0297f1756d67e1ca7102b24c7f2b91d22654dfc6532be952cad"
+    },
+    "quoted-wide-escape": {
+      "cap": 65536,
+      "crlf": 1,
+      "results": {
+        "fused": [
+          12671,
+          192,
+          0,
+          0,
+          0,
+          12694
+        ],
+        "materialized": [
+          12671,
+          192,
+          192,
+          11904,
+          11904,
+          12694
+        ]
+      },
+      "source_sha256": "8f377452ec04116e05e82d3de33833c916d4767bfe1d561de73d80cf1321b7d9",
+      "wire_sha256": "e19a62ccb9d5f955719694ef66ab777b0360939674cd2928ecab33430f02c39f"
+    },
+    "quoted-wide-gratuitous": {
+      "cap": 65536,
+      "crlf": 1,
+      "results": {
+        "fused": [
+          12863,
+          192,
+          0,
+          0,
+          0,
+          12502
+        ],
+        "materialized": [
+          12863,
+          192,
+          192,
+          12288,
+          12288,
+          12502
+        ]
+      },
+      "source_sha256": "8b4d52cd486ab5a8fc886acd0b6ef57a607be47a4600f2295ea8ca95663aeae3",
+      "wire_sha256": "c7764d31d056e9ca52090e663bf2fe42f4f022225c05f3799d2d15815d16094c"
+    },
+    "valid-after-full": {
+      "cap": 1,
+      "crlf": 1,
+      "results": {
+        "fused": [
+          12,
+          3,
+          0,
+          0,
+          0,
+          0
+        ],
+        "materialized": [
+          12,
+          3,
+          3,
+          8,
+          3,
+          0
+        ]
+      },
+      "source_sha256": "601b13b581e3b4f2c8d62b5b21e9edd713c34e83d22e352caa0764a5db2e7b31",
+      "wire_sha256": "9ba364e474af3b069e398a90273125b336e976f18e2fd2458286387e7e4ef208"
+    },
+    "wide-mixed": {
+      "cap": 65536,
+      "crlf": 1,
+      "results": {
+        "fused": [
+          12383,
+          192,
+          0,
+          0,
+          0,
+          12214
+        ],
+        "materialized": [
+          12383,
+          192,
+          192,
+          12000,
+          12000,
+          12214
+        ]
+      },
+      "source_sha256": "fa3e8e6e679aea277062f3b09b7ac4b8ad8c6b798cb2245b6563e3d768f07320",
+      "wire_sha256": "7b7654c3099ef4267f92ef8e992c1c94520d10a965a6eb5fd3b46785d998180c"
+    },
+    "wide-pure-unquoted": {
+      "cap": 65536,
+      "crlf": 1,
+      "results": {
+        "fused": [
+          12479,
+          192,
+          0,
+          0,
+          0,
+          12502
+        ],
+        "materialized": [
+          12479,
+          192,
+          192,
+          12288,
+          12288,
+          12502
+        ]
+      },
+      "source_sha256": "375df44be84b44964aea4300969461e1c133b256d02cb87406bbd0bcffc2b573",
+      "wire_sha256": "165861b66b7f40a031f8a7022f477b67717bb3d9c90f21a436205ce35670c736"
+    }
+  },
+  "independent_fixture_and_wire_sha256": "7652d95a7b55afb7a7ae1f4a0d1f2eba2594a151d3760e589a1d1415d7237bdb",
+  "oracle_pairs": 828,
+  "ordinary_native_executions": 3312
+}

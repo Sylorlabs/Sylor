@@ -1,0 +1,611 @@
+{
+  "bad_argv_refusals": 10,
+  "build": {
+    "common_sha256": "c3852d6b24b5c427ee585aded1a2bd0ab3e370c96c657f6d0e5f2793a459d921",
+    "images": {
+      "c17": {
+        "command": [
+          "gcc",
+          "-x",
+          "c",
+          "-std=c17",
+          "-O3",
+          "-march=native",
+          "-flto",
+          "-Wall",
+          "-Wextra",
+          "-Werror",
+          "csv_clock.c",
+          "-o",
+          "csv-clock-c17"
+        ],
+        "compiler_version": "14.2.0",
+        "elf_sha256": "15519101e469e85616f62c1671ec05f914a07fa834502690dc5828851bcb245b"
+      },
+      "cpp20": {
+        "command": [
+          "g++",
+          "-x",
+          "c++",
+          "-std=c++20",
+          "-O3",
+          "-march=native",
+          "-flto",
+          "-Wall",
+          "-Wextra",
+          "-Werror",
+          "csv_clock.c",
+          "-o",
+          "csv-clock-cpp20"
+        ],
+        "compiler_version": "14.2.0",
+        "elf_sha256": "c46bb4858cc6204e520586861e55cd4a8d9dc7233bd2dd9389e922888f64ec4c"
+      }
+    },
+    "wrapper_sha256": "27e91d063cf78328012791978bf28e431cacd628728314029fadb903eb1162f3"
+  },
+  "fixtures": {
+    "bad-field-input": {
+      "expected_repeat_summaries": {
+        "1": [
+          1,
+          0,
+          0,
+          0,
+          612052
+        ],
+        "3": [
+          3,
+          0,
+          0,
+          0,
+          886306746
+        ],
+        "7": [
+          7,
+          0,
+          0,
+          0,
+          285628166
+        ]
+      },
+      "input_sha256": "8a1429a5252ed2647cdb80f43e9ccdd13c66b6676b38ba95ce7d4432d8639db8",
+      "limits": [
+        16,
+        4,
+        4,
+        2,
+        99,
+        1
+      ],
+      "wire_sha256": "afab0217b6eef0297f1756d67e1ca7102b24c7f2b91d22654dfc6532be952cad"
+    },
+    "bad-format": {
+      "expected_repeat_summaries": {
+        "1": [
+          1,
+          1,
+          0,
+          0,
+          613141
+        ],
+        "3": [
+          3,
+          3,
+          0,
+          0,
+          732272029
+        ],
+        "7": [
+          7,
+          7,
+          0,
+          0,
+          456514733
+        ]
+      },
+      "input_sha256": "1eb7c54d52831bbfe8942af0b1c56b7409523a59ed6ca99c1174fef7eb32c1b5",
+      "limits": [
+        20000,
+        1500,
+        15000,
+        1000,
+        99,
+        2
+      ],
+      "wire_sha256": "9ba364e474af3b069e398a90273125b336e976f18e2fd2458286387e7e4ef208"
+    },
+    "bad-output-cap": {
+      "expected_repeat_summaries": {
+        "1": [
+          1,
+          1,
+          0,
+          0,
+          613141
+        ],
+        "3": [
+          3,
+          3,
+          0,
+          0,
+          732272029
+        ],
+        "7": [
+          7,
+          7,
+          0,
+          0,
+          456514733
+        ]
+      },
+      "input_sha256": "1eb7c54d52831bbfe8942af0b1c56b7409523a59ed6ca99c1174fef7eb32c1b5",
+      "limits": [
+        20000,
+        1500,
+        15000,
+        1000,
+        -1,
+        1
+      ],
+      "wire_sha256": "9ba364e474af3b069e398a90273125b336e976f18e2fd2458286387e7e4ef208"
+    },
+    "binary-opaque": {
+      "expected_repeat_summaries": {
+        "1": [
+          1,
+          1,
+          1,
+          7,
+          912909598
+        ],
+        "3": [
+          3,
+          3,
+          3,
+          21,
+          647126008
+        ],
+        "7": [
+          7,
+          7,
+          7,
+          49,
+          968015020
+        ]
+      },
+      "input_sha256": "9c45fd11428124b9142045060da4f53385a233d728905ca7f51296b83cc56f92",
+      "limits": [
+        20000,
+        1500,
+        15000,
+        1000,
+        20,
+        1
+      ],
+      "wire_sha256": "d0e8e0c00228298192afa82e37382d7736c7898f7ce79501c46accfe15d1b552"
+    },
+    "blank": {
+      "expected_repeat_summaries": {
+        "1": [
+          1,
+          1,
+          1,
+          0,
+          613174
+        ],
+        "3": [
+          3,
+          3,
+          3,
+          0,
+          402228000
+        ],
+        "7": [
+          7,
+          7,
+          7,
+          0,
+          656918900
+        ]
+      },
+      "input_sha256": "7eb70257593da06f682a3ddda54a9d260d4fc514f645237f5ca74b08f8da61a6",
+      "limits": [
+        20000,
+        1500,
+        15000,
+        1000,
+        0,
+        1
+      ],
+      "wire_sha256": "a842cc84cbec2ee16715c0d072d0fcdf30dd8d688c1431f540c6fc1c86fe0e3c"
+    },
+    "empty": {
+      "expected_repeat_summaries": {
+        "1": [
+          1,
+          1,
+          1,
+          0,
+          613174
+        ],
+        "3": [
+          3,
+          3,
+          3,
+          0,
+          402228000
+        ],
+        "7": [
+          7,
+          7,
+          7,
+          0,
+          656918900
+        ]
+      },
+      "input_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "limits": [
+        20000,
+        1500,
+        15000,
+        1000,
+        0,
+        1
+      ],
+      "wire_sha256": "a842cc84cbec2ee16715c0d072d0fcdf30dd8d688c1431f540c6fc1c86fe0e3c"
+    },
+    "last-empty": {
+      "expected_repeat_summaries": {
+        "1": [
+          1,
+          1,
+          1,
+          2,
+          667751909
+        ],
+        "3": [
+          3,
+          3,
+          3,
+          6,
+          977690381
+        ],
+        "7": [
+          7,
+          7,
+          7,
+          14,
+          345646941
+        ]
+      },
+      "input_sha256": "a7da489976d0047490617adb4f7a1f27f7af8b52a5176fd002ffe471863520ab",
+      "limits": [
+        20000,
+        1500,
+        15000,
+        1000,
+        2,
+        0
+      ],
+      "wire_sha256": "6a71000d8ecb69407370fbb64865e758fc28c73bb2568f59c9a3998b003a0d17"
+    },
+    "malformed-after-full": {
+      "expected_repeat_summaries": {
+        "1": [
+          1,
+          0,
+          0,
+          0,
+          612052
+        ],
+        "3": [
+          3,
+          0,
+          0,
+          0,
+          886306746
+        ],
+        "7": [
+          7,
+          0,
+          0,
+          0,
+          285628166
+        ]
+      },
+      "input_sha256": "f3d0a645d0da56ab0bc0c4c7c681993b43e29a6ccbf889c677049518bb52cdf4",
+      "limits": [
+        20000,
+        1500,
+        15000,
+        1000,
+        1,
+        1
+      ],
+      "wire_sha256": "afab0217b6eef0297f1756d67e1ca7102b24c7f2b91d22654dfc6532be952cad"
+    },
+    "quote-nested-newlines": {
+      "expected_repeat_summaries": {
+        "1": [
+          1,
+          1,
+          1,
+          21,
+          185977679
+        ],
+        "3": [
+          3,
+          3,
+          3,
+          63,
+          483307467
+        ],
+        "7": [
+          7,
+          7,
+          7,
+          147,
+          1014870211
+        ]
+      },
+      "input_sha256": "72cba1fa9489a2b878515650966121fc287c443d82758001f4bb9976169b59b3",
+      "limits": [
+        20000,
+        1500,
+        15000,
+        1000,
+        96,
+        1
+      ],
+      "wire_sha256": "4f408ffc01ae7bd214f8c0236b01ca071fd6ce894e2c2ed16577ffbfc8bced6a"
+    },
+    "quoted-gratuitous": {
+      "expected_repeat_summaries": {
+        "1": [
+          1,
+          1,
+          1,
+          12479,
+          341923642
+        ],
+        "3": [
+          3,
+          3,
+          3,
+          37437,
+          669706316
+        ],
+        "7": [
+          7,
+          7,
+          7,
+          87353,
+          22369648
+        ]
+      },
+      "input_sha256": "8b4d52cd486ab5a8fc886acd0b6ef57a607be47a4600f2295ea8ca95663aeae3",
+      "limits": [
+        20000,
+        1500,
+        15000,
+        1000,
+        65536,
+        0
+      ],
+      "wire_sha256": "59f1655faa8b44d4fb01394bae12ecf069fa93db24cda32a045db2dc06e81cac"
+    },
+    "quoted-heavy": {
+      "expected_repeat_summaries": {
+        "1": [
+          1,
+          1,
+          1,
+          12694,
+          752369235
+        ],
+        "3": [
+          3,
+          3,
+          3,
+          38082,
+          214707607
+        ],
+        "7": [
+          7,
+          7,
+          7,
+          88858,
+          870037279
+        ]
+      },
+      "input_sha256": "8f377452ec04116e05e82d3de33833c916d4767bfe1d561de73d80cf1321b7d9",
+      "limits": [
+        20000,
+        1500,
+        15000,
+        1000,
+        65536,
+        1
+      ],
+      "wire_sha256": "e19a62ccb9d5f955719694ef66ab777b0360939674cd2928ecab33430f02c39f"
+    },
+    "row-limit": {
+      "expected_repeat_summaries": {
+        "1": [
+          1,
+          0,
+          0,
+          0,
+          612052
+        ],
+        "3": [
+          3,
+          0,
+          0,
+          0,
+          886306746
+        ],
+        "7": [
+          7,
+          0,
+          0,
+          0,
+          285628166
+        ]
+      },
+      "input_sha256": "ccab7026e8001567695abfb93869bc65b96b520ad9ef87cbd44f0f4e21e64755",
+      "limits": [
+        20,
+        1,
+        4,
+        8,
+        4,
+        1
+      ],
+      "wire_sha256": "afab0217b6eef0297f1756d67e1ca7102b24c7f2b91d22654dfc6532be952cad"
+    },
+    "tight-exact": {
+      "expected_repeat_summaries": {
+        "1": [
+          1,
+          1,
+          1,
+          3,
+          561013675
+        ],
+        "3": [
+          3,
+          3,
+          3,
+          9,
+          875572575
+        ],
+        "7": [
+          7,
+          7,
+          7,
+          21,
+          616385223
+        ]
+      },
+      "input_sha256": "892a0120729aab16a6cfc7c69da1367d77971ba31e9b61a5c002b6dbf4a69db0",
+      "limits": [
+        20000,
+        1500,
+        15000,
+        1000,
+        3,
+        1
+      ],
+      "wire_sha256": "23a11b51b33b17ea1959126c21617915e68a21e06e4ce71d76a9f7427808da3d"
+    },
+    "tight-minus-one": {
+      "expected_repeat_summaries": {
+        "1": [
+          1,
+          1,
+          0,
+          0,
+          613141
+        ],
+        "3": [
+          3,
+          3,
+          0,
+          0,
+          732272029
+        ],
+        "7": [
+          7,
+          7,
+          0,
+          0,
+          456514733
+        ]
+      },
+      "input_sha256": "892a0120729aab16a6cfc7c69da1367d77971ba31e9b61a5c002b6dbf4a69db0",
+      "limits": [
+        20000,
+        1500,
+        15000,
+        1000,
+        2,
+        1
+      ],
+      "wire_sha256": "9ba364e474af3b069e398a90273125b336e976f18e2fd2458286387e7e4ef208"
+    },
+    "trailing-cell-limit": {
+      "expected_repeat_summaries": {
+        "1": [
+          1,
+          0,
+          0,
+          0,
+          612052
+        ],
+        "3": [
+          3,
+          0,
+          0,
+          0,
+          886306746
+        ],
+        "7": [
+          7,
+          0,
+          0,
+          0,
+          285628166
+        ]
+      },
+      "input_sha256": "88d93634d66ca103743203f5b419565ab4bb43b5aad9cf647283220c56c7d9ef",
+      "limits": [
+        9,
+        2,
+        1,
+        4,
+        99,
+        0
+      ],
+      "wire_sha256": "afab0217b6eef0297f1756d67e1ca7102b24c7f2b91d22654dfc6532be952cad"
+    },
+    "valid-after-full": {
+      "expected_repeat_summaries": {
+        "1": [
+          1,
+          1,
+          0,
+          0,
+          613141
+        ],
+        "3": [
+          3,
+          3,
+          0,
+          0,
+          732272029
+        ],
+        "7": [
+          7,
+          7,
+          0,
+          0,
+          456514733
+        ]
+      },
+      "input_sha256": "601b13b581e3b4f2c8d62b5b21e9edd713c34e83d22e352caa0764a5db2e7b31",
+      "limits": [
+        20000,
+        1500,
+        15000,
+        1000,
+        1,
+        1
+      ],
+      "wire_sha256": "9ba364e474af3b069e398a90273125b336e976f18e2fd2458286387e7e4ef208"
+    }
+  },
+  "repeat_checks_discarding_clocks": 480,
+  "wire_checks": 64
+}
