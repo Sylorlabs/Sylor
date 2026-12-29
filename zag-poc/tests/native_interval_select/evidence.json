@@ -1,0 +1,189 @@
+{
+  "assembly_sha256": "e358cd70787f915f4734e5e7fa4ef87f5afc8680061b16033f95aae08bf7fd3e",
+  "build_commands": [
+    [
+      "znc",
+      "probe.syl",
+      "--strict",
+      "--no-cache",
+      "--no-zagd",
+      "--no-analyze",
+      "-o",
+      "stock"
+    ],
+    [
+      "gcc",
+      "-std=c17",
+      "-O3",
+      "-march=native",
+      "-c",
+      "driver.c",
+      "-o",
+      "driver.o"
+    ],
+    [
+      "gcc",
+      "-c",
+      "clip.S",
+      "-o",
+      "selected.o"
+    ],
+    [
+      "gcc",
+      "driver.o",
+      "selected.o",
+      "-o",
+      "selected"
+    ],
+    [
+      "gcc",
+      "-std=c17",
+      "-x",
+      "c",
+      "-O3",
+      "-march=native",
+      "-c",
+      "clip.c",
+      "-o",
+      "gcc-c.o"
+    ],
+    [
+      "gcc",
+      "driver.o",
+      "gcc-c.o",
+      "-o",
+      "gcc-c"
+    ],
+    [
+      "g++",
+      "-std=c++20",
+      "-x",
+      "c++",
+      "-O3",
+      "-march=native",
+      "-c",
+      "clip.c",
+      "-o",
+      "gcc-cpp.o"
+    ],
+    [
+      "gcc",
+      "driver.o",
+      "gcc-cpp.o",
+      "-o",
+      "gcc-cpp"
+    ]
+  ],
+  "exact_observations": 170568,
+  "gcc_c_cpp_kernel_bytes_identical": true,
+  "images": {
+    "gcc-c": "99432b32817e5e2e88391f15fd8f6677bc73f789b8e27f1ed2241d9c2b6c8fe9",
+    "gcc-cpp": "99432b32817e5e2e88391f15fd8f6677bc73f789b8e27f1ed2241d9c2b6c8fe9",
+    "selected": "9d765d52369d36e4c5672e9210be1331d70849b566fc255fdad19a1cb33f9d42",
+    "stock": "2e36052bf0baf2dde95ee159dd45de702c6239ea652d6528fda67a07634ff333"
+  },
+  "input_cases": {
+    "null-only-inactive": {
+      "count": 17810,
+      "exact_output_sha256": "d446881c9ac03ae99469de23807a0dcd72a8195c06ea2adb53879db24253161c",
+      "input_sha256": "d9fbe4ebb2087da4e7ceb4d694864e1fe88da28131fb180f01138e433c86a39f",
+      "statuses": {
+        "-2": 5148,
+        "-1": 9504,
+        "0": 3158
+      }
+    },
+    "runtime-mixed": {
+      "count": 4096,
+      "exact_output_sha256": "4e7efec75318c5636b03bc24ba6afbd9179314c4d46cc865224b4bb2cdca3630",
+      "input_sha256": "8416fb01da80ecb21b38577b816769b3fb92942526c837196bc0320f53ad1a9b",
+      "statuses": {
+        "-2": 998,
+        "-1": 2093,
+        "0": 364,
+        "1": 641
+      }
+    },
+    "signed-boundaries": {
+      "count": 20736,
+      "exact_output_sha256": "6b4a624763058dc11a2c89cbc5452cc92432ad977bbeac39a21d920faa23df79",
+      "input_sha256": "8f9f0c2c7020b1289ff8cdb5749f459f7646dc2db31aa0e225d06becdb9ae2b2",
+      "statuses": {
+        "-2": 5148,
+        "-1": 9504,
+        "0": 3158,
+        "1": 2926
+      }
+    }
+  },
+  "kernel_code": {
+    "gcc-c": {
+      "bytes": 70,
+      "ops": {
+        "cmovg": 1,
+        "cmovl": 1,
+        "cmp": 5,
+        "jl": 2,
+        "jle": 1,
+        "mov": 3,
+        "nop": 1,
+        "ret": 3,
+        "vmovdqu": 1,
+        "vmovq": 1,
+        "vpinsrq": 1,
+        "xchg": 1,
+        "xor": 1
+      },
+      "raw_text_sha256": "59619be78c5c6b6da2c8a56a4dd696b8d89f74c9895cea7ebb91001531160993"
+    },
+    "gcc-cpp": {
+      "bytes": 70,
+      "ops": {
+        "cmovg": 1,
+        "cmovl": 1,
+        "cmp": 5,
+        "jl": 2,
+        "jle": 1,
+        "mov": 3,
+        "nop": 1,
+        "ret": 3,
+        "vmovdqu": 1,
+        "vmovq": 1,
+        "vpinsrq": 1,
+        "xchg": 1,
+        "xor": 1
+      },
+      "raw_text_sha256": "59619be78c5c6b6da2c8a56a4dd696b8d89f74c9895cea7ebb91001531160993"
+    },
+    "selected": {
+      "bytes": 57,
+      "ops": {
+        "cmovg": 1,
+        "cmovl": 1,
+        "cmp": 5,
+        "jge": 1,
+        "jl": 2,
+        "mov": 5,
+        "ret": 4,
+        "xor": 1
+      },
+      "raw_text_sha256": "b9335d11dfebe6fd500efa18c9f91e2c45f41af273c1f9175a29ac729eda4d21"
+    }
+  },
+  "pin": "b287e04fe118595f577f877fae29f70bb87a8133",
+  "rt_sha256": "c177d853c704b820b2301354425d64477f2d2b004eece1bee99c79ffd8bb90ec",
+  "scope": "isolated x86-64 SysV LP64 target; no metrics timing",
+  "seed_sha256": "498abcb5ab346f8cb246222a1ca63699d035a4277dedfba4782e1373137e58ef",
+  "signed_weak_orders": 75,
+  "source_refusals": {
+    "changed_signed_width": "not the admitted signed pure region and store guard",
+    "external_call": "not the admitted signed pure region and store guard",
+    "failure_precedence": "order counterexample (3, 2, 1, 0)",
+    "moved_write": "not the admitted signed pure region and store guard",
+    "potential_trap_operand": "not the admitted signed pure region and store guard",
+    "side_effecting_arm": "not the admitted signed pure region and store guard",
+    "store_before_guard": "must keep both stores after strict nonempty guard",
+    "wrong_minimum": "order counterexample (0, 2, 1, 1)"
+  },
+  "source_sha256": "245e3a2a4d27886580efa5d3933d4aa4dc75e86083803d5ebe5a54d001c1fc73"
+}

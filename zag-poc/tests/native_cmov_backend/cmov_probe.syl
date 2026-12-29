@@ -1,0 +1,61 @@
+@import("isa.syl")
+@import("x86.syl")
+@import("optimize.syl")
+@import("regalloc.syl")
+@import("peephole.syl")
+@import("elf.syl")
+
+fn main()i32{
+    let prog:ArrayList[Instr]=make[Instr](16);
+    let r:i32=R_RAX();
+    // Three calls over unequal and equal full-width values. An exit 42
+    // witnesses the false destination and the true source together.
+    push[Instr](&prog,i_mov_imm(R_RDI(),0-4294967296));
+    push[Instr](&prog,i_mov_imm(R_RSI(),0-3));
+    push[Instr](&prog,i_call(1));
+    push[Instr](&prog,i_cmp_imm(r,17));
+    push[Instr](&prog,i_jne(2));
+    push[Instr](&prog,i_mov_imm(R_RDI(),15));
+    push[Instr](&prog,i_mov_imm(R_RSI(),0-3));
+    push[Instr](&prog,i_call(1));
+    push[Instr](&prog,i_cmp_imm(r,25));
+    push[Instr](&prog,i_jne(2));
+    push[Instr](&prog,i_mov_imm(R_RDI(),0-3));
+    push[Instr](&prog,i_mov_imm(R_RSI(),0-3));
+    push[Instr](&prog,i_call(1));
+    push[Instr](&prog,i_cmp_imm(r,25));
+    push[Instr](&prog,i_jne(2));
+    // Arrange stale positive flags, then set negative flags using an
+    // arithmetic op whose known value the optimizer can otherwise fold.
+    push[Instr](&prog,i_mov_imm(R_R9(),0));
+    push[Instr](&prog,i_cmp_imm(R_R9(),0));
+    push[Instr](&prog,i_mov_imm(R_R9(),0));
+    push[Instr](&prog,i_mov_imm(R_R10(),17));
+    push[Instr](&prog,i_mov_imm(r,25));
+    push[Instr](&prog,i_mov_imm(R_R11(),1));
+    push[Instr](&prog,i_sub(R_R9(),R_R11()));
+    push[Instr](&prog,i_cmov(r,R_R10(),CC_L()));
+    push[Instr](&prog,i_cmp_imm(r,17));
+    push[Instr](&prog,i_jne(2));
+    push[Instr](&prog,i_mov_imm(R_RDI(),42));
+    push[Instr](&prog,i_jmp(3));
+    push[Instr](&prog,i_label(2));
+    push[Instr](&prog,i_mov_imm(R_RDI(),1));
+    push[Instr](&prog,i_label(3));
+    push[Instr](&prog,i_mov_imm(r,60));
+    push[Instr](&prog,i_syscall());
+    push[Instr](&prog,i_label(1));
+    push[Instr](&prog,i_mov_imm(r,25));
+    push[Instr](&prog,i_mov_imm(R_R10(),17));
+    push[Instr](&prog,i_cmp(R_RDI(),R_RSI()));
+    push[Instr](&prog,i_cmov(r,R_R10(),CC_L()));
+    push[Instr](&prog,i_ret());
+    let got:X86Encoded=encode_with_labels(peephole(optimize(regalloc(prog))));
+    if(got.errors!=0 || got.text.len==0){return 4;}
+    let bad:ArrayList[Instr]=make[Instr](1);
+    push[Instr](&bad,i_cmov(R_RAX(),R_R10(),CC_B()));
+    push[Instr](&bad,i_cmov(16,R_RAX(),CC_E()));
+    let denied:X86Encoded=encode_with_labels(bad);
+    if(denied.errors!=4 || denied.text.len!=0){return 6;}
+    return write_elf_exec(_zag_arg(1),got.text,0);
+}

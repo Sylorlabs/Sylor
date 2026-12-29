@@ -1,0 +1,21 @@
+fn main()i32 {
+    if(_zag_argc()!=2){return 2;}
+    let bytes:[]u8=_zag_read_file(_zag_arg(1));
+    if(bytes.len<=0||bytes.len>2000000||bytes.len%40!=0){return 2;}
+    let count:i32=bytes.len/40;
+    let words:*i64=_zag_slice_ptr(bytes) as *i64;
+    let out:*i64=_zag_malloc(16) as *i64;
+    if(out==null as *i64){_zag_free(_zag_slice_ptr(bytes));return 5;}
+    let i:i32=0;
+    while(i<count) {
+        out[0]=112358;
+        out[1]=0-271828;
+        let p:*i64=out;
+        if(words[5*i+4]!=0) {p=null as *i64;}
+        let hit:i32=clip_axis(words[5*i],words[5*i+1],words[5*i+2],words[5*i+3],p);
+        print_i64(hit as i64);print_i64(out[0]);print_i64(out[1]);
+        i=i+1;
+    }
+    _zag_free(out as *i8);_zag_free(_zag_slice_ptr(bytes));
+    return 0;
+}
