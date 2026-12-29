@@ -1,0 +1,5 @@
+unsigned native mutant rejected on (-1, -2, 1)
+clamp ((('min', 0, 2), ('max', 0, 1)), 0) ['cmp', 'cmovg', 'cmp', 'cmovl', 'mov', 'ret'] ['cmp', 'mov', 'cmovg', 'cmp', 'cmovge', 'ret'] ['cmp', 'mov', 'cmovg', 'cmp', 'cmovge', 'ret']
+median ((('pair', 0, 1), ('min', 1, 2), ('max', 0, 1)), 0) ['mov', 'cmp', 'cmovg', 'cmovg', 'cmp', 'cmovg', 'cmp', 'cmovl', 'mov', 'ret'] ['vmovd', 'vmovd', 'vmovd', 'vpmaxsd', 'vpminsd', 'vpminsd', 'vpmaxsd', 'vmovd', 'ret'] ['vmovd', 'vmovd', 'vmovd', 'vpmaxsd', 'vpminsd', 'vpminsd', 'vpmaxsd', 'vmovd', 'ret']
+median same comparator schedule in C/C++ ['cmp', 'jg', 'mov', 'mov', 'mov', 'cmp', 'mov', 'cmovg', 'cmp', 'cmovge', 'ret'] ['cmp', 'jg', 'mov', 'mov', 'mov', 'cmp', 'mov', 'cmovg', 'cmp', 'cmovge', 'ret']
+33111 triples per function, eight functions; signed ordering, ties and mutations checked
