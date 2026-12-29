@@ -1,0 +1,66 @@
+{
+  "attempts": [
+    {
+      "build": {
+        "command": [
+          "znc",
+          "selfhost/research_cst_origin.syl",
+          "--strict",
+          "--no-zagd",
+          "--no-analyze",
+          "--no-foreground-cache",
+          "-o",
+          "frontend"
+        ],
+        "exit": 1,
+        "parser_overlay_sha256": "4a5eea62d31e8a869d857031b84b83462006609ab60eff22d2e0ef2089b6727e",
+        "stderr": "znc: error in main (line 7): native: field access on non-struct value\nznc: error in main (line 7): native: field access on non-struct value\nznc: error in main (line 7): native: field access on non-struct value\nznc: error in main (line 7): native: field access on non-struct value\nznc: error in main (line 7): native: field access on non-struct value\n",
+        "stdout": "znc: build aborted \u2014 unsupported constructs (see messages above)\n"
+      },
+      "frontend_sha256": "05e48dd299a51b3823340e5ee0eee9ac856695e16ba05b206873337c835befc7",
+      "observer_revision": "compiler-work"
+    },
+    {
+      "build": {
+        "command": [
+          "znc",
+          "selfhost/research_cst_origin.syl",
+          "--strict",
+          "--no-zagd",
+          "--no-analyze",
+          "--no-foreground-cache",
+          "-o",
+          "frontend"
+        ],
+        "exit": 1,
+        "parser_overlay_sha256": "4a5eea62d31e8a869d857031b84b83462006609ab60eff22d2e0ef2089b6727e",
+        "stderr": "znc: error in main (line 7): native: aggregate let needs an aggregate initializer\nznc: error in main (line 7): native: field access on non-struct value\n",
+        "stdout": "znc: build aborted \u2014 unsupported constructs (see messages above)\n"
+      },
+      "frontend_sha256": "25fc3d914a8c779cbae3ef80aba0addbf5e601ce8fa7175bbfb6e33e9fc72715",
+      "observer_revision": "compiler-run"
+    },
+    {
+      "build": {
+        "command": [
+          "znc",
+          "selfhost/research_cst_origin.syl",
+          "--strict",
+          "--no-zagd",
+          "--no-analyze",
+          "--no-foreground-cache",
+          "-o",
+          "frontend"
+        ],
+        "exit": 1,
+        "parser_overlay_sha256": "4a5eea62d31e8a869d857031b84b83462006609ab60eff22d2e0ef2089b6727e",
+        "stderr": "znc: error in main (line 10): native: field access on non-struct value\nznc: error in main (line 10): native: field access on non-struct value\n",
+        "stdout": "znc: build aborted \u2014 unsupported constructs (see messages above)\n"
+      },
+      "frontend_sha256": "08d165aa29e1ba8de262a041c163cb8009f470c4af623b214a1d81ba5f7e70d1",
+      "observer_revision": "trace-run"
+    }
+  ],
+  "scope": "failed focused trace drivers only; did not emit native AST trace",
+  "selected_fallback": "native exact extracted parser helpers driven by real CST"
+}

@@ -1,0 +1,55 @@
+@import("script_syntax.syl")
+@import("lex.syl")
+
+// Same three inputs read by both extracted parser span helpers. Full
+// Parser, AST and production parser_mark are not linked into this harness.
+struct ProbeParser {
+    origin_projection:ArrayList[ZsOriginSegment],
+    compact_source:[]u8,
+    compact_cst:ZsCst,
+}
+
+@EXTRACTED@
+
+fn e_num(n:i64)void {let s:[]u8=_zag_i64_to_str(n);_zag_print(s);_zag_str_free(s);}
+fn e_i(n:i32)void{_zag_print("|");e_num(n as i64);}
+fn sample(p:*ProbeParser,start:i32,end:i32)i32 {
+    let b:BaseSpan=base_project_span(p,start,end);
+    let overlap:i32=base_cst_overlaps(p,b.start,b.end);
+    let r:ReuseSpan=reuse_project_span(p,start,end);
+    if(b.start!=r.start||b.end!=r.end||b.line!=r.line||b.col!=r.col||
+        b.exact!=r.exact||overlap!=r.overlap){return 0;}
+    _zag_print("Q");e_i(start);e_i(end);e_i(r.start);e_i(r.end);e_i(r.line);
+    e_i(r.col);e_i(r.exact);e_i(r.overlap);_zag_println("");
+    return 1;
+}
+fn main()i32{
+    if(_zag_argc()!=2){return 2;}
+    let path:[]u8=_zag_arg(1);let src:[]u8=_zag_read_file(path);
+    if(src.len<0){return 3;}
+    let n:ZsNormalized=script_syntax_normalize_with_origins(src);
+    let p:ProbeParser=ProbeParser{.origin_projection=n.origins,.compact_source=src,.compact_cst=n.cst};
+    if(script_syntax_cst_valid(p.compact_cst)==0){return 4;}
+    let compact:ArrayList[ZsCstToken]=p.compact_cst.tokens;
+    let generated:[]u8=n.source;
+    let tokens:ArrayList[Token]=lex(generated);
+    _zag_print("H");e_i(src.len);e_i(generated.len);e_i(compact.len);e_i(tokens.len);_zag_println("");
+    let i:i32=0;
+    while(i<compact.len){
+        let t:*ZsCstToken=&compact.data[i];
+        _zag_print("T");e_i(t.*.kind);e_i(t.*.byte_start);e_i(t.*.byte_end);
+        e_i(t.*.line);e_i(t.*.col);_zag_print("|");e_num(t.*.origin_id);_zag_println("");
+        i=i+1;
+    }
+    i=0;
+    while(i<tokens.len){
+        let t:*Token=&tokens.data[i];
+        if(t.*.byte_end>t.*.byte_start){
+            if(sample(&p,t.*.byte_start,t.*.byte_end)==0){return 10;}
+            if(sample(&p,t.*.byte_start,t.*.byte_start)==0){return 11;}
+        }
+        i=i+1;
+    }
+    if(sample(&p,generated.len+1,generated.len+2)==0){return 12;}
+    return 0;
+}
