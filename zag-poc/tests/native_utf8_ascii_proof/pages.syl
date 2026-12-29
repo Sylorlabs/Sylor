@@ -1,0 +1,28 @@
+@import("std/utf8.syl")
+fn main()i32{
+    let mem:i64=_zag_raw_syscall(9,0,8192,3,34,0-1,0);
+    if(mem<=0){return 2;}
+    if(_zag_raw_syscall(10,mem+4096,4096,0,0,0,0)!=0){return 3;}
+    let n:i32=0;
+    while(n<48){
+        let p:*u8=(mem+4096-(n as i64)) as *u8;
+        let i:i32=0;while(i<n){p[i]=65;i=i+1;}
+        let s:[]u8=p[0..n];
+        let cap:i32=0;
+        while(cap<=n+1){
+            let a:Utf8Validation=utf8_validate_ascii8(s,cap);
+            if(a.scalar_count!=a.error_offset){return 4;}
+            if(cap>=n){if(a.status!=2||a.scalar_count!=n){return 5;}}
+            else {if(a.status!=3||a.scalar_count!=cap){return 6;}}
+            cap=cap+1;
+        }
+        if(n>0){
+            p[n-1]=240;
+            let b:Utf8Validation=utf8_validate_ascii8(s,n);
+            if(b.status!=0-8103||b.scalar_count!=n-1||b.error_offset!=n-1){return 7;}
+        }
+        n=n+1;
+    }
+    if(_zag_raw_syscall(11,mem,8192,0,0,0,0)!=0){return 8;}
+    _zag_print("utf8-pages-pass");return 0;
+}

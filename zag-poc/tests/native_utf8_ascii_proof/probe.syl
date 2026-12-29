@@ -1,0 +1,44 @@
+@import("std/utf8.syl")
+struct UtfClock{sec:i64,ns:i64}
+fn utfns(id:i64)i64{
+    let t:UtfClock=UtfClock{.sec=0,.ns=0};
+    if(_zag_raw_syscall(228,id,(&t) as i64,0,0,0,0)!=0){return 0-1;}
+    return t.sec*1000000000+t.ns;
+}
+fn field(x:i64)void{
+    let s:[]u8=_zag_i64_to_str(x);_zag_print(s);_zag_print("|");_zag_str_free(s);
+}
+fn apply(s:[]u8,cap:i32,r:i32)Utf8Validation{
+    if(r==1){return utf8_validate_ascii1(s,cap);}
+    if(r==2){return utf8_validate_ascii8(s,cap);}
+    return utf8_validate_bounded(s,cap);
+}
+fn loop(s:[]u8,cap:i32,r:i32,reps:i32)i64{
+    let i:i32=0;let t:i64=0;
+    while(i<reps){
+        let v:Utf8Validation=apply(s,cap,r);
+        t=t+v.status+(v.scalar_count as i64)*73+(v.error_offset as i64)*43;
+        i=i+1;
+    }
+    return t;
+}
+fn main()i32{
+    if(_zag_argc()!=4&&_zag_argc()!=6){return 2;}
+    let s:[]u8=_zag_read_file(_zag_arg(1));if(s.len<0){return 3;}
+    let cap:i32=_zag_str_to_i64(_zag_arg(2)) as i32;
+    let r:i32=_zag_str_to_i64(_zag_arg(3)) as i32;
+    if(_zag_argc()==4){
+        let v:Utf8Validation=apply(s,cap,r);
+        field(v.status);field(v.scalar_count as i64);field(v.error_offset as i64);
+    }else{
+        let reps:i32=_zag_str_to_i64(_zag_arg(4)) as i32;
+        let warm:i32=_zag_str_to_i64(_zag_arg(5)) as i32;
+        let w:i64=loop(s,cap,r,warm);
+        let w0:i64=utfns(1);let t0:i64=utfns(3);
+        let sum:i64=loop(s,cap,r,reps);
+        let t1:i64=utfns(3);let w1:i64=utfns(1);
+        if(t0<0||w0<0||t1<=t0||w1<=w0){return 4;}
+        field(w1-w0);field(t1-t0);field(sum);field(w);
+    }
+    _zag_free(_zag_slice_ptr(s));return 0;
+}
