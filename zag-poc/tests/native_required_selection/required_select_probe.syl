@@ -1,0 +1,49 @@
+@import("zir_native_extracted.syl")
+@import("zir_select_publish.syl")
+@import("../zir.syl")
+@import("../sema.syl")
+
+// Standalone harness only: writes into its fresh scratch directory.
+// The proposed CLI uses existing create-only atomic publication instead.
+fn probe_publish(out:[]u8,prog:ArrayList[Instr],data:ArrayList[u8],label:i32,class:i32)i32{
+    let image:ArrayList[u8]=zsel_checked_image(prog,data,label,class);
+    if(image.len==0){return 1;}
+    if(_zag_file_exists(out)!=0||_zag_write_exec(out,image.data[0..image.len])!=0){return 1;}
+    return zsel_report_image(out,image,class);
+}
+fn required_refuse_guard(out:[]u8)i32{
+    let p:ArrayList[Instr]=make[Instr](8);
+    let d:ArrayList[u8]=make[u8](1);
+    push[Instr](&p,i_ret());push[Instr](&p,i_label(1));
+    push[Instr](&p,i_mov_rr(R_RAX(),R_RCX()));
+    push[Instr](&p,i_cmp(R_RDI(),R_RSI()));
+    // Valid x86 instruction, wrong branch polarity. Count alone is not proof.
+    push[Instr](&p,i_cmov(R_RAX(),R_RDX(),CC_G()));push[Instr](&p,i_ret());
+    if(probe_publish(out,p,d,1,1)==0||_zag_file_exists(out)!=0){return 0;}
+    return 1;
+}
+fn main()i32{
+    let path:[]u8=_zag_arg(1);
+    let src:[]u8=_zag_read_file(path);
+    let unit:CompilationUnit=parse_compilation_unit_dir(src,".");
+    let effects=analyze(unit.decls);
+    if(report_violations(unit.decls,effects,src,path)!=0){return 2;}
+    let authority:ZirAuthority=zir_prepare_production_with_origins(unit.decls,effects,unit.origins);
+    if(zir_native_subset_supported(authority)!=1){return 3;}
+    let data:ArrayList[u8]=make[u8](16);let route:i32=0;
+    let legacy:ArrayList[Instr]=lower_zir_scalar_program(authority,&data,&route);
+    if(route!=1){return 4;}
+    let stock:X86Encoded=encode_with_labels(peephole(optimize(regalloc(legacy))));
+    if(stock.errors!=0||write_elf_exec_data(_zag_arg(2),stock.text,0,data)!=0){return 5;}
+    let rank_label:i32=0;let rank_data:ArrayList[u8]=make[u8](16);
+    let rank:ArrayList[Instr]=lower_zir_required_select(authority,1,&rank_data,&rank_label);
+    if(rank_label<=0||probe_publish(_zag_arg(3),rank,rank_data,rank_label,1)!=0){return 6;}
+    let clamp_label:i32=0;let clamp_data:ArrayList[u8]=make[u8](16);
+    let clamp:ArrayList[Instr]=lower_zir_required_select(authority,2,&clamp_data,&clamp_label);
+    if(clamp_label<=0||probe_publish(_zag_arg(4),clamp,clamp_data,clamp_label,2)!=0){return 7;}
+    if(required_refuse_guard(_zag_arg(5))!=1){return 8;}
+    let bad_label:i32=0;let bad_data:ArrayList[u8]=make[u8](16);
+    let bad:ArrayList[Instr]=lower_zir_required_select(authority,3,&bad_data,&bad_label);
+    if(bad_label!=0||bad.len!=0||bad_data.len!=0){return 9;}
+    return 0;
+}
