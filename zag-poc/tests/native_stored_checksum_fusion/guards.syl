@@ -1,0 +1,18 @@
+@import("std/list.syl")
+@import("std/zlib_store.syl")
+fn main()i32{
+    let b:ArrayList[u8]=make[u8](128);
+    let i:i32=0;while(i<128){b.data[i]=i as u8;i=i+1;}
+    b.len=64;let src:[]u8=b.data[0..128];
+    if(stored_window(&b,src,63,16)!=0){return 3;}
+    if(stored_window(&b,src,0,65)!=0){return 4;}
+    if(stored_window(&b,src,120,16)!=0){return 5;}
+    if(stored_window(&b,src,0,0-1)!=0){return 6;}
+    if(stored_window(&b,src,0,0)!=1){return 7;}
+    if(stored_window(&b,src,48,16)!=1){return 8;}
+    let a:i64=stored_fold_block(&b,src,48,16,1,1);
+    if(a!=checksum_adler32(b.data[48..64])||b.len!=64||b.cap!=128){return 9;}
+    i=0;while(i<16){if(b.data[64+i]!=(48+i) as u8){return 10;}i=i+1;}
+    if(b.data[47]!=47||b.data[63]!=63||b.data[80]!=80){return 11;}
+    free[u8](&b);_zag_println("stored-window-tests-pass");return 0;
+}

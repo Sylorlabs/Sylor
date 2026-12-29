@@ -1,0 +1,47 @@
+// Fresh live owned output and immutable input at the encode call site.
+// Check integer geometry before forming affected pointers, not after stores.
+fn stored_window(out:*ArrayList[u8],src:[]u8,offset:i32,n:i32)i32{
+    let at:i32=out.*.len;let cap:i32=out.*.cap;
+    if(offset<0||n<0||src.len<offset||n>src.len-offset||
+       at<0||cap<at||n>cap-at){return 0;}
+    if(n==0){return 1;}
+    let a:i64=_zag_slice_ptr(src) as i64;
+    let b:i64=out.*.data as i64;
+    let one:i64=1;let hi:i64=one<<62;
+    if(a<=0||b<=0||a>hi-(src.len as i64)||b>hi-(cap as i64)){return 0;}
+    let x:i64=a+(offset as i64);let y:i64=b+(at as i64);
+    if(x>=y){if(x-y<n as i64){return 0;}}
+    else {if(y-x<n as i64){return 0;}}
+    return 1;
+}
+
+fn stored_fold_block(out:*ArrayList[u8],src:[]u8,offset:i32,n:i32,ad:i64,copy:i32)i64{
+    let a:i64=ad&65535;let b:i64=ad>>16;
+    let i:i32=0;let at:i32=out.*.len;
+    // The two arms deliberately use the same recurrence and modulo schedule.
+    if(copy==1){
+        while(i<n){
+            let x:u8=src[offset+i];
+            out.*.data[at+i]=x;
+            a=a+(x as i64);b=b+a;
+            i=i+1;
+        }
+    }else{
+        while(i<n){
+            a=a+(src[offset+i] as i64);b=b+a;
+            i=i+1;
+        }
+    }
+    let modulus:i64=65521;
+    return ((b%modulus)<<16)|(a%modulus);
+}
+
+fn stored_adler_in_blocks(out:*ArrayList[u8],src:[]u8)i64{
+    let at:i32=0;let ad:i64=1;
+    while(at<src.len){
+        let n:i32=src.len-at;
+        if(n>65535){n=65535;}
+        ad=stored_fold_block(out,src,at,n,ad,0);at=at+n;
+    }
+    return ad;
+}

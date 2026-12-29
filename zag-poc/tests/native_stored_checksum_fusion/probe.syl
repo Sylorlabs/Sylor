@@ -1,0 +1,66 @@
+@import("std/list.syl")
+@import("std/zlib_store.syl")
+extern fn _zag_allocator_live_bytes() i64;
+extern fn _zag_allocator_allocation_count() i64;
+struct StoredClock{sec:i64,ns:i64}
+fn ns(id:i64)i64{
+    let t:StoredClock=StoredClock{.sec=0,.ns=0};
+    if(_zag_raw_syscall(228,id,(&t) as i64,0,0,0,0)!=0){return 0-1;}
+    return t.sec*1000000000+t.ns;
+}
+fn field(v:i64)void{
+    let s:[]u8=_zag_i64_to_str(v);_zag_print(s);_zag_print("|");_zag_str_free(s);
+}
+fn encode_role(src:[]u8,role:i32)ZlibStoreEncodeResult{
+    if(role==0){return zlib_store_encode(src);}
+    if(role==1){return zlib_store_encode_bulk(src);}
+    if(role==2){return zlib_store_encode_twopass(src);}
+    return zlib_store_encode_fused(src);
+}
+fn persist(src:[]u8,role:i32,path:[]u8)i32{
+    let before:i64=_zag_allocator_live_bytes();let a0:i64=_zag_allocator_allocation_count();
+    let r:ZlibStoreEncodeResult=encode_role(src,role);
+    let live:i64=_zag_allocator_live_bytes()-before;let count:i64=_zag_allocator_allocation_count()-a0;
+    let ok:i32=(r.error==ZlibStoreError.none) as i32;
+    let bytes:ArrayList[u8]=r.bytes;let n:i32=bytes.len;let cap:i32=bytes.cap;
+    if(ok==1){if(_zag_write_file(path,bytes.data[0..n])!=0){return 11;}}
+    zlib_store_encode_free(&r);
+    let after:i64=_zag_allocator_live_bytes()-before;
+    field(ok as i64);field(n as i64);field(cap as i64);field(live);field(after);field(count);return 0;
+}
+fn batch(src:[]u8,role:i32,count:i32)i64{
+    let i:i32=0;let tally:i64=0;
+    while(i<count){
+        let r:ZlibStoreEncodeResult=encode_role(src,role);
+        let a:ArrayList[u8]=r.bytes;let n:i32=a.len;
+        if(r.error!=ZlibStoreError.none||n<11){return 0-1;}
+        let k:i32=0;
+        if(src.len>0){k=7+((i*7919)%src.len);}
+        tally=tally+(n as i64)+(a.data[k] as i64)+(a.data[n-1] as i64);
+        zlib_store_encode_free(&r);i=i+1;
+    }
+    return tally;
+}
+fn main()i32{
+    let argc:i32=_zag_argc();
+    if(argc!=5&&argc!=6){return 2;}
+    let src:[]u8=_zag_read_file(_zag_arg(2));
+    if(src.len<0){return 3;}
+    let role:i32=_zag_str_to_i64(_zag_arg(3)) as i32;
+    if(role<0||role>3){return 4;}
+    let mode:[]u8=_zag_arg(1);let rc:i32=0;
+    if(@strEq(mode,"verify")&&argc==5){rc=persist(src,role,_zag_arg(4));}
+    else if(@strEq(mode,"bench")&&argc==6){
+        let count:i32=_zag_str_to_i64(_zag_arg(4)) as i32;
+        let warm:i32=_zag_str_to_i64(_zag_arg(5)) as i32;
+        if(count<1||count>65536||warm<0||batch(src,role,warm)<0){return 5;}
+        let live:i64=_zag_allocator_live_bytes();let alloc:i64=_zag_allocator_allocation_count();
+        let w0:i64=ns(1);let t0:i64=ns(3);
+        let tally:i64=batch(src,role,count);
+        let t1:i64=ns(3);let w1:i64=ns(1);
+        let live1:i64=_zag_allocator_live_bytes()-live;let alloc1:i64=_zag_allocator_allocation_count()-alloc;
+        if(tally<0||t0<0||t1<=t0||w0<0||w1<=w0||live1!=0){return 6;}
+        field(w1-w0);field(t1-t0);field(tally);field(alloc1);field(live1);
+    }else{return 7;}
+    _zag_free(_zag_slice_ptr(src));return rc;
+}
