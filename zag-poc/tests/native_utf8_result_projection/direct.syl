@@ -1,0 +1,40 @@
+// Separate validator-only state, for a borrowed live trusted slice.
+// Never used for APIs where the decoded scalar or width record is observable.
+fn DIRECT(bytes:[]u8,cap:i32)Utf8Validation @borrows {
+    let i:i32=0;let count:i32=0;let status:i64=0-8101;
+    let size:i32=bytes.len;
+    if(cap>=0){
+        let ptr:*u8=_zag_slice_ptr(bytes) as *u8;
+        let mask:i64=0-9187201950435737472;
+        while(true){
+            if(i>=size){status=2;break;}
+            if(count>=cap){status=3;break;}
+            PRE
+            let b0:i32=bytes[i] as i32;
+            POST
+            if(b0<128){i=i+1;count=count+1;continue;}
+            let width:i32=0;
+            if(b0>=194&&b0<=223){width=2;}
+            else if(b0>=224&&b0<=239){width=3;}
+            else if(b0>=240&&b0<=244){width=4;}
+            if(width==0){status=0-8102;break;}
+            if(i>size-width){status=0-8103;break;}
+            let b1:i32=bytes[i+1] as i32;
+            if((b1&192)!=128){status=0-8102;break;}
+            if((b0==224&&b1<160)||(b0==237&&b1>159)||
+               (b0==240&&b1<144)||(b0==244&&b1>143)){
+                status=0-8102;break;
+            }
+            if(width>=3){
+                let b2:i32=bytes[i+2] as i32;
+                if((b2&192)!=128){status=0-8102;break;}
+            }
+            if(width==4){
+                let b3:i32=bytes[i+3] as i32;
+                if((b3&192)!=128){status=0-8102;break;}
+            }
+            i=i+width;count=count+1;
+        }
+    }
+    return Utf8Validation{.status=status,.scalar_count=count,.error_offset=i};
+}
