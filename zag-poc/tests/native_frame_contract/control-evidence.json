@@ -1,0 +1,45 @@
+{
+  "pin": "b287e04fe118595f577f877fae29f70bb87a8133",
+  "driver_sha256": "6f7be0023e49bc823aec3e271a93eb1781d1ded3e5bd55b90091c4f56c312a4e",
+  "stock_driver_sha256": "f2134e24ca3c5b40926e5b01e330ebe5d5a712649451554141493b5e923c90c3",
+  "fresh_stock": {
+    "providers": {
+      "traced": "768d7fc3da3e3f1e1e7077810b2a34a2e7d84afcc557c08e0dde2cce74b98ec3",
+      "stock": "768d7fc3da3e3f1e1e7077810b2a34a2e7d84afcc557c08e0dde2cce74b98ec3"
+    },
+    "defer_basic": {
+      "traced": "7d007b2e452c9e5f11505c88f50f45400422416247f6711e4bb8a245def3b9bf",
+      "stock": "7d007b2e452c9e5f11505c88f50f45400422416247f6711e4bb8a245def3b9bf"
+    },
+    "scoping_block_shadow": {
+      "traced": "a5ddaa5d96bc79a75a0bd89571d37bfadb2353c02e7010d6c891ad34a5da04af",
+      "stock": "a5ddaa5d96bc79a75a0bd89571d37bfadb2353c02e7010d6c891ad34a5da04af"
+    },
+    "t50_catch_reuse": {
+      "traced": "b8b92700964f7d092dc314dd3b7bb9b433cb67877f55609a127f03c1709f4a73",
+      "stock": "b8b92700964f7d092dc314dd3b7bb9b433cb67877f55609a127f03c1709f4a73"
+    },
+    "defer_region": {
+      "traced": "4c68c2cae3b5823ca91a70a65aec4b94e8726d0ce99928264ef17f2b6c578681",
+      "stock": "4c68c2cae3b5823ca91a70a65aec4b94e8726d0ce99928264ef17f2b6c578681"
+    }
+  },
+  "provider_oracle": {
+    "cases": 213,
+    "outputs": 852,
+    "actual_sha256": "5f1ff5cd2ac743723f2d3f5494f0158fba584a20eeeaa33597844c3fd4e4af59",
+    "expected_sha256": "5f1ff5cd2ac743723f2d3f5494f0158fba584a20eeeaa33597844c3fd4e4af59"
+  },
+  "defer_seed_output": "40\n41\n",
+  "audit_abstract_checks": 12,
+  "defer_region_foo_event_log": [
+    "FC 3 0 -8 1 0",
+    "FC 1 1 -16 1 0",
+    "FC 1 2 -32 2 0",
+    "FC 3 4 -40 1 0",
+    "FC 6 5 57 80 80",
+    "FC 3 5 -48 1 0",
+    "FC 3 6 -64 2 0",
+    "FC 7 8 114 80 0"
+  ]
+}

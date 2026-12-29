@@ -1,0 +1,519 @@
+{
+  "audio_render.records.raw": {
+    "records": 738,
+    "sha256": "c3f50d0c86f26a2b941abbc6358117920e63c14145200a39584a7e40a9c0e830",
+    "functions": 3,
+    "stats": {
+      "regions": 20,
+      "anonymous": 11,
+      "named": 9,
+      "cleanup_added_words": 0,
+      "local_direct": 49,
+      "owned_direct": 49,
+      "fence_blocked_observations": 2,
+      "fence_blocked_direct_refs": 5,
+      "byref": 1,
+      "scope_retirements": 1,
+      "frame_leas": 5
+    },
+    "refusals": {},
+    "refused_functions": 0,
+    "examples": [],
+    "first_refusal": null
+  },
+  "defer_basic.raw": {
+    "records": 619,
+    "sha256": "7d007b2e452c9e5f11505c88f50f45400422416247f6711e4bb8a245def3b9bf",
+    "functions": 9,
+    "stats": {
+      "regions": 29,
+      "anonymous": 20,
+      "cleanup_added_words": 0,
+      "local_direct": 70,
+      "owned_direct": 70,
+      "fence_blocked_observations": 12,
+      "fence_blocked_direct_refs": 29,
+      "named": 9,
+      "scope_retirements": 2,
+      "frame_leas": 4
+    },
+    "refusals": {},
+    "refused_functions": 0,
+    "examples": [],
+    "first_refusal": null
+  },
+  "defer_region.raw": {
+    "records": 224,
+    "sha256": "4c68c2cae3b5823ca91a70a65aec4b94e8726d0ce99928264ef17f2b6c578681",
+    "functions": 3,
+    "stats": {
+      "regions": 10,
+      "anonymous": 7,
+      "named": 3,
+      "byref": 1,
+      "cleanup_added_words": 3,
+      "local_direct": 25,
+      "owned_direct": 25,
+      "fence_blocked_observations": 4,
+      "fence_blocked_direct_refs": 12,
+      "frame_leas": 3,
+      "scope_retirements": 1
+    },
+    "refusals": {},
+    "refused_functions": 0,
+    "examples": [],
+    "first_refusal": null
+  },
+  "frame_probe-off-unchecked.records.raw": {
+    "records": 1055,
+    "sha256": "1f34a0d9fa7b94bc2aa53599452caa566f099b4a08a56780067c619cc897dba4",
+    "functions": 6,
+    "stats": {
+      "regions": 50,
+      "anonymous": 38,
+      "named": 12,
+      "cleanup_added_words": 0,
+      "local_direct": 131,
+      "owned_direct": 131,
+      "fence_blocked_observations": 31,
+      "fence_blocked_direct_refs": 88,
+      "byref": 1,
+      "scope_retirements": 3,
+      "frame_leas": 12
+    },
+    "refusals": {},
+    "refused_functions": 0,
+    "examples": [],
+    "first_refusal": null
+  },
+  "http1_wire-off-unchecked.records.raw": {
+    "records": 21408,
+    "sha256": "d8d8bc9f1821d34d9ecd87271694765e96b094683ebe0ed5a834b64a7fa354aa",
+    "functions": 60,
+    "stats": {
+      "regions": 1123,
+      "anonymous": 922,
+      "cleanup_added_words": 0,
+      "local_direct": 3956,
+      "owned_direct": 3956,
+      "fence_blocked_observations": 613,
+      "fence_blocked_direct_refs": 2520,
+      "named": 201,
+      "byref": 49,
+      "scope_retirements": 159,
+      "frame_leas": 505
+    },
+    "refusals": {},
+    "refused_functions": 0,
+    "examples": [],
+    "first_refusal": null
+  },
+  "lex-test.records.raw": {
+    "records": 7860,
+    "sha256": "8b93f066edb11dd9e91dc0d6527f4b0cd85da6de9d2347a7393b06c03f33f324",
+    "functions": 16,
+    "stats": {
+      "regions": 414,
+      "anonymous": 357,
+      "named": 57,
+      "scope_retirements": 162,
+      "cleanup_added_words": 0,
+      "local_direct": 1411,
+      "owned_direct": 1411,
+      "fence_blocked_observations": 234,
+      "fence_blocked_direct_refs": 824,
+      "byref": 8,
+      "frame_leas": 146
+    },
+    "refusals": {},
+    "refused_functions": 0,
+    "examples": [],
+    "first_refusal": null
+  },
+  "native_nested_sret-off-unchecked.records.raw": {
+    "records": 364,
+    "sha256": "605dc2794fdcd3dde27bc7d1abe2b06bf983605b6c54fedc8fa2601a98ed5f2d",
+    "functions": 4,
+    "stats": {
+      "regions": 20,
+      "anonymous": 14,
+      "named": 6,
+      "cleanup_added_words": 0,
+      "local_direct": 61,
+      "owned_direct": 61,
+      "fence_blocked_observations": 11,
+      "fence_blocked_direct_refs": 39,
+      "frame_leas": 14
+    },
+    "refusals": {},
+    "refused_functions": 0,
+    "examples": [],
+    "first_refusal": null
+  },
+  "parse-test.records.raw": {
+    "records": 187717,
+    "sha256": "8d25ddf8bb58cf675a815de10a08ba24d43797a8d55116c6da0fad24959a6e53",
+    "functions": 401,
+    "stats": {
+      "regions": 13288,
+      "anonymous": 10849,
+      "named": 2439,
+      "scope_retirements": 2328,
+      "cleanup_added_words": 0,
+      "local_direct": 40437,
+      "owned_direct": 40437,
+      "frame_leas": 6625,
+      "interior_leas": 251,
+      "fence_blocked_observations": 7430,
+      "fence_blocked_direct_refs": 23374,
+      "byref": 385,
+      "nonlocal_direct": 15
+    },
+    "refusals": {},
+    "refused_functions": 0,
+    "examples": [],
+    "first_refusal": null
+  },
+  "path_append_probe-off-unchecked.records.raw": {
+    "records": 1969,
+    "sha256": "7c492a1c0b48e3ec374a0a0c1c8c55bb2c4bb8ec74a16c4d20d93424404da706",
+    "functions": 8,
+    "stats": {
+      "regions": 66,
+      "anonymous": 43,
+      "cleanup_added_words": 0,
+      "local_direct": 209,
+      "owned_direct": 209,
+      "fence_blocked_observations": 25,
+      "fence_blocked_direct_refs": 85,
+      "named": 23,
+      "byref": 4,
+      "scope_retirements": 12,
+      "frame_leas": 44
+    },
+    "refusals": {},
+    "refused_functions": 0,
+    "examples": [],
+    "first_refusal": null
+  },
+  "path_probe-off-unchecked.records.raw": {
+    "records": 2217,
+    "sha256": "ef74ee1dd2f53474644a16e8cd0558bc52286155d4410f52531cfcf7811cc69f",
+    "functions": 5,
+    "stats": {
+      "regions": 61,
+      "anonymous": 34,
+      "named": 27,
+      "byref": 4,
+      "scope_retirements": 18,
+      "cleanup_added_words": 0,
+      "local_direct": 216,
+      "owned_direct": 216,
+      "fence_blocked_observations": 22,
+      "fence_blocked_direct_refs": 83,
+      "frame_leas": 27
+    },
+    "refusals": {},
+    "refused_functions": 0,
+    "examples": [],
+    "first_refusal": null
+  },
+  "providers.raw": {
+    "records": 4012,
+    "sha256": "768d7fc3da3e3f1e1e7077810b2a34a2e7d84afcc557c08e0dde2cce74b98ec3",
+    "functions": 4,
+    "stats": {
+      "regions": 457,
+      "anonymous": 440,
+      "named": 17,
+      "byref": 3,
+      "scope_retirements": 18,
+      "cleanup_added_words": 0,
+      "local_direct": 1019,
+      "owned_direct": 1019,
+      "frame_leas": 234,
+      "fence_blocked_observations": 224,
+      "fence_blocked_direct_refs": 524
+    },
+    "refusals": {},
+    "refused_functions": 0,
+    "examples": [
+      {
+        "name": "ztp_parse_i32",
+        "label": 1,
+        "start": 6,
+        "end": 573,
+        "frame_bytes": 144,
+        "final_words": 10,
+        "stats": {
+          "regions": 9,
+          "anonymous": 3,
+          "named": 6,
+          "byref": 1,
+          "scope_retirements": 8,
+          "cleanup_added_words": 0,
+          "local_direct": 71,
+          "owned_direct": 71,
+          "frame_leas": 7,
+          "fence_blocked_observations": 3,
+          "fence_blocked_direct_refs": 44
+        },
+        "refusals": {},
+        "blocked": [
+          [
+            -24,
+            9,
+            1,
+            1
+          ],
+          [
+            -16,
+            10,
+            3,
+            0
+          ],
+          [
+            -8,
+            25,
+            3,
+            0
+          ]
+        ]
+      },
+      {
+        "name": "ztc_parse_i32",
+        "label": 2,
+        "start": 573,
+        "end": 1237,
+        "frame_bytes": 160,
+        "final_words": 12,
+        "stats": {
+          "regions": 11,
+          "anonymous": 3,
+          "named": 8,
+          "byref": 1,
+          "scope_retirements": 10,
+          "cleanup_added_words": 0,
+          "local_direct": 76,
+          "owned_direct": 76,
+          "frame_leas": 6,
+          "fence_blocked_observations": 3,
+          "fence_blocked_direct_refs": 42
+        },
+        "refusals": {},
+        "blocked": [
+          [
+            -24,
+            11,
+            1,
+            1
+          ],
+          [
+            -16,
+            9,
+            3,
+            0
+          ],
+          [
+            -8,
+            22,
+            3,
+            0
+          ]
+        ]
+      }
+    ],
+    "first_refusal": null
+  },
+  "repr_c_xbutton_event-off-unchecked.records.raw": {
+    "records": 1419,
+    "sha256": "e4e0f7ffed77e4994411d868f2ad1680a129f6ce26dde3f6e42af612b516c15c",
+    "functions": 1,
+    "stats": {
+      "regions": 5,
+      "anonymous": 1,
+      "scope_retirements": 18,
+      "named": 4,
+      "cleanup_added_words": 0,
+      "local_direct": 80,
+      "owned_direct": 80,
+      "fence_blocked_observations": 0,
+      "fence_blocked_direct_refs": 0
+    },
+    "refusals": {},
+    "refused_functions": 0,
+    "examples": [],
+    "first_refusal": null
+  },
+  "scoping_block_shadow.raw": {
+    "records": 75,
+    "sha256": "a5ddaa5d96bc79a75a0bd89571d37bfadb2353c02e7010d6c891ad34a5da04af",
+    "functions": 1,
+    "stats": {
+      "regions": 3,
+      "anonymous": 1,
+      "named": 2,
+      "scope_retirements": 2,
+      "cleanup_added_words": 0,
+      "local_direct": 8,
+      "owned_direct": 8,
+      "fence_blocked_observations": 0,
+      "fence_blocked_direct_refs": 0
+    },
+    "refusals": {},
+    "refused_functions": 0,
+    "examples": [],
+    "first_refusal": null
+  },
+  "struct_basic.records.raw": {
+    "records": 350,
+    "sha256": "eb1c14bdbeb41af350e95da71130e90b1d9f02cbebe7fcf97794781aad00554c",
+    "functions": 2,
+    "stats": {
+      "regions": 8,
+      "anonymous": 6,
+      "named": 2,
+      "byref": 1,
+      "cleanup_added_words": 0,
+      "local_direct": 20,
+      "owned_direct": 20,
+      "fence_blocked_observations": 3,
+      "fence_blocked_direct_refs": 8,
+      "frame_leas": 3
+    },
+    "refusals": {},
+    "refused_functions": 0,
+    "examples": [],
+    "first_refusal": null
+  },
+  "t23_sret_recursion-off-unchecked.records.raw": {
+    "records": 169,
+    "sha256": "6a7e95f97a169768c9a279f0483e697cc3bed761e2af3d63d27fd7179c0cb6b4",
+    "functions": 2,
+    "stats": {
+      "regions": 10,
+      "anonymous": 7,
+      "named": 3,
+      "scope_retirements": 1,
+      "cleanup_added_words": 0,
+      "local_direct": 25,
+      "owned_direct": 25,
+      "frame_leas": 6,
+      "fence_blocked_observations": 6,
+      "fence_blocked_direct_refs": 21
+    },
+    "refusals": {},
+    "refused_functions": 0,
+    "examples": [],
+    "first_refusal": null
+  },
+  "t33_struct_value_sem-off-unchecked.records.raw": {
+    "records": 99,
+    "sha256": "50b163786cd8ef375a1420d2b93f5a1459827b12ecdb97c1f519a4cf762f5ccb",
+    "functions": 1,
+    "stats": {
+      "regions": 4,
+      "anonymous": 2,
+      "named": 2,
+      "cleanup_added_words": 0,
+      "local_direct": 8,
+      "owned_direct": 8,
+      "frame_leas": 6,
+      "fence_blocked_observations": 2,
+      "fence_blocked_direct_refs": 6
+    },
+    "refusals": {},
+    "refused_functions": 0,
+    "examples": [],
+    "first_refusal": null
+  },
+  "t50_catch_reuse.raw": {
+    "records": 352,
+    "sha256": "b8b92700964f7d092dc314dd3b7bb9b433cb67877f55609a127f03c1709f4a73",
+    "functions": 3,
+    "stats": {
+      "regions": 19,
+      "anonymous": 14,
+      "named": 5,
+      "scope_retirements": 2,
+      "cleanup_added_words": 0,
+      "local_direct": 48,
+      "owned_direct": 48,
+      "fence_blocked_observations": 9,
+      "fence_blocked_direct_refs": 21,
+      "rebindings": 3,
+      "frame_leas": 3
+    },
+    "refusals": {},
+    "refused_functions": 0,
+    "examples": [],
+    "first_refusal": null
+  },
+  "x86-test.records.raw": {
+    "records": 58312,
+    "sha256": "adb7a61834688a0a0411ebfe08dfffaf2d219a9d34387c3da43342b4fb71859c",
+    "functions": 554,
+    "stats": {
+      "regions": 5648,
+      "anonymous": 4694,
+      "cleanup_added_words": 0,
+      "local_direct": 14711,
+      "owned_direct": 14711,
+      "fence_blocked_observations": 2865,
+      "fence_blocked_direct_refs": 7973,
+      "named": 954,
+      "scope_retirements": 474,
+      "byref": 42,
+      "frame_leas": 568,
+      "nonlocal_direct": 93
+    },
+    "refusals": {},
+    "refused_functions": 0,
+    "examples": [],
+    "first_refusal": null
+  },
+  "x86_aggregate_param_copy-off-unchecked.records.raw": {
+    "records": 1712,
+    "sha256": "9d663cb4f10d6c7711a4fbc884e97876c793ab7ba2ef4c0be6702981b7e9432c",
+    "functions": 5,
+    "stats": {
+      "regions": 55,
+      "anonymous": 31,
+      "named": 24,
+      "byref": 7,
+      "scope_retirements": 12,
+      "cleanup_added_words": 0,
+      "local_direct": 218,
+      "owned_direct": 218,
+      "frame_leas": 59,
+      "fence_blocked_observations": 26,
+      "fence_blocked_direct_refs": 86
+    },
+    "refusals": {},
+    "refused_functions": 0,
+    "examples": [],
+    "first_refusal": null
+  },
+  "zlib_wire-off-unchecked.records.raw": {
+    "records": 16827,
+    "sha256": "e9d1d9eb7932ef00822e6787de930533c545f63726c2bc4571fd8d5ac6e34f5e",
+    "functions": 49,
+    "stats": {
+      "regions": 934,
+      "anonymous": 715,
+      "named": 219,
+      "byref": 19,
+      "scope_retirements": 139,
+      "cleanup_added_words": 0,
+      "local_direct": 2757,
+      "owned_direct": 2757,
+      "fence_blocked_observations": 517,
+      "fence_blocked_direct_refs": 1672,
+      "frame_leas": 468
+    },
+    "refusals": {},
+    "refused_functions": 0,
+    "examples": [],
+    "first_refusal": null
+  }
+}

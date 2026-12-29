@@ -1,0 +1,11 @@
+@import("ncodegen.syl")
+fn main() i32 {
+    if(_zag_argc()!=3){return 2;}
+    let u:CompilationUnit=parse_compilation_unit_dir(_zag_read_file(_zag_arg(1)),".");
+    if(u.profile!=ModuleProfile.strict){return 3;}
+    let err:i32=0;let data:ArrayList[u8]=make[u8](128);
+    let p:ArrayList[Instr]=lower_program_mode_cpu(u.decls,&err,&data,0,0,0,0,0,0,0,0);
+    if(err!=0){return 4;}
+    let raw:*u8=p.data as *u8;
+    return _zag_write_file(_zag_arg(2),raw[0..p.len*48]);
+}
