@@ -1,0 +1,49 @@
+// A closed two-buffer schedule; the caller consumes the returned owner.
+// The pinned merge engine ran after each adjacent pair was sorted. This one
+// preserves its comparisons including the exact <= tie and operand order.
+fn merge_to(src:*i32,dst:*i32,lo:i32,mid:i32,hi:i32,cmp:*i32)void{
+    let i:i32=lo;let j:i32=mid;let k:i32=lo;
+    while(i<mid && j<hi){
+        cmp.*=cmp.*+1;
+        if(src[i]<=src[j]){dst[k]=src[i];i=i+1;}
+        else{dst[k]=src[j];j=j+1;}
+        k=k+1;
+    }
+    while(i<mid){dst[k]=src[i];i=i+1;k=k+1;}
+    while(j<hi){dst[k]=src[j];j=j+1;k=k+1;}
+}
+fn merge_return_owner(a:*i32,b:*i32,n:i32,cmp:*i32)*i32{
+    let src:*i32=a;let dst:*i32=b;let width:i32=1;
+    while(width<n){
+        let lo:i32=0;
+        while(lo<n){
+            let mid:i32=lo+width; let hi:i32=lo+width*2;
+            if(mid>n){mid=n;} if(hi>n){hi=n;}
+            // Includes the last unpaired run, which must reach the new owner.
+            merge_to(src,dst,lo,mid,hi,cmp);
+            lo=lo+width*2;
+        }
+        let old:*i32=src;src=dst;dst=old;width=width*2;
+    }
+    return src;
+}
+fn main()i32{
+    if(_zag_argc()!=5){return 2;}
+    let raw:[]u8=_zag_read_file(_zag_arg(1));
+    let n:i32=_zag_str_to_i64(_zag_arg(2)) as i32;
+    if(n<0||n>262144||raw.len!=n*8){return 3;}
+    let a:*i32=_zag_malloc((n+1)*8) as *i32;
+    let b:*i32=_zag_malloc((n+1)*8) as *i32;
+    let out:*i64=_zag_malloc((n+1)*8) as *i64;
+    if(n>0){let inp:*i64=(&raw[0]) as *i64;let i:i32=0;while(i<n){a[i]=inp[i] as i32;i=i+1;}}
+    let cmp:i32=0;
+    let owner:*i32=a;
+    if(@strEq(_zag_arg(3),"owner")){owner=merge_return_owner(a,b,n,&cmp);}
+    else{mergesort(a,b,n,&cmp);}
+    out[0]=cmp as i64;
+    let k:i32=0;while(k<n){out[k+1]=owner[k] as i64;k=k+1;}
+    let bytes:*u8=out as *u8;
+    let status:i32=_zag_write_file(_zag_arg(4),bytes[0..(n+1)*8]);
+    _zag_free(a as *i8);_zag_free(b as *i8);_zag_free(out as *i8);
+    return status;
+}
