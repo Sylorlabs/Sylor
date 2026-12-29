@@ -1,0 +1,145 @@
+@import("parse.syl")
+// The pinned backend dispatches some spellings as intrinsics before lookup.
+fn in_probe_namespace(name:[]u8,prefix:[]u8)i32{
+    if(name.len<=prefix.len){return 0;}
+    return @strEq(name[0..prefix.len],prefix) as i32;
+}
+fn valid_origin(u:CompilationUnit,n:*Node,src:[]u8)i32{
+    let o:NodeOrigin=node_origin_find(u.origins,n);
+    return (o.stable_id>0&&o.exact==1&&@strEq(o.module,"<root>")&&
+            o.byte_start>=0&&o.byte_end>o.byte_start&&o.byte_end<=src.len) as i32;
+}
+fn id(n:*Node,name:[]u8)i32{
+    switch(n.*){.id=>|x|{return @strEq(x.*.name,name) as i32;}else=>{return 0;}}
+}
+fn bare(p:Param,t:[]u8)i32{
+    return (@strEq(p.pty,t)&&p.name.len>0&&p.eff.len==0&&p.contract.len==0&&p.calign==0) as i32;
+}
+fn closed(f:FnDecl,t:[]u8)i32{
+    if(f.params.len!=1||!@strEq(f.ret,t)||f.is_extern!=0||f.is_pub!=0||
+       f.caps!=0||f.annots.len!=0||f.tparams.len!=0||f.ret_eff.len!=0){return 0;}
+    let arg:Param=f.params.data[0];
+    if(in_probe_namespace(arg.name,"demand_value_")!=1){return 0;}
+    return bare(arg,"i64");
+}
+fn emit_total(n:*Node,arg:[]u8,depth:i32)[]u8{
+    if(depth>8){return "";}
+    switch(n.*){
+        .id=>|x|{if(@strEq(x.*.name,arg)){return "x";}return "";}
+        .ilit=>|x|{
+            let t:[]u8=x.*.text;
+            if(t.len==0||t.len>5){return "";}
+            let i:i32=0;while(i<t.len){if(t[i]<48||t[i]>57){return "";}i=i+1;}
+            return t;
+        }
+        .bin=>|x|{
+            let op:[]u8=x.*.op;
+            if(!@strEq(op,"&")&&!@strEq(op,"|")&&!@strEq(op,"^")){return "";}
+            let l:[]u8=emit_total(x.*.l,arg,depth+1);
+            let r:[]u8=emit_total(x.*.r,arg,depth+1);
+            if(l.len==0||r.len==0){return "";}
+            return _zag_str_concat(_zag_str_concat(_zag_str_concat(_zag_str_concat("(",l),op),r),")");
+        }
+        else=>{return "";}
+    }
+}
+fn field_index(s:StructDecl,name:[]u8)i32{
+    let i:i32=0;
+    while(i<s.fields.len){if(@strEq(s.fields.data[i].name,name)){return i;}i=i+1;}
+    return 0-1;
+}
+fn observation(f:FnDecl,p:FnDecl,s:StructDecl)i32{
+    if(closed(f,"i64")!=1||f.body.len!=2||@strEq(f.name,p.name)){return 0-1;}
+    let arg:[]u8=f.params.data[0].name;
+    let bind:[]u8="";
+    let stmt:*Node=f.body.data[0];
+    switch(stmt.*){
+        .let_=>|x|{
+            if(x.*.has_dty!=1||x.*.has_init!=1||x.*.is_global!=0||x.*.eff.len!=0||x.*.calign!=0||
+               @strEq(x.*.name,arg)||in_probe_namespace(x.*.name,"demand_value_")!=1||!@strEq(x.*.dty,s.name)){return 0-1;}
+            let call:*Node=x.*.expr;
+            switch(call.*){
+                .call=>|c|{
+                    if(c.*.targs.len!=0||c.*.args.len!=1||id(c.*.callee,p.name)!=1||
+                       id(c.*.args.data[0],arg)!=1||@strEq(arg,p.name)){return 0-1;}
+                } else=>{return 0-1;}
+            }
+            bind=x.*.name;
+        } else=>{return 0-1;}
+    }
+    stmt=f.body.data[1];
+    switch(stmt.*){
+        .ret=>|x|{
+            if(x.*.has_expr!=1){return 0-1;}
+            let v:*Node=x.*.expr;
+            switch(v.*){
+                .fld=>|f0|{if(id(f0.*.base,bind)==1){return field_index(s,f0.*.fname);}return 0-1;}
+                else=>{return 0-1;}
+            }
+        } else=>{return 0-1;}
+    }
+}
+fn result(s:StructDecl,f:FnDecl,ret:*Node,want:i32)[]u8{
+    switch(ret.*){
+        .ret=>|r|{
+            if(r.*.has_expr!=1){return "";}
+            let v:*Node=r.*.expr;
+            switch(v.*){
+                .slit_=>|x|{
+                    if(!@strEq(x.*.sname,s.name)||x.*.targs.len!=0||x.*.fields.len!=s.fields.len){return "";}
+                    let seen:i32=0;let chosen:[]u8="";
+                    let i:i32=0;
+                    while(i<x.*.fields.len){
+                        let item:FieldInit=x.*.fields.data[i];
+                        let k:i32=field_index(s,item.name);
+                        if(k<0){return "";}
+                        let bit:i32=1<<k;if((seen&bit)!=0){return "";}seen=seen|bit;
+                        let e:[]u8=emit_total(item.val,f.params.data[0].name,0);
+                        if(e.len==0){return "";}
+                        if(k==want){chosen=e;}
+                        i=i+1;
+                    }
+                    return chosen;
+                }
+                else=>{return "";}
+            }
+        }
+        else=>{return "";}
+    }
+}
+fn check_unit(u:CompilationUnit,src:[]u8)i32{
+    if(u.profile!=ModuleProfile.strict||u.decls.len!=3||u.modules.len!=1||u.imports.len!=0||u.resources.len!=0){return 4;}
+    let ns:*Node=u.decls.data[0];let np:*Node=u.decls.data[1];let nc:*Node=u.decls.data[2];
+    if(valid_origin(u,ns,src)!=1||valid_origin(u,np,src)!=1||valid_origin(u,nc,src)!=1){return 5;}
+    switch(ns.*){
+        .struct_=>|s|{
+            if(in_probe_namespace(s.*.name,"DemandProbe")!=1||s.*.fields.len!=3||s.*.is_pub!=0||s.*.tparams.len!=0||s.*.annots.len!=0||s.*.repr_c!=0){return 6;}
+            let i:i32=0;
+            while(i<3){
+                let x:Param=s.*.fields.data[i];
+                if(bare(x,"i64")!=1||field_index(s.*,x.name)!=i){return 6;}i=i+1;
+            }
+            switch(np.*){
+                .fn_decl=>|p|{
+                    if(in_probe_namespace(p.*.name,"demand_probe_")!=1||closed(p.*,s.*.name)!=1||p.*.body.len!=1){return 6;}
+                    switch(nc.*){
+                        .fn_decl=>|c|{
+                            if(in_probe_namespace(c.*.name,"demand_probe_")!=1){return 6;}
+                            let field:i32=observation(c.*,p.*,s.*);
+                            if(field<0){return 6;}
+                            let code:[]u8=result(s.*,p.*,p.*.body.data[0],field);
+                            if(code.len==0){return 6;}
+                            _zag_println(code);return 0;
+                        }else=>{return 6;}
+                    }
+                }else=>{return 6;}
+            }
+        }else=>{return 6;}
+    }
+}
+fn main()i32{
+    if(_zag_argc()!=3){return 2;}
+    let src:[]u8=_zag_read_file(_zag_arg(1));
+    if(src.len<=0||src.len>8192){return 3;}
+    return check_unit(parse_compilation_unit_dir(src,_zag_arg(2)),src);
+}

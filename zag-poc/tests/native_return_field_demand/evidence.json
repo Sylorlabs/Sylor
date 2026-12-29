@@ -1,0 +1,60 @@
+{
+  "rejected": [
+    "division in unused field",
+    "call in unused field",
+    "allocation in unused field",
+    "index in unused field",
+    "overflow or width-sensitive arithmetic",
+    "extra statement",
+    "multiple demand",
+    "missing field",
+    "duplicate field",
+    "unknown field",
+    "pseudo-literal producer binder",
+    "synthetic producer binder",
+    "pseudo-literal caller binder",
+    "native intrinsic name",
+    "reserved entry name",
+    "dynamic callee argument",
+    "shadow call target",
+    "unresolved return base",
+    "wider ABI field",
+    "public provider",
+    "public result type",
+    "aggregate escape",
+    "fourth root declaration",
+    "conditional producer"
+  ],
+  "selected": [
+    {
+      "shape": "selected-low",
+      "projected": "(x&31)",
+      "cases": 160,
+      "elf": "9f425b7dc0406bccca3cda8b963169dc84afa2952b231bea0e8fa7f6f9371a79"
+    },
+    {
+      "shape": "selected-middle",
+      "projected": "(x|64)",
+      "cases": 160,
+      "elf": "ccf15cb039387d19c989d15a162a6d8b35fc89dab484cca3c8f2b6685592653e"
+    },
+    {
+      "shape": "selected-last",
+      "projected": "(x^32767)",
+      "cases": 160,
+      "elf": "9a07651a9ac70653f8638336db425d18fe89fb5879f01eaf79241d994f4eb1ee"
+    },
+    {
+      "shape": "renamed-nested",
+      "projected": "((x&255)|64)",
+      "cases": 160,
+      "elf": "308aaea1f14a5024b255a7107ff361ce3a446456570d46b165578b1dd89ea983"
+    }
+  ],
+  "unused_field_trap": {
+    "stock_fail_exit": 134,
+    "stock_nonzero_divisor_exit": 3,
+    "gate_exit": 6,
+    "diagnostic": "panic: division by zero"
+  }
+}
