@@ -40,3 +40,36 @@ On Linux x86-64 run:
 ```sh
 python3 -B verify.py /path/to/pinned/zag-poc "$(mktemp -d)"
 ```
+
+### Sort-only timing, separate from the original correctness run
+
+`python3 -B timing.py /path/to/pinned/zag-poc "$(mktemp -d)" 2`
+generates exact-source timing variants. Both process inputs are copied and
+scratch is touched before timing; clock timestamps use the Linux
+`clock_gettime(CLOCK_MONOTONIC)` syscall in both. File I/O, allocation,
+input copies, output normalization and verification are outside the measured
+interval. GNU memory barriers fence C/C++ heap writes. This measures the
+whole sort, including role dispatch, comparison tally and any copyback
+(C/C++ may use the more efficient `memcpy` for its stock copyback).
+No startup adjustment or clock overhead subtraction, particularly relevant
+to the tiny case. These are process-per-sample warm-host measurements, not
+isolated bare-metal results. The preset CPU is a logical CPU; CPU pinning
+does not isolate neighbors or stop virtualization noise.
+
+AMD EPYC 9V74 CPU 2, tested seed, GCC/G++ 14.2.0
+`-O3 -march=native -flto`, two warmup and 19 randomized adjacent pairs per
+case/language. All 570 recorded runs (and their warmups) matched the
+independent full sorted buffer and comparison tally. The paired ratio
+is median of per-round owner/stock, not the quotient of separate time
+medians. The two-sided sign interval is exploratory (no multiple-fixture
+adjustment or claim of independent bare-metal sampling).
+
+On the 262,144-key LCG input Sylor owner won 17/19; paired median ratio
+0.7413, sign interval [0.5966,0.8504]. Separate medians were 139.0→109.7 ms.
+Optimized C++ using the owner schedule took 47.7 ms (separate median), so
+Sylor was still 2.37x slower on the same schedule (median of same-round
+ratios; pilot sign interval [1.96,2.94]). C and C++ had
+inconclusive within-language effects on this large random case. The
+original 1,000-key Sylor LCG fixture won 16/19; ordered and tiny Sylor bounds
+included parity. There is no product/default claim. See the raw timing CSV
+and result JSON for the remaining per-fixture results.

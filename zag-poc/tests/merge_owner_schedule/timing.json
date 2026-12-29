@@ -1,0 +1,191 @@
+{
+  "pin": "b287e04fe118595f577f877fae29f70bb87a8133",
+  "cpu": 2,
+  "model": "AMD EPYC 9V74 80-Core Processor",
+  "gcc": "14.2.0",
+  "paired_rounds": 19,
+  "warmup_rounds": 2,
+  "exact_runs": 570,
+  "cases": {
+    "lcg1000": {
+      "n": 1000,
+      "exact_sha256": "c502351cb3557e06df07a7b77720dc0468ec6976d1eb8c232527b5001a4d9785",
+      "results": {
+        "sylor": {
+          "stock_ns": 138164,
+          "owner_ns": 104184,
+          "paired_ratio": 0.7799,
+          "sign_interval": [
+            0.4355,
+            0.9871
+          ],
+          "owner_wins": 16
+        },
+        "c17": {
+          "stock_ns": 44155,
+          "owner_ns": 40861,
+          "paired_ratio": 0.9229,
+          "sign_interval": [
+            0.6322,
+            1.1127
+          ],
+          "owner_wins": 14
+        },
+        "cpp20": {
+          "stock_ns": 43304,
+          "owner_ns": 40489,
+          "paired_ratio": 0.9314,
+          "sign_interval": [
+            0.9174,
+            0.9459
+          ],
+          "owner_wins": 16
+        }
+      }
+    },
+    "lcg262144": {
+      "n": 262144,
+      "exact_sha256": "6a555796de0ff45a90c5d367f392f95a352af42e2fa5ab65585f048eb1f715c5",
+      "results": {
+        "sylor": {
+          "stock_ns": 138991815,
+          "owner_ns": 109695130,
+          "paired_ratio": 0.7413,
+          "sign_interval": [
+            0.5966,
+            0.8504
+          ],
+          "owner_wins": 17
+        },
+        "c17": {
+          "stock_ns": 40547215,
+          "owner_ns": 45803015,
+          "paired_ratio": 1.0775,
+          "sign_interval": [
+            0.9198,
+            1.3972
+          ],
+          "owner_wins": 7
+        },
+        "cpp20": {
+          "stock_ns": 46604022,
+          "owner_ns": 47691630,
+          "paired_ratio": 0.9312,
+          "sign_interval": [
+            0.7296,
+            1.1635
+          ],
+          "owner_wins": 11
+        }
+      }
+    },
+    "ordered65536": {
+      "n": 65536,
+      "exact_sha256": "f4d16d062ef2becbfa71b02c329250dd5b5f3caba5301a0235e77b16bbcd9202",
+      "results": {
+        "sylor": {
+          "stock_ns": 15953368,
+          "owner_ns": 9604413,
+          "paired_ratio": 0.611,
+          "sign_interval": [
+            0.4854,
+            1.019
+          ],
+          "owner_wins": 14
+        },
+        "c17": {
+          "stock_ns": 2052871,
+          "owner_ns": 783846,
+          "paired_ratio": 0.4882,
+          "sign_interval": [
+            0.3064,
+            0.5947
+          ],
+          "owner_wins": 17
+        },
+        "cpp20": {
+          "stock_ns": 1292166,
+          "owner_ns": 669188,
+          "paired_ratio": 0.5701,
+          "sign_interval": [
+            0.4544,
+            1.1442
+          ],
+          "owner_wins": 13
+        }
+      }
+    },
+    "odd65537": {
+      "n": 65537,
+      "exact_sha256": "4698385d4b06260e7603b92ef7a04ebc29a5d8537af932548cf0071893586bdf",
+      "results": {
+        "sylor": {
+          "stock_ns": 33264314,
+          "owner_ns": 21225175,
+          "paired_ratio": 0.877,
+          "sign_interval": [
+            0.5695,
+            0.9561
+          ],
+          "owner_wins": 15
+        },
+        "c17": {
+          "stock_ns": 5316901,
+          "owner_ns": 7152076,
+          "paired_ratio": 1.0779,
+          "sign_interval": [
+            0.7436,
+            1.7847
+          ],
+          "owner_wins": 9
+        },
+        "cpp20": {
+          "stock_ns": 5892940,
+          "owner_ns": 6482599,
+          "paired_ratio": 1.0548,
+          "sign_interval": [
+            0.6392,
+            1.3352
+          ],
+          "owner_wins": 7
+        }
+      }
+    },
+    "tiny9": {
+      "n": 9,
+      "exact_sha256": "1eb39027368cb1106735eea449f05582d49036885dd1f03ef78ccf5dc8c71f9f",
+      "results": {
+        "sylor": {
+          "stock_ns": 1722,
+          "owner_ns": 1642,
+          "paired_ratio": 0.9661,
+          "sign_interval": [
+            0.82,
+            1.0316
+          ],
+          "owner_wins": 12
+        },
+        "c17": {
+          "stock_ns": 651,
+          "owner_ns": 641,
+          "paired_ratio": 0.9844,
+          "sign_interval": [
+            0.9445,
+            1.169
+          ],
+          "owner_wins": 10
+        },
+        "cpp20": {
+          "stock_ns": 651,
+          "owner_ns": 661,
+          "paired_ratio": 1.0307,
+          "sign_interval": [
+            0.8104,
+            1.1536
+          ],
+          "owner_wins": 8
+        }
+      }
+    }
+  }
+}
