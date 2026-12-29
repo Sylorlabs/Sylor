@@ -1,0 +1,65 @@
+@import("../examples/utils.syl") as exact_utils
+@import("../std/rt.syl")
+
+// Reference of the *ordered total relation*, not the earlier max/min clamp.
+fn ordered_select(v:i32,lo:i32,hi:i32)i32 {
+    let picked:i32=v;
+    if(v>hi){picked=hi;}
+    if(v<lo){picked=lo;}
+    return picked;
+}
+
+fn guarded_effect(v:i32,lo:i32,hi:i32,p:*i64)i32 {
+    if(v<lo){return lo;}
+    if(v>hi){p[0]=p[0]+1;return hi;}
+    return v;
+}
+fn guarded_divide(v:i32,lo:i32,hi:i32,d:i32)i32 {
+    if(v<lo){return lo;}
+    if(v>hi){return hi/d;}
+    return v;
+}
+
+// Strict comparisons preserve the earliest equal-ranked payload identity.
+fn lowest_payload(a:i32,b:i32,c:i32,d:i32,p0:i64,p1:i64,p2:i64,p3:i64)i64 {
+    let best:i32=a;let result:i64=p0;
+    if(b<best){best=b;result=p1;}
+    if(c<best){best=c;result=p2;}
+    if(d<best){result=p3;}
+    return result;
+}
+
+fn main()i32 {
+    if(_zag_argc()!=2){return 2;}
+    let input:[]u8=_zag_read_file(_zag_arg(1));
+    if(input.len<=0||input.len>4000000||input.len%72!=0){return 2;}
+    let rows:i32=input.len/72;
+    let words:*i64=_zag_slice_ptr(input) as *i64;
+    let state:*i64=_zag_malloc(8) as *i64;
+    if(state==null as *i64){_zag_free(_zag_slice_ptr(input));return 5;}
+    let i:i32=0;
+    while(i<rows){
+        let p:i32=9*i;
+        let kind:i64=words[p];
+        let a:i32=words[p+1] as i32;let b:i32=words[p+2] as i32;
+        let c:i32=words[p+3] as i32;let d:i32=words[p+4] as i32;
+        if(kind==0){
+            print_i64(exact_utils.clamp(a,b,c) as i64);
+            print_i64(ordered_select(a,b,c) as i64);
+        }else if(kind==1){
+            state[0]=731;
+            let dest:*i64=state;
+            if(d==1){dest=null as *i64;}
+            print_i64(guarded_effect(a,b,c,dest) as i64);print_i64(state[0]);
+        }else if(kind==2){
+            print_i64(guarded_divide(a,b,c,d) as i64);
+        }else if(kind==3){
+            print_i64(lowest_payload(a,b,c,d,words[p+5],words[p+6],words[p+7],words[p+8]));
+        }else{
+            _zag_free(state as *i8);_zag_free(_zag_slice_ptr(input));return 3;
+        }
+        i=i+1;
+    }
+    _zag_free(state as *i8);_zag_free(_zag_slice_ptr(input));
+    return 0;
+}

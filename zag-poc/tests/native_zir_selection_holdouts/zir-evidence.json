@@ -1,0 +1,52 @@
+{
+  "elf_sha256": "e20b02aa2a0a10ccd6ec1bbcb15a7b7ed6da380ed47f1979173114a7a5f01812",
+  "mapped_native_bytes": 8364,
+  "native_route": "// native-target=linux-x86_64 cpu=x86-64-v1 lowering=verified-ast-bridge ir-verifier=def-before-use-v1 artifact_ir_consumed=0",
+  "per_function": {
+    "exact_utils__clamp": {
+      "coverage_complete": true,
+      "effect_mask": 0,
+      "has_divsi": false,
+      "has_index": false,
+      "has_visible_memref_store": false
+    },
+    "guarded_divide": {
+      "coverage_complete": true,
+      "effect_mask": 2,
+      "has_divsi": true,
+      "has_index": false,
+      "has_visible_memref_store": false
+    },
+    "guarded_effect": {
+      "coverage_complete": false,
+      "effect_mask": 0,
+      "has_divsi": false,
+      "has_index": true,
+      "has_visible_memref_store": false
+    },
+    "lowest_payload": {
+      "coverage_complete": true,
+      "effect_mask": 0,
+      "has_divsi": false,
+      "has_index": false,
+      "has_visible_memref_store": true
+    },
+    "ordered_select": {
+      "coverage_complete": true,
+      "effect_mask": 0,
+      "has_divsi": false,
+      "has_index": false,
+      "has_visible_memref_store": true
+    }
+  },
+  "view_command": [
+    "znc",
+    "view",
+    "tests/probe.syl",
+    "--level",
+    "native",
+    "--no-zagd",
+    "--no-analyze",
+    "--no-foreground-cache"
+  ]
+}

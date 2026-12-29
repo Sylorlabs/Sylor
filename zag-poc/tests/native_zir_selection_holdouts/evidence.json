@@ -1,0 +1,70 @@
+{
+  "cases": {
+    "guarded_divide": {
+      "checked_result_words": 15,
+      "input_sha256": "381e79d2cd876742755d2261d921f63e771d054259edc0fd3c7792518398a209",
+      "output_sha256": "2e6cef6adfb4c03ed10c0081a7912154013ef5d240c7363f72efa16dd2b239e0",
+      "records": 15
+    },
+    "guarded_effect": {
+      "checked_result_words": 50,
+      "input_sha256": "c5a61a9fe10a84a5d207b80369b6d9805b6b1ee5b34608b71a3ab5356d56ca29",
+      "output_sha256": "e0ce958033a4dfbce86b8d4c292175fead018f7e799f8575d9a9057aaf2168f4",
+      "records": 25
+    },
+    "ordered_clamp": {
+      "checked_result_words": 4540,
+      "input_sha256": "8e50e1db1ba91e091fa3612e740a56c4490ad43235ba158f6a63d1a7cb63f3a8",
+      "output_sha256": "0cd5ee9729d4e97f2338359251adc7fbd83a4943b2988b481cdaba25c0efed82",
+      "records": 2270
+    },
+    "rank_payload": {
+      "checked_result_words": 150,
+      "input_sha256": "9e25249de52e478d1041225a4a43b443ab4a967e716f0742fdac409732ea77e0",
+      "output_sha256": "4f699a6c8a50212d5904c810a711e0d0443850cb633f7e5cacb49f0ce716539f",
+      "records": 150
+    }
+  },
+  "compile_command": [
+    "znc",
+    "tests/probe.syl",
+    "--strict",
+    "--no-cache",
+    "--no-zagd",
+    "--no-analyze",
+    "-o",
+    "probe"
+  ],
+  "elf_sha256": "e20b02aa2a0a10ccd6ec1bbcb15a7b7ed6da380ed47f1979173114a7a5f01812",
+  "four_rank_weak_orders": 75,
+  "import_shas": {
+    "examples/utils.syl": "4bff9678dc0ce2e0e4a5669a3babf2435f246bc3668abdaf9a4f958ff1ac8ee1",
+    "std/rt.syl": "c177d853c704b820b2301354425d64477f2d2b004eece1bee99c79ffd8bb90ec",
+    "sylor.mod": "fafd4ad53afaa3bfcbfd2cab60f02d610e0f9c3940dcfbf72bd7226aaf3927b9"
+  },
+  "pin": "b287e04fe118595f577f877fae29f70bb87a8133",
+  "prior_minmax_inverted_order_falsifiers": [
+    {
+      "older_contract": 1,
+      "order": [
+        1,
+        1,
+        0
+      ],
+      "pinned_expected": 0
+    },
+    {
+      "older_contract": 1,
+      "order": [
+        2,
+        1,
+        0
+      ],
+      "pinned_expected": 0
+    }
+  ],
+  "seed_sha256": "498abcb5ab346f8cb246222a1ca63699d035a4277dedfba4782e1373137e58ef",
+  "source_sha256": "f4536d56d506180674f99ffba8e90f7fc4c2ff18ce6d695526a77a4be09da8ad",
+  "three_signed_weak_orders": 13,
+  "unsafe_speculation_tests_not_executed": true
+}
