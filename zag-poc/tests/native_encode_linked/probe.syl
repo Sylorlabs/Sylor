@@ -1,0 +1,112 @@
+@import("encode_once.syl")
+@import("linked.syl")
+@import("elf.syl")
+struct ElClock{sec:i64,ns:i64}
+fn el_ns()i64{
+    let t:ElClock=ElClock{.sec=0,.ns=0};
+    if(_zag_raw_syscall(228,3,(&t) as i64,0,0,0,0)!=0){return 0-1;}
+    return t.sec*1000000000+t.ns;
+}
+fn el_print(x:i64)void{
+    let s:[]u8=_zag_i64_to_str(x);_zag_print(s);_zag_print("|");_zag_str_free(s);
+}
+fn el_free(e:X86Encoded)void{
+    free[u8](&e.text);free[i32](&e.labels);free[X86ObjectReloc](&e.relocs);
+}
+fn el_equal(a:X86Encoded,b:X86Encoded)i32{
+    if(a.errors!=0||b.errors!=0||a.relocs.len!=0||b.relocs.len!=0||
+       a.text.len!=b.text.len||a.labels.len!=b.labels.len){return 0;}
+    let j:i32=0;while(j<a.text.len){if(a.text.data[j]!=b.text.data[j]){return 0;}j=j+1;}
+    j=0;while(j<a.labels.len){if(a.labels.data[j]!=b.labels.data[j]){return 0;}j=j+1;}
+    return 1;
+}
+fn el_check(p:ArrayList[Instr],expected:i32) i32 {
+    let candidate:LinkedEncode=encode_linked(p);
+    if(expected==0){
+        if(candidate.encoded.errors==0||candidate.encoded.text.len!=0){return 0;}
+    }else{
+        let stock:X86Encoded=encode_with_labels(p);
+        if(el_equal(stock,candidate.encoded)!=1){return 0;}
+        el_free(stock);
+    }
+    el_free(candidate.encoded);return 1;
+}
+fn el_negatives()i32{
+    let p:ArrayList[Instr]=make[Instr](8);
+    push[Instr](&p,i_label(0));push[Instr](&p,i_label(0));
+    if(el_check(p,0)!=1){return 0;}
+    p.len=0;push[Instr](&p,i_jmp(5));if(el_check(p,0)!=1){return 0;}
+    p.len=0;push[Instr](&p,i_call_ext(1));if(el_check(p,0)!=1){return 0;}
+    p.len=0;push[Instr](&p,i_jmp(0-1));if(el_check(p,0)!=1){return 0;}
+    p.len=0;push[Instr](&p,i_label(1048576));if(el_check(p,0)!=1){return 0;}
+    p.len=0;push[Instr](&p,ins6(999999,0,0,0,0,0-1));if(el_check(p,0)!=1){return 0;}
+    p.len=0;push[Instr](&p,i_label(0));push[Instr](&p,i_jmp(0));if(el_check(p,1)!=1){return 0;}
+    p.len=0;push[Instr](&p,i_lea_lbl(14,8));push[Instr](&p,i_je(8));
+    push[Instr](&p,i_call(8));push[Instr](&p,i_label(8));push[Instr](&p,i_ret());
+    if(el_check(p,1)!=1){return 0;}
+    // Valid legacy-only pseudo expands into three EVEX instructions.
+    // Assemble only; never execute this holdout on the host.
+    p.len=0;push[Instr](&p,i_vselect(0,0,1,2,VW_512()));
+    let stock:X86Encoded=encode_with_labels(p);
+    let attempt:LinkedEncode=encode_linked(p);
+    if(stock.errors!=0||stock.text.len<=15||attempt.encoded.errors==0||attempt.encoded.text.len!=0){return 0;}
+    el_free(attempt.encoded);el_free(stock);
+    free[Instr](&p);return 1;
+}
+fn el_get(p:ArrayList[Instr],mode:i32)X86Encoded{
+    if(mode==1){
+        let r:EncodeOnce=encode_executable_once(p);return r.encoded;
+    }
+    if(mode==2){
+        let r:LinkedEncode=encode_linked(p);return r.encoded;
+    }
+    return encode_with_labels(p);
+}
+fn el_repeat(p:ArrayList[Instr],mode:i32,n:i32)i64{
+    let i:i32=0;let sum:i64=0;
+    while(i<n){
+        let e:X86Encoded=el_get(p,mode);
+        if(e.errors!=0||e.relocs.len!=0||e.text.len==0){return 0-1;}
+        sum=sum+(e.text.len as i64)+(e.labels.len as i64)+(e.text.data[e.text.len/2] as i64);
+        el_free(e);
+        i=i+1;
+    }
+    return sum;
+}
+fn main()i32{
+    if(_zag_argc()!=6){return 2;}
+    let raw:[]u8=_zag_read_file(_zag_arg(1));
+    if(@sizeOf[Instr]()!=48||raw.len<=0||raw.len%48!=0){return 3;}
+    let q:*Instr=(&raw[0]) as *Instr;
+    let p:ArrayList[Instr]=ArrayList[Instr]{.data=q,.len=raw.len/48,.cap=raw.len/48};
+    if(@strEq(_zag_arg(2),"emit")){
+        if(el_negatives()!=1){return 4;}
+        let a:X86Encoded=encode_with_labels(p);
+        let b:EncodeOnce=encode_executable_once(p);
+        let c:LinkedEncode=encode_linked(p);
+        if(el_equal(a,b.encoded)!=1||el_equal(a,c.encoded)!=1){return 5;}
+        let src:[]u8=_zag_read_file(_zag_arg(3));
+        let data:ArrayList[u8]=make[u8](src.len+1);let i:i32=0;
+        while(i<src.len){push[u8](&data,src[i]);i=i+1;}
+        let blob:ArrayList[u8]=build_elf_exec_data(c.encoded.text,0,data);
+        let labels:ArrayList[u8]=make[u8](c.encoded.labels.len*4+1);
+        i=0;while(i<c.encoded.labels.len){
+            let v:i64=c.encoded.labels.data[i] as i64;
+            push[u8](&labels,(v&255) as u8);push[u8](&labels,((v>>8)&255) as u8);
+            push[u8](&labels,((v>>16)&255) as u8);push[u8](&labels,((v>>24)&255) as u8);
+            i=i+1;
+        }
+        if(_zag_write_file(_zag_arg(4),labels.data[0..labels.len])!=0){return 6;}
+        el_print(p.len as i64);el_print(b.encodes);el_print(b.fixups);
+        el_print(c.calls);el_print(c.forward);el_print(c.backward);
+        return _zag_write_exec(_zag_arg(5),blob.data[0..blob.len]);
+    }
+    let role:i32=_zag_str_to_i64(_zag_arg(2)) as i32;
+    let n:i32=_zag_str_to_i64(_zag_arg(3)) as i32;
+    let w:i32=_zag_str_to_i64(_zag_arg(4)) as i32;
+    if(role<0||role>2||n<=0||w<=0){return 7;}
+    let warm:i64=el_repeat(p,role,w);let start:i64=el_ns();
+    let got:i64=el_repeat(p,role,n);let end:i64=el_ns();
+    if(start<0||end<=start||got<0||warm<0){return 8;}
+    el_print(end-start);el_print(got);el_print(warm);return 0;
+}

@@ -1,0 +1,68 @@
+// Requires pinned x86.syl and prior encode_once.syl via the harness.
+struct LinkedEncode {
+    encoded:X86Encoded, calls:i64, forward:i64, backward:i64,
+}
+fn linked_read(out:ArrayList[u8],at:i32)i32{
+    return ((out.data[at] as i64)|((out.data[at+1] as i64)<<8)|
+           ((out.data[at+2] as i64)<<16)|((out.data[at+3] as i64)<<24)) as i32;
+}
+fn encode_linked(prog:ArrayList[Instr])LinkedEncode{
+    let max:i32=0;let i:i32=0;let bad:i32=0;
+    // Successful records are capped at 15B; refuse expanding pseudos.
+    // A single refused expansion also leaves these indices well inside i32.
+    if(prog.len<0||prog.len>16777216){bad=1;}
+    while(i<prog.len&&bad==0){
+        let v:Instr=prog.data[i];
+        if(v.kind==K_CALL_EXT()||v.lbl>1048575){bad=1;}
+        if(v.lbl>max&&bad==0){max=v.lbl;}
+        i=i+1;
+    }
+    let text:ArrayList[u8]=make[u8](64);
+    let labels:ArrayList[i32]=make[i32](max+1);
+    let state:ArrayList[i32]=make[i32](max+1);
+    let reloc:ArrayList[X86ObjectReloc]=make[X86ObjectReloc](1);
+    let valid:i32=0;let pending:i32=0;
+    let calls:i64=0;let forward:i64=0;let backward:i64=0;
+    i=0;while(i<=max){push[i32](&labels,0);push[i32](&state,0);i=i+1;}
+    i=0;
+    while(i<prog.len&&bad==0){
+        let ins:Instr=prog.data[i];let at:i32=text.len;
+        let width:i32=fixed_rel_width(ins.kind);
+        if(width>0||ins.kind==K_LABEL()){
+            if(ins.lbl<0||ins.lbl>max){bad=1;break;}
+        }
+        if(ins.kind==K_LABEL()){
+            let s:i32=state.data[ins.lbl];
+            if(s>0){bad=1;break;}
+            labels.data[ins.lbl]=at;
+            state.data[ins.lbl]=at+1;
+            let end:i32=0-s;
+            while(end!=0&&bad==0){
+                if(end<4||end>at){bad=1;break;}
+                let prev:i32=linked_read(text,end-4);
+                if(prev<0||prev>=end){bad=1;break;}
+                write_rel32(&text,end-4,(at as i64)-(end as i64));
+                forward=forward+1;pending=pending-1;end=prev;
+            }
+        }else{
+            bad=encode_one_mode(&text,ins,labels,at,0);
+            calls=calls+1;
+            let extent:i32=text.len-at;
+            if(extent<1||extent>15){bad=1;}
+            if(width>0&&bad==0){
+                if(extent!=width){bad=1;}
+                else if(state.data[ins.lbl]<=0){
+                    write_rel32(&text,text.len-4,0-(state.data[ins.lbl] as i64));
+                    state.data[ins.lbl]=0-text.len;
+                    pending=pending+1;
+                }else{backward=backward+1;}
+            }
+        }
+        i=i+1;
+    }
+    if(bad==0&&pending==0){valid=1;}
+    free[i32](&state);
+    if(valid!=1){free[u8](&text);text=make[u8](1);bad=1;}
+    return LinkedEncode{.encoded=X86Encoded{.text=text,.labels=labels,.relocs=reloc,.errors=bad},
+                        .calls=calls,.forward=forward,.backward=backward};
+}
