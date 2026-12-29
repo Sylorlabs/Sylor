@@ -50,3 +50,34 @@ deliberately disordered final input run. Both the materialized oracle
 and the streaming check report not sorted, while the streaming equality
 still passes against the exact materialized output. This confirms the
 sortedness observer is not merely asserted from the usual precondition.
+
+## Matched timing: final merge plus report only
+
+Run `python phase.py /path/to/pinned/zag-poc /path/to/new/scratch 2`.
+This uses the pinned checked-in seed, not an experimental or self-hosted
+compiler. The original 1,000-key demo is reproduced up to the last merge:
+stable signed runs of 512 and 488 keys, with 999 final comparisons. The
+timer does not cover earlier sort passes, quicksort, input loading or
+printing. Both timed routes see the same prebuilt runs and independent
+reference in eight-byte slots; both time all 13 report fields. The
+materialized route writes one final buffer and scans it; there is no extra
+copyback in this timing baseline. Inputs are canonical signed i32 values.
+The C barrier preserves the materialized buffer, so this tests two
+specified plans; it does not prove GCC cannot discover fusion unaided.
+C17 and C++20 use GCC 14.2 -O3 -march=native -flto; their whole text is
+not byte-identical. The optimized C++ streaming image uses scaled loads,
+a register comparison count and register flag reductions.
+
+Pinned AMD EPYC 9V74 CPU 2, real CLOCK_MONOTONIC syscall, 19 randomized
+blocks plus two warmup blocks, with a same-route repeat in each block.
+All 855 recorded and 90 warmup reports matched exactly, including
+overlapping tiny endpoints and a mismatch in the asymmetric odd case.
+The demo result was inconclusive: paired Sylor stream/materialized
+0.895 [0.625,1.179], versus same-route 0.964 [0.699,1.645].
+On 262,144 keys, stream/materialized was also inconclusive at
+0.879 [0.736,1.045]. Same-plan C++ was 7.46x faster on the demo final
+phase and 3.02x faster at 262,144 keys by paired medians. The tiny case
+favored streaming, but it does not justify a default or a whole-sort
+speedup claim. Raw timings and case-specific order-statistic intervals
+are in phase.csv and phase.json. The wide same-route intervals are
+part of the result, not evidence to tune thresholds.
