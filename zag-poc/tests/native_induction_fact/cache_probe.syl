@@ -1,0 +1,10 @@
+fn main()i32{
+    let input:[]u8=_zag_read_file(_zag_arg(1));
+    let p:i32=0-1;
+    while(p<=input.len){
+        _zag_println(_zag_i64_to_str(fc_u32_at(input,p)));
+        _zag_println(_zag_i64_to_str(fc_nonnegative_i64_at(input,p)));
+        p=p+1;
+    }
+    return 0;
+}

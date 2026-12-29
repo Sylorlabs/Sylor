@@ -1,0 +1,63 @@
+{
+  "guard_controls": {
+    "off": {
+      "raw": 1521,
+      "selected": 1265,
+      "bytes": 5838,
+      "sext_imms": 47
+    },
+    "on": {
+      "raw": 1521,
+      "selected": 1265,
+      "bytes": 5838,
+      "sext_imms": 47
+    }
+  },
+  "crc_probe": {
+    "off": {
+      "raw": 1240,
+      "selected": 1135,
+      "bytes": 5192,
+      "sext_imms": 9
+    },
+    "on": {
+      "raw": 1223,
+      "selected": 1125,
+      "bytes": 5134,
+      "sext_imms": 7
+    }
+  },
+  "cache_probe": {
+    "off": {
+      "raw": 1363,
+      "selected": 1209,
+      "bytes": 5637,
+      "sext_imms": 14
+    },
+    "on": {
+      "raw": 1329,
+      "selected": 1189,
+      "bytes": 5521,
+      "sext_imms": 10
+    }
+  },
+  "actual_function_records": {
+    "crc32": [
+      155,
+      145
+    ],
+    "cache_u32": [
+      150,
+      140
+    ],
+    "cache_i64": [
+      197,
+      187
+    ]
+  },
+  "adler32_body": "identical normalized machine records",
+  "exact_observations_per_role": 6504,
+  "crc_inputs": 264,
+  "cache_inputs": 76,
+  "negatives": "byte-identical for all 10 refusals and checked mode; noncanonical ABI witness reports 99"
+}

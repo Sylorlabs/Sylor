@@ -1,0 +1,22 @@
+@import("std/checksum.syl")
+fn now(t:*i64)i64{
+    if(_zag_raw_syscall(228,1,t as i64,0,0,0,0)!=0){return 0-1;}
+    return t[0]*1000000000+t[1];
+}
+fn main()i32{
+    if(_zag_argc()!=3){return 2;}
+    let input:[]u8=_zag_read_file(_zag_arg(1));
+    let reps:i32=_zag_str_to_i64(_zag_arg(2)) as i32;
+    if(reps<=0||reps>1024){return 3;}
+    let t:*i64=_zag_malloc(16) as *i64;
+    let i:i32=0;let total:i64=0;let result:i64=0;
+    while(i<reps){
+        let a:i64=now(t);
+        result=checksum_crc32(input);
+        let b:i64=now(t);
+        if(a<0||b<a){return 4;}
+        total=total+b-a;i=i+1;
+    }
+    _zag_println(_zag_i64_to_str(total));
+    _zag_println(_zag_i64_to_str(result));return 0;
+}

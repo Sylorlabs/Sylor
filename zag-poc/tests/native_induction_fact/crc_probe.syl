@@ -1,0 +1,7 @@
+@import("std/checksum.syl")
+fn main()i32{
+    let input:[]u8=_zag_read_file(_zag_arg(1));
+    _zag_println(_zag_i64_to_str(checksum_crc32(input)));
+    _zag_println(_zag_i64_to_str(checksum_adler32(input)));
+    return 0;
+}

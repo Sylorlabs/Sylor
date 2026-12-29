@@ -1,0 +1,27 @@
+fn mutate(p:*i32)void{p.*=p.*+1;}
+fn dynamic_limit(n:i32)i32{let i:i32=0;while(i<n){i=i+1;}return i;}
+fn indirect()i32{let i:i32=0;while(i<8){mutate(&i);i=i+1;}return i;}
+fn store()i32{
+    let p:*i32=_zag_malloc(8) as *i32;
+    let i:i32=0;while(i<8){p[0]=i; i=i+1;}
+    return p[0];
+}
+fn shadow()i32{let i:i32=0;while(i<8){if(i==2){let i:i32=98;} i=i+1;}return i;}
+fn step()i32{let i:i32=0;while(i<8){i=i+2;}return i;}
+fn another_write()i32{let i:i32=0;while(i<8){i=i+1;i=i+1;}return i;}
+fn sign()i32{let i:u32=0;while(i<8){i=i+1;}return i as i32;}
+fn inclusive()i32{let i:i32=0;while(i<=8){i=i+1;}return i;}
+fn not_zero()i32{let i:i32=2;while(i<8){i=i+1;}return i;}
+fn hex_bound()i32{let i:i32=0;while(i<0x8){i=i+1;}return i;}
+fn lane(n:i32)i32{
+    let m:i32=2147483647;
+    if(n>m){return 99;}return 42;
+}
+fn main()i32{
+    let p:*i64=_zag_malloc(8) as *i64;
+    p[0]=2147483648;
+    let q:*i32=p as *i32;
+    _zag_println(_zag_i64_to_str(lane(q[0]) as i64));
+    _zag_println(_zag_i64_to_str((dynamic_limit(8)+indirect()+store()+shadow()+step()+another_write()+sign()+inclusive()+not_zero()+hex_bound()) as i64));
+    return 0;
+}

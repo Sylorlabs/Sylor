@@ -1,0 +1,95 @@
+// Restricted x86 AST experiment: recognize a reinitialized adjacent scalar binding
+// and a known positive literal bound. No alias-capable effects before update.
+fn ip_name(n:*Node)[]u8{
+    switch(n.*){.id=>|x|{return x.name;}else=>{}}
+    return "";
+}
+fn ip_lit(n:*Node) i64{
+    switch(n.*){
+        .ilit=>|x|{
+            // This conservative spelling subset cannot overflow even in parsing.
+            if(x.text.len==0||x.text.len>9){return 0-1;}
+            let i:i32=0;let v:i64=0;
+            while(i<x.text.len){
+                let c:i64=x.text[i] as i64;
+                if(c<48||c>57){return 0-1;}
+                v=v*10+c-48;i=i+1;
+            }
+            return v;
+        }
+        else=>{}
+    }
+    return 0-1;
+}
+fn ip_expr(n:*Node) i32{
+    switch(n.*){
+        .id=>|_x|{return 1;}
+        .ilit=>|_x|{return 1;}
+        .bin=>|x|{return ip_expr(x.l)*ip_expr(x.r);}
+        .idx=>|x|{return ip_expr(x.base)*ip_expr(x.idx);}
+        .fld=>|x|{return ip_expr(x.base);}
+        .cast_=>|x|{return ip_expr(x.expr);}
+        else=>{}
+    }
+    return 0;
+}
+fn ip_prefix(b:ArrayList[*Node],limit:i32,name:[]u8,env:*Env,cg:*Cg) i32{
+    let i:i32=0;
+    while(i<limit){
+        switch(b.data[i].*){
+            .assign=>|a|{
+                let t:[]u8=ip_name(a.target);
+                if(t.len==0||@strEq(name,t)||cg_slot_find(env.*,t)==cg_not_found()||
+                   cg_global_addr(cg,t)!=0||cg_slot_byref(env.*,t)!=0||
+                   !@strEq(cg_slot_type(env.*,t),"i64")||ip_expr(a.expr)==0){return 0;}
+            }
+            .if_=>|f|{
+                if(f.has_cap!=0||ip_expr(f.cond)==0||
+                   ip_prefix(f.then_body,len[*Node](f.then_body),name,env,cg)==0||
+                   ip_prefix(f.els_body,len[*Node](f.els_body),name,env,cg)==0){return 0;}
+            }
+            else=>{return 0;}
+        }
+        i=i+1;
+    }
+    return 1;
+}
+fn ip_check(prior:*Node,next:*Node,env:*Env,cg:*Cg)*Node{
+    let name:[]u8="";
+    switch(prior.*){
+        .let_=>|l|{
+            if(l.has_init!=1||l.has_dty!=1||l.is_global!=0||!@strEq(l.dty,"i32")||ip_lit(l.expr)!=0){return null as *Node;}
+            name=l.name;
+        }
+        else=>{return null as *Node;}
+    }
+    if(name.len==0||cg_slot_find(env.*,name)==cg_not_found()||cg_global_addr(cg,name)!=0||
+       cg_slot_byref(env.*,name)!=0||!@strEq(cg_slot_type(env.*,name),"i32")||cg.*.cur_cap_names.len!=0){return null as *Node;}
+    switch(next.*){
+        .while_=>|w|{
+            if(w.has_cap!=0||w.body.len==0){return null as *Node;}
+            switch(w.cond.*){
+                .bin=>|c|{
+                    if(!@strEq(c.op,"<")||!@strEq(ip_name(c.l),name)||ip_lit(c.r)<=0){return null as *Node;}
+                }
+                else=>{return null as *Node;}
+            }
+            let last:*Node=w.body.data[w.body.len-1];
+            switch(last.*){
+                .assign=>|a|{
+                    if(!@strEq(ip_name(a.target),name)){return null as *Node;}
+                    switch(a.expr.*){
+                        .bin=>|x|{
+                            if(!@strEq(x.op,"+")||!@strEq(ip_name(x.l),name)||ip_lit(x.r)!=1){return null as *Node;}
+                        }
+                        else=>{return null as *Node;}
+                    }
+                }
+                else=>{return null as *Node;}
+            }
+            if(ip_prefix(w.body,w.body.len-1,name,env,cg)==1){return last;}
+        }
+        else=>{}
+    }
+    return null as *Node;
+}
