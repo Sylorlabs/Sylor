@@ -1,0 +1,38 @@
+@import("x86.syl")
+@import("elf.syl")
+@import("regalloc.syl")
+@import("optimize.syl")
+@import("peephole.syl")
+@import("vecwidth.syl")
+@import("vregalloc.syl")
+@import("encode_once.syl")
+@import("linked.syl")
+@import("signed.syl")
+@import("rel.syl")
+@import("selection.syl")
+fn main()i32{
+    if(_zag_argc()!=5){return 2;}
+    let raw:[]u8=_zag_read_file(_zag_arg(1));
+    if(@sizeOf[Instr]()!=48||raw.len<=0||raw.len%48!=0){return 3;}
+    let p:ArrayList[Instr]=ArrayList[Instr]{.data=(&raw[0]) as *Instr,.len=raw.len/48,.cap=raw.len/48};
+    let data_src:[]u8=_zag_read_file(_zag_arg(2));
+    let data:ArrayList[u8]=make[u8](data_src.len+1);
+    let i:i32=0;while(i<data_src.len){push[u8](&data,data_src[i]);i=i+1;}
+    let vok:i32=1;
+    let s:ArrayList[Instr]=znc_machine_vector_stage(p,VW_128(),&vok);
+    if(vok!=1){return 4;}
+    let r:ArrayList[Instr]=regalloc(s);
+    let o:ArrayList[Instr]=optimize(r);
+    let u:ArrayList[Instr]=peephole(o);
+    let receipt:i32=0;
+    let selected:ArrayList[u8]=signed_executable_code(u,@strEq(_zag_arg(4),"on") as i32,&receipt);
+    if(receipt<0||selected.len==0){return 5;}
+    let base:ArrayList[u8]=encode(u);
+    if(base.len!=selected.len){return 6;}
+    i=0;while(i<base.len){if(base.data[i]!=selected.data[i]){return 7;}i=i+1;}
+    let empty:ArrayList[u8]=make[u8](1);
+    let status:i32=write_elf_exec_data_lib(_zag_arg(3),selected,0,data,empty);
+    _zag_print(_zag_i64_to_str(receipt as i64));_zag_print("|");_zag_print(_zag_i64_to_str(u.len as i64));
+    _zag_print("|");_zag_print(_zag_i64_to_str(selected.len as i64));_zag_print("|");
+    return status;
+}

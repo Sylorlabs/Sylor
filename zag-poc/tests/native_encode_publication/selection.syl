@@ -1,0 +1,14 @@
+// Private executable-only opt-in. The caller owns the production-mode guard.
+fn signed_executable_code(p:ArrayList[Instr],enable:i32,receipt:*i32) ArrayList[u8]{
+    receipt.*=0;
+    if(enable!=1){return encode(p);}
+    let selected:SignedEncode=signed_trial(p);
+    receipt.*=selected.route;
+    free[i32](&selected.encoded.labels);free[X86ObjectReloc](&selected.encoded.relocs);
+    if(selected.route<0){
+        // Never publish a rejected partial artifact.
+        free[u8](&selected.encoded.text);
+        return make[u8](1);
+    }
+    return selected.encoded.text;
+}
