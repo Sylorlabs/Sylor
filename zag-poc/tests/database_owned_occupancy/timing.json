@@ -1,0 +1,269 @@
+{
+  "pin": "b287e04fe118595f577f877fae29f70bb87a8133",
+  "cpu": 2,
+  "gcc": "14.2.0",
+  "rounds": 15,
+  "exact_runs": 540,
+  "cases": {
+    "sparse": {
+      "operations": 16384,
+      "capacity": 64,
+      "out_sha256": "5d3ff424c3f561080b7bd9992c8f23ab7eaffc54b4054576d15864dfcea52600",
+      "logical_work": {
+        "stock_find_occupancy_inspections": 766088,
+        "shared_ordered_key_reads": 53244,
+        "stock_first_free_slot_inspections": 0
+      },
+      "sylor_to_cpp_bitmap_ratios": [
+        2.2479,
+        1.5608,
+        5.0067
+      ],
+      "results": {
+        "sylor": {
+          "stock_ns": 4910007,
+          "bitmap_ns": 700057,
+          "setup_stock_ns": 34201,
+          "setup_bitmap_ns": 14452,
+          "bitmap_ratios": [
+            0.1801,
+            0.0914,
+            0.2375
+          ],
+          "same_route_ratios": [
+            1.0367,
+            0.5644,
+            1.2346
+          ]
+        },
+        "c17": {
+          "stock_ns": 1023659,
+          "bitmap_ns": 260877,
+          "setup_stock_ns": 8673,
+          "setup_bitmap_ns": 3855,
+          "bitmap_ratios": [
+            0.3046,
+            0.1374,
+            0.5986
+          ],
+          "same_route_ratios": [
+            1.0081,
+            0.5761,
+            1.8163
+          ]
+        },
+        "cpp20": {
+          "stock_ns": 1408167,
+          "bitmap_ns": 332713,
+          "setup_stock_ns": 8632,
+          "setup_bitmap_ns": 3836,
+          "bitmap_ratios": [
+            0.2626,
+            0.1388,
+            0.4851
+          ],
+          "same_route_ratios": [
+            1.0657,
+            0.5246,
+            1.2092
+          ]
+        }
+      }
+    },
+    "dense": {
+      "operations": 16384,
+      "capacity": 64,
+      "out_sha256": "b84db9696f8fcb3da90bc69de74ea14e39e4b008697f806d291efb567f556a86",
+      "logical_work": {
+        "stock_find_occupancy_inspections": 790730,
+        "shared_ordered_key_reads": 790730,
+        "stock_first_free_slot_inspections": 0
+      },
+      "sylor_to_cpp_bitmap_ratios": [
+        4.1024,
+        2.0942,
+        8.3265
+      ],
+      "results": {
+        "sylor": {
+          "stock_ns": 5388885,
+          "bitmap_ns": 5884361,
+          "setup_stock_ns": 25017,
+          "setup_bitmap_ns": 12218,
+          "bitmap_ratios": [
+            0.8156,
+            0.5999,
+            1.549
+          ],
+          "same_route_ratios": [
+            0.932,
+            0.6008,
+            1.3256
+          ]
+        },
+        "c17": {
+          "stock_ns": 957490,
+          "bitmap_ns": 873225,
+          "setup_stock_ns": 5999,
+          "setup_bitmap_ns": 3435,
+          "bitmap_ratios": [
+            0.8526,
+            0.7717,
+            2.4047
+          ],
+          "same_route_ratios": [
+            0.9983,
+            0.7128,
+            1.509
+          ]
+        },
+        "cpp20": {
+          "stock_ns": 886926,
+          "bitmap_ns": 991161,
+          "setup_stock_ns": 6129,
+          "setup_bitmap_ns": 3324,
+          "bitmap_ratios": [
+            1.2578,
+            0.8801,
+            1.8547
+          ],
+          "same_route_ratios": [
+            0.9338,
+            0.6877,
+            1.2565
+          ]
+        }
+      }
+    },
+    "tiny": {
+      "operations": 16384,
+      "capacity": 2,
+      "out_sha256": "26043d468805da6b13398a8113537b59b51337c3c1ec99a1363a2f20092610d7",
+      "logical_work": {
+        "stock_find_occupancy_inspections": 28670,
+        "shared_ordered_key_reads": 28670,
+        "stock_first_free_slot_inspections": 0
+      },
+      "sylor_to_cpp_bitmap_ratios": [
+        2.0701,
+        1.0207,
+        2.3135
+      ],
+      "results": {
+        "sylor": {
+          "stock_ns": 517227,
+          "bitmap_ns": 547702,
+          "setup_stock_ns": 5068,
+          "setup_bitmap_ns": 4917,
+          "bitmap_ratios": [
+            1.0415,
+            0.8902,
+            1.2274
+          ],
+          "same_route_ratios": [
+            0.981,
+            0.9153,
+            1.233
+          ]
+        },
+        "c17": {
+          "stock_ns": 213967,
+          "bitmap_ns": 220237,
+          "setup_stock_ns": 571,
+          "setup_bitmap_ns": 641,
+          "bitmap_ratios": [
+            1.0462,
+            0.8844,
+            1.1908
+          ],
+          "same_route_ratios": [
+            1.0224,
+            0.6654,
+            2.0923
+          ]
+        },
+        "cpp20": {
+          "stock_ns": 253987,
+          "bitmap_ns": 262008,
+          "setup_stock_ns": 571,
+          "setup_bitmap_ns": 701,
+          "bitmap_ratios": [
+            1.1169,
+            0.8788,
+            1.4441
+          ],
+          "same_route_ratios": [
+            0.9232,
+            0.8254,
+            1.0559
+          ]
+        }
+      }
+    },
+    "churn": {
+      "operations": 16384,
+      "capacity": 64,
+      "out_sha256": "4f051e901af5bd10850563a63e1aac72c916bad08f04ca9bc0c4334d647a4440",
+      "logical_work": {
+        "stock_find_occupancy_inspections": 798828,
+        "shared_ordered_key_reads": 755341,
+        "stock_first_free_slot_inspections": 61236
+      },
+      "sylor_to_cpp_bitmap_ratios": [
+        4.1899,
+        2.6374,
+        6.4778
+      ],
+      "results": {
+        "sylor": {
+          "stock_ns": 6888485,
+          "bitmap_ns": 5226016,
+          "setup_stock_ns": 25618,
+          "setup_bitmap_ns": 12288,
+          "bitmap_ratios": [
+            0.8432,
+            0.5885,
+            1.0008
+          ],
+          "same_route_ratios": [
+            1.1573,
+            0.9043,
+            1.4808
+          ]
+        },
+        "c17": {
+          "stock_ns": 2650479,
+          "bitmap_ns": 914605,
+          "setup_stock_ns": 6019,
+          "setup_bitmap_ns": 3365,
+          "bitmap_ratios": [
+            0.4659,
+            0.283,
+            0.859
+          ],
+          "same_route_ratios": [
+            0.9973,
+            0.6669,
+            1.3641
+          ]
+        },
+        "cpp20": {
+          "stock_ns": 2380558,
+          "bitmap_ns": 1358734,
+          "setup_stock_ns": 6149,
+          "setup_bitmap_ns": 3475,
+          "bitmap_ratios": [
+            0.6791,
+            0.4421,
+            0.8666
+          ],
+          "same_route_ratios": [
+            0.6487,
+            0.4389,
+            1.0912
+          ]
+        }
+      }
+    }
+  }
+}

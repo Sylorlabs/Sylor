@@ -1,0 +1,55 @@
+@import("occupancy.syl")
+@import("engine_generated.syl")
+fn now(t:*i64)i64{
+    if(_zag_raw_syscall(228,1,t as i64,0,0,0,0)!=0){return 0-1;}
+    return t[0]*1000000000+t[1];
+}
+fn main()i32{
+    if(_zag_argc()!=6){return 2;}
+    let raw:[]u8=_zag_read_file(_zag_arg(1));
+    let cap:i32=_zag_str_to_i64(_zag_arg(2)) as i32;
+    if(raw.len<=8||(raw.len-8)%24!=0||cap<=0||cap>64){return 3;}
+    let n:i32=(raw.len-8)/24;let keep:u64=((&raw[0]) as *i64)[0] as u64;let ops:*i64=(&raw[8]) as *i64;
+    let use_occ:i32=@strEq(_zag_arg(4),"bitmap") as i32;
+    let sparse:i32=@strEq(_zag_arg(3),"sparse") as i32;
+    let words:i32=n*2+3+cap*3;
+    let rsp:*i64=_zag_malloc(words*8) as *i64;
+    let ts:*i64=_zag_malloc(16) as *i64;
+    let i:i32=0;while(i<words){rsp[i]=0;i=i+1;}
+    let p0:i64=now(ts);
+    let db:MemoryKv=memory_kv_open(cap);let bits:u64=0;
+    i=0;while(i<cap){
+        let k:i64=(i as i64)*4294967297;
+        if(use_occ==1){occ_put(&db,&bits,k,0-k);}
+        else{memory_kv_put(&db,k,0-k);}
+        i=i+1;
+    }
+    if(sparse==1){
+        i=0;while(i<cap){
+            if((keep&occ_bit(i))==0){
+                let k:i64=(i as i64)*4294967297;
+                if(use_occ==1){occ_delete(&db,&bits,k);}
+                else{memory_kv_delete(&db,k);}
+            }
+            i=i+1;
+        }
+    }
+    let p1:i64=now(ts);
+    let t0:i64=now(ts);
+    if(use_occ==1){run_bitmap(&db,&bits,ops,n,rsp);}
+    else{run_stock(&db,&bits,ops,n,rsp);}
+    let t1:i64=now(ts);
+    if(p0<0||p1<p0||t0<p1||t1<t0){return 4;}
+    rsp[n*2]=db.count as i64;rsp[n*2+1]=db.open as i64;rsp[n*2+2]=db.status as i64;
+    i=0;while(i<cap){
+        let at:i32=n*2+3+i*3;
+        rsp[at]=db.entries[i].key;rsp[at+1]=db.entries[i].value;rsp[at+2]=db.entries[i].used as i64;
+        i=i+1;
+    }
+    let b:*u8=rsp as *u8;
+    let status:i32=_zag_write_file(_zag_arg(5),b[0..words*8]);
+    let t:[]u8=_zag_i64_to_str(t1-t0);_zag_println(t);_zag_str_free(t);
+    let p:[]u8=_zag_i64_to_str(p1-p0);_zag_println(p);_zag_str_free(p);
+    memory_kv_close(&db);_zag_free(rsp as *i8);_zag_free(ts as *i8);
+    return status;
+}

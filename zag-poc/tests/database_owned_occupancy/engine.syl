@@ -1,0 +1,15 @@
+// This template is instantiated twice; the role is selected before traversal.
+fn run_ROLE(db:*MemoryKv,bits:*u64,ops:*i64,n:i32,out:*i64)void{
+    let i:i32=0;
+    while(i<n){
+        let at:i32=i*3;
+        let op:i64=ops[at];let key:i64=ops[at+1];
+        let value:i64=0;let result:i32=0;
+        if(op==0){result=FIND;}
+        else if(op==1){result=GET;}
+        else if(op==2){result=PUT;}
+        else{result=DELETE;}
+        out[i*2]=result as i64;out[i*2+1]=value;
+        i=i+1;
+    }
+}
