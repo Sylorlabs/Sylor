@@ -1,0 +1,50 @@
+fn tick(p:*i32)void{p.*=p.*+1;}
+fn formal(n:i32)i32{let i:i32=0;while(i<n){i=i+1;}return i;}
+fn slice_len(b:[]u8)i32{let i:i32=0;while(i<b.len){i=i+1;}return i;}
+fn mutating(n0:i32)i32{let n:i32=n0;let i:i32=0;while(i<n){n=n-1;i=i+1;}return i;}
+fn aliased(n0:i32)i32{let n:i32=n0;let i:i32=0;while(i<n){tick(&i);i=i+1;}return i;}
+fn indirect(n0:i32)i32{
+    let dst:*i64=_zag_malloc(8) as *i64;
+    let n:i32=n0;let i:i32=0;while(i<n){dst[0]=i as i64;i=i+1;}
+    return dst[0] as i32;
+}
+fn rebound(n0:i32)i32{
+    let i:i32=9;let p:*i32=&i;
+    let n:i32=n0;let i:i32=0;
+    while(i<n){i=i+1;}
+    return p[0];
+}
+fn bound_rebound(n0:i32)i32{
+    let n:i32=3;let p:*i32=&n;
+    let n:i32=n0;let i:i32=0;
+    while(i<n){i=i+1;}
+    return p[0]+i;
+}
+fn bound_gap(n0:i32)i32{let n:i32=n0;let unrelated:i64=2;let i:i32=0;while(i<n){i=i+1;}return i+unrelated as i32;}
+fn non_i32(n0:i64)i32{let n:i64=n0;let i:i32=0;while(i<n){i=i+1;}return i;}
+fn bound_producer(n:i32)i32{return n;}
+fn producer_call(n0:i32)i32{
+    let n:i32=bound_producer(n0);
+    let i:i32=0;
+    while(i<n){i=i+1;}return i;
+}
+enum Gate { A,B }
+fn hidden_alias()i32{
+    let choice:Gate=Gate.B;
+    let p:*i32=null as *i32;
+    let n:i32=switch(choice){.A=>3,else=>{let n:i32=7;p=&n;9;}};
+    let i:i32=0;
+    while(i<n){i=i+1;}
+    if(p==null as *i32){return 0-1;}
+    return p[0]+i;
+}
+fn literal_rebound()i32{
+    let i:i32=9;let p:*i32=&i;
+    let i:i32=0;while(i<8){i=i+1;}
+    return p[0];
+}
+fn main()i32{
+    let sum:i32=formal(8)+slice_len("abc")+mutating(8)+aliased(8)+indirect(8)+rebound(8)+bound_rebound(8)+bound_gap(8)+non_i32(8)+producer_call(8)+hidden_alias()+literal_rebound();
+    _zag_println(_zag_i64_to_str(sum as i64));
+    return 0;
+}

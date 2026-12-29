@@ -1,0 +1,40 @@
+@import("std/list.syl")
+fn main()i32{
+    let arena:ArrayList[ZTAggPathNode]=make[ZTAggPathNode](192);
+    let side:i32=0;
+    while(side<2){
+        let k:i32=0;
+        while(k<96){
+            let parent:i32=side*96+k-1;
+            if(k==0){parent=0-1;}
+            let field:[]u8="red";
+            if(k%3==1){field="blue";}
+            if(k%3==2){field="green";}
+            if(side==1&&k%9==8){field="other";}
+            push[ZTAggPathNode](&arena,ZTAggPathNode{.parent=parent,.field=field});
+            k=k+1;
+        }
+        side=side+1;
+    }
+    let bx:i32=0;
+    while(bx<2){
+        let ad:i32=0;
+        while(ad<=96){
+            let bd:i32=0;
+            while(bd<=96){
+                let ai:i32=ad-1;
+                let bi:i32=bx*96+bd-1;
+                if(bd==0){bi=0-1;}
+                let a:ZTAggPath=ZTAggPath{.name="root",.node=ai,.depth=ad};
+                let bb:ZTAggPath=ZTAggPath{.name="root",.node=bi,.depth=bd};
+                let other:ZTAggPath=ZTAggPath{.name="different",.node=bi,.depth=bd};
+                _zag_println(_zag_i64_to_str(zt_agg_path_prefix(arena,a,bb) as i64));
+                _zag_println(_zag_i64_to_str(zt_agg_path_prefix(arena,a,other) as i64));
+                bd=bd+1;
+            }
+            ad=ad+1;
+        }
+        bx=bx+1;
+    }
+    free[ZTAggPathNode](&arena);return 0;
+}

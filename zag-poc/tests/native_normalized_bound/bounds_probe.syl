@@ -1,0 +1,19 @@
+fn count(raw:i64)i32{
+    let n:i32=raw as i32;
+    let i:i32=0;
+    while(i<n){i=i+1;}
+    return i;
+}
+fn count_from_word(p:*i32)i32{
+    let n:i32=p[0];
+    let i:i32=0;
+    while(i<n){i=i+1;}
+    return i;
+}
+fn main()i32{
+    let raw:i64=_zag_str_to_i64(_zag_arg(1));
+    let p:*i64=_zag_malloc(8) as *i64;p[0]=raw;
+    _zag_println(_zag_i64_to_str(count(raw) as i64));
+    _zag_println(_zag_i64_to_str(count_from_word(p as *i32) as i64));
+    _zag_free(p as *i8);return 0;
+}
