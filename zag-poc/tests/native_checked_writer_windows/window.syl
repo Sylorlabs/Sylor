@@ -1,0 +1,22 @@
+@import("list.syl")
+
+// Closed private append. The caller retains live source and destination
+// owners. Observe no intermediate output state; the original fallback
+// retains all capacity growth behavior on any unproved window.
+fn writer_window(out: *ArrayList[u8],input:[]u8,start:i32,length:i32)i32{
+    let at:i32=out.*.len;let cap:i32=out.*.cap;
+    if(start<0||length<0||input.len<start||length>input.len-start||
+       at<0||cap<at||length>cap-at){return 0;}
+    if(length==0){return 1;}
+    let src:*u8=_zag_slice_ptr(input) as *u8;
+    let dst:*u8=out.*.data;
+    let a:i64=src as i64;let b:i64=dst as i64;
+    let one:i64=1;let hi:i64=one<<62;
+    if(a<=0||b<=0||a>hi-(input.len as i64)||b>hi-(cap as i64)){return 0;}
+    let x:i64=a+(start as i64);let y:i64=b+(at as i64);
+    if(x>=y){if(x-y<length as i64){return 0;}}
+    else {if(y-x<length as i64){return 0;}}
+    _zag_memcpy((dst+at) as *i8,(src+start) as *i8,length);
+    out.*.len=at+length;
+    return 1;
+}

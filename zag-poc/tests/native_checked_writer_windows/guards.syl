@@ -1,0 +1,18 @@
+@import("std/list.syl")
+@import("std/writer_window.syl")
+fn main()i32{
+    let b:ArrayList[u8]=make[u8](128);
+    let i:i32=0;
+    while(i<128){b.data[i]=i as u8;i=i+1;}
+    b.len=64;
+    let src:[]u8=b.data[0..128];
+    if(writer_window(&b,src,63,16)!=0||b.len!=64||b.data[64]!=64){return 3;}
+    if(writer_window(&b,src,0,65)!=0||b.len!=64||b.data[64]!=64){return 4;}
+    if(writer_window(&b,src,120,16)!=0||b.len!=64||b.data[64]!=64){return 5;}
+    if(writer_window(&b,src,0,0-1)!=0||b.len!=64||b.data[64]!=64){return 6;}
+    if(writer_window(&b,src,0,0)!=1||b.len!=64||b.data[64]!=64){return 7;}
+    if(writer_window(&b,src,48,16)!=1||b.len!=80||b.cap!=128){return 8;}
+    i=0;while(i<16){if(b.data[64+i]!=(48+i) as u8){return 9;}i=i+1;}
+    if(b.data[80]!=80){return 10;}
+    free[u8](&b);_zag_println("six-window-tests-pass");return 0;
+}
