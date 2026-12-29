@@ -49,7 +49,7 @@ At 262,141 B two-pass both won 16/20 (16th order statistic .991),
 with median absolute CPU time 1.301 ms original vs 1.050 ms both.
 At 2 MiB combined two-pass won only 14/20, 16th order 1.208; register-only
 moves were not a stable improvement. Identical-image comparisons show
-substantial spread (16th ratio 1.084–1.442 by role/input), so these timings
+substantial spread (16th ratio 1.104–1.441 by role/input), so these timings
 are directional and cannot pass the protected default gate. This experiment
 does not indicate register residency alone explains the much larger C/C++
 gap in the previous campaign. Do not combine ratios from different campaigns.

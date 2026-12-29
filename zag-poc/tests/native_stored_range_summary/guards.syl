@@ -1,0 +1,40 @@
+@import("std/list.syl")
+@import("std/zlib_store.syl")
+
+fn guarded_adler(n:i32,align:i32)i32{
+    let m:i64=_zag_raw_syscall(9,0,16384,3,34,0-1,0);
+    if(m<=0){return 2;}
+    if(_zag_raw_syscall(10,m+4096,4096,0,0,0,0)!=0||
+       _zag_raw_syscall(10,m+12288,4096,0,0,0,0)!=0){return 3;}
+    let p:*u8=(m+4096-(n as i64)-(align as i64)) as *u8;
+    let q:*u8=(m+12288-(n as i64)-3) as *u8;
+    let k:i32=0;let a:i64=65520;let b:i64=65520;
+    while(k<n){
+        let x:u8=((k*53+17)%256) as u8;
+        p[align+k]=x;q[k+3]=240;
+        a=(a+(x as i64))%65521;b=(b+a)%65521;k=k+1;
+    }
+    q[0]=77;q[1]=99;q[2]=162;
+    let output:ArrayList[u8]=ArrayList[u8]{.data=q,.len=3,.cap=n+3};
+    let state:i64=(65520 as i64)*65536+65520;
+    let want:i64=(b<<16)|a;
+    let src:[]u8=p[0..n+align];
+    if(stored_once(&output,src,align,n,state,0,1)!=want){return 4;}
+    k=0;while(k<n){if(q[k+3]!=240){return 5;}k=k+1;}
+    if(stored_once(&output,src,align,n,state,1,1)!=want){return 6;}
+    if(output.len!=3||output.cap!=n+3||q[0]!=77||q[1]!=99||q[2]!=162){return 7;}
+    k=0;while(k<n){
+        let x:u8=((k*53+17)%256) as u8;
+        if(q[k+3]!=x||p[k+align]!=x){return 8;}k=k+1;
+    }
+    if(_zag_raw_syscall(11,m,16384,0,0,0,0)!=0){return 9;}
+    return 0;
+}
+fn main()i32{
+    let n:i32=0;
+    while(n<40){
+        let result:i32=guarded_adler(n,n%5);if(result!=0){return result;}
+        n=n+1;
+    }
+    _zag_print("forty-guard-pages-pass");return 0;
+}

@@ -1,0 +1,43 @@
+// The pinned writer caller always owns an independent output allocation.
+fn stored_once(out:*ArrayList[u8],src:[]u8,off:i32,n:i32,ad:i64,copy:i32,wide:i32)i64{
+    if(n==0){return ad;}
+    if(n<0||n>65535||off<0||off>src.len||n>src.len-off){
+        return stored_fold_block(out,src,off,n,ad,copy);
+    }
+    if(copy==1&&stored_window(out,src,off,n)==0){
+        return stored_fold_block(out,src,off,n,ad,copy);
+    }
+    let base:*u8=_zag_slice_ptr(src) as *u8;
+    let cap:i64=src.len as i64;let address:i64=base as i64;
+    let one:i64=1;let hi:i64=one<<62;
+    if(address<=0||address>hi-cap){
+        return stored_fold_block(out,src,off,n,ad,copy);
+    }
+    let read:*u8=base+off;
+    let write:*u8=out.*.data+out.*.len;
+    let a:i64=ad&65535;let b:i64=ad>>16;
+    let i:i32=0;
+    if(wide==1){
+        while(i<=n-4){
+            let x0:u8=read[i];let x1:u8=read[i+1];
+            let x2:u8=read[i+2];let x3:u8=read[i+3];
+            if(copy==1){write[i]=x0;write[i+1]=x1;write[i+2]=x2;write[i+3]=x3;}
+            let s0:i64=x0 as i64;
+            let s1:i64=s0+x1 as i64;
+            let s2:i64=s1+x2 as i64;
+            let s3:i64=s2+x3 as i64;
+            b=b+(a<<2)+s0+s1+s2+s3;
+            a=a+s3;i=i+4;
+        }
+    }
+    if(copy==1){
+        while(i<n){
+            let x:u8=read[i];write[i]=x;
+            a=a+(x as i64);b=b+a;i=i+1;
+        }
+    }else{
+        while(i<n){a=a+(read[i] as i64);b=b+a;i=i+1;}
+    }
+    let modulus:i64=65521;
+    return ((b%modulus)<<16)|(a%modulus);
+}
