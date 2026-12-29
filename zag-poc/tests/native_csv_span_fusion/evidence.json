@@ -1,0 +1,827 @@
+{
+  "elf_sha256": "39fd98fddd643b899687a23213f352a51fcff82b133c4a99fc0f1d412561e255",
+  "examples": {
+    "blank-before-trailing-empty/-1/0": {
+      "encode_ok": 0,
+      "output_bytes": 0,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "parse_ok": 1
+    },
+    "blank-before-trailing-empty/-1/1": {
+      "encode_ok": 0,
+      "output_bytes": 0,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "parse_ok": 1
+    },
+    "blank-before-trailing-empty/0/0": {
+      "encode_ok": 0,
+      "output_bytes": 0,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "parse_ok": 1
+    },
+    "blank-before-trailing-empty/0/1": {
+      "encode_ok": 0,
+      "output_bytes": 0,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "parse_ok": 1
+    },
+    "blank-before-trailing-empty/1/0": {
+      "encode_ok": 0,
+      "output_bytes": 0,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "parse_ok": 1
+    },
+    "blank-before-trailing-empty/1/1": {
+      "encode_ok": 0,
+      "output_bytes": 0,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "parse_ok": 1
+    },
+    "blank-before-trailing-empty/3/0": {
+      "encode_ok": 0,
+      "output_bytes": 0,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "parse_ok": 1
+    },
+    "blank-before-trailing-empty/4/0": {
+      "encode_ok": 1,
+      "output_bytes": 4,
+      "output_sha256": "b9c28bbe2e62d11eaf4dd3cfbdd4dd084f87aa0805a7fb8281d78c3f508332a0",
+      "parse_ok": 1
+    },
+    "blank-before-trailing-empty/5/1": {
+      "encode_ok": 0,
+      "output_bytes": 0,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "parse_ok": 1
+    },
+    "blank-before-trailing-empty/6/1": {
+      "encode_ok": 1,
+      "output_bytes": 6,
+      "output_sha256": "8441bcb986467adb3c5ddd3032cc1d66408ac153da16a862ca2ce572ee6bcec3",
+      "parse_ok": 1
+    },
+    "blank-before-trailing-empty/65536/0": {
+      "encode_ok": 1,
+      "output_bytes": 4,
+      "output_sha256": "b9c28bbe2e62d11eaf4dd3cfbdd4dd084f87aa0805a7fb8281d78c3f508332a0",
+      "parse_ok": 1
+    },
+    "blank-before-trailing-empty/65536/1": {
+      "encode_ok": 1,
+      "output_bytes": 6,
+      "output_sha256": "8441bcb986467adb3c5ddd3032cc1d66408ac153da16a862ca2ce572ee6bcec3",
+      "parse_ok": 1
+    },
+    "degenerate-final-row/-1/0": {
+      "encode_ok": 0,
+      "output_bytes": 0,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "parse_ok": 1
+    },
+    "degenerate-final-row/-1/1": {
+      "encode_ok": 0,
+      "output_bytes": 0,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "parse_ok": 1
+    },
+    "degenerate-final-row/0/0": {
+      "encode_ok": 0,
+      "output_bytes": 0,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "parse_ok": 1
+    },
+    "degenerate-final-row/0/1": {
+      "encode_ok": 0,
+      "output_bytes": 0,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "parse_ok": 1
+    },
+    "degenerate-final-row/1/0": {
+      "encode_ok": 0,
+      "output_bytes": 0,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "parse_ok": 1
+    },
+    "degenerate-final-row/1/1": {
+      "encode_ok": 0,
+      "output_bytes": 0,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "parse_ok": 1
+    },
+    "degenerate-final-row/2/0": {
+      "encode_ok": 1,
+      "output_bytes": 2,
+      "output_sha256": "87428fc522803d31065e7bce3cf03fe475096631e5e07bbd7a0fde60c4cf25c7",
+      "parse_ok": 1
+    },
+    "degenerate-final-row/2/1": {
+      "encode_ok": 0,
+      "output_bytes": 0,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "parse_ok": 1
+    },
+    "degenerate-final-row/3/1": {
+      "encode_ok": 1,
+      "output_bytes": 3,
+      "output_sha256": "8e4621379786ef42a4fec155cd525c291dd7db3c1fde3478522f4f61c03fd1bd",
+      "parse_ok": 1
+    },
+    "degenerate-final-row/65536/0": {
+      "encode_ok": 1,
+      "output_bytes": 2,
+      "output_sha256": "87428fc522803d31065e7bce3cf03fe475096631e5e07bbd7a0fde60c4cf25c7",
+      "parse_ok": 1
+    },
+    "degenerate-final-row/65536/1": {
+      "encode_ok": 1,
+      "output_bytes": 3,
+      "output_sha256": "8e4621379786ef42a4fec155cd525c291dd7db3c1fde3478522f4f61c03fd1bd",
+      "parse_ok": 1
+    },
+    "empty/-1/0": {
+      "encode_ok": 0,
+      "output_bytes": 0,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "parse_ok": 1
+    },
+    "empty/-1/1": {
+      "encode_ok": 0,
+      "output_bytes": 0,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "parse_ok": 1
+    },
+    "empty/0/0": {
+      "encode_ok": 1,
+      "output_bytes": 0,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "parse_ok": 1
+    },
+    "empty/0/1": {
+      "encode_ok": 1,
+      "output_bytes": 0,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "parse_ok": 1
+    },
+    "empty/1/0": {
+      "encode_ok": 1,
+      "output_bytes": 0,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "parse_ok": 1
+    },
+    "empty/1/1": {
+      "encode_ok": 1,
+      "output_bytes": 0,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "parse_ok": 1
+    },
+    "empty/65536/0": {
+      "encode_ok": 1,
+      "output_bytes": 0,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "parse_ok": 1
+    },
+    "empty/65536/1": {
+      "encode_ok": 1,
+      "output_bytes": 0,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "parse_ok": 1
+    },
+    "malformed-after-full/-1/0": {
+      "encode_ok": 0,
+      "output_bytes": 0,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "parse_ok": 0
+    },
+    "malformed-after-full/-1/1": {
+      "encode_ok": 0,
+      "output_bytes": 0,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "parse_ok": 0
+    },
+    "malformed-after-full/0/0": {
+      "encode_ok": 0,
+      "output_bytes": 0,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "parse_ok": 0
+    },
+    "malformed-after-full/0/1": {
+      "encode_ok": 0,
+      "output_bytes": 0,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "parse_ok": 0
+    },
+    "malformed-after-full/1/0": {
+      "encode_ok": 0,
+      "output_bytes": 0,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "parse_ok": 0
+    },
+    "malformed-after-full/1/1": {
+      "encode_ok": 0,
+      "output_bytes": 0,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "parse_ok": 0
+    },
+    "malformed-after-full/65536/0": {
+      "encode_ok": 0,
+      "output_bytes": 0,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "parse_ok": 0
+    },
+    "malformed-after-full/65536/1": {
+      "encode_ok": 0,
+      "output_bytes": 0,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "parse_ok": 0
+    },
+    "quote-empty/-1/0": {
+      "encode_ok": 0,
+      "output_bytes": 0,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "parse_ok": 1
+    },
+    "quote-empty/-1/1": {
+      "encode_ok": 0,
+      "output_bytes": 0,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "parse_ok": 1
+    },
+    "quote-empty/0/0": {
+      "encode_ok": 1,
+      "output_bytes": 0,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "parse_ok": 1
+    },
+    "quote-empty/0/1": {
+      "encode_ok": 1,
+      "output_bytes": 0,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "parse_ok": 1
+    },
+    "quote-empty/1/0": {
+      "encode_ok": 1,
+      "output_bytes": 0,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "parse_ok": 1
+    },
+    "quote-empty/1/1": {
+      "encode_ok": 1,
+      "output_bytes": 0,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "parse_ok": 1
+    },
+    "quote-empty/65536/0": {
+      "encode_ok": 1,
+      "output_bytes": 0,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "parse_ok": 1
+    },
+    "quote-empty/65536/1": {
+      "encode_ok": 1,
+      "output_bytes": 0,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "parse_ok": 1
+    },
+    "quoted-gratuitous/-1/0": {
+      "encode_ok": 0,
+      "output_bytes": 0,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "parse_ok": 1
+    },
+    "quoted-gratuitous/-1/1": {
+      "encode_ok": 0,
+      "output_bytes": 0,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "parse_ok": 1
+    },
+    "quoted-gratuitous/0/0": {
+      "encode_ok": 0,
+      "output_bytes": 0,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "parse_ok": 1
+    },
+    "quoted-gratuitous/0/1": {
+      "encode_ok": 0,
+      "output_bytes": 0,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "parse_ok": 1
+    },
+    "quoted-gratuitous/1/0": {
+      "encode_ok": 0,
+      "output_bytes": 0,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "parse_ok": 1
+    },
+    "quoted-gratuitous/1/1": {
+      "encode_ok": 0,
+      "output_bytes": 0,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "parse_ok": 1
+    },
+    "quoted-gratuitous/14/0": {
+      "encode_ok": 0,
+      "output_bytes": 0,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "parse_ok": 1
+    },
+    "quoted-gratuitous/15/0": {
+      "encode_ok": 1,
+      "output_bytes": 15,
+      "output_sha256": "99519057e8fab2f0b20b3dd6c37bc3ac0dc1f5d3cf2f60dfe48f71c82c5b8bfd",
+      "parse_ok": 1
+    },
+    "quoted-gratuitous/15/1": {
+      "encode_ok": 0,
+      "output_bytes": 0,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "parse_ok": 1
+    },
+    "quoted-gratuitous/16/1": {
+      "encode_ok": 1,
+      "output_bytes": 16,
+      "output_sha256": "02253b6c72073af1b0ddc1dbfcaa5a827dfc97ee2db69b008b84e47e95487f49",
+      "parse_ok": 1
+    },
+    "quoted-gratuitous/65536/0": {
+      "encode_ok": 1,
+      "output_bytes": 15,
+      "output_sha256": "99519057e8fab2f0b20b3dd6c37bc3ac0dc1f5d3cf2f60dfe48f71c82c5b8bfd",
+      "parse_ok": 1
+    },
+    "quoted-gratuitous/65536/1": {
+      "encode_ok": 1,
+      "output_bytes": 16,
+      "output_sha256": "02253b6c72073af1b0ddc1dbfcaa5a827dfc97ee2db69b008b84e47e95487f49",
+      "parse_ok": 1
+    },
+    "quoted-wide-escape/-1/0": {
+      "encode_ok": 0,
+      "output_bytes": 0,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "parse_ok": 1
+    },
+    "quoted-wide-escape/-1/1": {
+      "encode_ok": 0,
+      "output_bytes": 0,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "parse_ok": 1
+    },
+    "quoted-wide-escape/0/0": {
+      "encode_ok": 0,
+      "output_bytes": 0,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "parse_ok": 1
+    },
+    "quoted-wide-escape/0/1": {
+      "encode_ok": 0,
+      "output_bytes": 0,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "parse_ok": 1
+    },
+    "quoted-wide-escape/1/0": {
+      "encode_ok": 0,
+      "output_bytes": 0,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "parse_ok": 1
+    },
+    "quoted-wide-escape/1/1": {
+      "encode_ok": 0,
+      "output_bytes": 0,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "parse_ok": 1
+    },
+    "quoted-wide-escape/12670/0": {
+      "encode_ok": 0,
+      "output_bytes": 0,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "parse_ok": 1
+    },
+    "quoted-wide-escape/12671/0": {
+      "encode_ok": 1,
+      "output_bytes": 12671,
+      "output_sha256": "8f377452ec04116e05e82d3de33833c916d4767bfe1d561de73d80cf1321b7d9",
+      "parse_ok": 1
+    },
+    "quoted-wide-escape/12693/1": {
+      "encode_ok": 0,
+      "output_bytes": 0,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "parse_ok": 1
+    },
+    "quoted-wide-escape/12694/1": {
+      "encode_ok": 1,
+      "output_bytes": 12694,
+      "output_sha256": "ce807cd9f2bacdf7be6f81b2d819401c68e9a015b62079c695571cb7a760b217",
+      "parse_ok": 1
+    },
+    "quoted-wide-escape/65536/0": {
+      "encode_ok": 1,
+      "output_bytes": 12671,
+      "output_sha256": "8f377452ec04116e05e82d3de33833c916d4767bfe1d561de73d80cf1321b7d9",
+      "parse_ok": 1
+    },
+    "quoted-wide-escape/65536/1": {
+      "encode_ok": 1,
+      "output_bytes": 12694,
+      "output_sha256": "ce807cd9f2bacdf7be6f81b2d819401c68e9a015b62079c695571cb7a760b217",
+      "parse_ok": 1
+    },
+    "quoted-wide-gratuitous/-1/0": {
+      "encode_ok": 0,
+      "output_bytes": 0,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "parse_ok": 1
+    },
+    "quoted-wide-gratuitous/-1/1": {
+      "encode_ok": 0,
+      "output_bytes": 0,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "parse_ok": 1
+    },
+    "quoted-wide-gratuitous/0/0": {
+      "encode_ok": 0,
+      "output_bytes": 0,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "parse_ok": 1
+    },
+    "quoted-wide-gratuitous/0/1": {
+      "encode_ok": 0,
+      "output_bytes": 0,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "parse_ok": 1
+    },
+    "quoted-wide-gratuitous/1/0": {
+      "encode_ok": 0,
+      "output_bytes": 0,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "parse_ok": 1
+    },
+    "quoted-wide-gratuitous/1/1": {
+      "encode_ok": 0,
+      "output_bytes": 0,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "parse_ok": 1
+    },
+    "quoted-wide-gratuitous/12478/0": {
+      "encode_ok": 0,
+      "output_bytes": 0,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "parse_ok": 1
+    },
+    "quoted-wide-gratuitous/12479/0": {
+      "encode_ok": 1,
+      "output_bytes": 12479,
+      "output_sha256": "7a40912dbeeb334dd803531a48f7f8abf5a504c41bf7b00eee29c9f024777bda",
+      "parse_ok": 1
+    },
+    "quoted-wide-gratuitous/12501/1": {
+      "encode_ok": 0,
+      "output_bytes": 0,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "parse_ok": 1
+    },
+    "quoted-wide-gratuitous/12502/1": {
+      "encode_ok": 1,
+      "output_bytes": 12502,
+      "output_sha256": "a77ce70c0f4b81bf5601d7e7270205ffa283715cb0aa72624bb22d0ac5d9904b",
+      "parse_ok": 1
+    },
+    "quoted-wide-gratuitous/65536/0": {
+      "encode_ok": 1,
+      "output_bytes": 12479,
+      "output_sha256": "7a40912dbeeb334dd803531a48f7f8abf5a504c41bf7b00eee29c9f024777bda",
+      "parse_ok": 1
+    },
+    "quoted-wide-gratuitous/65536/1": {
+      "encode_ok": 1,
+      "output_bytes": 12502,
+      "output_sha256": "a77ce70c0f4b81bf5601d7e7270205ffa283715cb0aa72624bb22d0ac5d9904b",
+      "parse_ok": 1
+    },
+    "upstream-edge/-1/0": {
+      "encode_ok": 0,
+      "output_bytes": 0,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "parse_ok": 1
+    },
+    "upstream-edge/-1/1": {
+      "encode_ok": 0,
+      "output_bytes": 0,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "parse_ok": 1
+    },
+    "upstream-edge/0/0": {
+      "encode_ok": 0,
+      "output_bytes": 0,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "parse_ok": 1
+    },
+    "upstream-edge/0/1": {
+      "encode_ok": 0,
+      "output_bytes": 0,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "parse_ok": 1
+    },
+    "upstream-edge/1/0": {
+      "encode_ok": 0,
+      "output_bytes": 0,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "parse_ok": 1
+    },
+    "upstream-edge/1/1": {
+      "encode_ok": 0,
+      "output_bytes": 0,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "parse_ok": 1
+    },
+    "upstream-edge/26/0": {
+      "encode_ok": 0,
+      "output_bytes": 0,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "parse_ok": 1
+    },
+    "upstream-edge/27/0": {
+      "encode_ok": 1,
+      "output_bytes": 27,
+      "output_sha256": "2ad99ec8c50edd84975a0ec214f15c06f91cb82e1d5538898f17cfd2b23a41a4",
+      "parse_ok": 1
+    },
+    "upstream-edge/27/1": {
+      "encode_ok": 0,
+      "output_bytes": 0,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "parse_ok": 1
+    },
+    "upstream-edge/28/1": {
+      "encode_ok": 1,
+      "output_bytes": 28,
+      "output_sha256": "4d08963e57fed1eb9c3093b58decc94586643d1f1428394e269402f3f071093a",
+      "parse_ok": 1
+    },
+    "upstream-edge/65536/0": {
+      "encode_ok": 1,
+      "output_bytes": 27,
+      "output_sha256": "2ad99ec8c50edd84975a0ec214f15c06f91cb82e1d5538898f17cfd2b23a41a4",
+      "parse_ok": 1
+    },
+    "upstream-edge/65536/1": {
+      "encode_ok": 1,
+      "output_bytes": 28,
+      "output_sha256": "4d08963e57fed1eb9c3093b58decc94586643d1f1428394e269402f3f071093a",
+      "parse_ok": 1
+    },
+    "valid-after-full/-1/0": {
+      "encode_ok": 0,
+      "output_bytes": 0,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "parse_ok": 1
+    },
+    "valid-after-full/-1/1": {
+      "encode_ok": 0,
+      "output_bytes": 0,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "parse_ok": 1
+    },
+    "valid-after-full/0/0": {
+      "encode_ok": 0,
+      "output_bytes": 0,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "parse_ok": 1
+    },
+    "valid-after-full/0/1": {
+      "encode_ok": 0,
+      "output_bytes": 0,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "parse_ok": 1
+    },
+    "valid-after-full/1/0": {
+      "encode_ok": 0,
+      "output_bytes": 0,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "parse_ok": 1
+    },
+    "valid-after-full/1/1": {
+      "encode_ok": 0,
+      "output_bytes": 0,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "parse_ok": 1
+    },
+    "valid-after-full/10/0": {
+      "encode_ok": 1,
+      "output_bytes": 10,
+      "output_sha256": "0757cb13ce47fcedd2eac4d226c5ce155605a0dd7938660bf3a0a906652e1f0a",
+      "parse_ok": 1
+    },
+    "valid-after-full/10/1": {
+      "encode_ok": 1,
+      "output_bytes": 10,
+      "output_sha256": "0757cb13ce47fcedd2eac4d226c5ce155605a0dd7938660bf3a0a906652e1f0a",
+      "parse_ok": 1
+    },
+    "valid-after-full/65536/0": {
+      "encode_ok": 1,
+      "output_bytes": 10,
+      "output_sha256": "0757cb13ce47fcedd2eac4d226c5ce155605a0dd7938660bf3a0a906652e1f0a",
+      "parse_ok": 1
+    },
+    "valid-after-full/65536/1": {
+      "encode_ok": 1,
+      "output_bytes": 10,
+      "output_sha256": "0757cb13ce47fcedd2eac4d226c5ce155605a0dd7938660bf3a0a906652e1f0a",
+      "parse_ok": 1
+    },
+    "valid-after-full/9/0": {
+      "encode_ok": 0,
+      "output_bytes": 0,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "parse_ok": 1
+    },
+    "valid-after-full/9/1": {
+      "encode_ok": 0,
+      "output_bytes": 0,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "parse_ok": 1
+    },
+    "wide-mixed/-1/0": {
+      "encode_ok": 0,
+      "output_bytes": 0,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "parse_ok": 1
+    },
+    "wide-mixed/-1/1": {
+      "encode_ok": 0,
+      "output_bytes": 0,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "parse_ok": 1
+    },
+    "wide-mixed/0/0": {
+      "encode_ok": 0,
+      "output_bytes": 0,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "parse_ok": 1
+    },
+    "wide-mixed/0/1": {
+      "encode_ok": 0,
+      "output_bytes": 0,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "parse_ok": 1
+    },
+    "wide-mixed/1/0": {
+      "encode_ok": 0,
+      "output_bytes": 0,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "parse_ok": 1
+    },
+    "wide-mixed/1/1": {
+      "encode_ok": 0,
+      "output_bytes": 0,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "parse_ok": 1
+    },
+    "wide-mixed/12190/0": {
+      "encode_ok": 0,
+      "output_bytes": 0,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "parse_ok": 1
+    },
+    "wide-mixed/12191/0": {
+      "encode_ok": 1,
+      "output_bytes": 12191,
+      "output_sha256": "b538c4b622b1b3918b8079aca34f434ce556840a154a69401fbe91bf7467df5c",
+      "parse_ok": 1
+    },
+    "wide-mixed/12213/1": {
+      "encode_ok": 0,
+      "output_bytes": 0,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "parse_ok": 1
+    },
+    "wide-mixed/12214/1": {
+      "encode_ok": 1,
+      "output_bytes": 12214,
+      "output_sha256": "e754386a028101e46249e7995a88a3858ec96bf00b1380c40ea454575213bc2a",
+      "parse_ok": 1
+    },
+    "wide-mixed/65536/0": {
+      "encode_ok": 1,
+      "output_bytes": 12191,
+      "output_sha256": "b538c4b622b1b3918b8079aca34f434ce556840a154a69401fbe91bf7467df5c",
+      "parse_ok": 1
+    },
+    "wide-mixed/65536/1": {
+      "encode_ok": 1,
+      "output_bytes": 12214,
+      "output_sha256": "e754386a028101e46249e7995a88a3858ec96bf00b1380c40ea454575213bc2a",
+      "parse_ok": 1
+    },
+    "wide-pure-unquoted/-1/0": {
+      "encode_ok": 0,
+      "output_bytes": 0,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "parse_ok": 1
+    },
+    "wide-pure-unquoted/-1/1": {
+      "encode_ok": 0,
+      "output_bytes": 0,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "parse_ok": 1
+    },
+    "wide-pure-unquoted/0/0": {
+      "encode_ok": 0,
+      "output_bytes": 0,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "parse_ok": 1
+    },
+    "wide-pure-unquoted/0/1": {
+      "encode_ok": 0,
+      "output_bytes": 0,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "parse_ok": 1
+    },
+    "wide-pure-unquoted/1/0": {
+      "encode_ok": 0,
+      "output_bytes": 0,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "parse_ok": 1
+    },
+    "wide-pure-unquoted/1/1": {
+      "encode_ok": 0,
+      "output_bytes": 0,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "parse_ok": 1
+    },
+    "wide-pure-unquoted/12478/0": {
+      "encode_ok": 0,
+      "output_bytes": 0,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "parse_ok": 1
+    },
+    "wide-pure-unquoted/12479/0": {
+      "encode_ok": 1,
+      "output_bytes": 12479,
+      "output_sha256": "375df44be84b44964aea4300969461e1c133b256d02cb87406bbd0bcffc2b573",
+      "parse_ok": 1
+    },
+    "wide-pure-unquoted/12501/1": {
+      "encode_ok": 0,
+      "output_bytes": 0,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "parse_ok": 1
+    },
+    "wide-pure-unquoted/12502/1": {
+      "encode_ok": 1,
+      "output_bytes": 12502,
+      "output_sha256": "6965f9a885fd928da103fba994a5543a1fece68d7d88896ae713d90f2f9961a0",
+      "parse_ok": 1
+    },
+    "wide-pure-unquoted/65536/0": {
+      "encode_ok": 1,
+      "output_bytes": 12479,
+      "output_sha256": "375df44be84b44964aea4300969461e1c133b256d02cb87406bbd0bcffc2b573",
+      "parse_ok": 1
+    },
+    "wide-pure-unquoted/65536/1": {
+      "encode_ok": 1,
+      "output_bytes": 12502,
+      "output_sha256": "6965f9a885fd928da103fba994a5543a1fece68d7d88896ae713d90f2f9961a0",
+      "parse_ok": 1
+    }
+  },
+  "exhaustive_small_sources": 259,
+  "flags": [
+    "tests/probe.syl",
+    "--strict",
+    "--no-cache",
+    "--no-zagd",
+    "--no-analyze",
+    "-o",
+    "csv-span"
+  ],
+  "malformed_after_output_cap": {
+    "accepted_cells_before_refusal": 1,
+    "encode_ok": 0,
+    "output_cap_reached": 1,
+    "parse_ok": 0,
+    "private_written_bytes": 0
+  },
+  "module_sha256": {
+    "std/csv.syl": "f85b6e7e0ef1da69acb34a6e252f7dc9932015198082718c6c48b5d5c51c1e0f",
+    "std/list.syl": "002fb4dbf7bf302668ded758adac25c88dfca98b24b61f059e5a3cd9bf470608",
+    "std/rt.syl": "c177d853c704b820b2301354425d64477f2d2b004eece1bee99c79ffd8bb90ec",
+    "sylor.mod": "fafd4ad53afaa3bfcbfd2cab60f02d610e0f9c3940dcfbf72bd7226aaf3927b9"
+  },
+  "native_executions": 1658,
+  "paired_conditions": 828,
+  "pin": "b287e04fe118595f577f877fae29f70bb87a8133",
+  "seed_sha256": "498abcb5ab346f8cb246222a1ca63699d035a4277dedfba4782e1373137e58ef",
+  "source_cases": 100,
+  "source_sha256": "ed98c62696a9b42869a3e83c6b25769c12709c1985d6b4f909f95f54c2d31c0e",
+  "valid_after_output_cap": {
+    "encode_ok": 0,
+    "output_cap_reached": 1,
+    "parse_ok": 1,
+    "private_written_bytes": 0,
+    "validated_cells": 3
+  }
+}

@@ -1,0 +1,107 @@
+@import("../std/csv.syl")
+
+// Closed fixture only. No table, input mutation, byte observers or callback.
+struct FusionSink { out:ArrayList[u8], limited:i32, format:i32, cap:i32,
+                    rows:i32, cells:i32, in_row:i32, parse_ok:i32 }
+fn q_delim(c:u8)i32 {return (c==44 || c==13 || c==10) as i32;}
+fn q_piece(s:*FusionSink, input:[]u8, a:i32, b:i32)void {
+    if(s.*.limited==1){return;}
+    if(b-a > s.*.cap-s.*.out.len){s.*.limited=1;return;}
+    let k:i32=a;
+    while(k<b){push[u8](&s.*.out,input[k]);k=k+1;}
+}
+fn q_byte(s:*FusionSink,b:u8)void {
+    if(s.*.limited==0){
+        if(s.*.out.len==s.*.cap){s.*.limited=1;}
+        else {push[u8](&s.*.out,b);}
+    }
+}
+fn q_cell(s:*FusionSink,input:[]u8,a:i32,b:i32,rows:i32)void {
+    if(s.*.in_row==0){
+        if(s.*.rows>=rows){s.*.parse_ok=0;return;}
+        if(s.*.rows>0){if(s.*.format==1){q_byte(s,13);}q_byte(s,10);}
+    } else {q_byte(s,44);}
+    s.*.in_row=s.*.in_row+1;s.*.cells=s.*.cells+1;
+    q_piece(s,input,a,b);
+}
+fn q_parse(s:*FusionSink,src:[]u8,ib:i32,rows:i32,cells:i32,field:i32)void {
+    let n:i32=src.len;
+    if(ib<0 || rows<1 || cells<1 || field<0 || n>ib){s.*.parse_ok=0;return;}
+    let j:i32=0;
+    while(j<n){
+        if(s.*.cells>=cells){s.*.parse_ok=0;return;}
+        let a:i32=j;let b:i32=j;
+        if(src[j]==34){
+            j=j+1;
+            let len:i32=0;let needs:i32=0;let closed:i32=0;
+            while(j<n){
+                let c:u8=src[j];
+                if(c==34){
+                    if(j+1<n && src[j+1]==34){
+                        if(len>=field){s.*.parse_ok=0;return;}
+                        len=len+1;j=j+2;needs=1;continue;
+                    }
+                    b=j;j=j+1;
+                    if(j<n && q_delim(src[j])==0){s.*.parse_ok=0;return;}
+                    if(needs==1){b=j;}
+                    else {a=a+1;}
+                    closed=1;break;
+                }
+                if(len>=field){s.*.parse_ok=0;return;}
+                len=len+1;j=j+1;
+                if(q_delim(c)==1){needs=1;}
+            }
+            if(closed==0){s.*.parse_ok=0;return;}
+        } else {
+            while(j<n && q_delim(src[j])==0){
+                if(src[j]==34 || j-a>=field){s.*.parse_ok=0;return;}
+                j=j+1;
+            }
+            b=j;
+        }
+        q_cell(s,src,a,b,rows);
+        if(s.*.parse_ok==0){return;}
+        if(j<n){
+            let d:u8=src[j];j=j+1;
+            if(d!=44){
+                s.*.rows=s.*.rows+1;s.*.in_row=0;
+                if(d==13&&j<n&&src[j]==10){j=j+1;}
+            }
+        }
+    }
+    if(n>0 && src[n-1]==44){
+        if(s.*.cells>=cells){s.*.parse_ok=0;return;}
+        q_cell(s,src,n,n,rows);
+    }
+}
+fn number(n:i32)void {
+    let s:[]u8=_zag_i64_to_str(n as i64);
+    _zag_print(s);_zag_print("|");_zag_str_free(s);
+}
+fn report(parse_ok:i32,enc_ok:i32,value:[]u8)void {
+    number(parse_ok);number(enc_ok);number(value.len);_zag_print(value);
+}
+fn readarg(i:i32)i32{return _zag_str_to_i64(_zag_arg(i)) as i32;}
+fn main()i32 {
+    if(_zag_argc()!=9){return 2;}
+    let input:[]u8=_zag_read_file(_zag_arg(1));if(input.len<0){return 2;}
+    let ib:i32=readarg(2);let rs:i32=readarg(3);let cs:i32=readarg(4);
+    let fs:i32=readarg(5);let os:i32=readarg(6);let nl:i32=readarg(7);
+    let mode:[]u8=_zag_arg(8);
+    if(@strEq(mode,"stock")){
+        let table:CsvTable=csv_parse_bounded(input,ib,rs,cs,fs);
+        let out:CsvEncodeResult=csv_encode_bounded(table,os,nl);
+        report(table.ok,out.ok,out.value);
+        csv_encode_result_free(&out);csv_free(&table);
+    } else {
+        let invalid:i32=(os<0 || (nl!=0 && nl!=1)) as i32;
+        let s:FusionSink=FusionSink{.out=make[u8](64),.limited=invalid,.format=nl,.cap=os,
+                                  .rows=0,.cells=0,.in_row=0,.parse_ok=1};
+        q_parse(&s,input,ib,rs,cs,fs);
+        if(s.parse_ok==1 && s.limited==0){report(1,1,s.out.data[0..s.out.len]);}
+        else {report(s.parse_ok,0,"");}
+        if(@strEq(mode,"count")){number(s.cells);number(s.limited);number(s.out.len);}
+        free[u8](&s.out);
+    }
+    _zag_free(_zag_slice_ptr(input));return 0;
+}
