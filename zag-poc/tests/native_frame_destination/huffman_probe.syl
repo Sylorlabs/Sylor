@@ -1,0 +1,24 @@
+@import("std/zlib_inflate.syl")
+extern fn _zag_allocator_live_bytes() i64
+fn number(v:i64)void{let s:[]u8=_zag_i64_to_str(v);_zag_println(s);_zag_str_free(s);}
+fn one(k:i32)i32{
+    let before:i64=_zag_allocator_live_bytes();
+    let v:ArrayList[i32]=make[i32](4);
+    if(k==0){push[i32](&v,1);push[i32](&v,1);}
+    if(k==1){push[i32](&v,1);push[i32](&v,2);push[i32](&v,2);}
+    if(k==2){push[i32](&v,0);push[i32](&v,2);push[i32](&v,0);push[i32](&v,2);}
+    let tree:InflateHuffman=inflate_huffman_build(v);
+    let n:i32=4;if(k==0){n=2;}
+    if(tree.valid!=1||tree.symbols.len!=n||tree.lengths.len!=n||tree.symbols.cap!=n||tree.lengths.cap!=n||tree.symbols.data==tree.lengths.data){return 1;}
+    if((k==0&&tree.max_bits!=1)||(k!=0&&tree.max_bits!=2)){return 2;}
+    let i:i32=0;
+    while(i<n){
+        number(tree.symbols.data[i] as i64);
+        number(tree.lengths.data[i] as i64);
+        i=i+1;
+    }
+    i=0;while(i<v.len){number(v.data[i] as i64);i=i+1;}
+    inflate_huffman_free(&tree);free[i32](&v);
+    if(_zag_allocator_live_bytes()!=before){return 3;}return 0;
+}
+fn main()i32{let i:i32=0;while(i<3){if(one(i)!=0){return 1;}i=i+1;}return 0;}

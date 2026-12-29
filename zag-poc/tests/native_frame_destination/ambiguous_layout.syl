@@ -1,0 +1,3 @@
+@repr(packed) struct u32 { tag:u8 }
+struct Slot { value:u32 }
+fn main()i32{ let v:Slot=Slot{.value=u32{.tag=7 as u8}}; return 42; }

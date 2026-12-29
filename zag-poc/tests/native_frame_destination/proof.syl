@@ -1,0 +1,58 @@
+// Bounded ordinary word-layout proof. Return zero for all unsupported layouts.
+fn fd_words(cg:*Cg,ty0:[]u8,depth:i32)i32 {
+    if(depth>8){return 0;}
+    let ty:[]u8=cg_norm_type(ty0);
+    if(ty.len==0){return 0;}
+    if(ty[0]=='*'){return 1;}
+    if(cg_type_is_union(cg,ty)==1){return 0;}
+    if(cg_type_is_slice(cg,ty)==1){return 2;}
+    if(@strEq(ty,"i32")||@strEq(ty,"i64")||@strEq(ty,"u32")||@strEq(ty,"u64")||
+       @strEq(ty,"i8")||@strEq(ty,"u8")||@strEq(ty,"i16")||@strEq(ty,"u16")||
+       @strEq(ty,"bool")||@strEq(ty,"f32")||@strEq(ty,"f64")||
+       @strEq(ty,"isize")||@strEq(ty,"usize")){
+        if(cg_type_is_agg(cg,ty)!=0||cg_type_size(cg,ty)!=8){return 0;}return 1;
+    }
+    let sd:StructDecl=StructDecl{.name="",.fields=make[Param](1),.tparams=make[[]u8](1),.origin="<root>",.repr_c=0};
+    if(cg_find_struct(cg,ty,&sd)==0){return 0;}
+    if(sd.repr_c==1||cg_struct_layout_annot(sd,"@repr(packed)")==1||cg_struct_explicit_align(sd)>1){return 0;}
+    let n:i32=0;let i:i32=0;
+    while(i<sd.fields.len){
+        let f:Param=sd.fields.data[i];
+        let k:i32=fd_words(cg,f.pty,depth+1);
+        if(k<=0||k>512-n){return 0;}
+        if(cg_field_offset(cg,ty,f.name)!=n*8){return 0;}
+        n=n+k;i=i+1;
+    }
+    if(n==0||cg_type_size(cg,ty)!=n*8){return 0;}
+    return n;
+}
+fn fd_literal(cg:*Cg,s:StructLit,ty:[]u8,words:i32,depth:i32)i32{
+    if(depth>8||words<=0||words>512||cg_type_is_struct(cg,ty)==0||cg_type_is_union(cg,ty)==1||
+       !@strEq(cg_norm_type(cg_slit_sname(s)),ty)||fd_words(cg,ty,0)!=words){return 0;}
+    let i:i32=0;
+    while(i<s.fields.len){
+        let f:FieldInit=s.fields.data[i];
+        let ft:[]u8=cg_field_type(cg,ty,f.name);
+        let n:i32=fd_words(cg,ft,0);
+        let o:i32=cg_field_offset(cg,ty,f.name);
+        if(n<=0||o<0||o%8!=0||o>words*8-n*8){return 0;}
+        switch(f.val.*){
+            .slit_=>|inner|{if(fd_literal(cg,inner,ft,n,depth+1)==0){return 0;}}
+            else=>{}
+        }
+        i=i+1;
+    }
+    return 1;
+}
+fn fd_pick(out:*ArrayList[Instr],base:i32,words:i32,s:StructLit,ty:[]u8,fresh:i32,env:*Env,cg:*Cg)i32 {
+    if(cg.*.fd_enabled>0&&cg.*.safety_checked==0&&cg.*.sanitize_memory==0&&cg.*.v2_edition==0&&
+       fresh==1&&base<0&&base>0-1073741824&&words>0&&words<=512&&
+       (base as i64)+(words as i64)*8<=0&&fd_literal(cg,s,ty,words,0)==1){
+        // Preserve allocation and the LEA alias fence; no runtime pointer spill.
+        let unused:i32=cg_slot_scratch(env);
+        push[Instr](out,i_lea(R_RAX(),R_RBP(),base));
+        // Positive tagged displacement can only originate here. Indirect slots are negative.
+        return 0-base;
+    }
+    return cg_pslot_for_frame(out,base,env);
+}

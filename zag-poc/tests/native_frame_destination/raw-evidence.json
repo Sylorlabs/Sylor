@@ -1,0 +1,298 @@
+{
+  "frame_probe": {
+    "removed_setup_spills": 2,
+    "removed_destination_reloads": 10,
+    "groups": [
+      {
+        "base": -56,
+        "scratch": -64,
+        "raw_off_record": 230,
+        "nearest_preceding_label": 4,
+        "offsets": [
+          32,
+          8,
+          0,
+          16,
+          24
+        ]
+      },
+      {
+        "base": -104,
+        "scratch": -112,
+        "raw_off_record": 336,
+        "nearest_preceding_label": 5,
+        "offsets": [
+          32,
+          8,
+          0,
+          16,
+          24
+        ]
+      }
+    ]
+  },
+  "huffman_probe": {
+    "removed_setup_spills": 1,
+    "removed_destination_reloads": 8,
+    "groups": [
+      {
+        "base": -528,
+        "scratch": -536,
+        "raw_off_record": 2231,
+        "nearest_preceding_label": 161,
+        "offsets": [
+          0,
+          8,
+          16,
+          24,
+          32,
+          40,
+          48,
+          56
+        ]
+      }
+    ]
+  },
+  "http1_wire": {
+    "removed_setup_spills": 3,
+    "removed_destination_reloads": 12,
+    "groups": [
+      {
+        "base": -1024,
+        "scratch": -1032,
+        "raw_off_record": 13631,
+        "nearest_preceding_label": 755,
+        "offsets": [
+          0,
+          8,
+          16,
+          24
+        ]
+      },
+      {
+        "base": -64,
+        "scratch": -72,
+        "raw_off_record": 13821,
+        "nearest_preceding_label": 47,
+        "offsets": [
+          0,
+          8,
+          16,
+          24
+        ]
+      },
+      {
+        "base": -152,
+        "scratch": -160,
+        "raw_off_record": 17334,
+        "nearest_preceding_label": 54,
+        "offsets": [
+          0,
+          8,
+          16,
+          24
+        ]
+      }
+    ]
+  },
+  "zlib_wire": {
+    "removed_setup_spills": 2,
+    "removed_destination_reloads": 10,
+    "groups": [
+      {
+        "base": -528,
+        "scratch": -536,
+        "raw_off_record": 5013,
+        "nearest_preceding_label": 280,
+        "offsets": [
+          0,
+          8,
+          16,
+          24,
+          32,
+          40,
+          48,
+          56
+        ]
+      },
+      {
+        "base": -24,
+        "scratch": -32,
+        "raw_off_record": 15360,
+        "nearest_preceding_label": 43,
+        "offsets": [
+          0,
+          8
+        ]
+      }
+    ]
+  },
+  "path_append_probe": {
+    "removed_setup_spills": 1,
+    "removed_destination_reloads": 3,
+    "groups": [
+      {
+        "base": -168,
+        "scratch": -176,
+        "raw_off_record": 349,
+        "nearest_preceding_label": 46,
+        "offsets": [
+          0,
+          8,
+          16
+        ]
+      }
+    ]
+  },
+  "path_probe": {
+    "removed_setup_spills": 4,
+    "removed_destination_reloads": 15,
+    "groups": [
+      {
+        "base": -216,
+        "scratch": -224,
+        "raw_off_record": 766,
+        "nearest_preceding_label": 73,
+        "offsets": [
+          0,
+          8,
+          16
+        ]
+      },
+      {
+        "base": -296,
+        "scratch": -304,
+        "raw_off_record": 1000,
+        "nearest_preceding_label": 86,
+        "offsets": [
+          0,
+          8,
+          16,
+          24
+        ]
+      },
+      {
+        "base": -336,
+        "scratch": -344,
+        "raw_off_record": 1018,
+        "nearest_preceding_label": 86,
+        "offsets": [
+          0,
+          8,
+          16,
+          24
+        ]
+      },
+      {
+        "base": -376,
+        "scratch": -384,
+        "raw_off_record": 1036,
+        "nearest_preceding_label": 86,
+        "offsets": [
+          0,
+          8,
+          16,
+          24
+        ]
+      }
+    ]
+  },
+  "refusal_probe": {
+    "removed_setup_spills": 0,
+    "removed_destination_reloads": 0,
+    "groups": []
+  },
+  "shadow_probe": {
+    "removed_setup_spills": 1,
+    "removed_destination_reloads": 2,
+    "groups": [
+      {
+        "base": -24,
+        "scratch": -32,
+        "raw_off_record": 13,
+        "nearest_preceding_label": 1,
+        "offsets": [
+          0,
+          8
+        ]
+      }
+    ]
+  },
+  "t23_sret_recursion": {
+    "removed_setup_spills": 0,
+    "removed_destination_reloads": 0,
+    "groups": []
+  },
+  "t45_struct_in_union_in_struct": {
+    "removed_setup_spills": 0,
+    "removed_destination_reloads": 0,
+    "groups": []
+  },
+  "t10_union_slice": {
+    "removed_setup_spills": 0,
+    "removed_destination_reloads": 0,
+    "groups": []
+  },
+  "repr_c_xbutton_event": {
+    "removed_setup_spills": 0,
+    "removed_destination_reloads": 0,
+    "groups": []
+  },
+  "driver_layout_x86_arm": {
+    "removed_setup_spills": 0,
+    "removed_destination_reloads": 0,
+    "groups": []
+  },
+  "http_clock": {
+    "removed_setup_spills": 2,
+    "removed_destination_reloads": 8,
+    "groups": [
+      {
+        "base": -1024,
+        "scratch": -1032,
+        "raw_off_record": 13631,
+        "nearest_preceding_label": 757,
+        "offsets": [
+          0,
+          8,
+          16,
+          24
+        ]
+      },
+      {
+        "base": -64,
+        "scratch": -72,
+        "raw_off_record": 13821,
+        "nearest_preceding_label": 47,
+        "offsets": [
+          0,
+          8,
+          16,
+          24
+        ]
+      }
+    ]
+  },
+  "huffman_clock": {
+    "removed_setup_spills": 1,
+    "removed_destination_reloads": 8,
+    "groups": [
+      {
+        "base": -528,
+        "scratch": -536,
+        "raw_off_record": 2231,
+        "nearest_preceding_label": 160,
+        "offsets": [
+          0,
+          8,
+          16,
+          24,
+          32,
+          40,
+          48,
+          56
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,32 @@
+@import("std/zlib_inflate.syl")
+extern fn _zag_allocator_live_bytes() i64
+fn timestamp(t:*i64)i64{if(_zag_raw_syscall(228,1,t as i64,0,0,0,0)!=0){return 0-1;}return t[0]*1000000000+t[1];}
+fn main()i32{
+    if(_zag_argc()!=3){return 2;}
+    let bits:i32=_zag_str_to_i64(_zag_arg(1)) as i32;
+    let reps:i32=_zag_str_to_i64(_zag_arg(2)) as i32;
+    if(bits<1||bits>8||reps<1||reps>4096){return 3;}
+    let len0:i32=1<<bits;let v:ArrayList[i32]=make[i32](len0);
+    let i:i32=0;while(i<len0){push[i32](&v,bits);i=i+1;}
+    let t:*i64=_zag_malloc(16) as *i64;
+    let live:i64=_zag_allocator_live_bytes();let sum:i64=0;i=0;
+    while(i<reps){
+        let a:i64=timestamp(t);
+        let tree:InflateHuffman=inflate_huffman_build(v);
+        if(tree.valid!=1||tree.max_bits!=bits||tree.symbols.len!=len0||tree.lengths.len!=len0||tree.symbols.data==tree.lengths.data){return 4;}
+        inflate_huffman_free(&tree);
+        let b:i64=timestamp(t);if(a<0||b<a){return 5;}sum=sum+b-a;i=i+1;
+    }
+    if(_zag_allocator_live_bytes()!=live){return 6;}
+    let held:InflateHuffman=inflate_huffman_build(v);
+    if(held.symbols.cap!=len0||held.lengths.cap!=len0){return 7;}
+    let out:[]u8=_zag_i64_to_str(sum);_zag_println(out);_zag_str_free(out);
+    i=0;
+    while(i<len0){
+        let q:[]u8=_zag_i64_to_str(held.symbols.data[i] as i64);_zag_println(q);_zag_str_free(q);
+        q=_zag_i64_to_str(held.lengths.data[i] as i64);_zag_println(q);_zag_str_free(q);
+        i=i+1;
+    }
+    inflate_huffman_free(&held);if(_zag_allocator_live_bytes()!=live){return 8;}
+    free[i32](&v);_zag_free(t as *i8);return 0;
+}

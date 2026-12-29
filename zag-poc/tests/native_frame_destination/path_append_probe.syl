@@ -1,0 +1,38 @@
+@import("std/list.syl")
+struct ZTAggPath {
+    name: []u8,
+    node: i32,
+    depth: i32,
+}
+struct ZTAggPathNode { parent: i32, field: []u8 }
+fn zt_agg_empty_path()ZTAggPath{return ZTAggPath{.name="",.node=-1,.depth=0};}
+fn zt_agg_root_path(name:[]u8)ZTAggPath{return ZTAggPath{.name=name,.node=-1,.depth=0};}
+fn zt_agg_path_append(arena:*ArrayList[ZTAggPathNode],p0:ZTAggPath,field:[]u8)ZTAggPath{
+    let p:ZTAggPath=p0;
+    if(p.name.len==0){return p;}
+    let i:i32=0;while(i<arena.*.len){let x:ZTAggPathNode=arena.*.data[i];if(x.parent==p.node&&@strEq(x.field,field)){p.node=i;p.depth=p.depth+1;return p;}i=i+1;}
+    push[ZTAggPathNode](arena,ZTAggPathNode{.parent=p.node,.field=field});p.node=arena.*.len-1;p.depth=p.depth+1;
+    return p;
+}
+
+fn number(v:i64)void{let s:[]u8=_zag_i64_to_str(v);_zag_println(s);_zag_str_free(s);}
+fn main()i32{
+    let a:ArrayList[ZTAggPathNode]=make[ZTAggPathNode](3);
+    let c:i32=0;
+    while(c<256){
+        let p:ZTAggPath=zt_agg_root_path("owner");
+        let k:i32=0;
+        while(k<4){
+            let index:i32=(c>>(k*2))&3;
+            let f:[]u8="a";
+            if(index==1){f="b";}if(index==2){f="c";}if(index==3){f="[]";}
+            p=zt_agg_path_append(&a,p,f);
+            number(p.node as i64);number(p.depth as i64);number(a.len as i64);
+            k=k+1;
+        }
+        c=c+1;
+    }
+    let missing:ZTAggPath=zt_agg_path_append(&a,zt_agg_empty_path(),"x");
+    if(missing.node!=-1||missing.depth!=0||a.len!=340){return 9;}
+    free[ZTAggPathNode](&a);return 0;
+}

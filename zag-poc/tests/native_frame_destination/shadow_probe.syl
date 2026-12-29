@@ -1,0 +1,8 @@
+struct P{a:i64,b:i64}
+fn main()i32{
+    let q:P=P{.a=2,.b=3};
+    let seen:*P=&q;
+    let q:P=P{.a=17,.b=25};
+    if(q.a!=17||q.b!=25||seen.*.a!=17||seen.*.b!=25){return 1;}
+    return 42;
+}

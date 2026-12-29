@@ -1,0 +1,19 @@
+@repr(packed) struct Packed{a:u8,b:u8}
+@repr(C) struct CPair{a:i32,b:i32}
+struct Inner{v:i64}
+struct WithPacked{p:Packed,q:i64}
+struct OptBox{o:?i64}
+union U{scalar:i64,other:Inner}
+fn ret(x:i64)Inner{return Inner{.v=x};}
+fn main()i32{
+    let p:Packed=Packed{.a=7 as u8,.b=9 as u8};
+    let c:CPair=CPair{.a=3,.b=4};
+    let w:WithPacked=WithPacked{.p=Packed{.a=1 as u8,.b=2 as u8},.q=11};
+    let o:OptBox=OptBox{.o=7};
+    let u:U=U{.scalar=3};
+    let r:Inner=ret(17);
+    let h:*Inner=new(Inner{.v=5});
+    let sum:i64=(p.a as i64)+(p.b as i64)+(c.a as i64)+(c.b as i64)+(w.p.a as i64)+(w.p.b as i64)+w.q+r.v+h.*.v;
+    delete(h);
+    if(sum!=59){return 1;}return 0;
+}

@@ -1,0 +1,23 @@
+@import("std/list.syl")
+struct Inner {a:i64,b:i64}
+struct Outer {child:Inner,name:[]u8,tail:i64}
+fn tick(t:*i64,n:i64)i64{t[0]=t[0]*10+n;return n*11;}
+fn name_tick(t:*i64,n:i64)[]u8{let ignored:i64=tick(t,n);return "marker";}
+fn inspect(x:Outer)i64{
+    if(!@strEq(x.name,"marker")){return 0-1;}
+    return x.child.a*10000+x.child.b*100+x.tail;
+}
+fn named(t:*i64)i64{
+    let v:Outer=Outer{.tail=tick(t,3),.child=Inner{.b=tick(t,4),.a=tick(t,5)},.name=name_tick(t,6)};
+    return inspect(v);
+}
+fn temporary(t:*i64)i64{
+    return inspect(Outer{.tail=tick(t,3),.child=Inner{.b=tick(t,4),.a=tick(t,5)},.name=name_tick(t,6)});
+}
+fn main()i32{
+    let t:i64=0;let a:i64=named(&t);
+    if(t!=3456||a!=554433){return 1;}
+    t=0;let b:i64=temporary(&t);
+    if(t!=3456||b!=a){return 2;}
+    _zag_println(_zag_i64_to_str(a));return 0;
+}
