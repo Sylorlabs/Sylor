@@ -1,0 +1,301 @@
+{
+  "hand_witnesses": {
+    "hit-and-audit": {
+      "audit_overflow_count": 1,
+      "device": [
+        0,
+        0,
+        43,
+        100
+      ],
+      "hdrop": 2,
+      "hit_count": 3,
+      "hit_ids": [
+        1,
+        3,
+        4
+      ],
+      "logical": [
+        0,
+        0,
+        43,
+        100
+      ],
+      "memo": {
+        "apply_calls": 2,
+        "cache_hits": 0,
+        "pure_projections": 2,
+        "surface_store_words": 8
+      },
+      "observer_sha256": "34f34a0a3419553748eb5fab322212d26e92925b5146b1fa2a28d17153ad4120",
+      "origin": 0,
+      "painted_pixels": 0,
+      "stock": {
+        "apply_calls": 2,
+        "cache_hits": 0,
+        "pure_projections": 2,
+        "surface_store_words": 8
+      }
+    },
+    "miss-write": {
+      "audit_overflow_count": 0,
+      "device": [
+        254,
+        0,
+        254,
+        150
+      ],
+      "hdrop": 0,
+      "hit_count": 0,
+      "hit_ids": [],
+      "logical": [
+        120,
+        0,
+        120,
+        90
+      ],
+      "memo": {
+        "apply_calls": 2,
+        "cache_hits": 0,
+        "pure_projections": 2,
+        "surface_store_words": 8
+      },
+      "observer_sha256": "6799469db19f6697c5267ba777854747f8c5400e95b545a77706c09025bf55e7",
+      "origin": 7,
+      "painted_pixels": 0,
+      "stock": {
+        "apply_calls": 2,
+        "cache_hits": 0,
+        "pure_projections": 2,
+        "surface_store_words": 8
+      }
+    },
+    "projection-key/override": {
+      "audit_overflow_count": 0,
+      "device": [
+        16,
+        2,
+        81,
+        81
+      ],
+      "hdrop": 0,
+      "hit_count": 0,
+      "hit_ids": [],
+      "logical": [
+        1,
+        1,
+        80,
+        80
+      ],
+      "memo": {
+        "apply_calls": 5,
+        "cache_hits": 1,
+        "pure_projections": 4,
+        "surface_store_words": 24
+      },
+      "observer_sha256": "09744a5256ed2ed8d6466cc1735590a2cc0f6f8e61eef9c023a9f8145de97634",
+      "origin": 7,
+      "painted_pixels": 5135,
+      "stock": {
+        "apply_calls": 5,
+        "cache_hits": 0,
+        "pure_projections": 5,
+        "surface_store_words": 24
+      }
+    },
+    "repeated-frame": {
+      "audit_overflow_count": 0,
+      "device": [
+        0,
+        0,
+        100,
+        100
+      ],
+      "hdrop": 0,
+      "hit_count": 24,
+      "hit_ids": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21,
+        22,
+        23
+      ],
+      "logical": [
+        0,
+        0,
+        100,
+        100
+      ],
+      "memo": {
+        "apply_calls": 65,
+        "cache_hits": 63,
+        "pure_projections": 2,
+        "surface_store_words": 260
+      },
+      "observer_sha256": "fe06ece55c6333a77397f5a77e47366549f94d561702463748b5e01371adb637",
+      "origin": 0,
+      "painted_pixels": 5484,
+      "stock": {
+        "apply_calls": 65,
+        "cache_hits": 0,
+        "pure_projections": 65,
+        "surface_store_words": 260
+      }
+    },
+    "scroll-restore": {
+      "audit_overflow_count": 0,
+      "device": [
+        14,
+        0,
+        214,
+        150
+      ],
+      "hdrop": 0,
+      "hit_count": 0,
+      "hit_ids": [],
+      "logical": [
+        0,
+        0,
+        100,
+        100
+      ],
+      "memo": {
+        "apply_calls": 3,
+        "cache_hits": 1,
+        "pure_projections": 2,
+        "surface_store_words": 12
+      },
+      "observer_sha256": "f7a3b7abaea2901a0c73e4cc15ee661703a87ac167f42189f4b1959ea9e52d09",
+      "origin": 20,
+      "painted_pixels": 15000,
+      "stock": {
+        "apply_calls": 3,
+        "cache_hits": 0,
+        "pure_projections": 3,
+        "surface_store_words": 12
+      }
+    }
+  },
+  "mutants_falsified": {
+    "always_clip_undersized": {
+      "case": "hit-and-audit",
+      "changed_observers": [
+        "hdrop",
+        "hits",
+        "trace"
+      ]
+    },
+    "bleed_widens_viewport": {
+      "case": "scroll-restore",
+      "changed_observers": [
+        "scroll_registry",
+        "trace"
+      ]
+    },
+    "cache_missing_origin": {
+      "case": "projection-key/override",
+      "changed_observers": [
+        "trace"
+      ]
+    },
+    "cache_missing_surface": {
+      "case": "projection-key/override",
+      "changed_observers": [
+        "device",
+        "trace"
+      ]
+    },
+    "capacity_first": {
+      "case": "hit-and-audit",
+      "changed_observers": [
+        "hdrop",
+        "trace"
+      ]
+    },
+    "chrome_before_restore": {
+      "case": "scroll-restore",
+      "changed_observers": [
+        "painted",
+        "pixel_bytes_sha256",
+        "trace"
+      ]
+    },
+    "hit_leaks_origin": {
+      "case": "hit-and-audit",
+      "changed_observers": [
+        "hdrop",
+        "trace"
+      ]
+    },
+    "memo_skips_stores": {
+      "case": "projection-key/override",
+      "changed_observers": [
+        "trace"
+      ]
+    },
+    "miss_no_write": {
+      "case": "miss-write",
+      "changed_observers": [
+        "device",
+        "logical",
+        "painted",
+        "pixel_bytes_sha256",
+        "trace"
+      ]
+    },
+    "reject_equal_44": {
+      "case": "hit-and-audit",
+      "changed_observers": [
+        "hdrop",
+        "hits",
+        "trace"
+      ]
+    },
+    "restore_applies_current_origin": {
+      "case": "scroll-restore",
+      "changed_observers": [
+        "device",
+        "painted",
+        "pixel_bytes_sha256",
+        "trace"
+      ]
+    },
+    "restore_leaks_origin": {
+      "case": "scroll-restore",
+      "changed_observers": [
+        "origin",
+        "trace"
+      ]
+    }
+  },
+  "overflow_scope_refusal": "outside modeled signed-i32 arithmetic domain",
+  "pin": "82c548e3c433f53bc1cd372cdec4654faa1dd41c",
+  "providers_sha256": {
+    "gfx/raster.syl": "995f2df5491a3aeead094754ff9dfc110fee0894ae22089aad8f1a3649c97a9f",
+    "kit/kit.syl": "b47001cd24dccb9a05b7ad9777847a22dc2993b8e1acbb517cb9789322c3697d",
+    "kit/scroll.syl": "fb8a73d52c2faf46742cc3dee8605cc40b02ff44c129499abc52541bc27f11f2",
+    "kit/tokens.syl": "5739bfccea6c20daecd04671455386a5dffe3f4aad9b00118794bb9a824302b4"
+  },
+  "random_pure_projections_saved": 800,
+  "random_state_sequences": 160,
+  "scope": "source-derived model only; no Kintsura executable or timing"
+}
