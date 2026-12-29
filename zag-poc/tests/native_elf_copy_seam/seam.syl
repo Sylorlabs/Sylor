@@ -1,0 +1,67 @@
+@import("elf.syl")
+
+struct EcTrace {len:i32, spare:i32, n:i32, code:i32,
+                after_cap:i32, after_len:i32 }
+// Decision on live no-growth capacity; nonnull and nonoverlap are checked
+// only for a nonempty copy. Both byte owners must also be known live.
+fn ec_admit(src:i64,n:i32,src_cap:i32,dst:i64,used:i32,cap:i32)i32 {
+    if(n<0||src_cap<n||used<0||cap<used||cap<1){return 0;}
+    if(n>cap-used){return 0;}
+    if(n==0){return 2;}
+    if(src<=0||dst<=0){return 0;}
+    let one:i64=1;let hi:i64=one<<62;
+    let ss:i64=src_cap as i64;let ds:i64=cap as i64;
+    if(src>hi-ss||dst>hi-ds){return 0;}
+    if(src>=dst){if(src-dst<ds){return 0;}}
+    else {if(dst-src<ss){return 0;}}
+    return 1;
+}
+@GENERATED@
+fn ec_num(n:i32)void {
+    let s:[]u8=_zag_i64_to_str(n as i64);_zag_print(s);_zag_print("|");_zag_str_free(s);
+}
+fn ec_guard_cases()i32 {
+    let one:i64=1;let hi:i64=one<<62;
+    if(ec_admit(1000,3864,3864,10000,232,4056)!=0){return 10;}
+    if(ec_admit(1000,3864,3864,10000,232,4096)!=1){return 11;}
+    if(ec_admit(1000,10,10,1010,0,10)!=1){return 12;}
+    if(ec_admit(1010,10,10,1000,0,10)!=1){return 13;}
+    if(ec_admit(1000,10,10,1009,0,10)!=0){return 14;}
+    if(ec_admit(1009,10,10,1000,0,10)!=0){return 15;}
+    if(ec_admit(1000,10,10,1000,0,10)!=0){return 16;}
+    if(ec_admit(1000,10,9,2000,0,10)!=0){return 17;}
+    if(ec_admit(1000,1,1,2000,11,10)!=0){return 18;}
+    if(ec_admit(1000,1,1,2000,0-1,10)!=0){return 19;}
+    if(ec_admit(hi-9,10,10,2000,0,10)!=0){return 20;}
+    if(ec_admit(1000,10,10,hi-9,0,10)!=0){return 21;}
+    if(ec_admit(0,0,0,0,10,10)!=2){return 22;}
+    if(ec_admit(0,1,1,2000,0,10)!=0){return 23;}
+    _zag_print("guards-pass");return 0;
+}
+fn main()i32 {
+    if(_zag_argc()!=7){return 9;}
+    if(@strEq(_zag_arg(6),"guards")){return ec_guard_cases();}
+    let t:[]u8=_zag_read_file(_zag_arg(1));let d:[]u8=_zag_read_file(_zag_arg(2));
+    if(t.len<0||d.len<0){return 9;}
+    let entry:i32=_zag_str_to_i64(_zag_arg(3)) as i32;
+    let mode:[]u8=_zag_arg(6);
+    let text:ArrayList[u8]=ArrayList[u8]{.data=(_zag_slice_ptr(t) as *u8),.len=t.len,.cap=t.len};
+    let data:ArrayList[u8]=ArrayList[u8]{.data=(_zag_slice_ptr(d) as *u8),.len=d.len,.cap=d.len};
+    let tr:EcTrace=EcTrace{.len=0,.spare=0,.n=0,.code=0,.after_cap=0,.after_len=0};
+    if(@strEq(mode,"bulk")){
+        let b:ArrayList[u8]=ec_build_bulk(text,entry,data,&tr);
+        let rc:i32=_zag_write_exec(_zag_arg(5),b.data[0..b.len]);
+        if(rc!=0){return rc;}
+        ec_num(tr.len);ec_num(tr.spare);ec_num(tr.n);ec_num(tr.code);
+        ec_num(tr.after_cap);ec_num(tr.after_len);ec_num(b.len);ec_num(b.cap);
+        free[u8](&b);
+    }else{
+        let b:ArrayList[u8]=build_elf_exec_data(text,entry,data);
+        let rc:i32=_zag_write_exec(_zag_arg(5),b.data[0..b.len]);
+        if(rc!=0){return rc;}
+        ec_num(b.len);ec_num(b.cap);
+        free[u8](&b);
+    }
+    _zag_free(_zag_slice_ptr(t));_zag_free(_zag_slice_ptr(d));
+    return 0;
+}

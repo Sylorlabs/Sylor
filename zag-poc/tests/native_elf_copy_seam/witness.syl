@@ -1,0 +1,105 @@
+@import("parse.syl")
+
+fn ec_id(n:*Node,s:[]u8)i32 {
+    switch(n.*){.id=>|x|{return (@strEq(x.name,s)&&x.local_signature.len==0) as i32;}else=>{}}
+    return 0;
+}
+fn ec_literal(n:*Node,s:[]u8)i32{
+    switch(n.*){.ilit=>|x|{return @strEq(x.text,s) as i32;}else=>{}}
+    return 0;
+}
+fn ec_inc(n:*Node)i32 {
+    switch(n.*){.assign=>|a| {
+        if(ec_id(a.target,"i")!=1){return 0;}
+        let v:*Node=a.expr;
+        switch(v.*){.bin=>|x|{return (@strEq(x.op,"+")&&ec_id(x.l,"i")==1&&ec_literal(x.r,"1")==1) as i32;}else=>{}}
+    }else=>{}}
+    return 0;
+}
+fn ec_field(n:*Node,base:[]u8,field:[]u8)i32{
+    switch(n.*){.fld=>|x|{return (@strEq(x.fname,field)&&ec_id(x.base,base)==1) as i32;}else=>{}}
+    return 0;
+}
+fn ec_local(n:*Node,name:[]u8,which:i32)i32{
+    switch(n.*){.let_=>|x|{
+        if(!@strEq(x.name,name)||x.has_dty!=1||x.has_init!=1||!@strEq(x.dty,"i32")||x.is_global!=0){return 0;}
+        if(which==0){return ec_literal(x.expr,"0");}
+        return ec_field(x.expr,"text","len");
+    }else=>{}}
+    return 0;
+}
+fn ec_u8_read(n:*Node)i32{
+    switch(n.*){.cast_=>|c|{
+        if(!@strEq(c.target,"i32")){return 0;}
+        let v:*Node=c.expr;
+        switch(v.*){.call=>|x|{
+            if(ec_id(x.callee,"get")!=1||x.targs.len!=1||x.args.len!=2){return 0;}
+            if(!@strEq(get[[]u8](x.targs,0),"u8")){return 0;}
+            return (ec_id(get[*Node](x.args,0),"text")==1&&ec_id(get[*Node](x.args,1),"i")==1) as i32;
+        }else=>{}}
+    }else=>{}}
+    return 0;
+}
+fn ec_borrow(n:*Node)i32{
+    switch(n.*){.un=>|x|{return (@strEq(x.op,"&")&&ec_id(x.e,"buf")==1) as i32;}else=>{}}
+    return 0;
+}
+fn ec_copy(n:*Node)i32{
+    switch(n.*){.estmt=>|e|{
+        let v:*Node=e.expr;
+        switch(v.*){.call=>|x|{
+            if(ec_id(x.callee,"elf_eb")!=1||x.args.len!=2||x.targs.len!=0){return 0;}
+            return (ec_borrow(get[*Node](x.args,0))==1&&ec_u8_read(get[*Node](x.args,1))==1) as i32;
+        }else=>{}}
+    }else=>{}}
+    return 0;
+}
+fn ec_condition(n:*Node)i32 {
+    switch(n.*){.bin=>|x|{return (@strEq(x.op,"<")&&ec_id(x.l,"i")==1&&ec_id(x.r,"n")==1) as i32;}else=>{}}
+    return 0;
+}
+fn ec_loop(n:*Node)i32 {
+    switch(n.*){.while_=>|x|{
+        if(x.has_cap!=0||x.body.len!=2||ec_condition(x.cond)!=1){return 0;}
+        return (ec_copy(get[*Node](x.body,0))==1&&ec_inc(get[*Node](x.body,1))==1) as i32;
+    }else=>{}}
+    return 0;
+}
+fn ec_param(p:Param,name:[]u8,ty:[]u8)i32 {
+    return (@strEq(p.name,name)&&@strEq(p.pty,ty)&&p.eff.len==0&&p.contract.len==0) as i32;
+}
+fn ec_owner(n:*Node)i32 {
+    switch(n.*){.fn_decl=>|f|{
+        if(!@strEq(f.name,"build_elf_exec_data")){return 0;}
+        if(f.is_extern!=0||f.is_pub!=0||f.caps!=0||f.params.len!=3||f.tparams.len!=0||
+           f.annots.len!=0||!@strEq(f.ret,"ArrayList[u8]")){return 2;}
+        if(ec_param(get[Param](f.params,0),"text","ArrayList[u8]")!=1||
+           ec_param(get[Param](f.params,1),"entry_off","i32")!=1||
+           ec_param(get[Param](f.params,2),"data","ArrayList[u8]")!=1){return 2;}
+        let hits:i32=0;let i:i32=2;
+        while(i<f.body.len){
+            if(ec_local(get[*Node](f.body,i-2),"i",0)==1&&
+               ec_local(get[*Node](f.body,i-1),"n",1)==1&&
+               ec_loop(get[*Node](f.body,i))==1){hits=hits+1;}
+            i=i+1;
+        }
+        if(hits==1){return 1;}
+        return 2;
+    }else=>{}}
+    return 0;
+}
+fn main()i32{
+    if(_zag_argc()!=3){return 2;}
+    let raw:[]u8=_zag_read_file(_zag_arg(1));
+    if(raw.len<0){return 2;}
+    let nodes:ArrayList[*Node]=parse_program_dir(raw,_zag_arg(2));
+    let n:i32=0;let match:i32=0;let owners:i32=0;
+    while(n<nodes.len){
+        let code:i32=ec_owner(get[*Node](nodes,n));
+        if(code!=0){owners=owners+1;}
+        if(code==1){match=match+1;}
+        n=n+1;
+    }
+    if(owners==1&&match==1){_zag_print("ast-site");return 0;}
+    return 3;
+}
