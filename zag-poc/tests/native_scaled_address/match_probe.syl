@@ -1,0 +1,39 @@
+@import("std/match_candidate.syl")
+fn main()i32{
+    let distances:*i32=_zag_malloc(96) as *i32;
+    distances[0]=1;distances[1]=2;distances[2]=3;distances[3]=7;distances[4]=8;distances[5]=15;
+    distances[6]=16;distances[7]=32;distances[8]=127;distances[9]=257;distances[10]=258;distances[11]=32768;
+    let d:i32=0;let checks:i64=0;
+    while(d<12){
+        let distance:i32=distances[d];
+        let start:i32=distance+9;
+        let n:i32=3;
+        while(n<=258){
+            let fit:i32=0;
+            while(fit<2){
+                let cap:i32=start;
+                if(fit==1){cap=start+n+3;}
+                let list:ArrayList[u8]=make[u8](cap);
+                let j:i32=0;
+                while(j<start){push[u8](&list,((j*37+11)&255) as u8);j=j+1;}
+                if(fit==1){
+                    list.data[start+n]=221 as u8;list.data[start+n+1]=13 as u8;list.data[start+n+2]=172 as u8;
+                }
+                inflate_append_match_window(&list,distance,n);
+                if(list.len!=start+n){return 4;}
+                j=0;
+                while(j<list.len){
+                    let pos:i32=j;
+                    if(j>=start){pos=start-distance+(j-start)%distance;}
+                    if(list.data[j]!=((pos*37+11)&255) as u8){return 5;}
+                    j=j+1;
+                }
+                if(fit==1&&(list.data[start+n]!=221 as u8||list.data[start+n+1]!=13 as u8||list.data[start+n+2]!=172 as u8)){return 6;}
+                free[u8](&list);checks=checks+1;fit=fit+1;
+            }
+            n=n+1;
+        }
+        d=d+1;
+    }
+    _zag_free(distances as *i8);_zag_println(_zag_i64_to_str(checks));return 0;
+}

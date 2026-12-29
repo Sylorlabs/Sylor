@@ -1,0 +1,22 @@
+// Caller owns output with 0 < distance <= len and has already validated the
+// total output limit. Preserve stock growth, publication and failure behavior.
+fn inflate_append_match_window(output:*ArrayList[u8],distance:i32,length:i32)void{
+    let start:i32=output.*.len;
+    if(length>output.*.cap-start){
+        let i:i32=0;
+        while(i<length){push[u8](output,output.*.data[output.*.len-distance]);i=i+1;}
+        return;
+    }
+    let seed:i32=distance;
+    if(seed>length){seed=length;}
+    let base:*u8=output.*.data;
+    _zag_memcpy((&base[start]) as *i8,(&base[start-distance]) as *i8,seed);
+    let copied:i32=seed;
+    while(copied<length){
+        let take:i32=length-copied;
+        if(take>copied){take=copied;}
+        _zag_memcpy((&base[start+copied]) as *i8,(&base[start]) as *i8,take);
+        copied=copied+take;
+    }
+    output.*.len=start+length;
+}

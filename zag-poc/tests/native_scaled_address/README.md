@@ -73,3 +73,29 @@ time [0.429,0.668], 18/19; the same data in a fixed Huffman stream took
 were inconclusive and do not certify a protected performance floor.
 These are exact-output workload results on one machine, not compiler
 defaults, nor a claim about all compressed inputs.
+
+## Full decoder: use existing capacity for back-reference copies
+
+`python match_clock.py SCRATCH CPU` holds the guarded peek-window
+prototype on both sides and address folding off. At the unchanged
+distance and output-limit checks, copy the initialized history seed,
+then double the produced prefix using disjoint copies. Publish length
+once only when capacity already covers the match. On any required
+growth, keep the old byte loop and allocation schedule. A single
+memmove is incorrect for self-referential DEFLATE matches.
+
+Both actual decode modes passed all 14 smoke checks, exact final output
+in 285 timed and 30 warmup processes, and three additional rejection
+pairs. A direct native oracle matched 6,144 distance/length/capacity
+cases (all lengths 3–258, 12 distances up to 32,768; growth plus fit
+with sentinel tail). This is a research candidate, not a default.
+The long-match fixture took 0.627x [0.483,0.935] of the prior peek
+decoder time, winning 15/19; the same-route interval was [0.879,1.348].
+Other fixtures did not clear the protected floor (tiny point estimate
+1.221x, inconclusive). No matched C/C++ timing has been run.
+
+`python match_trace.py SCRATCH` collects work counts outside timing.
+The 253-byte input generates 254 matches covering 65,501 bytes. The
+capacity gate admits 246 matches (63,437 bytes) in 984 disjoint copies;
+eight matches (2,064 bytes) still use stock growth. These are counts
+of copy calls and bytes, not time or a claim about hardware instructions.
