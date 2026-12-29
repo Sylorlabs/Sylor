@@ -1,0 +1,166 @@
+{
+  "cpu": 2,
+  "host_images": {
+    "off": "6de7f548ec135d4d5f0fea096407c6ef81de36286787da1e5d81e55780c3219b",
+    "on": "0279a5f209213377a7ffb9941f4c3115b4d0f604117c8f4e2c081c589660d55c",
+    "copy": "6de7f548ec135d4d5f0fea096407c6ef81de36286787da1e5d81e55780c3219b"
+  },
+  "static_admissions": 60,
+  "timing_rows": 324,
+  "fixtures": {
+    "strings": {
+      "instructions": 710,
+      "reconstructed": 107,
+      "source_sha256": "22f938f4acb40c462256c122ac9607b620f02c9680d0620be160d8d60fccc650",
+      "records_sha256": "a5543d872847ea3fe789567b011b7b5db9ec3fc7a2a1fe9f0a4a6b3a8d4b3cd8",
+      "labels_sha256": "5bbb02b83682efe0342c8dcf01fde19c30b169dedeead689e1e5e15228133fc3",
+      "payload_elf_sha256": "13fac0f733fec24f5a3abdb812b6260074bf285efe538e73f46c68625ef1d112",
+      "output_sha256": "95836b2e0e3a972a4ae86eef2dbb472f90a219c20fdf8e93e74146a01feb1946",
+      "meta": [
+        3134,
+        67,
+        0,
+        0
+      ],
+      "scopes": {
+        "construct": {
+          "off": {
+            "median_ms": 0.04991,
+            "paired": 1.0,
+            "wins": 0,
+            "upper15": 1.0
+          },
+          "on": {
+            "median_ms": 0.05285,
+            "paired": 1.0299,
+            "wins": 8,
+            "upper15": 1.4024
+          },
+          "copy": {
+            "median_ms": 0.05777,
+            "paired": 1.0765,
+            "wins": 6,
+            "upper15": 1.345
+          }
+        },
+        "encode": {
+          "off": {
+            "median_ms": 0.86079,
+            "paired": 1.0,
+            "wins": 0,
+            "upper15": 1.0
+          },
+          "on": {
+            "median_ms": 0.81523,
+            "paired": 0.9479,
+            "wins": 11,
+            "upper15": 1.2083
+          },
+          "copy": {
+            "median_ms": 0.80318,
+            "paired": 0.9485,
+            "wins": 11,
+            "upper15": 1.3608
+          }
+        },
+        "combined": {
+          "off": {
+            "median_ms": 0.82976,
+            "paired": 1.0,
+            "wins": 0,
+            "upper15": 1.0
+          },
+          "on": {
+            "median_ms": 0.81139,
+            "paired": 1.0618,
+            "wins": 7,
+            "upper15": 1.1735
+          },
+          "copy": {
+            "median_ms": 0.81728,
+            "paired": 0.9637,
+            "wins": 10,
+            "upper15": 1.0959
+          }
+        }
+      }
+    },
+    "patterns": {
+      "instructions": 1342,
+      "reconstructed": 304,
+      "source_sha256": "050fbd398c66fe81cb09a1374e87fdcda7513215e4ad7c460b6345bea7ed3d74",
+      "records_sha256": "a8e8c1f4b94dfc97a0524c8ee0d1b1f21007af64274e8d7c844bc8e96c8a689e",
+      "labels_sha256": "3a50303737a891689815e61dadd138e936d059143656595b3382474123ec4a29",
+      "payload_elf_sha256": "66782fc965b1bfaeb207351530dbbee0ca8d2fe9f566286b3364e32e1d5fb2ee",
+      "output_sha256": "dbc35ddc7923579cb3fa4145e1b586a1b14dfdde1846a7d9210e9a7f0fc808e6",
+      "meta": [
+        6106,
+        142,
+        0,
+        0
+      ],
+      "scopes": {
+        "construct": {
+          "off": {
+            "median_ms": 0.08985,
+            "paired": 1.0,
+            "wins": 0,
+            "upper15": 1.0
+          },
+          "on": {
+            "median_ms": 0.08297,
+            "paired": 0.995,
+            "wins": 9,
+            "upper15": 1.285
+          },
+          "copy": {
+            "median_ms": 0.08696,
+            "paired": 1.0204,
+            "wins": 9,
+            "upper15": 1.5491
+          }
+        },
+        "encode": {
+          "off": {
+            "median_ms": 2.06156,
+            "paired": 1.0,
+            "wins": 0,
+            "upper15": 1.0
+          },
+          "on": {
+            "median_ms": 1.89217,
+            "paired": 1.001,
+            "wins": 9,
+            "upper15": 1.2999
+          },
+          "copy": {
+            "median_ms": 1.69925,
+            "paired": 0.905,
+            "wins": 11,
+            "upper15": 1.1558
+          }
+        },
+        "combined": {
+          "off": {
+            "median_ms": 2.04837,
+            "paired": 1.0,
+            "wins": 0,
+            "upper15": 1.0
+          },
+          "on": {
+            "median_ms": 1.72611,
+            "paired": 0.7965,
+            "wins": 14,
+            "upper15": 1.0435
+          },
+          "copy": {
+            "median_ms": 1.80576,
+            "paired": 0.877,
+            "wins": 13,
+            "upper15": 1.1574
+          }
+        }
+      }
+    }
+  }
+}

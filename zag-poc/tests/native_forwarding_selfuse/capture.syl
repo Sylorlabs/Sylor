@@ -1,0 +1,18 @@
+@import("ncodegen.syl")
+@import("x86.syl")
+@import("elf.syl")
+fn main()i32{
+    if(_zag_argc()!=5){return 2;}
+    let u:CompilationUnit=parse_compilation_unit_dir(_zag_read_file(_zag_arg(1)),".");
+    if(u.profile!=ModuleProfile.strict){return 3;}
+    let err:i32=0;let data:ArrayList[u8]=make[u8](128);
+    let p:ArrayList[Instr]=lower_program(u.decls,&err,&data);
+    if(err!=0){return 4;}
+    let e:X86Encoded=encode_with_labels(p);
+    if(e.errors!=0||e.relocs.len!=0){return 5;}
+    let image:ArrayList[u8]=build_elf_exec_data(e.text,0,data);
+    let raw:*u8=p.data as *u8;
+    if(_zag_write_file(_zag_arg(2),raw[0..p.len*48])!=0){return 6;}
+    if(_zag_write_file(_zag_arg(3),data.data[0..data.len])!=0){return 7;}
+    return _zag_write_exec(_zag_arg(4),image.data[0..image.len]);
+}
