@@ -1,0 +1,16 @@
+@import("lib/selfhost/native/isa.syl")
+fn shape_print(x:i64)void{
+    _zag_print(_zag_i64_to_str(x));_zag_print("|");
+}
+fn main()i32{
+    if(_zag_argc()!=3){return 18;}
+    let a:i32=_zag_str_to_i64(_zag_arg(1)) as i32;
+    let m:i64=_zag_str_to_i64(_zag_arg(2));
+    let x:Instr=i_label(a);
+    let y:Instr=i_mov_imm(a,m);
+    shape_print(x.kind as i64);shape_print(x.dst as i64);shape_print(x.src as i64);
+    shape_print(x.imm);shape_print(x.disp as i64);shape_print(x.lbl as i64);
+    shape_print(y.kind as i64);shape_print(y.dst as i64);shape_print(y.src as i64);
+    shape_print(y.imm);shape_print(y.disp as i64);shape_print(y.lbl as i64);
+    return 0;
+}
