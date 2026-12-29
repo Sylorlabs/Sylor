@@ -1,0 +1,115 @@
+{
+  "pin": "b287e04fe118595f577f877fae29f70bb87a8133",
+  "cpu": 2,
+  "machine": {
+    "off": {
+      "raw_records": 8714,
+      "opt_records": 6578,
+      "code_bytes": 34177
+    },
+    "on": {
+      "raw_records": 8707,
+      "opt_records": 6573,
+      "code_bytes": 34148
+    }
+  },
+  "corpus": {
+    "selfhost/lex.syl": {
+      "tokens": 2943,
+      "wire_sha256": "8dc8bfb1a0bdd45787ccff4d3432f5395e7a3baed8e799784e5e67fc889a50a5",
+      "opt_off_ns": 1148328,
+      "opt_on_ns": 1103903,
+      "paired": [
+        1.1091,
+        0.8863,
+        1.2866
+      ],
+      "same_route": [
+        1.093,
+        0.6808,
+        2.1261
+      ]
+    },
+    "selfhost/parse.syl": {
+      "tokens": 40828,
+      "wire_sha256": "7da1b67c1370879e9e2ff78cefa86f520ecd20f53156179dca507a772cf85231",
+      "opt_off_ns": 11306057,
+      "opt_on_ns": 12166593,
+      "paired": [
+        1.0331,
+        0.7695,
+        1.1274
+      ],
+      "same_route": [
+        0.9755,
+        0.7156,
+        1.297
+      ]
+    },
+    "std/list.syl": {
+      "tokens": 542,
+      "wire_sha256": "3b1e24bc2c62bad65f55af7a40a6cd248a5363f4304b21216f8e47d13b0b4b77",
+      "opt_off_ns": 120307,
+      "opt_on_ns": 120297,
+      "paired": [
+        1.0191,
+        0.9768,
+        1.0524
+      ],
+      "same_route": [
+        0.9895,
+        0.8796,
+        1.0326
+      ]
+    },
+    "selfhost/native/isa.syl": {
+      "tokens": 8530,
+      "wire_sha256": "cdfd89d1ceed6060685d091e8342c668d9ae9b1b5d2174e234d64d2e5f0ed193"
+    },
+    "tests/script_interpolation_runtime.syl": {
+      "tokens": 450,
+      "wire_sha256": "2e29d59f9df9bb5f2354b968278b465bc0bcb8f4feaf34b734829bb58c736aea"
+    },
+    "empty": {
+      "tokens": 1,
+      "wire_sha256": "cea7d06f352ba529ad634812f6b1bd7572fc09a575be0454a78ba1158f4278cb",
+      "opt_off_ns": 4787,
+      "opt_on_ns": 5589,
+      "paired": [
+        1.17,
+        1.1003,
+        1.2188
+      ],
+      "same_route": [
+        1.0272,
+        0.9235,
+        1.0973
+      ]
+    },
+    "anchor": {
+      "tokens": 5,
+      "wire_sha256": "b479ab7106e511f26a2f225fe6c2b0de8afd26815ad6d1c51000282543409b73"
+    },
+    "utf8": {
+      "tokens": 6,
+      "wire_sha256": "1208c0d8044ce2bb77fa11fdac21fc41b403a7530e0d5618e4cffd073c9f5146"
+    },
+    "whitespace": {
+      "tokens": 1,
+      "wire_sha256": "fba90c9d97fad6e6fb9871bd609f66ce5f312bb9bb437e0be7a8050a0dba70ca"
+    },
+    "unterminated-string": {
+      "exit": 1,
+      "diagnostic": "E0002: unterminated string literal"
+    },
+    "unterminated-char": {
+      "exit": 1,
+      "diagnostic": "E0002: unterminated character literal"
+    },
+    "all-char-bytes": {
+      "tokens": 257,
+      "wire_sha256": "49f569660631d2b300281e3aeb00fcf9740e354ef98aa09e8637aae552e93d97"
+    }
+  },
+  "timed_exact_runs": 180
+}

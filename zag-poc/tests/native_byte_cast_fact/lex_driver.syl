@@ -1,0 +1,37 @@
+@import("selfhost/lex.syl")
+fn lex_now(ptr:*i64)i64{
+    if(_zag_raw_syscall(228,1,ptr as i64,0,0,0,0)!=0){return 0-1;}
+    return ptr[0]*1000000000+ptr[1];
+}
+fn main()i32{
+    if(_zag_argc()!=3){return 2;}
+    let a:[]u8=_zag_read_file(_zag_arg(1));
+    if(a.len<0||a.len>1048576){return 3;}
+    let ts:*i64=_zag_malloc(16) as *i64;
+    let t0:i64=lex_now(ts);
+    let t:ArrayList[Token]=lex(a);
+    let t1:i64=lex_now(ts);
+    if(t0<0||t1<t0){return 5;}
+    _zag_free(ts as *i8);
+    let words:i32=1;let i:i32=0;
+    while(i<t.len){words=words+6+t.data[i].val.len;i=i+1;}
+    let out:*i64=_zag_malloc(words*8) as *i64;
+    out[0]=t.len as i64;let pos:i32=1;i=0;
+    while(i<t.len){
+        let tok:Token=t.data[i];
+        out[pos]=tk_code(tok.kind) as i64;
+        out[pos+1]=tok.line as i64;
+        out[pos+2]=tok.col as i64;
+        out[pos+3]=tok.byte_start as i64;
+        out[pos+4]=tok.byte_end as i64;
+        out[pos+5]=tok.val.len as i64;
+        pos=pos+6;
+        let j:i32=0;while(j<tok.val.len){out[pos]=tok.val[j] as i64;pos=pos+1;j=j+1;}
+        i=i+1;
+    }
+    if(pos!=words){return 4;}
+    let b:*u8=out as *u8;
+    let status:i32=_zag_write_file(_zag_arg(2),b[0..words*8]);
+    let nanos:[]u8=_zag_i64_to_str(t1-t0);_zag_println(nanos);_zag_str_free(nanos);
+    return status;
+}

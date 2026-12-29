@@ -37,3 +37,40 @@ matched the unmodified seed CLI as well: the out-of-range case still
 trapped, and the effectful base/index marker was exactly `base index `
 once and in that order. The internal wrapper in this focused compiler is
 a prototype interface, not a production compile-time performance design.
+
+### Transfer to the unchanged complete lexer
+
+`replay_lexer.sh <pinned zag-poc> <byte-probe-driver> <captured-driver>
+<new evidence.json> <allowed cpu>` reuses the two already built focused
+research executables; it does not rebuild a CLI. The first is the retained
+temporary `driver` built in this folder's `replay.sh` workflow (the
+script normally deletes it, so use the same build commands in a persistent
+scratch directory). The second is the `captured-driver` built from
+`../native_encode_publication/replay.sh` default route, stored likewise.
+Here the second driver uses the exact pipeline from that experiment
+(vector stage, register allocation, optimize, peephole) with the encoder
+experiment **off**. It receives the raw AST records plus the unchanged
+read-only data bytes from the first driver. This is a focused staged
+pipeline, not the full CLI authority or optimization dispatch.
+
+The unchanged lexer source is imported and processes five pinned files
+plus boundaries and negative lexical examples. The wire serializes
+kind, exact value bytes, line, column and both span ends for every token
+including EOF. The anchored fixture additionally checks exact spellings
+and a decimalized character token against an explicit expected wire.
+A separate explicit oracle covers all 256 character-byte values, including
+NUL and escaped backslash. The wrapper bounds serializer inputs to 1 MiB.
+For ten successful inputs the raw and optimized on/off images exactly
+matched the seed CLI lexer wrapper, covering 53,563 ordered tokens.
+Both malformed inputs gave identical rc1 and diagnostics with no wire
+published. Read-only data is equal on/off. Optimized records fall
+6,578→6,573 and code size 34,177→34,148 bytes.
+
+CPU2, AMD EPYC 9V74, two warmups plus 15 randomized on/off/off-repeat
+blocks. Only lexing (including allocation) is between clock syscalls;
+source I/O, token serialization and byte verification are outside.
+All 180 observed timed runs matched the expected full wire. No clear
+elapsed win on any real file and no strict tiny non-regression. The
+empty case is far shorter than full cases and same-route repeat itself
+shifts substantial fractions of the timing. Report this as removal of
+redundant instructions, not a performance/default claim.
