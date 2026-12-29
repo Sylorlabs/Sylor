@@ -1,0 +1,30 @@
+@import("elf.syl")
+@import("elf_arm64.syl")
+@CORRECTED@
+fn add_field(v:i64)void{
+    let out:[]u8=_zag_i64_to_str(v);_zag_print(out);_zag_print("|");_zag_str_free(out);
+}
+fn main()i32{
+    if(_zag_argc()!=6){return 2;}
+    let t:[]u8=_zag_read_file(_zag_arg(1));let d:[]u8=_zag_read_file(_zag_arg(2));
+    let off:i64=_zag_str_to_i64(_zag_arg(3));
+    if(t.len<0||t.len>4194304||d.len<0||d.len>4194304||
+       off<0||off%4!=0||t.len%4!=0||(t.len==0&&off!=0)||(t.len>0&&off>=t.len)){return 2;}
+    let tp:*u8=_zag_slice_ptr(t) as *u8;let dp:*u8=_zag_slice_ptr(d) as *u8;
+    let text:ArrayList[u8]=ArrayList[u8]{.data=tp,.len=t.len,.cap=t.len};
+    let data:ArrayList[u8]=ArrayList[u8]{.data=dp,.len=d.len,.cap=d.len};
+    let mode:[]u8=_zag_arg(5);
+    if(!@strEq(mode,"stock")&&!@strEq(mode,"exact")){return 2;}
+    let c0:i64=_zag_allocator_allocation_count();
+    let b:ArrayList[u8]=make[u8](1);
+    free[u8](&b);
+    let c1:i64=_zag_allocator_allocation_count();
+    if(@strEq(mode,"exact")){b=arm_reserve_exact(text,off as i32,data);}
+    else{b=build_elf_arm64_data(text,off as i32,data);}
+    let c2:i64=_zag_allocator_allocation_count();
+    let rc:i32=_zag_write_exec(_zag_arg(4),b.data[0..b.len]);
+    if(rc!=0){return 5;}
+    add_field(b.len as i64);add_field(b.cap as i64);add_field(c2-c1);add_field(c1-c0);
+    free[u8](&b);_zag_free(tp as *i8);_zag_free(dp as *i8);
+    return 0;
+}
