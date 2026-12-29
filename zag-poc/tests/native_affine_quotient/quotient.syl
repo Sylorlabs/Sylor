@@ -1,0 +1,16 @@
+// d>0, m>0. Caller has already proved an excluded 32-bit index,
+// so ceil(d/m) is <= INT32_MAX. Dividends are nonnegative and divisors strictly positive signed words.
+fn range_first_excluded(d:RangeMagnitude,m:RangeMagnitude)i32{
+    let low:i64=d.lo-1;let high:i64=d.hi;
+    if(low<0){low=low+4294967296;high=high-1;}
+    if(m.hi==2147483648){return 1+(high>=2147483648) as i32;}
+    let n:i64=(high<<32)|low;
+    let den:i64=(m.hi<<32)|m.lo;
+    if(n>=0){return ((n/den)+1) as i32;}
+    let half:i64=(n>>1)&9223372036854775807;
+    let q:i64=half/den;
+    let r:i64=half-q*den;
+    let threshold:i64=(den>>1)+(den&1)*(1-(n&1));
+    let correction:i64=(r>=threshold) as i64;
+    return (q*2+correction+1) as i32;
+}

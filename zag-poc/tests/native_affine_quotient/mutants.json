@@ -1,0 +1,28 @@
+[
+  {
+    "mutant": "odd threshold always rounded up",
+    "detected": [
+      2,
+      0,
+      3
+    ],
+    "expected": [
+      2,
+      0,
+      4
+    ]
+  },
+  {
+    "mutant": "MIN step loses high-bit quotient",
+    "detected": [
+      2,
+      0,
+      1
+    ],
+    "expected": [
+      2,
+      0,
+      2
+    ]
+  }
+]
