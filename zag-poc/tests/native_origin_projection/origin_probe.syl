@@ -1,0 +1,48 @@
+@import("zir.syl")
+
+fn print_stat(v:i64)void{
+    _zag_print(" ");_zag_print(_zag_i64_to_str(v));
+}
+fn probe_duplicates(unit:CompilationUnit)i32{
+    if(unit.origins.len==0){return 0;}
+    let list:ArrayList[NodeOrigin]=make[NodeOrigin](4);
+    let first:NodeOrigin=unit.origins.data[0];
+    let late:NodeOrigin=first;
+    late.stable_id=first.stable_id+1;
+    push[NodeOrigin](&list,first);
+    push[NodeOrigin](&list,late);
+    let view:OriginProjection=origin_project(list);
+    let steps:i64=0;
+    let found:i32=origin_index_find(view.rows,first.node,&steps);
+    if(found!=1||list.data[found].stable_id!=node_origin_find(list,first.node).stable_id){return 0;}
+    if(origin_index_find(view.rows,0 as *Node,&steps)>=0){return 0;}
+    free[OriginRow](&view.rows);
+    // An explicit unknown latest entry must override the earlier valid origin.
+    late.stable_id=0;push[NodeOrigin](&list,late);
+    let second:OriginProjection=origin_project(list);
+    let z:i32=origin_index_find(second.rows,first.node,&steps);
+    if(z!=2||list.data[z].stable_id!=0||node_origin_find(list,first.node).stable_id!=0){return 0;}
+    free[OriginRow](&second.rows);free[NodeOrigin](&list);
+    return 1;
+}
+
+fn main()i32{
+    let src:[]u8=_zag_read_file(_zag_arg(1));
+    if(src.len<=0){return 2;}
+    let unit:CompilationUnit=parse_compilation_unit_dir(src,_zag_arg(2));
+    if(probe_duplicates(unit)!=1){return 3;}
+    let effects=analyze(unit.decls);
+    let base:OriginWork=OriginWork{.uses=0,.lookup=0,.setup=0,.setup_writes=0};
+    let indexed:OriginWork=base;
+    let empty:ArrayList[NodeOrigin]=make[NodeOrigin](0);
+    let cold:OriginWork=base;let cold_out:ZModule=build_module_projected(make[*Node](0),effects,empty,1,&cold);
+    if(cold.lookup!=0||cold.setup!=0||cold.setup_writes!=0||cold.uses!=0||cold_out.funcs.len!=0){return 4;}
+    let a:ZModule=build_module_projected(unit.decls,effects,unit.origins,0,&base);
+    let b:ZModule=build_module_projected(unit.decls,effects,unit.origins,1,&indexed);
+    if(zir_module_equal(a,b)!=1||verify_module(a)!=verify_module(b)||base.uses!=indexed.uses){return 5;}
+    _zag_print("origins funcs lookups stock_key_cmp indexed_key_cmp setup_key_cmp setup_row_writes");
+    print_stat(unit.origins.len as i64);print_stat(a.funcs.len as i64);print_stat(base.uses);
+    print_stat(base.lookup);print_stat(indexed.lookup);print_stat(indexed.setup);print_stat(indexed.setup_writes);
+    _zag_println("");
+    return 0;
+}
