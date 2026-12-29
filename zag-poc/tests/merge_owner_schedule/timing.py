@@ -12,6 +12,8 @@ from struct import pack
 
 pin, work = (Path(a).resolve() for a in sys.argv[1:3])
 cpu = int(sys.argv[3])
+carry = sys.argv[4:] == ['--carry']
+assert not sys.argv[4:] or carry
 here = Path(__file__).resolve().parent
 commit = 'b287e04fe118595f577f877fae29f70bb87a8133'
 def run(*args):
@@ -40,6 +42,14 @@ s=replace(s,'''    if(@strEq(_zag_arg(3),"owner")){owner=merge_return_owner(a,b,
     if(t0<0||t1<t0){return 5;}
     _zag_println(_zag_i64_to_str(t1-t0));
     _zag_free(ts as *i8);''')
+if carry:
+    first=s.index('fn merge_return_owner(')
+    last=s.index('fn clock_ns(',first)
+    sort=s[first:last]
+    s=(here/'carry.syl').read_text()+s[:last]+sort.replace('merge_return_owner','carry_return_owner').replace('merge_to(', 'merge_carry(')+s[last:]
+    s=replace(s,'    let t0:i64=clock_ns(ts);','    let carry_mode:i32=@strEq(_zag_arg(3),"carry") as i32;\n    let t0:i64=clock_ns(ts);')
+    s=replace(s,'    if(mode==1){owner=merge_return_owner(a,b,n,&cmp);}', '    if(carry_mode==1){owner=carry_return_owner(a,b,n,&cmp);}\n    else{owner=merge_return_owner(a,b,n,&cmp);}')
+    s=replace(s,'    else{mergesort(a,b,n,&cmp);}','')
 (work/'run.syl').write_text(stock+s)
 c='#ifndef _GNU_SOURCE\n#define _GNU_SOURCE\n#endif\n#include <unistd.h>\n#include <sys/syscall.h>\n#include <time.h>\n'+(here/'control.c').read_text()
 c=replace(c,'''    assert(in && a && b && fread(a,sizeof(*a),n,in)==(size_t)n);
@@ -56,6 +66,17 @@ c=replace(c,'    FILE *out=fopen','''    __asm__ volatile ("" : : "r"(src), "r"(
     printf("%lld\\n", (long long)(t1.tv_sec-t0.tv_sec)*1000000000LL+t1.tv_nsec-t0.tv_nsec);
     FILE *out=fopen''')
 c=replace(c,'    free(a);free(b);','    free(a);free(b);free(input);')
+if carry:
+    first=c.index('    for(int w=1;')
+    last=c.index('    __asm__ volatile',first)
+    sort=c[first:last]
+    # Both modes share the full owner schedule, differing only in merge body.
+    sort=replace(sort,'            if(owner || mid<hi) merge(src,dst,lo,mid,hi,&count);','            merge(src,dst,lo,mid,hi,&count);')
+    sort=replace(sort,'            if(!owner && mid<hi) memcpy(src+lo,dst+lo,(hi-lo)*sizeof(*src));','')
+    sort=replace(sort,'        if(owner){int64_t *t=src;src=dst;dst=t;}','        int64_t *t=src;src=dst;dst=t;')
+    c=c[:first]+'    if(carry_mode){\n'+sort.replace(' merge(', ' merge_carry(')+'    }else{\n'+sort+'    }\n'+c[last:]
+    c=replace(c,'int owner=!strcmp(argv[3],"owner");','int carry_mode=!strcmp(argv[3],"carry");')
+    c=replace(c,'int main(', (here/'carry.c').read_text()+'\nint main(')
 (work/'control.c').write_text(c)
 run(pin/'znc','build','run.syl','--strict','--no-analyze','--no-zagd','--no-foreground-cache','-o','sylor')
 run('gcc','-O3','-march=native','-flto','-std=c17','control.c','-o','c17')
@@ -107,7 +128,7 @@ with (work/'samples.csv').open('w') as f:
             trial=list(languages)
             rng.shuffle(trial)
             for lang in trial:
-                modes=['stock','owner']
+                modes=['owner','carry','owner-repeat'] if carry else ['stock','owner']
                 rng.shuffle(modes)
                 here_times={}
                 for order,mode in enumerate(modes):
@@ -120,16 +141,26 @@ with (work/'samples.csv').open('w') as f:
                     samples[lang].append(here_times)
         stat={}
         for lang, pairs in samples.items():
-            ratios=sorted(p['owner']/p['stock'] for p in pairs)
+            reference, candidate=('owner','carry') if carry else ('stock','owner')
+            ratios=sorted(p[candidate]/p[reference] for p in pairs)
             # 19 IID pairs: order stats 5 and 15 give a two-sided >95% sign interval.
-            stat[lang]=dict(stock_ns=statistics.median(p['stock'] for p in pairs),
-                            owner_ns=statistics.median(p['owner'] for p in pairs),
+            stat[lang]=dict(reference_ns=statistics.median(p[reference] for p in pairs),
+                            candidate_ns=statistics.median(p[candidate] for p in pairs),
                             paired_ratio=round(statistics.median(ratios),4),
                             sign_interval=[round(ratios[i],4) for i in (4,14)],
-                            owner_wins=sum(r<1 for r in ratios))
+                            candidate_wins=sum(r<1 for r in ratios))
+            if not carry:
+                for new,old in (('reference_ns','stock_ns'),('candidate_ns','owner_ns'),('candidate_wins','owner_wins')):
+                    stat[lang][old]=stat[lang].pop(new)
+                stat[lang]={k:stat[lang][k] for k in ('stock_ns','owner_ns','paired_ratio','sign_interval','owner_wins')}
+            if carry:
+                same=sorted(p['owner-repeat']/p['owner'] for p in pairs)
+                stat[lang]['same_route_ratio']=round(statistics.median(same),4)
+                stat[lang]['same_route_sign_interval']=[round(same[i],4) for i in (4,14)]
         stats[name]=dict(n=len(v),exact_sha256=sha256(expected).hexdigest(),results=stat)
 models=[l.split(':',1)[1].strip() for l in Path('/proc/cpuinfo').read_text().splitlines() if l.startswith('model name')]
 print(json.dumps(dict(pin=commit,cpu=cpu,model=models[0] if models else None,
                       gcc=run('gcc','-dumpfullversion').strip().decode(),
                       paired_rounds=19, warmup_rounds=2,
-                      exact_runs=19*6*len(cases), cases=stats),indent=2))
+                      **({"mode":"carry"} if carry else {}),
+                      exact_runs=19*(9 if carry else 6)*len(cases), cases=stats),indent=2))

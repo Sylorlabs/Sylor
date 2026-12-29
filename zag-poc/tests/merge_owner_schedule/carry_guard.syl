@@ -1,0 +1,42 @@
+// Linux x86-64: three pages per buffer, with read/write only in the middle.
+// Caller arranges separately protected allocated source/dest extents.
+fn guarded_page()i64{
+    let a:i64=_zag_raw_syscall(9,0,12288,0,34,0-1,0);
+    if(a<0){return 0;}
+    if(_zag_raw_syscall(10,a+4096,4096,3,0,0,0)!=0){return 0;}
+    return a;
+}
+fn main()i32{
+    let a:i64=guarded_page();let b:i64=guarded_page();
+    if(a==0||b==0){return 2;}
+    let temp:*i32=_zag_malloc(512) as *i32;
+    let total:i32=0;let n:i32=0;
+    while(n<=41){
+        let m:i32=0;
+        while(m<=n){
+            let variant:i32=0;
+            while(variant<8){
+                let xoff:i64=a+4096;let yoff:i64=b+4096;
+                if((variant&1)!=0){xoff=a+8192-(n as i64)*8;}
+                if((variant&2)!=0){yoff=b+8192-(n as i64)*8;}
+                let x:*i32=xoff as *i32;let y:*i32=yoff as *i32;
+                let i:i32=0;
+                while(i<n){
+                    if(i<m){x[i]=i*2;}
+                    else{x[i]=(i-m)*3+variant-5;}
+                    if((variant&4)!=0){x[i]=x[i]/3;}
+                    i=i+1;
+                }
+                let rc:i32=0;let cc:i32=0;
+                merge_to(x,temp,0,m,n,&rc);merge_carry(x,y,0,m,n,&cc);
+                if(rc!=cc){return 3;}
+                i=0;while(i<n){if(y[i]!=temp[i]){return 4;}i=i+1;}
+                total=total+1;variant=variant+1;
+            }
+            m=m+1;
+        }
+        n=n+1;
+    }
+    _zag_println(_zag_i64_to_str(total as i64));
+    return 0;
+}

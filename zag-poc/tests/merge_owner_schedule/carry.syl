@@ -1,0 +1,29 @@
+// Put in the same half-open merge windows as merge_to. The caller must
+// prove src/dst disjoint, reads initialized and counter disjoint.
+fn merge_carry(src:*i32,dst:*i32,lo:i32,mid:i32,hi:i32,cmp:*i32)void{
+    let i:i32=lo;let j:i32=mid;let k:i32=lo;
+    if(i>=mid || j>=hi){
+        while(k<hi){dst[k]=src[k];k=k+1;}
+        return;
+    }
+    let left:i32=src[i];let right:i32=src[j];
+    while(i<mid && j<hi){
+        cmp.*=cmp.*+1;
+        if(left<=right){
+            dst[k]=left;i=i+1;
+            if(i<mid){left=src[i];}
+        }else{
+            dst[k]=right;j=j+1;
+            if(j<hi){right=src[j];}
+        }
+        k=k+1;
+    }
+    if(i<mid){
+        dst[k]=left;i=i+1;k=k+1;
+        while(i<mid){dst[k]=src[i];i=i+1;k=k+1;}
+    }
+    if(j<hi){
+        dst[k]=right;j=j+1;k=k+1;
+        while(j<hi){dst[k]=src[j];j=j+1;k=k+1;}
+    }
+}

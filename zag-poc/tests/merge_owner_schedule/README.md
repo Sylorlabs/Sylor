@@ -73,3 +73,46 @@ inconclusive within-language effects on this large random case. The
 original 1,000-key Sylor LCG fixture won 16/19; ordered and tiny Sylor bounds
 included parity. There is no product/default claim. See the raw timing CSV
 and result JSON for the remaining per-fixture results.
+
+### Carrying both run heads: no-go as a default
+
+`timing.py` with `--carry` compares the two owner-returning variants in
+one executable per language. The unmodified owner route is also invoked
+under a second label for same-route noise. Branch selection is at sort
+entry; neither candidate changes the split tree or removes comparison
+tally writes. Run `bash check_carry_guard.sh /path/to/pinned/zag-poc` for
+7,224 additional exact Sylor comparisons with guarded pages abutting the
+left or right end of the input and output windows, independently, over
+all splits of lengths 0–41. Guard pages detect outer-window overruns, not
+accesses crossing the internal split between the adjacent runs.
+
+With private disjoint initialized windows, keep the first value in each
+nonempty half. Compare them with the original left-first tie rule; reload
+only the side that advanced, after checking its bound. After one half
+ends, emit the cached remaining head once and drain the rest. An unpaired
+run bypasses head seeding. Thus the candidate issues one logical source
+load per element in the merged range. In the actual LCG1000 workload
+this is 10,000 logical source reads instead of 27,454 in uncarried Sylor
+source (10,000 elements emitted + 2 × 8,727 comparisons). These are
+source-level counts, not cache misses or retired instructions.
+
+The 855 recorded outputs matched the separate full-vector/count oracle.
+CPU/flags and timing scope match the earlier pilot. On LCG262144, Sylor
+carry/uncached was 0.9806 [0.8709, 1.0996], 10/19 wins; same-route noise
+bound [0.8467, 1.0909]. There is no established speedup. The tiny nine-key
+Sylor ratio was 1.0675 [1.0179, 1.2638] at nanosecond scale; it fails a
+protected no-regression gate, with small-window noise caveats. Ordered
+C++ also got slower in this run, 1.4511 [1.3042, 2.4845]. Do not infer
+that fewer source reads guarantee faster code. No defaults or compiler
+paths were changed. See the separate carry CSV/JSON for all fixtures.
+
+Independent disassembly of the exact campaign verified that the Sylor
+carry helper loads the source at its seeding and guarded advance points
+but keeps both live heads in frame slots (`[rbp-0x58]`, `[rbp-0x60]`).
+It reloads those slots at the compare and selected store. The two helper
+extents are 2,806 bytes carry vs 1,607 bytes uncarried in this artifact.
+The generated C/C++ carry keeps both heads in registers and its timed
+machine code again matches across C17 and C++20. This isolates an actual
+missed register-residency opportunity without assuming it is the entire
+runtime difference. Do not treat one fewer algorithmic read as one fewer
+hardware load, or target this isolated layout alone for promotion.
