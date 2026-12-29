@@ -1,0 +1,11 @@
+fn main()i32{
+    let a:*i32=_zag_malloc(16) as *i32;
+    let b:*i32=_zag_malloc(16) as *i32;
+    a[0]=1;a[1]=1;
+    merge_to(a,b,0,1,2,a);
+    if(b[0]!=1||b[1]!=2){return 2;}
+    a[0]=1;a[1]=1;
+    merge_carry(a,b,0,1,2,a);
+    if(b[0]!=1||b[1]!=1){return 3;}
+    return 0;
+}

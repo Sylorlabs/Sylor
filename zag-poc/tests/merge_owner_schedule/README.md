@@ -116,3 +116,29 @@ machine code again matches across C17 and C++20. This isolates an actual
 missed register-residency opportunity without assuming it is the entire
 runtime difference. Do not treat one fewer algorithmic read as one fewer
 hardware load, or target this isolated layout alone for promotion.
+
+### Derive the diagnostic tally from the output cursor
+
+Run `timing.py` with `--tally` for a matched same-image test on the
+uncarried owner route. Before draining either tail, `k-lo` is exactly the
+number of comparator steps: every step emits one result and advances k
+once, without gaps. Update the tally once at that point, and do not touch
+it if no comparison was done. No cached heads or additional loop state.
+The actual LCG1000 case keeps 8,727 comparisons, but reduces tally
+updates from 8,727 to 999. The protected scope requires the tally to be
+private and disjoint from both buffers and no intermediate observation.
+The Sylor native negative witness in `tally_alias_negative.syl` appends
+to the two generated leaf definitions (everything in the tally run's
+`run.syl` before `fn merge_return_owner`); the two-element aliased run
+returns [1,2] before the rewrite and [1,1] after, as predicted. It must not
+be admitted by a future compiler transform. The positive sort harness
+uses disjoint allocations and a signed count starting at zero, bounded
+well below overflow (also required by the matched C17/C++20 test).
+
+The 855 recorded outputs matched the full vector/count oracle. Sylor
+paired ratios: LCG1000 .9383 [0.7699,0.9649], odd65537 .8552
+[0.6959,0.9697], large LCG .9468 [0.7944,1.0446], tiny9 1.0780
+[1.0000,1.1975]. Same CPU, flags, and measurement scope as carry. Tiny does
+not establish non-regression; larger ordered/LCG effects are uncertain.
+No compiler defaults or threshold promotion. This tests tally motion,
+not comparator skipping, independently of head carry.

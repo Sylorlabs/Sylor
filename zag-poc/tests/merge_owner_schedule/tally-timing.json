@@ -1,0 +1,267 @@
+{
+  "pin": "b287e04fe118595f577f877fae29f70bb87a8133",
+  "cpu": 2,
+  "model": "AMD EPYC 9V74 80-Core Processor",
+  "gcc": "14.2.0",
+  "paired_rounds": 19,
+  "warmup_rounds": 2,
+  "mode": "tally",
+  "exact_runs": 855,
+  "cases": {
+    "lcg1000": {
+      "n": 1000,
+      "exact_sha256": "c502351cb3557e06df07a7b77720dc0468ec6976d1eb8c232527b5001a4d9785",
+      "results": {
+        "sylor": {
+          "reference_ns": 102342,
+          "candidate_ns": 96222,
+          "paired_ratio": 0.9383,
+          "sign_interval": [
+            0.7699,
+            0.9649
+          ],
+          "candidate_wins": 15,
+          "same_route_ratio": 0.9984,
+          "same_route_sign_interval": [
+            0.8242,
+            1.0424
+          ]
+        },
+        "c17": {
+          "reference_ns": 39258,
+          "candidate_ns": 37296,
+          "paired_ratio": 0.9496,
+          "sign_interval": [
+            0.9383,
+            0.9627
+          ],
+          "candidate_wins": 16,
+          "same_route_ratio": 0.9941,
+          "same_route_sign_interval": [
+            0.984,
+            1.0057
+          ]
+        },
+        "cpp20": {
+          "reference_ns": 39168,
+          "candidate_ns": 37496,
+          "paired_ratio": 0.9588,
+          "sign_interval": [
+            0.9435,
+            0.965
+          ],
+          "candidate_wins": 16,
+          "same_route_ratio": 1.0056,
+          "same_route_sign_interval": [
+            0.929,
+            1.0324
+          ]
+        }
+      }
+    },
+    "lcg262144": {
+      "n": 262144,
+      "exact_sha256": "6a555796de0ff45a90c5d367f392f95a352af42e2fa5ab65585f048eb1f715c5",
+      "results": {
+        "sylor": {
+          "reference_ns": 77028792,
+          "candidate_ns": 72482071,
+          "paired_ratio": 0.9468,
+          "sign_interval": [
+            0.7944,
+            1.0446
+          ],
+          "candidate_wins": 13,
+          "same_route_ratio": 1.0077,
+          "same_route_sign_interval": [
+            0.8941,
+            1.1758
+          ]
+        },
+        "c17": {
+          "reference_ns": 27722077,
+          "candidate_ns": 25718457,
+          "paired_ratio": 0.9325,
+          "sign_interval": [
+            0.811,
+            1.0274
+          ],
+          "candidate_wins": 14,
+          "same_route_ratio": 1.0027,
+          "same_route_sign_interval": [
+            0.8829,
+            1.1853
+          ]
+        },
+        "cpp20": {
+          "reference_ns": 28611679,
+          "candidate_ns": 28611079,
+          "paired_ratio": 0.9824,
+          "sign_interval": [
+            0.681,
+            1.1319
+          ],
+          "candidate_wins": 10,
+          "same_route_ratio": 0.9621,
+          "same_route_sign_interval": [
+            0.7941,
+            1.1654
+          ]
+        }
+      }
+    },
+    "ordered65536": {
+      "n": 65536,
+      "exact_sha256": "f4d16d062ef2becbfa71b02c329250dd5b5f3caba5301a0235e77b16bbcd9202",
+      "results": {
+        "sylor": {
+          "reference_ns": 10181075,
+          "candidate_ns": 8526599,
+          "paired_ratio": 0.8197,
+          "sign_interval": [
+            0.6432,
+            1.3033
+          ],
+          "candidate_wins": 13,
+          "same_route_ratio": 0.9854,
+          "same_route_sign_interval": [
+            0.8258,
+            1.5943
+          ]
+        },
+        "c17": {
+          "reference_ns": 644726,
+          "candidate_ns": 561102,
+          "paired_ratio": 0.9547,
+          "sign_interval": [
+            0.7851,
+            1.0695
+          ],
+          "candidate_wins": 13,
+          "same_route_ratio": 0.9634,
+          "same_route_sign_interval": [
+            0.3923,
+            1.081
+          ]
+        },
+        "cpp20": {
+          "reference_ns": 747899,
+          "candidate_ns": 701591,
+          "paired_ratio": 1.0236,
+          "sign_interval": [
+            0.6972,
+            1.432
+          ],
+          "candidate_wins": 9,
+          "same_route_ratio": 0.9751,
+          "same_route_sign_interval": [
+            0.5647,
+            1.0356
+          ]
+        }
+      }
+    },
+    "odd65537": {
+      "n": 65537,
+      "exact_sha256": "4698385d4b06260e7603b92ef7a04ebc29a5d8537af932548cf0071893586bdf",
+      "results": {
+        "sylor": {
+          "reference_ns": 16380227,
+          "candidate_ns": 15268883,
+          "paired_ratio": 0.8552,
+          "sign_interval": [
+            0.6959,
+            0.9697
+          ],
+          "candidate_wins": 15,
+          "same_route_ratio": 0.863,
+          "same_route_sign_interval": [
+            0.6814,
+            1.0312
+          ]
+        },
+        "c17": {
+          "reference_ns": 4629177,
+          "candidate_ns": 3208109,
+          "paired_ratio": 0.7983,
+          "sign_interval": [
+            0.6421,
+            1.0475
+          ],
+          "candidate_wins": 14,
+          "same_route_ratio": 0.8275,
+          "same_route_sign_interval": [
+            0.6618,
+            1.0698
+          ]
+        },
+        "cpp20": {
+          "reference_ns": 4165960,
+          "candidate_ns": 4395956,
+          "paired_ratio": 0.9681,
+          "sign_interval": [
+            0.8513,
+            1.3295
+          ],
+          "candidate_wins": 11,
+          "same_route_ratio": 1.1474,
+          "same_route_sign_interval": [
+            0.9451,
+            1.41
+          ]
+        }
+      }
+    },
+    "tiny9": {
+      "n": 9,
+      "exact_sha256": "1eb39027368cb1106735eea449f05582d49036885dd1f03ef78ccf5dc8c71f9f",
+      "results": {
+        "sylor": {
+          "reference_ns": 1562,
+          "candidate_ns": 1673,
+          "paired_ratio": 1.078,
+          "sign_interval": [
+            1.0,
+            1.1975
+          ],
+          "candidate_wins": 4,
+          "same_route_ratio": 1.0,
+          "same_route_sign_interval": [
+            0.9426,
+            1.1351
+          ]
+        },
+        "c17": {
+          "reference_ns": 681,
+          "candidate_ns": 881,
+          "paired_ratio": 1.3209,
+          "sign_interval": [
+            1.0921,
+            1.5314
+          ],
+          "candidate_wins": 2,
+          "same_route_ratio": 0.9559,
+          "same_route_sign_interval": [
+            0.872,
+            1.0982
+          ]
+        },
+        "cpp20": {
+          "reference_ns": 701,
+          "candidate_ns": 881,
+          "paired_ratio": 1.0684,
+          "sign_interval": [
+            0.8157,
+            1.271
+          ],
+          "candidate_wins": 7,
+          "same_route_ratio": 0.9429,
+          "same_route_sign_interval": [
+            0.6918,
+            1.0745
+          ]
+        }
+      }
+    }
+  }
+}
