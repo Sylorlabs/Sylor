@@ -1,0 +1,65 @@
+@import("x86.syl")
+
+struct PendingRel32 { label:i32, end:i32 }
+struct EncodeOnce { encoded:X86Encoded, encodes:i64, fixups:i64 }
+fn fixed_rel_width(kind:i32)i32{
+    if(kind==K_CALL()||kind==K_JMP()){return 5;}
+    if(kind==K_LEA_LBL()){return 7;}
+    if(is_jcc(kind)==1){return 6;}
+    return 0;
+}
+fn write_rel32(out:*ArrayList[u8],at:i32,value:i64)void{
+    let i:i32=0;let x:i64=value;
+    while(i<4){
+        out.*.data[at+i]=(x&255) as u8;
+        x=x>>8;i=i+1;
+    }
+}
+fn encode_executable_once(prog:ArrayList[Instr])EncodeOnce{
+    let max:i32=0;let i:i32=0;let errors:i32=0;
+    let pending:ArrayList[PendingRel32]=make[PendingRel32](8);
+    let code:ArrayList[u8]=make[u8](64);
+    let reloc:ArrayList[X86ObjectReloc]=make[X86ObjectReloc](1);
+    let labels:ArrayList[i32]=make[i32](4);
+    let seen:ArrayList[i32]=make[i32](4);
+    while(i<prog.len){
+        let q:Instr=prog.data[i];
+        // Narrow executable-only route: bound scratch and keep the old
+        // object relocation and external resolution APIs separate.
+        if(q.kind==K_CALL_EXT()||q.lbl>1048575){errors=errors+1;}
+        if(q.lbl>max&&q.lbl<=1048575){max=q.lbl;}
+        i=i+1;
+    }
+    let j:i32=0;while(j<=max){push[i32](&labels,0);push[i32](&seen,0);j=j+1;}
+    let actual:i64=0;
+    i=0;while(i<prog.len&&errors==0){
+        let ins:Instr=prog.data[i];
+        let width:i32=fixed_rel_width(ins.kind);
+        let here:i32=code.len;
+        if(width>0||ins.kind==K_LABEL()){
+            if(ins.lbl<0||ins.lbl>max){errors=1;break;}
+        }
+        if(ins.kind==K_LABEL()){
+            if(seen.data[ins.lbl]!=0){errors=1;break;}
+            seen.data[ins.lbl]=1;labels.data[ins.lbl]=here;
+        }
+        errors=errors+encode_one_mode(&code,ins,labels,here,0);actual=actual+1;
+        if(ins.kind!=K_LABEL()&&code.len==here){errors=errors+1;}
+        if(width>0){
+            if(code.len-here!=width){errors=errors+1;}
+            else{push[PendingRel32](&pending,PendingRel32{.label=ins.lbl,.end=code.len});}
+        }
+        i=i+1;
+    }
+    let patched:i64=0;
+    i=0;while(i<pending.len&&errors==0){
+        let p:PendingRel32=pending.data[i];
+        if(seen.data[p.label]!=1||p.end<4||p.end>code.len){errors=1;break;}
+        let displacement:i64=(labels.data[p.label] as i64)-(p.end as i64);
+        if(displacement < (0-2147483648)||displacement>2147483647){errors=1;break;}
+        write_rel32(&code,p.end-4,displacement);patched=patched+1;i=i+1;
+    }
+    free[PendingRel32](&pending);free[i32](&seen);
+    if(errors!=0){free[u8](&code);code=make[u8](1);}
+    return EncodeOnce{.encoded=X86Encoded{.text=code,.labels=labels,.relocs=reloc,.errors=errors},.encodes=actual,.fixups=patched};
+}
