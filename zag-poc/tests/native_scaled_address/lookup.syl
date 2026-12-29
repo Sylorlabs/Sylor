@@ -1,0 +1,28 @@
+// Unrelated-name consumers: two distinct runtime bases and signed
+// full-width indexing versus an independent narrow index producer.
+fn orbital(a:*i32,b:*i32,j:i64) i64{
+    let x:i32=a[j];
+    if(x<0){return x as i64;}
+    return x as i64+b[j] as i64+j;
+}
+fn mineral(a:*i32,b:*i32,j:i64) i64{
+    let k:i64=j&255;
+    let x:i32=a[k];
+    if(x<0){return x as i64;}
+    return x as i64+b[k] as i64+k;
+}
+fn main() i32{
+    let a:*i32=_zag_malloc(2048) as *i32;
+    let b:*i32=_zag_malloc(2048) as *i32;
+    let j:i64=0;
+    while(j<256){a[j]=((j%7)*80-100) as i32;b[j]=(j*13+1) as i32;j=j+1;}
+    let ap:*i32=&a[128];let bp:*i32=&b[128];
+    j=0-128;
+    while(j<=127){
+        _zag_println(_zag_i64_to_str(orbital(ap,bp,j)));
+        _zag_println(_zag_i64_to_str(mineral(a,b,j+4294967296)));
+        j=j+1;
+    }
+    _zag_free(a as *i8);_zag_free(b as *i8);
+    return 0;
+}

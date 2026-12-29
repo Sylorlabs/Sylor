@@ -1,0 +1,28 @@
+@import("x86.syl")
+fn main()i32{
+    if(_zag_argc()!=2){return 2;}
+    let p:ArrayList[Instr]=make[Instr](16000);
+    let d:i32=0;
+    while(d<16){
+        let b:i32=0;
+        while(b<16){
+            let i:i32=0;
+            while(i<16){
+                if(i!=R_RSP()){
+                    let s:i32=0;
+                    while(s<4){push[Instr](&p,i_lea_index(d,b,i,s,0-32769));s=s+1;}
+                }
+                i=i+1;
+            }
+            b=b+1;
+        }
+        d=d+1;
+    }
+    let e:X86Encoded=encode_with_labels(p);
+    if(e.errors!=0||e.relocs.len!=0||e.text.len!=16*16*15*4*8){return 3;}
+    let bad:ArrayList[Instr]=make[Instr](1);
+    push[Instr](&bad,i_lea_index(R_RAX(),R_RAX(),R_RSP(),3,0));
+    let invalid:X86Encoded=encode_with_labels(bad);
+    if(invalid.errors==0){return 4;}
+    return _zag_write_file(_zag_arg(1),e.text.data[0..e.text.len]);
+}

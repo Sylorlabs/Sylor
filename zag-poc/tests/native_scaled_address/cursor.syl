@@ -1,0 +1,25 @@
+@import("std/zlib_inflate.syl")
+fn test_limit(tree: InflateHuffman, limit: i64, start: i64, count: i32) i32 {
+    let reader: InflateBits = InflateBits{.input="k", .bit_position=start, .bit_limit=limit, .error=0};
+    let symbol:i32=0;
+    let i:i32=0;
+    while(i<count){
+        symbol=inflate_huffman_decode(&reader,tree);
+        _zag_println(_zag_i64_to_str(symbol as i64));
+        _zag_println(_zag_i64_to_str(reader.bit_position));
+        _zag_println(_zag_i64_to_str(reader.error as i64));
+        i=i+1;
+    }
+    return 0;
+}
+fn main() i32 {
+    let lengths: ArrayList[i32] = make[i32](3);
+    push[i32](&lengths,1);push[i32](&lengths,2);push[i32](&lengths,2);
+    let tree: InflateHuffman = inflate_huffman_build(lengths);
+    if(tree.valid!=1){return 2;}
+    test_limit(tree,7,0,4);
+    test_limit(tree,6,0,4);
+    test_limit(tree,6,7,1);
+    inflate_huffman_free(&tree);free[i32](&lengths);
+    return 0;
+}

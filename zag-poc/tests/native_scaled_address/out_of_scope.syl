@@ -1,0 +1,12 @@
+fn from_bytes(b:*u8,k:i64) i64{return b[k] as i64;}
+fn from_words(a:*i64,k:i64) i64{return a[k];}
+fn assign(a:*i32,i:i64,v:i32) void {a[i]=v;}
+fn main()i32{
+    let b:*u8=_zag_malloc(2) as *u8;
+    let a:*i64=_zag_malloc(16) as *i64;
+    b[0]=27 as u8;b[1]=33 as u8;
+    a[0]=40;a[1]=44;
+    let j:i64=_zag_str_to_i64(_zag_arg(1));
+    assign(a as *i32,j,91);
+    return (from_bytes(b,j)+from_words(a,j)) as i32;
+}

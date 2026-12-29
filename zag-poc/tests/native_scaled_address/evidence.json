@@ -1,0 +1,67 @@
+{
+  "smoke": {
+    "off": {
+      "raw": 16827,
+      "selected": 12456,
+      "text": 65298,
+      "indexed": 0
+    },
+    "on": {
+      "raw": 16799,
+      "selected": 12432,
+      "text": 65223,
+      "indexed": 14
+    }
+  },
+  "cursor": {
+    "off": {
+      "raw": 11184,
+      "selected": 8290,
+      "text": 42921,
+      "indexed": 0
+    },
+    "on": {
+      "raw": 11156,
+      "selected": 8266,
+      "text": 42846,
+      "indexed": 14
+    }
+  },
+  "lookup": {
+    "off": {
+      "raw": 999,
+      "selected": 840,
+      "text": 3991,
+      "indexed": 0
+    },
+    "on": {
+      "raw": 991,
+      "selected": 832,
+      "text": 3967,
+      "indexed": 4
+    }
+  },
+  "wide": {
+    "off": {
+      "raw": 703,
+      "selected": 624,
+      "text": 2983,
+      "indexed": 0
+    },
+    "on": {
+      "raw": 697,
+      "selected": 627,
+      "text": 2990,
+      "indexed": 3
+    }
+  },
+  "out_of_scope": "identical image for byte read, i64 read, and i32 write",
+  "actual_decoder": {
+    "before": 210,
+    "after": 206,
+    "indexed": 2,
+    "only_changes": "two mov/imul/add triplets replaced by LEA"
+  },
+  "assembler_matrix": 15360,
+  "checked": "identical image; arithmetic overflow diagnostic"
+}

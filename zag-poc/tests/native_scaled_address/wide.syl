@@ -1,0 +1,14 @@
+// Deliberately outside the checked language range. In the legacy unchecked
+// branch an eight-byte scale times 2^61 wraps to the same usable address.
+// The compensated case separately detects loss of upper index bits.
+fn element(a:*i32,i:i64)i32{return a[i];}
+fn main()i32{
+    let a:*i32=_zag_malloc(16) as *i32;a[0]=33;a[1]=71;
+    if(a[0]!=33||a[1]!=71){return 9;}
+    let j:i64=_zag_str_to_i64(_zag_arg(1));
+    if(_zag_argc()==3){
+        let moved:*i32=((a as i64)-4294967296*8) as *i32;
+        return element(moved,j);
+    }
+    return element(a,j);
+}
