@@ -43,3 +43,27 @@ run, all four optimized instruction buffers selected the candidate and
 emitted byte-identical on/off ELFs. Their execution matched the seed CLI
 (exit status, stdout and stderr); the seed CLI's files were not byte-identical
 to the reduced pipeline. No timing was taken.
+
+### Actual stock CLI instruction boundary
+
+Run `bash replay.sh <pinned zag-poc> <new evidence.json> --view` to test
+above the encoder without reconstructing any production lowering passes.
+The pinned stock CLI's `view --level native` dumps all six fields of each
+selected instruction, in order, after the production machine pipeline.
+The verifier reconstructs the private baseline 48-byte record layout,
+rejects incomplete records, and feeds those exact records to a focused
+candidate-only driver. The driver must report internal admission (not
+fallback) before writing bytes. An independent `znc build` on the same input
+and target gives an ELF; the verifier extracts the executable bytes from
+entry through the end of the RX load segment. The candidate, view hex, and
+stock executable code match byte-for-byte on all eight fixtures. Tiny and
+the exercised signed utility functions took the direct ZIR route; floating
+audio render, embedded sensor, heap lifecycle, methods, numeric, and struct
+examples took the verified AST bridge. The two direct stock ELFs also return
+the expected status 42.
+
+This recovers the stock CLI's real encoding input, not the experimental
+flag's dispatch. It does not compare data segments, link output, runtime
+speed, or build time. The bounded patched stage-one build did not produce
+an artifact or terminal diagnostic after the executor session disconnected;
+no patched CLI or bootstrap claim is made.

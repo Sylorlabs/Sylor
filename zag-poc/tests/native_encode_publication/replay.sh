@@ -10,6 +10,12 @@ w=$(mktemp -d); trap 'rm -rf "$w"' EXIT
 git -C "$root" archive "$pin" zag-poc/{std,selfhost} | tar -x -C "$w"
 cd "$w/zag-poc"
 python3 -B "$here/prepare.py" selfhost/native
+if [ "${3:-}" = "--view" ]; then
+    cp "$here/view_driver.syl" selfhost/native/view_driver.syl
+    timeout -k 5 150 "$pinned/znc" build selfhost/native/view_driver.syl --strict --no-analyze --no-zagd --no-foreground-cache -o "$w/view-driver"
+    python3 -B "$here/verify_view.py" "$pinned" "$w/view-driver" "$w/run" > "$out"
+    exit
+fi
 if [ "${3:-}" != "--authority" ]; then
     cp "$here/../native_forwarding_selfuse/capture.syl" selfhost/native/forward_capture.syl
     timeout -k 5 500 "$pinned/znc" build selfhost/native/forward_capture.syl --strict --no-analyze --no-zagd --no-foreground-cache -o "$w/capture"

@@ -1,0 +1,17 @@
+@import("x86.syl")
+@import("encode_once.syl")
+@import("linked.syl")
+@import("signed.syl")
+@import("rel.syl")
+@import("selection.syl")
+fn main()i32{
+    if(_zag_argc()!=3){return 2;}
+    let raw:[]u8=_zag_read_file(_zag_arg(1));
+    if(@sizeOf[Instr]()!=48||raw.len<=0||raw.len%48!=0){return 3;}
+    let p:ArrayList[Instr]=ArrayList[Instr]{.data=(&raw[0]) as *Instr,.len=raw.len/48,.cap=raw.len/48};
+    let receipt:i32=0;
+    let selected:ArrayList[u8]=signed_executable_code(p,1,&receipt);
+    // No re-lowering or optimization; only the bytes from the admitted encoder.
+    if(receipt!=1||selected.len<=0){return 4;}
+    return _zag_write_file(_zag_arg(2),selected.data[0..selected.len]);
+}
