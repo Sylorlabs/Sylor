@@ -1,0 +1,18 @@
+@import("std/utf8.syl")
+fn forward_arg(i:i32)i64{
+    _zag_print(_zag_i64_to_str(i as i64));_zag_print("|");
+    return _zag_str_to_i64(_zag_arg(i));
+}
+fn forward_utf(den:i64)Utf8Decode{
+    return utf8_decode_error(forward_arg(1)/den,forward_arg(2) as i32);
+}
+fn main()i32{
+    if(_zag_argc()!=4){return 19;}
+    let den:i64=_zag_str_to_i64(_zag_arg(3));
+    let r:Utf8Decode=forward_utf(den);
+    _zag_print(_zag_i64_to_str(r.status));_zag_print("|");
+    _zag_print(_zag_i64_to_str(r.scalar));_zag_print("|");
+    _zag_print(_zag_i64_to_str(r.width as i64));_zag_print("|");
+    _zag_print(_zag_i64_to_str(r.next_index as i64));_zag_print("|");
+    return 0;
+}
