@@ -1,0 +1,111 @@
+// Read only the generated arm64 __text section. Validate the entire
+// backedge, from its branch through both loads and the arithmetic. This
+// catches extra stack traffic, fused FP operations and wrong loop offsets.
+fn word(s: @borrows []u8, p: i32) i64 {
+    return (s[p] as i64) + 256*(s[p+1] as i64) +
+        65536*(s[p+2] as i64) + 16777216*(s[p+3] as i64);
+}
+fn body(s: @borrows []u8, start: i32, p: i32) i32 {
+    let op: i64 = word(s,p);
+    // low signed dot
+    if (p >= start+20 && op == 0x54ffff61 &&
+        word(s,p-4) == 0xf10005ef &&
+        word(s,p-8) == 0x4ea28400 &&
+        word(s,p-12) == 0x4ea39c42 &&
+        word(s,p-16) == 0x4cc479c3 &&
+        word(s,p-20) == 0x4cc479a2) { return 1; }
+    // wide signed dot
+    if (p >= start+20 && op == 0x54ffff61 &&
+        word(s,p-4) == 0xf10005ef &&
+        word(s,p-8) == 0x4ea38041 &&
+        word(s,p-12) == 0x0ea38040 &&
+        word(s,p-16) == 0x4cc479c3 &&
+        word(s,p-20) == 0x4cc479a2) { return 2; }
+    // signed i32 tail
+    if (p >= start+16 && op == 0x54ffff81 &&
+        word(s,p-4) == 0xf100056b &&
+        word(s,p-8) == 0x9b011c07 &&
+        word(s,p-12) == 0xb88045c1 &&
+        word(s,p-16) == 0xb88045a0) { return 4; }
+    // signed i64 dot
+    if (p >= start+16 && op == 0x54ffff81 &&
+        word(s,p-4) == 0xf100056b &&
+        word(s,p-8) == 0x9b011c07 &&
+        word(s,p-12) == 0xf84085c1 &&
+        word(s,p-16) == 0xf84085a0) { return 8; }
+    // f32 dot
+    if (p >= start+36 && op == 0x54fffee1 &&
+        word(s,p-4) == 0xf100056b &&
+        word(s,p-8) == 0x1e212800 &&
+        word(s,p-12) == 0x1e220821 &&
+        word(s,p-16) == 0x1e624042 &&
+        word(s,p-20) == 0x1e624021 &&
+        word(s,p-24) == 0x1e22c042 &&
+        word(s,p-28) == 0xbc4045c2 &&
+        word(s,p-32) == 0x1e22c021 &&
+        word(s,p-36) == 0xbc4045a1) { return 16; }
+    // f64 dot
+    if (p >= start+20 && op == 0x54ffff61 &&
+        word(s,p-4) == 0xf100056b &&
+        word(s,p-8) == 0x1e612800 &&
+        word(s,p-12) == 0x1e620821 &&
+        word(s,p-16) == 0xfc4085c2 &&
+        word(s,p-20) == 0xfc4085a1) { return 32; }
+    // widened f32 dot
+    if (p >= start+28 && op == 0x54ffff21 &&
+        word(s,p-4) == 0xf100056b &&
+        word(s,p-8) == 0x1e612800 &&
+        word(s,p-12) == 0x1e620821 &&
+        word(s,p-16) == 0x1e22c042 &&
+        word(s,p-20) == 0xbc4045c2 &&
+        word(s,p-24) == 0x1e22c021 &&
+        word(s,p-28) == 0xbc4045a1) { return 64; }
+    // f32 sum
+    if (p >= start+20 && op == 0x54ffff61 &&
+        word(s,p-4) == 0xf100056b &&
+        word(s,p-8) == 0x1e212800 &&
+        word(s,p-12) == 0x1e624021 &&
+        word(s,p-16) == 0x1e22c021 &&
+        word(s,p-20) == 0xbc4045a1) { return 128; }
+    // f64 sum
+    if (p >= start+12 && op == 0x54ffffa1 &&
+        word(s,p-4) == 0xf100056b &&
+        word(s,p-8) == 0x1e612800 &&
+        word(s,p-12) == 0xfc4085a1) { return 256; }
+    // widened f32 sum
+    if (p >= start+16 && op == 0x54ffff81 &&
+        word(s,p-4) == 0xf100056b &&
+        word(s,p-8) == 0x1e612800 &&
+        word(s,p-12) == 0x1e22c021 &&
+        word(s,p-16) == 0xbc4045a1) { return 512; }
+    return 0;
+}
+fn inspect(s: @borrows []u8, active: bool) i32 {
+    if (s.len < 256 || word(s,0) != 0xfeedfacf || word(s,4) != 0x100000c ||
+        !@strEq(s[176..182],"__text")) { return 3; }
+    let start: i64 = word(s,224);
+    let end: i64 = start+word(s,216);
+    if (start < 256 || end > s.len || word(s,220) != 0) { return 4; }
+    let p: i32 = start as i32;
+    let seen: i32 = 0;
+    let total: i32 = 0;
+    while (p+4 <= end) {
+        let op: i64 = word(s,p);
+        if ((op & 0xff80001f) == 0x54800001) {
+            let code: i32 = body(s,start as i32,p);
+            if (code != 0) { seen = seen | code; total = total+1; }
+        }
+        p=p+4;
+    }
+    // Two distinct i32 product loops each have the same scalar tail.
+    if (active && (seen != 1023 || total != 11)) { return 5; }
+    if (!active && total != 0) { return 6; }
+    return 0;
+}
+fn main() i32 {
+    if (_zag_argc() != 3) { return 2; }
+    let data: []u8 = _zag_read_file(_zag_arg(1));
+    let status: i32 = inspect(data,@strEq(_zag_arg(2),"yes"));
+    unsafe { _zag_free(_zag_slice_ptr(data)); }
+    return status;
+}

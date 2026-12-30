@@ -1,0 +1,75 @@
+// A lexical cleanup is lowered once while its bindings are still visible.
+// The generated local subroutine shares the function frame. It reads the
+// live values at scope exit and preserves the scalar result or sret address.
+// Normal control flow never enters the out-of-line table by falling through.
+// Nonnegative labels run on all exits. -(label+1) runs on error only.
+fn ac_register_cleanup(env: *AEnv, syms: *AFnSymbols, cg: *ACg,
+                       expr: *Node, on_error: i32) void {
+    if (env.*.in_cleanup != 0) {
+        ac_err(cg, "defer cannot register another defer during cleanup");
+        return;
+    }
+    let label: i32 = ac_fresh(cg);
+    let code: *ArrayList[AInstr] = &env.*.cleanup_code;
+    env.*.in_cleanup = 1;
+    push[AInstr](code, ai_label(label));
+    push[AInstr](code, ai_push(A_X30()));
+    push[AInstr](code, ai_push(A_X0()));
+    ac_lower_expr(code, expr, env, syms, cg);
+    push[AInstr](code, ai_pop(A_X9()));
+    push[AInstr](code, ai_pop(A_X0()));
+    push[AInstr](code, ai_pop(A_X30()));
+    push[AInstr](code, ai_ret());
+    env.*.in_cleanup = 0;
+    if (on_error != 0) { label = 0 - 1 - label; }
+    push[i32](&env.*.cleanups, label);
+}
+
+// The active list describes the lexical path to this edge. Emitting a
+// return or loop jump must leave the list intact for sibling branches.
+fn ac_run_cleanups(out: *ArrayList[AInstr], env: *AEnv, cg: *ACg,
+                   base: i32, returning: bool) void {
+    let i: i32 = env.*.cleanups.len;
+    while (i > base) {
+        i = i - 1;
+        let label: i32 = env.*.cleanups.data[i];
+        if (label >= 0) {
+            push[AInstr](out, ai_call(label));
+        } else if (returning && cg.*.ret_ty.len > 1 && cg.*.ret_ty[0] == '!') {
+            // Only a fallible result has a tag. Load it straight from the
+            // sret block, whose address survives each local cleanup call.
+            let skip: i32 = ac_fresh(cg);
+            push[AInstr](out, ai_load(A_X9(), A_X0(), 0));
+            push[AInstr](out, ai_cmp_imm(A_X9(), 0));
+            push[AInstr](out, ai_je(skip));
+            push[AInstr](out, ai_call(0 - 1 - label));
+            push[AInstr](out, ai_label(skip));
+        }
+    }
+}
+
+fn ac_finish_scope(out: *ArrayList[AInstr], env: *AEnv, cg: *ACg, base: i32) void {
+    if (env.*.cleanups.len > base) {
+        ac_run_cleanups(out, env, cg, base, false);
+        env.*.cleanups.len = base;
+    }
+}
+
+fn ac_leave_loop(out: *ArrayList[AInstr], env: *AEnv, cg: *ACg, target: i32) void {
+    if (env.*.in_cleanup != 0) {
+        ac_err(cg, "break or continue cannot escape a deferred expression");
+        return;
+    }
+    let base: i32 = env.*.loop_cleanup.data[env.*.loop_cleanup.len - 1];
+    ac_run_cleanups(out, env, cg, base, false);
+    push[AInstr](out, ai_jmp(target));
+}
+
+fn ac_leave_fn(out: *ArrayList[AInstr], env: *AEnv, cg: *ACg) void {
+    if (env.*.in_cleanup != 0) {
+        ac_err(cg, "return or try cannot escape a deferred expression; handle errors with catch");
+        return;
+    }
+    if (env.*.cleanups.len != 0) { ac_run_cleanups(out, env, cg, 0, true); }
+    push[AInstr](out, ai_jmp(cg.*.pre_epilogue));
+}

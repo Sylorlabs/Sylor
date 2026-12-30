@@ -1,0 +1,93 @@
+# Sylor 2027 developer kit for Apple Silicon
+
+This local preview contains the Mac Archimedes executable, its bundled
+standard library, selected examples, and first-party compiler sources.
+It uses macOS system libraries and the compiler's embedded ad-hoc
+signature.
+
+## Unpack and run
+
+Extract the archive into a working directory, then use the kit's launcher.
+The directory may contain spaces.
+
+```sh
+mkdir -p "$HOME/Developer Tools"
+tar -xzf sylor-2027-macos-arm64.tar.gz -C "$HOME/Developer Tools"
+kit="$HOME/Developer Tools/Sylor-2027-macos-arm64"
+"$kit/archimedes" version
+(cd "$kit" && shasum -a 256 -c SHA256SUMS)
+"$kit/smoke-test.sh"
+```
+
+You can add `"$kit"` to your shell's `PATH` for the current session.
+`archimedes` is a launcher for `archimedes-macos-arm64`. The launcher
+passes the compiler its absolute path so it can find the standard library
+after relocation. Keep the launcher, compiler, and `std` directory together.
+
+## Build a Mac program offline
+
+Build the compact Script example and run the resulting native executable.
+
+```sh
+"$kit/archimedes" "$kit/examples/script27/score.syls" \
+  --target macos-arm64 --no-zagd --no-foreground-cache -o score
+./score
+```
+
+A new application should have its own project directory and a `sylor.mod`
+with `edition = "2027"`. Use `@import("std:list")` and the other
+`std:` imports from that project. The kit's own root manifest selects
+edition 2026 for the compiler source.
+
+Try the native image example with Metal and its automatic CPU fallback.
+
+```sh
+"$kit/archimedes" "$kit/examples/archimedes_device/main.syl" \
+  --target macos-arm64 --dynamic --no-zagd --no-foreground-cache -o device-render
+./device-render scene.ppm
+```
+
+The renderer writes a binary PPM and reports the selected execution route.
+Pass `cpu` after the new output filename to select the software route.
+
+## Prepare a source package after moving the project
+
+The packaged example combines compact Script, strict local modules, and
+binary assets included with `#embed`.
+
+```sh
+cp -R "$kit/examples/portable_script" "My source project"
+"$kit/archimedes" pack "My source project/main.syls" -o example.sylor
+mv "My source project" "Moved source project"
+"$kit/archimedes" prepare example.sylor -o example
+./example
+```
+
+The same archive carries its validated source and data closure. Preparation
+runs the compiler from this kit. See [source packages](docs/UNIVERSAL.md)
+for supported inputs and limits.
+
+## Provenance and scope
+
+`PROVENANCE.txt` identifies the supplied compiler bytes and source
+snapshot. `SHA256SUMS` covers the other shipped files and the provenance
+manifest. The archive includes the repository's Apache License 2.0 text
+in `LICENSE`. System frameworks are provided by macOS. This preview
+contains the Mac compiler, standard library, compiler sources, example
+projects, and their documentation. Linux compiler binaries, Hostbridge,
+daemon and editor installers, and public notarization are outside this kit.
+
+## Build a kit from a checkout
+
+From the Sylor checkout's `zag-poc` directory, provide a locally built
+Apple Silicon Archimedes executable and a new archive path.
+
+```sh
+bash tools/package-macos-devkit.sh /path/to/archimedes \
+  /path/to/sylor-2027-macos-arm64.tar.gz
+```
+
+The builder preserves the compiler bytes and embedded signature, checks
+the staged kit, and normalizes archive ordering, ownership, and timestamps.
+The selected checkout files and compiler binary are the reproducibility
+inputs. The provenance manifest fingerprints them independently.

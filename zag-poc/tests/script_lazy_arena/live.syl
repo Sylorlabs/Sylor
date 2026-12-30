@@ -1,0 +1,8 @@
+script;
+let first: *i8 = script_alloc(24);
+let rest: *i8 = script_alloc(1048552);
+let rejected: *i8 = script_alloc(1);
+if (first == null as *i8 || rest == null as *i8 || rest as i64 - first as i64 != 24 ||
+    rejected != null as *i8 || script_alloc_used() != 1048576) { return 1; }
+println("Script fully reserved the configured arena");
+return 0;

@@ -1,0 +1,12 @@
+# A precise threshold with no boilerplate. A percentage point matters.
+cleared = 0.57
+for gesture in range(3):
+    cleared += 0.01
+    if cleared >= 0.60:
+        print("unlocked")
+    print(cleared)
+
+# Choose binary floating point explicitly when its rounding is desired.
+distance: float = 0.1
+distance += 0.2
+print(distance)

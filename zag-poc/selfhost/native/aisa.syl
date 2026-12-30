@@ -188,20 +188,23 @@ fn AK_ASR_IMM() i32 { return 114; }
 fn AK_ADD_LSR() i32 { return 115; }
 fn AK_SUB_LSL() i32 { return 116; }
 fn AK_MSUB_RRR() i32 { return 117; }
+fn AK_VSMLAL() i32 { return 118; } // signed 32x32 into two 64-bit lanes
+fn AK_LOAD_NEXT() i32 { return 119; } // read one signed integer or float, then advance its base
 
 // A VECTOR kind is any kind in the range above, plus the pre-existing NEON kinds
 // 49..56 and 79..80 that this file already carried.  The predicate is a range
 // test on purpose: adding a vector kind must not also mean editing a list.
 fn AK_VEC_FIRST() i32 { return 49; }
-fn AK_VEC_LAST() i32 { return 112; }
+fn AK_VEC_LAST() i32 { return 118; }
 fn a_is_veclike(kind: i32) i32 {
     if (kind < AK_VEC_FIRST()) { return 0; }
     if (kind > AK_VEC_LAST()) { return 0; }
     // 57..78 and 81..89 are scalar (AK_LOADH .. AK_FCVT_DS, AK_PREFETCH ..
     // AK_ADD_SHIFTED); the vector surface is
-    // 49..56, 79..80 and 90..112.
+    // 49..56, 79..80, 90..112 and 118.
     if (kind >= 57 && kind <= 78) { return 0; }
     if (kind >= 81 && kind <= 89) { return 0; }
+    if (kind >= 113 && kind <= 117) { return 0; }
     return 1;
 }
 
@@ -508,6 +511,12 @@ fn ai_vstore1(base: i32, index: i32, e: i32, src: i32) AInstr {
 // element width in bytes; both default to what A64 encodes for the operation
 // when a caller passes 0 for the element width.
 fn ai_vmul(dst: i32, src: i32, w: i32, e: i32) AInstr { return ains6(90, dst, src, av_desc(w, e), 0, 0 - 1); }
+fn ai_vsmlal(dst: i32, lhs: i32, rhs: i32, high: i32) AInstr {
+    return ains6(AK_VSMLAL(),dst,lhs,av_desc(VW_128(),4)+256*(high as i64),rhs,-1);
+}
+fn ai_load_next(dst: i32, base: i32, bytes: i32, fp: bool) AInstr {
+    return ains6(AK_LOAD_NEXT(),dst,base,bytes as i64,fp as i32,-1);
+}
 // `vector.shl`: USHL takes the shift amount from the low bits of each lane of the
 // third operand.  For a non-negative count USHL and SSHL are identical, and
 // USHL is the right one because the IR's shift amount is an unsigned magnitude —

@@ -1,0 +1,20 @@
+fn probe(a: f64) void {
+   _zag_println(a);
+   _zag_println(a as f32);
+}
+fn main() i32 {
+   let zero: f64 = 0.0;
+   let one: f64 = 1.0;
+   let third: f64 = one/3.0;
+   probe(zero);
+   probe(-zero);
+   probe(one/zero);
+   probe(-(one/zero));
+   probe(zero/zero);
+   probe(third);
+   probe(0.1 + 0.2);
+   probe(-0.000012);
+   probe(16777217.0);
+   probe(18014398509481984 as f64);
+   return 0;
+}

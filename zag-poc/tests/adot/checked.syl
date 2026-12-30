@@ -1,0 +1,17 @@
+fn pair(a: @borrows *i32, b: @borrows *i32, n: i32) i64 {
+    let i: i32 = 0;
+    let sum: i64 = 0;
+    unsafe {
+        while (i < n) { sum = sum + (a[i] as i64)*(b[i] as i64); i=i+1; }
+    }
+    return sum;
+}
+fn main() i32 {
+    unsafe {
+        let p: *i32 = _zag_malloc(8) as *i32;
+        p[0]=9; p[1]=-11;
+        let answer: i64 = pair(p,p,3);
+        _zag_free(p as *i8);
+        return answer as i32;
+    }
+}

@@ -1310,6 +1310,35 @@ fn a_encode_one_mode_err(buf: *ArrayList[u8], ins: AInstr, labels: ArrayList[i32
         emit_pack(buf, a_lo3(b0), a_lo3(b1), a_lo3(b2), 211);
         return;
     }
+    if (k == AK_LOAD_NEXT()) {
+        // Post-index by the exact element size. Reject overlapping GPR
+        // writeback and any register outside the encodable operand class.
+        if ((ins.imm != 4 && ins.imm != 8) || ins.src < 0 || ins.src > 30 ||
+            ins.dst < 0 || ins.dst > 31 || ins.disp < 0 || ins.disp > 1 ||
+            (ins.disp == 0 && (ins.dst == ins.src || ins.dst == 31))) {
+            push[i32](errors,k); return;
+        }
+        let bits: i32 = (ins.imm as i32)*4096 + 1024 + ins.src*32 + ins.dst;
+        // LDR X, LDRSW X, LDR S and LDR D.
+        let b2: i32 = 64;
+        let b3: i32 = 248;
+        if (ins.disp == 1) {
+            b3 = 252;
+            if (ins.imm == 4) { b3 = 188; }
+        } else if (ins.imm == 4) { b2 = 128; b3 = 184; }
+        emit_pack(buf,a_lo3(bits),bits/256,b2,b3);
+        return;
+    }
+    if (k == AK_VSMLAL()) {
+        // SMLAL{2} Vd.2D, Vn.2S|4S, Vm.2S|4S. Bit 30 selects the high pair.
+        let high: i32 = av_imm8(ins.imm);
+        if (high < 0 || high > 1 || ins.imm != av_desc(VW_128(),4)+256*(high as i64) ||
+            ins.dst < 0 || ins.dst > 31 || ins.src < 0 || ins.src > 31 ||
+            ins.disp < 0 || ins.disp > 31) { push[i32](errors,k); return; }
+        let bits: i32 = 32768 + ins.src*32 + ins.dst;
+        emit_pack(buf,a_lo3(bits),bits/256,160+ins.disp,14+64*high);
+        return;
+    }
     if (k == AK_VLOADQ()) {
         let r: i32 = emit_ldrq_disp_index(buf, 0, ins.dst, ins.src,
             av_index(ins.imm), av_imm8(ins.imm), ins.disp);

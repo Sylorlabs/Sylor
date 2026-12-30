@@ -8,6 +8,7 @@
 // escaped slots and nested control flow stay on the ordinary path.
 @import("aisa.syl")
 @import("aloop.syl")
+@import("adot.syl")
 
 struct AReduce {
     index: i32,
@@ -128,6 +129,10 @@ fn areduce_match(plan: *AReduce, lhs: *Node, rhs: *Node, body: ArrayList[*Node],
             else => { return false; }
         }
     }
+    return areduce_limit(plan,rhs,env);
+}
+
+fn areduce_limit(plan: *AReduce, rhs: *Node, env: *AEnv) bool {
     switch (rhs.*) {
         .id => |_id| {
             let limit: []u8 = areduce_name(rhs);
@@ -316,7 +321,9 @@ fn areduce_try(out: *ArrayList[AInstr], cond: *Node, body: ArrayList[*Node], env
             if (!@strEq(b.op, "<") || aloop_private(out, env) == 0) { return 0; }
             let p: AReduce = AReduce{.index=0, .index_width=0, .limit=0, .limit_width=0,
                 .literal=0, .base=0, .slice=false, .stride=0, .sum=0, .sum_width=0};
-            if (!areduce_match(&p, b.l, b.r, body, env, cg)) { return 0; }
+            if (!areduce_match(&p, b.l, b.r, body, env, cg)) {
+                return adot_try(out,b.l,b.r,body,env,cg);
+            }
             if (archimedes_report_enabled() == 1) {
                 if (p.stride != p.sum_width) { _zag_eprintln("Archimedes reduction=widen-i32-i64"); }
                 else if (p.stride == 4) { _zag_eprintln("Archimedes reduction=neon-i32"); }

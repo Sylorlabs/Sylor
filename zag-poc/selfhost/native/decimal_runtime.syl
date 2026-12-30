@@ -185,3 +185,36 @@ fn __ad27_add(x: i64, y: i64, subtract: i64) i64 {
     __ad27_drop((b as i64) + 1);
     return out;
 }
+
+// Consume one owned coefficient. Print a canonical decimal with at least
+// one fractional digit. Format from digits without a floating conversion.
+fn __ad27_print(x: i64, scale: i64) void {
+    let p: *i64 = __ad27_wide(x);
+    let digits: *u8 = ((p as i64) + 24) as *u8;
+    let n: i64 = p[2];
+    let high: i64 = n - 1;
+    if (high < scale) { high = scale; }
+    let low: i64 = 0;
+    while (low + 1 < scale) {
+        if (low < n && digits[low] != 0) { break; }
+        low = low + 1;
+    }
+    // Room for digits, a sign, the point and a trailing zero at scale 0.
+    let line: *u8 = _zag_malloc(high - low + 4) as *u8;
+    if (line == null as *u8) { __ad27_error(); }
+    let end: i64 = 0;
+    if (p[1] < 0) { line[0] = '-'; end = 1; }
+    let i: i64 = high;
+    while (i >= low) {
+        let digit: i64 = 0;
+        if (i < n) { digit = digits[i] as i64; }
+        line[end] = (48 + digit) as u8;
+        end = end + 1;
+        if (i == scale) { line[end] = '.'; end = end + 1; }
+        i = i - 1;
+    }
+    if (scale == 0) { line[end] = '0'; end = end + 1; }
+    _zag_println(line[0..end]);
+    _zag_free(line as *i8);
+    __ad27_drop((p as i64) + 1);
+}

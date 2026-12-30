@@ -374,6 +374,16 @@ else
     echo "  XX  struct field named len"; fail=$((fail+1))
 fi
 
+# The fixture verifier executes only its fixed freestanding modules.
+set +e
+ZNC="$ZNC" bash tests/wasm_fixture/run.sh; fixture_rc=$?
+set -e
+case "$fixture_rc" in
+    0) echo "  ok  named export fixtures including lexical cleanup"; pass=$((pass+1)) ;;
+    77) : ;;
+    *) echo "  XX  named export or lexical cleanup fixture"; fail=$((fail+1)) ;;
+esac
+
 # The compiler must never fall back to Wasmtime, Cargo, Node, or another host
 # implementation. `--run` is a stable hard error until Sylor owns the runtime.
 if "$ZNC" examples/wasm_ret42.syl --target wasm -o "$work/wasm_no_external_run.wasm" --run \

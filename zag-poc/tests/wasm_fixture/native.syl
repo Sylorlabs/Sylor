@@ -1,0 +1,67 @@
+@import("exports.syl") as fixture
+
+fn native_result(value: i32) void {
+    let text: []u8 = _zag_i64_to_str(value as i64);
+    _zag_println(text);
+    _zag_free(_zag_slice_ptr(text));
+}
+
+fn native_memory(input: @borrows_mut *f64, output: @borrows_mut *f64) void {
+    input[0] = 1.5;
+    input[1] = -2.25;
+    input[2] = 0.25;
+    input[3] = 7.125;
+    output[4] = 101.0;
+    native_result(fixture.transform(input, output, 4));
+    let i: i32 = 0;
+    while (i < 4) {
+        native_result((output[i] * 8.0) as i32);
+        native_result((input[i] * 8.0) as i32);
+        i = i + 1;
+    }
+    native_result(output[4] as i32);
+    input[0] = 59.0;
+    output[0] = 20.0;
+    native_result(fixture.frost(input, 0.0));
+    native_result(input[0] as i32);
+    native_result(fixture.frost(input, 1.0));
+    native_result(input[0] as i32);
+    native_result(fixture.frost(output, 1.0));
+    native_result(output[0] as i32);
+    native_result(input[0] as i32);
+}
+
+fn native_cleanups(state: @borrows_mut *f64) void {
+    let t: i32 = 0;
+    while (t < 2) {
+        unsafe { state[0] = 0.0; }
+        native_result(fixture.cleanup_scope(state, t));
+        unsafe { native_result(state[0] as i32); }
+        t = t + 1;
+    }
+    t = 0;
+    while (t < 4) {
+        unsafe { state[0] = 0.0; }
+        native_result(fixture.cleanup_loop(state, t));
+        unsafe { native_result(state[0] as i32); }
+        t = t + 1;
+    }
+    unsafe { state[0] = 0.0; }
+    native_result(fixture.cleanup_infallible(state));
+    unsafe { native_result(state[0] as i32); }
+}
+
+fn main() i32 {
+    native_result(fixture.literal_bytes(0));
+    native_result(fixture.literal_bytes(1));
+    native_result(fixture.literal_bytes(2));
+    native_result(fixture.shadowed_fields(0));
+    native_result(fixture.shadowed_fields(3));
+    let input: *f64 = _zag_malloc(40) as *f64;
+    let output: *f64 = _zag_malloc(40) as *f64;
+    native_memory(input, output);
+    native_cleanups(input);
+    _zag_free(output as *i8);
+    _zag_free(input as *i8);
+    return 0;
+}

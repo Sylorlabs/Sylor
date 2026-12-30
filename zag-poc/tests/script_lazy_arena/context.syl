@@ -1,0 +1,53 @@
+// Inspect the compiler-owned context and native live bytes directly.
+extern fn _zag_script_context_init(limit: i64, capabilities: i64, execution: i64) *opaque
+extern fn _zag_script_context_shutdown(context: *opaque) void
+extern fn _zag_script_alloc(context: *opaque, count: i64) *i8
+extern fn _zag_script_alloc_used(context: *opaque) i64
+extern fn _zag_allocator_live_bytes() i64
+
+fn native_failure() i32 {
+    // A size outside the kernel address space fails immediately. Use the
+    // existing fatal allocation path without consuming system memory.
+    let context: *opaque = _zag_script_context_init(9223372036854775807, 7, 16843009);
+    print_str("context initialized\n");
+    let _memory: *i8 = _zag_script_alloc(context, 1);
+    _zag_script_context_shutdown(context);
+    return 19;
+}
+
+fn main() i32 {
+    if (_zag_argc() == 2 && @strEq(_zag_arg(1), "pressure")) { return native_failure(); }
+    let before: i64 = _zag_allocator_live_bytes();
+    let context: *opaque = _zag_script_context_init(67108864, 7, 16843009);
+    let initialized: i64 = _zag_allocator_live_bytes();
+    unsafe {
+        let words: *i64 = context as *i64;
+        if (words[8] != 0 || words[9] != 0 || words[10] != 0 || words[11] != 0 || words[12] != 0 ||
+            _zag_script_alloc_used(context) != 0) { return 1; }
+        let negative: *i8 = _zag_script_alloc(context, -1);
+        let too_large: *i8 = _zag_script_alloc(context, 67108865);
+        if (negative != null as *i8 || too_large != null as *i8 ||
+            words[8] != 0 || words[10] != 0 || words[11] != 0 || words[12] != 2 ||
+            _zag_allocator_live_bytes() != initialized) { return 2; }
+
+        let empty: *i8 = _zag_script_alloc(context, 0);
+        if (empty == null as *i8 || words[8] != empty as i64 || words[9] != 0 ||
+            words[10] != 67108864 || words[11] != 1 || _zag_script_alloc_used(context) != 0 ||
+            _zag_allocator_live_bytes() != initialized) { return 3; }
+        let prefix: *i8 = _zag_script_alloc(context, 24);
+        let remainder: *i8 = _zag_script_alloc(context, 67108840);
+        let denied: *i8 = _zag_script_alloc(context, 1);
+        if (prefix != empty || remainder == null as *i8 || remainder as i64 - prefix as i64 != 24 ||
+            denied != null as *i8 || words[8] != empty as i64 || words[10] != 67108864 ||
+            words[9] != 67108864 || words[11] != 3 || words[12] != 3 ||
+            _zag_script_alloc_used(context) != 67108864 ||
+            _zag_allocator_live_bytes() != initialized + 67108864) { return 4; }
+    }
+    _zag_script_context_shutdown(context);
+    if (_zag_allocator_live_bytes() != before) { return 5; }
+    let idle: *opaque = _zag_script_context_init(67108864, 7, 16843009);
+    _zag_script_context_shutdown(idle);
+    if (_zag_allocator_live_bytes() != before) { return 6; }
+    print_str("Script arena lifecycle passed\n");
+    return 0;
+}

@@ -1,0 +1,80 @@
+fn widened_product(a: @borrows *i32, n: i32, t: i64) i64 {
+    let i: i32 = 0;
+    unsafe { while (i<n) { t = t + ((a[i]*a[i]) as i64); i=i+1; } }
+    return t;
+}
+fn shifted(a: @borrows *i32, n: i32, t: i32) i32 {
+    let i: i32 = 0;
+    unsafe { while (i<n) { t = t + a[i]*a[i+1]; i=i+1; } }
+    return t;
+}
+fn escaped(a: @borrows *i32, n: i32, t: i32) i32 {
+    let observed: *i32 = &t;
+    let i: i32 = 0;
+    unsafe { while (i<n) { t = t + a[i]*a[i]; i=i+1; } }
+    return observed.*;
+}
+fn mutating_limit(a: @borrows *i32, n: i32) i32 {
+    let i: i32 = 0;
+    unsafe { while (i<n) { n=n+a[i]*a[i]; i=i+1; } }
+    return n;
+}
+fn nonunit(a: @borrows *i32, n: i32, t: i32) i32 {
+    let i: i32 = 0;
+    unsafe { while (i<n) { t = t + a[i]*a[i]; i=i+2; } }
+    return t;
+}
+fn mixed(a: @borrows *i32, b: @borrows *i64, n: i32, t: i64) i64 {
+    let i: i32 = 0;
+    unsafe { while (i<n) { t = t + (a[i] as i64)*b[i]; i=i+1; } }
+    return t;
+}
+fn visible(a: @borrows_mut *i32, n: i32, t: i32) i32 {
+    let i: i32 = 0;
+    unsafe { while (i<n) { t=t+a[i]*a[i]; a[i]=t; i=i+1; } }
+    return t;
+}
+fn operation(x: i32) i32 { return x+1; }
+fn calls(a: @borrows *i32, n: i32, t: i32) i32 {
+    let i: i32 = 0;
+    unsafe { while (i<n) { t = t + a[i]*operation(a[i]); i=i+1; } }
+    return t;
+}
+fn slices(a: @borrows []i32, b: @borrows []i32, n: i32, t: i32) i32 {
+    let i: i32 = 0;
+    while (i<n) { t = t + a[i]*b[i]; i=i+1; }
+    return t;
+}
+fn view(a: @borrows *i32, n: i64, t: i32) i32 {
+    let i: i32 = 0;
+    unsafe { while (i<n) { t = t + a[i]*a[i]; i=i+1; } }
+    return t;
+}
+fn check(a: @borrows_mut *i32, b: @borrows_mut *i64) i32 {
+    unsafe {
+        a[0]=1; a[1]=-2; a[2]=3; a[3]=-4;
+        b[0]=1; b[1]=2; b[2]=3;
+        if (widened_product(a,3,0) != 14) { return 10; }
+        if (shifted(a,3,0) != -20) { return 11; }
+        if (escaped(a,3,1) != 15) { return 12; }
+        a[0]=0;
+        if (mutating_limit(a,1) != 1) { return 13; }
+        a[0]=1;
+        if (nonunit(a,3,0) != 10) { return 14; }
+        if (mixed(a,b,3,0) != 6) { return 15; }
+        if (calls(a,3,0) != 16) { return 16; }
+        if (slices(a[0..3],a[1..4],3,0) != -20) { return 17; }
+        if (view(a,3,0) != 14) { return 18; }
+        if (visible(a,3,3) != 17 || a[0] != 4 || a[1] != 8 || a[2] != 17) { return 19; }
+        return 0;
+    }
+}
+fn main() i32 {
+    unsafe {
+        let a: *i32 = _zag_malloc(16) as *i32;
+        let b: *i64 = _zag_malloc(24) as *i64;
+        let status: i32 = check(a,b);
+        _zag_free(a as *i8); _zag_free(b as *i8);
+        return status;
+    }
+}

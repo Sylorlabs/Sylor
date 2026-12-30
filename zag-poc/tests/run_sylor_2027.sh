@@ -20,15 +20,15 @@ suites=(
     2027_edition archimedes_frontend borrow_callers owner_summary_fixpoint
     v2_edition v2_aggregate_provenance v2_try_borrow typed_authority semantics
     decimal archimedes_decimal_flow archimedes_layout archimedes_numeric
-    archimedes_records x86_2027_layout
+    archimedes_records archimedes_text archimedes_text_oracle archimedes_defer owner_exits x86_2027_layout
     arm64_decl_index archimedes_modes archimedes_zero_fill
-    aloop aloop_bias aloop_math acall afields adivide areach areduce
+    abyte aloop aloop_bias aloop_math acall afields adivide areach areduce adot
     archimedes_outputs macos_checked_safety macos_heap_provenance macos_hot_reload
-    script27 script_frontend script_cli script_allocator_policy resource_embed
+    script27 script_frontend script_cli script_allocator_policy script_lazy_arena resource_embed
     manifest_diagnostic package_resolution foreground_cache_integration
     archimedes_nearest archimedes_policy archimedes_history archimedes_settings
-    archimedes_device archimedes_adapt archimedes_universal
-    native_wasm hostbridge_scalar hostbridge
+    archimedes_device archimedes_adapt optimizer_demo archimedes_universal
+    native_wasm hostbridge_scalar hostbridge archimedes_study macos_devkit
 )
 if [[ $# -gt 0 ]]; then
     subset=()

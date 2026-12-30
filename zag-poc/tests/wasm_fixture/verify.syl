@@ -1,0 +1,305 @@
+@import("decode.syl")
+
+struct FixtureValue { ty: i32, bits: i64 }
+struct FixtureControl { kind: i32, begin: i32, end: i32, base: i32, result: i32 }
+
+fn fixture_i32(value: i64) FixtureValue {
+    return FixtureValue{ .ty = 127, .bits = (value as i32) as i64 };
+}
+
+fn fixture_f64(value: f64) FixtureValue {
+    let bits: *i64 = (&value) as *i64;
+    return FixtureValue{ .ty = 124, .bits = bits.* };
+}
+
+fn fixture_float_bits(bits: i64) f64 {
+    let value: *f64 = (&bits) as *f64;
+    return value.*;
+}
+
+fn fixture_local_type(mask: i64, index: i32) i32 {
+    if ((mask & (1 as i64 << index)) != 0) { return 124; }
+    return 127;
+}
+
+fn fixture_push(stack: *ArrayList[FixtureValue], value: FixtureValue) void {
+    fixture_require(stack.len < 32, "operand stack limit");
+    push[FixtureValue](stack, value);
+}
+
+fn fixture_pop(stack: *ArrayList[FixtureValue], ty: i32) FixtureValue {
+    fixture_require(stack.len > 0, "operand stack underflow");
+    let value: FixtureValue = get[FixtureValue](stack.*, stack.len - 1);
+    stack.len = stack.len - 1;
+    fixture_require(ty == 0 || value.ty == ty, "operand type mismatch");
+    return value;
+}
+
+fn fixture_int_result(op: i32, a: i64, b: i64) FixtureValue {
+    return switch (op) {
+        70 => fixture_i32((a == b) as i64), 71 => fixture_i32((a != b) as i64),
+        72 => fixture_i32((a < b) as i64), 74 => fixture_i32((a > b) as i64),
+        76 => fixture_i32((a <= b) as i64), 78 => fixture_i32((a >= b) as i64),
+        106 => fixture_i32(a + b), 107 => fixture_i32(a - b),
+        // i32 x i32 fits i64 before narrowing modulo 2^32.
+        else => fixture_i32(a * b),
+    };
+}
+
+fn fixture_float_result(op: i32, a: f64, b: f64) FixtureValue {
+    return switch (op) {
+        97 => fixture_i32((a == b) as i64), 98 => fixture_i32((a != b) as i64),
+        99 => fixture_i32((a < b) as i64), 100 => fixture_i32((a > b) as i64),
+        101 => fixture_i32((a <= b) as i64), 102 => fixture_i32((a >= b) as i64),
+        160 => fixture_f64(a + b), 161 => fixture_f64(a - b),
+        else => fixture_f64(a * b),
+    };
+}
+
+fn fixture_address(value: FixtureValue) i32 {
+    let addr: i64 = value.bits;
+    fixture_require(value.ty == 127 && addr >= 0 && addr <= 65528 && (addr & 7) == 0,
+        "out-of-range or unaligned fixture memory access");
+    return (addr / 8) as i32;
+}
+
+fn fixture_operand(op: FixtureOp, m: *FixtureModule, stack: *ArrayList[FixtureValue],
+    locals: *ArrayList[FixtureValue]) void {
+    if (op.op == 32) { fixture_push(stack, get[FixtureValue](locals.*, op.arg as i32)); }
+    else if (op.op == 33) {
+        let local: FixtureValue = get[FixtureValue](locals.*, op.arg as i32);
+        let value: FixtureValue = fixture_pop(stack, local.ty);
+        set[FixtureValue](locals, op.arg as i32, value);
+    } else if (op.op == 65) { fixture_push(stack, fixture_i32(op.arg)); }
+    else if (op.op == 68) { fixture_push(stack, FixtureValue{ .ty = 124, .bits = op.arg }); }
+    else if (op.op == 43) {
+        let address: i32 = fixture_address(fixture_pop(stack, 127));
+        fixture_push(stack, FixtureValue{ .ty = 124, .bits = get[i64](m.memory, address) });
+    } else if (op.op == 57) {
+        let value: FixtureValue = fixture_pop(stack, 124);
+        let address: i32 = fixture_address(fixture_pop(stack, 127));
+        set[i64](&m.memory, address, value.bits);
+    } else if (op.op == 26) { let _unused: FixtureValue = fixture_pop(stack, 0); }
+    else if (op.op == 69) {
+        let value: FixtureValue = fixture_pop(stack, 127);
+        fixture_push(stack, fixture_i32((value.bits == 0) as i64));
+    } else if (op.op == 183) {
+        let value: FixtureValue = fixture_pop(stack, 127);
+        fixture_push(stack, fixture_f64(value.bits as f64));
+    } else if (op.op == 70 || op.op == 71 || op.op == 72 || op.op == 74 ||
+        op.op == 76 || op.op == 78 || (op.op >= 106 && op.op <= 108)) {
+        let b: FixtureValue = fixture_pop(stack, 127);
+        let a: FixtureValue = fixture_pop(stack, 127);
+        fixture_push(stack, fixture_int_result(op.op, a.bits, b.bits));
+    } else if ((op.op >= 97 && op.op <= 102) || (op.op >= 160 && op.op <= 162)) {
+        let b: FixtureValue = fixture_pop(stack, 124);
+        let a: FixtureValue = fixture_pop(stack, 124);
+        fixture_push(stack, fixture_float_result(op.op, fixture_float_bits(a.bits), fixture_float_bits(b.bits)));
+    } else { reject_fixture("unsupported execution opcode"); }
+}
+
+fn fixture_invoke(m: *FixtureModule, function: i32, args: ArrayList[FixtureValue], start: i32,
+    depth: i32, fuel: *i32) FixtureValue {
+    fixture_require(depth <= 4, "call depth limit");
+    let f: FixtureFn = get[FixtureFn](m.functions, function);
+    fixture_require(start >= 0 && args.len - start >= f.shape.params, "missing call operands");
+    let locals: ArrayList[FixtureValue] = make[FixtureValue](32);
+    let i: i32 = 0;
+    while (i < f.locals) {
+        let ty: i32 = fixture_local_type(f.floats, i);
+        let value: FixtureValue = FixtureValue{ .ty = ty, .bits = 0 };
+        if (i < f.shape.params) {
+            value = get[FixtureValue](args, start + i);
+            fixture_require(value.ty == ty, "argument type mismatch");
+        }
+        push[FixtureValue](&locals, value);
+        i = i + 1;
+    }
+    let stack: ArrayList[FixtureValue] = make[FixtureValue](32);
+    let control: ArrayList[FixtureControl] = make[FixtureControl](16);
+    let ip: i32 = f.first;
+    let done: bool = false;
+    while (!done) {
+        fixture_require(ip <= f.end && fuel.* > 0, "instruction limit or invalid program counter");
+        fuel.* = fuel.* - 1;
+        let code: FixtureOp = get[FixtureOp](m.ops, ip);
+        ip = ip + 1;
+        if (code.op == 2 || code.op == 3 || code.op == 4) {
+            let condition: FixtureValue = fixture_i32(1);
+            if (code.op == 4) { condition = fixture_pop(&stack, 127); }
+            push[FixtureControl](&control, FixtureControl{
+                .kind = code.op, .begin = ip, .end = code.end, .base = stack.len, .result = code.arg as i32,
+            });
+            if (condition.bits == 0) {
+                ip = code.end;
+                if (code.other >= 0) { ip = code.other + 1; }
+            }
+        } else if (code.op == 5) {
+            let frame: FixtureControl = get[FixtureControl](control, control.len - 1);
+            ip = frame.end;
+        } else if (code.op == 11) {
+            if (control.len == 0) { done = true; }
+            else {
+                let frame: FixtureControl = get[FixtureControl](control, control.len - 1);
+                let wanted: i32 = frame.base + ((frame.result != 64) as i32);
+                fixture_require(ip - 1 == frame.end && stack.len == wanted, "invalid control result stack");
+                if (frame.result != 64) {
+                    fixture_require(get[FixtureValue](stack, stack.len - 1).ty == frame.result, "wrong control result type");
+                }
+                control.len = control.len - 1;
+            }
+        } else if (code.op == 12 || code.op == 13) {
+            let take: bool = true;
+            if (code.op == 13) { take = fixture_pop(&stack, 127).bits != 0; }
+            if (take) {
+                let target: i32 = control.len - 1 - (code.arg as i32);
+                fixture_require(target >= 0, "branch escaped the current function");
+                let frame: FixtureControl = get[FixtureControl](control, target);
+                fixture_require(stack.len >= frame.base, "branch operand stack underflow");
+                stack.len = frame.base;
+                if (frame.kind == 3) { control.len = target + 1; ip = frame.begin; }
+                else { control.len = target; ip = frame.end + 1; }
+            }
+        } else if (code.op == 15) { done = true; }
+        else if (code.op == 16) {
+            let callee: FixtureFn = get[FixtureFn](m.functions, code.arg as i32);
+            let first_arg: i32 = stack.len - callee.shape.params;
+            let result: FixtureValue = fixture_invoke(m, code.arg as i32, stack, first_arg, depth + 1, fuel);
+            stack.len = first_arg;
+            if (callee.shape.result != 0) { fixture_push(&stack, result); }
+        } else if (code.op == 0) { reject_fixture("executed unreachable"); }
+        else { fixture_operand(code, m, &stack, &locals); }
+    }
+    fixture_require(stack.len == (f.shape.result != 0) as i32, "invalid fixture function result count");
+    let result: FixtureValue = FixtureValue{ .ty = 0, .bits = 0 };
+    if (f.shape.result != 0) { result = fixture_pop(&stack, f.shape.result); }
+    free[FixtureControl](&control);
+    free[FixtureValue](&stack);
+    free[FixtureValue](&locals);
+    return result;
+}
+
+fn fixture_call(m: *FixtureModule, name: []u8, args: ArrayList[FixtureValue]) i32 {
+    let index: i32 = 0;
+    while (index < m.exports.len) {
+        let entry: FixtureExport = get[FixtureExport](m.exports, index);
+        if (@strEq(entry.name, name)) {
+            let f: FixtureFn = get[FixtureFn](m.functions, entry.function);
+            fixture_require(f.shape.params == args.len && f.shape.result == 127, "named export signature mismatch");
+            let fuel: i32 = 10000;
+            return fixture_invoke(m, entry.function, args, 0, 0, &fuel).bits as i32;
+        }
+        index = index + 1;
+    }
+    reject_fixture("required named export missing");
+    return 0;
+}
+
+fn fixture_print(value: i32) void {
+    let text: []u8 = _zag_i64_to_str(value as i64);
+    _zag_println(text);
+    _zag_free(_zag_slice_ptr(text));
+}
+
+fn fixture_cleanup(m: *FixtureModule, args: *ArrayList[FixtureValue]) void {
+    args.*.len = 2;
+    set[FixtureValue](args, 0, fixture_i32(128));
+    let t: i32 = 0;
+    while (t < 6) {
+        set[i64](&m.memory, 16, fixture_f64(0.0).bits);
+        let name: []u8 = "cleanup_scope";
+        let arg: i32 = t;
+        if (t >= 2) { name = "cleanup_loop"; arg = t - 2; }
+        set[FixtureValue](args, 1, fixture_i32(arg as i64));
+        fixture_print(fixture_call(m, name, args.*));
+        fixture_print(fixture_float_bits(get[i64](m.memory, 16)) as i32);
+        t = t + 1;
+    }
+    args.*.len = 1;
+    set[i64](&m.memory, 16, fixture_f64(0.0).bits);
+    fixture_print(fixture_call(m, "cleanup_infallible", args.*));
+    fixture_print(fixture_float_bits(get[i64](m.memory, 16)) as i32);
+}
+
+fn fixture_run(m: *FixtureModule) void {
+    let args: ArrayList[FixtureValue] = make[FixtureValue](4);
+    push[FixtureValue](&args, fixture_i32(0));
+    let i: i32 = 0;
+    while (i < 3) {
+        set[FixtureValue](&args, 0, fixture_i32(i as i64));
+        fixture_print(fixture_call(m, "literal_bytes", args));
+        i = i + 1;
+    }
+    set[FixtureValue](&args, 0, fixture_i32(0));
+    fixture_print(fixture_call(m, "shadowed_fields", args));
+    set[FixtureValue](&args, 0, fixture_i32(3));
+    fixture_print(fixture_call(m, "shadowed_fields", args));
+
+    // Two distinct nonzero byte addresses and a trailing sentinel.
+    set[i64](&m.memory, 16, fixture_f64(1.5).bits);
+    set[i64](&m.memory, 17, fixture_f64(-2.25).bits);
+    set[i64](&m.memory, 18, fixture_f64(0.25).bits);
+    set[i64](&m.memory, 19, fixture_f64(7.125).bits);
+    set[i64](&m.memory, 36, fixture_f64(101.0).bits);
+    set[FixtureValue](&args, 0, fixture_i32(128));
+    push[FixtureValue](&args, fixture_i32(256));
+    push[FixtureValue](&args, fixture_i32(4));
+    fixture_print(fixture_call(m, "transform", args));
+    i = 0;
+    while (i < 4) {
+        fixture_print((fixture_float_bits(get[i64](m.memory, 32 + i)) * 8.0) as i32);
+        fixture_print((fixture_float_bits(get[i64](m.memory, 16 + i)) * 8.0) as i32);
+        i = i + 1;
+    }
+    fixture_print(fixture_float_bits(get[i64](m.memory, 36)) as i32);
+
+    set[i64](&m.memory, 16, fixture_f64(59.0).bits);
+    set[i64](&m.memory, 32, fixture_f64(20.0).bits);
+    args.len = 2;
+    set[FixtureValue](&args, 1, fixture_f64(0.0));
+    fixture_print(fixture_call(m, "frost", args));
+    fixture_print(fixture_float_bits(get[i64](m.memory, 16)) as i32);
+    set[FixtureValue](&args, 1, fixture_f64(1.0));
+    fixture_print(fixture_call(m, "frost", args));
+    fixture_print(fixture_float_bits(get[i64](m.memory, 16)) as i32);
+    set[FixtureValue](&args, 0, fixture_i32(256));
+    fixture_print(fixture_call(m, "frost", args));
+    fixture_print(fixture_float_bits(get[i64](m.memory, 32)) as i32);
+    fixture_print(fixture_float_bits(get[i64](m.memory, 16)) as i32);
+    fixture_cleanup(m, &args);
+    free[FixtureValue](&args);
+}
+
+fn fixture_read(path: []u8) []u8 {
+    let terminated: []u8 = _zag_str_concat(path, "\0");
+    let fd: i64 = _zag_raw_syscall(2, _zag_slice_ptr(terminated) as i64, 657408, 0, 0, 0, 0);
+    _zag_free(_zag_slice_ptr(terminated));
+    fixture_require(fd >= 0, "could not open the local fixture");
+    let bytes: *u8 = _zag_malloc(16385) as *u8;
+    fixture_require(bytes != null as *u8, "fixture allocation failed");
+    let offset: i32 = 0;
+    while (offset <= 16384) {
+        let count: i64 = _zag_raw_syscall(0, fd, (bytes as i64) + offset, 16385 - offset, 0, 0, 0);
+        if (count == -4) { continue; }
+        fixture_require(count >= 0, "could not read the local fixture");
+        if (count == 0) { break; }
+        offset = offset + (count as i32);
+    }
+    let closed: i64 = _zag_raw_syscall(3, fd, 0, 0, 0, 0, 0);
+    fixture_require(closed == 0 && offset <= 16384, "fixture exceeded its read limit or failed to close");
+    return bytes[0..offset];
+}
+
+fn main() i32 {
+    if (_zag_argc() != 2) { reject_fixture("expected one local compiled fixture"); }
+    let bytes: []u8 = fixture_read(_zag_arg(1));
+    let m: FixtureModule = fixture_decode(bytes);
+    fixture_run(&m);
+    free[i64](&m.memory);
+    free[FixtureOp](&m.ops);
+    free[FixtureExport](&m.exports);
+    free[FixtureFn](&m.functions);
+    free[FixtureType](&m.types);
+    _zag_free(_zag_slice_ptr(bytes));
+    return 0;
+}

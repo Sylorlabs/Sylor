@@ -1,0 +1,13 @@
+@import("lib/readings.syl") as readings
+
+fn main() i32 {
+    let result: readings.Summary = readings.summarize();
+    if (result.count == 0) { return 17; }
+    print_str("reading count\n");
+    print_i32(result.count);
+    print_str("weighted total\n");
+    print_i32(result.weighted);
+    print_str("peak reading\n");
+    print_i32(result.peak);
+    return 0;
+}

@@ -1,0 +1,116 @@
+#!/bin/bash
+# This smoke test runs from inside the unpacked developer kit.
+set -euo pipefail
+export LC_ALL=C
+umask 077
+
+kit=$(cd "$(dirname "$0")" && pwd -P)
+if [[ $(uname -s):$(uname -m) != Darwin:arm64 ]]; then
+    printf 'This developer kit requires Apple Silicon macOS\n' >&2
+    exit 2
+fi
+work=$(mktemp -d "${TMPDIR:-/tmp}/sylor-devkit-smoke.XXXXXX")
+work=$(cd "$work" && pwd -P)
+cleanup() {
+    local status=$?
+    if [[ $status != 0 || ${SYLOR_DEVKIT_KEEP:-0} == 1 ]]; then
+        printf 'Developer kit smoke files in %s\n' "$work" >&2
+    else
+        rm -rf "$work"
+    fi
+}
+trap cleanup EXIT
+trap 'exit 130' HUP INT TERM
+mkdir -p "$work/empty-path" "$work/empty-home" "$work/Strict project" "$work/Package receiver"
+cd "$work"
+
+offline() {
+    (
+        ulimit -t 60
+        /usr/bin/env -i PATH="$work/empty-path" HOME="$work/empty-home" "$@"
+    )
+}
+
+verify_native() {
+    file -b "$1" | grep -q '^Mach-O 64-bit executable arm64'
+    /usr/bin/codesign --verify --strict "$1"
+}
+
+(cd "$kit" && /usr/bin/shasum -a 256 -c -s SHA256SUMS)
+verify_native "$kit/archimedes-macos-arm64"
+banner=$(offline "$kit/archimedes-macos-arm64" version)
+alias_banner=$(/usr/bin/env -i PATH="$kit" HOME="$work/empty-home" archimedes version)
+[[ "$banner" == "$alias_banner" ]]
+[[ "$banner" == Archimedes\ 2027*\ \(edition\ 2027\) ]]
+printf '%s\n' "$banner"
+printf 'Verified checksums, embedded signature and compiler alias\n'
+
+project="$work/Strict project"
+printf 'name = "mac-devkit-smoke"\nversion = "0"\nedition = "2027"\n' >"$project/sylor.mod"
+cat >"$project/main.syl" <<'SRC'
+@import("std:list")
+
+fn main() i32 {
+    let values: ArrayList[i32] = make[i32](1);
+    push[i32](&values, 19);
+    push[i32](&values, 23);
+    let answer: i32 = get[i32](values, 0) + get[i32](values, 1);
+    free[i32](&values);
+    return answer;
+}
+SRC
+flags=(--target macos-arm64 --no-zagd --no-foreground-cache)
+offline "$kit/archimedes" "$project/main.syl" "${flags[@]}" -o "$work/strict native"
+verify_native "$work/strict native"
+strict_rc=0
+offline "$work/strict native" || strict_rc=$?
+[[ "$strict_rc" == 42 ]]
+printf 'Built and ran a signed Mac executable using bundled std\n'
+
+cp -R "$kit/examples/script27" "$work/Compact script"
+offline "$kit/archimedes" "$work/Compact script/score.syls" "${flags[@]}" -o "$work/script native"
+verify_native "$work/script native"
+offline "$work/script native" >"$work/script.actual"
+printf '42\nlevel #1 = complete\n' >"$work/script.expected"
+cmp "$work/script.expected" "$work/script.actual"
+printf 'Ran compact edition-2027 Script\n'
+
+offline "$kit/archimedes" "$work/Compact script/frost.syls" "${flags[@]}" -o "$work/frost native"
+verify_native "$work/frost native"
+offline "$work/frost native" >"$work/frost.actual"
+printf '0.58\n0.59\nunlocked\n0.6\n0.30000000000000004\n' >"$work/frost.expected"
+cmp "$work/frost.expected" "$work/frost.actual"
+printf 'Verified exact threshold and explicit floating-point output\n'
+
+cp -R "$kit/examples/portable_script" "$work/Package source"
+package="$work/Package receiver/script preview.sylor"
+offline "$kit/archimedes" pack "$work/Package source/main.syls" -o "$package"
+printf 'SYLOR-SOURCE-2\n' >"$work/package.expected"
+head -c 15 "$package" >"$work/package.actual"
+cmp "$work/package.expected" "$work/package.actual"
+mv "$work/Package source" "$work/Moved source"
+test ! -e "$work/Package source"
+(
+    cd "$work/Package receiver"
+    offline "$kit/archimedes" prepare 'script preview.sylor' -o 'Prepared script'
+    verify_native './Prepared script'
+    offline './Prepared script' >"$work/packed.actual"
+)
+printf '42\nportable # resourced script\n' >"$work/packed.expected"
+cmp "$work/packed.expected" "$work/packed.actual"
+printf 'Prepared and ran the same v2 package after moving its source project\n'
+
+device_project="$work/Device project"
+mkdir -p "$device_project/examples"
+cp -R "$kit/examples/archimedes_device" "$device_project/examples/"
+ln -s "$kit/std" "$device_project/std"
+offline "$kit/archimedes" "$device_project/examples/archimedes_device/main.syl" \
+    "${flags[@]}" --dynamic -o "$work/device render"
+verify_native "$work/device render"
+offline "$work/device render" "$work/device output.ppm" cpu 24 17 >"$work/render.out"
+grep -Fxq 'backend=cpu' "$work/render.out"
+printf 'P6\n24 17\n255\n' >"$work/image.expected"
+head -c 13 "$work/device output.ppm" >"$work/image.actual"
+cmp "$work/image.expected" "$work/image.actual"
+[[ $(wc -c <"$work/device output.ppm" | tr -d '[:space:]') == 1237 ]]
+printf 'Built and ran the device-render example using the deterministic CPU route\n'

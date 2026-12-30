@@ -848,6 +848,12 @@ fn w_lower_switch(buf: *ArrayList[u8], sw: Switch, env: *ArrayList[WBinding], lo
         }
     }
 
+    // Branch past the fallback after a matching arm has finished its scope.
+    if (sw.has_els == 1) {
+        wb_push(buf, 2);
+        wb_push(buf, 64);
+        if (m.*.loop_depth >= 0) { m.*.loop_depth = m.*.loop_depth + 1; }
+    }
     let ai: i32 = 0;
     while (ai < len[SwitchArm](sw.arms)) {
         let arm: SwitchArm = get[SwitchArm](sw.arms, ai);
@@ -870,6 +876,8 @@ fn w_lower_switch(buf: *ArrayList[u8], sw: Switch, env: *ArrayList[WBinding], lo
             wo_bin_i32(buf, "==");
             wb_push(buf, 4);
             wb_push(buf, 64);
+            let outer_bindings: i32 = env.*.len;
+            let first_slot: i32 = loc.*.next;
             if (kind == 2 && arm.has_cap == 1 && len[[]u8](arm.tags) > 0) {
                 let vtag: []u8 = get[[]u8](arm.tags, 0);
                 let payty: []u8 = w_union_field_type(m.*.decls, uname, vtag);
@@ -886,6 +894,11 @@ fn w_lower_switch(buf: *ArrayList[u8], sw: Switch, env: *ArrayList[WBinding], lo
             }
             if (m.*.loop_depth >= 0) { m.*.loop_depth = m.*.loop_depth + 1; }
             w_lower_block(buf, arm.body, env, loc, m);
+            w_end_bindings(env, loc, outer_bindings, first_slot);
+            if (sw.has_els == 1) {
+                wb_push(buf, 12);
+                wb_append_list(buf, leb_u32(1));
+            }
             if (m.*.loop_depth >= 0) { m.*.loop_depth = m.*.loop_depth - 1; }
             wo_end(buf);
             ti = ti + 1;
@@ -894,6 +907,8 @@ fn w_lower_switch(buf: *ArrayList[u8], sw: Switch, env: *ArrayList[WBinding], lo
     }
     if (sw.has_els == 1) {
         w_lower_block(buf, sw.els_body, env, loc, m);
+        if (m.*.loop_depth >= 0) { m.*.loop_depth = m.*.loop_depth - 1; }
+        wo_end(buf);
     }
 }
 
@@ -943,6 +958,36 @@ fn w_store_struct_lit(buf: *ArrayList[u8], loc: *WLocals, dl: ArrayList[*Node], 
         let idx: i32 = wl_add(loc, slot, fty);
         wo_local_set(buf, idx);
         fi = fi + 1;
+    }
+    // A local read and a flattened argument must see the same typed zero.
+    // Bind fresh slots even under shadowing. Do not synthesize unsupported
+    // aggregate, resource, pointer or slice values.
+    let di: i32 = 0;
+    while (di < dl.len) {
+        switch (get[*Node](dl, di).*) {
+            .struct_ => |decl| {
+                if (@strEq(decl.name, s.sname)) {
+                    if (s.fields.len >= decl.fields.len) { return; }
+                    let j: i32 = 0;
+                    while (j < decl.fields.len) {
+                        let p: Param = get[Param](decl.fields, j);
+                        let k: i32 = 0;
+                        while (k < s.fields.len && @strEq(get[FieldInit](s.fields, k).name, p.name) == 0) { k = k + 1; }
+                        if (k == s.fields.len && (wm_scalar_type(p.pty) == 1 || is_i64_ty(p.pty) == 1 ||
+                            is_f32_ty(p.pty) == 1 || @strEq(p.pty, "u32"))) {
+                            let path: []u8 = _zag_str_concat(_zag_str_concat(lname, "."), p.name);
+                            let slot_id: i32 = wl_add(loc, path, p.pty);
+                            w_zero_const(buf, p.pty);
+                            wo_local_set(buf, slot_id);
+                        }
+                        j = j + 1;
+                    }
+                    return;
+                }
+            }
+            else => { }
+        }
+        di = di + 1;
     }
 }
 
@@ -1118,6 +1163,8 @@ struct WLocals {
     slots: ArrayList[WSlot]
     next: i32
     lit_n: i32
+    cleanups: ArrayList[ArrayList[u8]]
+    loop_cleanup_base: i32
 }
 
 fn w_fresh_lit_name(loc: *WLocals) []u8 {
@@ -1559,6 +1606,10 @@ fn w_lower_expr(buf: *ArrayList[u8], n: *Node, env: ArrayList[WBinding], loc: *W
             return "i32";
         }
         .un => |u| {
+            if (@strEq(u.op, "try")) {
+                wm_err(m, "Wasm error-union propagation and cleanup are unsupported");
+                return "";
+            }
             if (@strEq(u.op, "-") == 0 && @strEq(u.op, "!") == 0) {
                 wm_err(m, _zag_str_concat("unsupported unary operator ", u.op));
             }
@@ -1583,6 +1634,10 @@ fn w_lower_expr(buf: *ArrayList[u8], n: *Node, env: ArrayList[WBinding], loc: *W
             switch (c.callee.*) {
                 .id => |d| { cn = d.name; }
                 else => { }
+            }
+            if (@strEq(cn, "__catch") || @strEq(cn, "__catchc")) {
+                wm_err(m, "Wasm error-union catch and cleanup are unsupported");
+                return "";
             }
             if (m.*.exports.len > 0 && (@strEq(cn, "print_i32") || @strEq(cn, "print_int") || @strEq(cn, "print_i64") || @strEq(cn, "print_u64"))) {
                 wm_err(m, "print imports are unavailable in freestanding Wasm libraries");
@@ -1700,11 +1755,15 @@ fn w_lower_expr(buf: *ArrayList[u8], n: *Node, env: ArrayList[WBinding], loc: *W
                             wo_local_set(buf, cidx);
                         }
                     }
+                    if (len[*Node](arm.body) > 1) {
+                        wm_err(m, "Wasm switch expressions with statement prefixes are unsupported");
+                        return "";
+                    }
                     if (len[*Node](arm.body) > 0) {
                         let last: *Node = get[*Node](arm.body, len[*Node](arm.body) - 1);
                         switch (last.*) {
                             .estmt => |e| { w_lower_expr(buf, e.expr, env, loc, m); }
-                            .defer_ => |d| { w_lower_expr(buf, d.expr, env, loc, m); }
+                            .defer_ => |_d| { wm_err(m, "Wasm switch expression needs a result after defer"); return ""; }
                             else => { w_lower_expr(buf, last, env, loc, m); }
                         }
                     } else {
@@ -1716,11 +1775,15 @@ fn w_lower_expr(buf: *ArrayList[u8], n: *Node, env: ArrayList[WBinding], loc: *W
                 }
                 ai = ai + 1;
             }
+            if (sw.has_els == 1 && len[*Node](sw.els_body) > 1) {
+                wm_err(m, "Wasm switch expressions with statement prefixes are unsupported");
+                return "";
+            }
             if (sw.has_els == 1 && len[*Node](sw.els_body) > 0) {
                 let last2: *Node = get[*Node](sw.els_body, len[*Node](sw.els_body) - 1);
                 switch (last2.*) {
                     .estmt => |e| { w_lower_expr(buf, e.expr, env, loc, m); }
-                    .defer_ => |d| { w_lower_expr(buf, d.expr, env, loc, m); }
+                    .defer_ => |_d| { wm_err(m, "Wasm switch expression needs a result after defer"); return ""; }
                     else => { w_lower_expr(buf, last2, env, loc, m); }
                 }
                 wo_local_set(buf, res_slot);
@@ -1749,17 +1812,56 @@ fn w_lower_expr(buf: *ArrayList[u8], n: *Node, env: ArrayList[WBinding], loc: *W
     }
 }
 
+fn w_emit_cleanups(buf: *ArrayList[u8], loc: *WLocals, base: i32) void {
+    let i: i32 = loc.*.cleanups.len;
+    while (i > base) {
+        i = i - 1;
+        wb_append_list(buf, get[ArrayList[u8]](loc.*.cleanups, i));
+    }
+}
+
+fn w_register_cleanup(d: Defer, env: ArrayList[WBinding], loc: *WLocals, m: *WMod) void {
+    // Select local slots at the declaration, but emit this bytecode only on
+    // the exits that reach it. local.get observes the live value at that exit.
+    let action: ArrayList[u8] = make[u8](16);
+    let ty: []u8 = w_lower_expr(&action, d.expr, env, loc, m);
+    if (w_is_struct_name(m.*.decls, ty) == 1 || w_is_union_name(m.*.decls, ty) == 1) {
+        wm_err(m, "Wasm defer requires a scalar or void expression");
+    } else if (ty.len > 0 && @strEq(ty, "void") == 0) {
+        wo_drop(&action);
+    }
+    // Error-union functions are rejected before lowering. An infallible
+    // function cannot reach an errdefer action on any accepted exit.
+    if (d.is_err == 1) {
+        free[u8](&action);
+    } else {
+        push[ArrayList[u8]](&loc.*.cleanups, action);
+    }
+}
+
 fn w_lower_block(buf: *ArrayList[u8], body: ArrayList[*Node], env: *ArrayList[WBinding], loc: *WLocals, m: *WMod) void {
     let outer: i32 = env.*.len;
     let first: i32 = loc.*.next;
+    let cleanup_base: i32 = loc.*.cleanups.len;
     let i: i32 = 0;
     while (i < len[*Node](body)) {
         w_lower_stmt(buf, get[*Node](body, i), env, loc, m);
         i = i + 1;
     }
-    // Wasm locals are function-wide. End only their lexical visibility here,
+    w_emit_cleanups(buf, loc, cleanup_base);
+    while (loc.*.cleanups.len > cleanup_base) {
+        let action: ArrayList[u8] = get[ArrayList[u8]](loc.*.cleanups, loc.*.cleanups.len - 1);
+        loc.*.cleanups.len = loc.*.cleanups.len - 1;
+        free[u8](&action);
+    }
+    w_end_bindings(env, loc, outer, first);
+}
+
+fn w_end_bindings(env: *ArrayList[WBinding], loc: *WLocals, outer: i32, start: i32) void {
+    // Wasm locals are function-wide. End their lexical visibility here,
     // retaining the slot indices and types for the function declaration.
     env.*.len = outer;
+    let first: i32 = start;
     while (first < loc.*.next) {
         loc.*.slots.data[first].name = "";
         first = first + 1;
@@ -1821,6 +1923,7 @@ fn w_lower_stmt(buf: *ArrayList[u8], n: *Node, env: *ArrayList[WBinding], loc: *
                 }
             }
         }
+        .defer_ => |d| { w_register_cleanup(d, env.*, loc, m); }
         .ret => |r| {
             if (r.has_expr == 1) {
                 let rt: []u8 = m.*.cur_ret;
@@ -1833,9 +1936,11 @@ fn w_lower_stmt(buf: *ArrayList[u8], n: *Node, env: *ArrayList[WBinding], loc: *
                     if (rt.len > 0) { wo_promote_to(buf, et, rt); }
                 }
             }
+            w_emit_cleanups(buf, loc, 0);
             wo_return(buf);
         }
         .if_ => |x| {
+            if (x.has_cap == 1) { wm_err(m, "Wasm if captures are unsupported"); return; }
             w_lower_expr(buf, x.cond, env.*, loc, m);
             wb_push(buf, 4);
             wb_push(buf, 64);
@@ -1850,15 +1955,18 @@ fn w_lower_stmt(buf: *ArrayList[u8], n: *Node, env: *ArrayList[WBinding], loc: *
         }
         .break_ => |_b| {
             if (m.*.loop_depth < 0) { wm_err(m, "break outside loop"); return; }
+            w_emit_cleanups(buf, loc, loc.*.loop_cleanup_base);
             wb_push(buf, 12);
             wb_append_list(buf, leb_u32((m.*.loop_depth + 1) as u32));
         }
         .continue_ => |_c| {
             if (m.*.loop_depth < 0) { wm_err(m, "continue outside loop"); return; }
+            w_emit_cleanups(buf, loc, loc.*.loop_cleanup_base);
             wb_push(buf, 12);
             wb_append_list(buf, leb_u32(m.*.loop_depth as u32));
         }
         .while_ => |w| {
+            if (w.has_cap == 1) { wm_err(m, "Wasm while captures are unsupported"); return; }
             wb_push(buf, 2);
             wb_push(buf, 64);
             wb_push(buf, 3);
@@ -1868,8 +1976,11 @@ fn w_lower_stmt(buf: *ArrayList[u8], n: *Node, env: *ArrayList[WBinding], loc: *
             wb_push(buf, 13);
             wb_append_list(buf, leb_u32(1));
             let outer_depth: i32 = m.*.loop_depth;
+            let outer_cleanup: i32 = loc.*.loop_cleanup_base;
             m.*.loop_depth = 0;
+            loc.*.loop_cleanup_base = loc.*.cleanups.len;
             w_lower_block(buf, w.body, env, loc, m);
+            loc.*.loop_cleanup_base = outer_cleanup;
             m.*.loop_depth = outer_depth;
             wb_push(buf, 12);
             wb_append_list(buf, leb_u32(0));
@@ -1916,7 +2027,10 @@ fn w_lower_fn(m: *WMod, f: FnDecl) void {
     let code_idx: i32 = fidx - m.*.import_count;
     if (code_idx < 0) { return; }
 
-    let loc: WLocals = WLocals{ .slots = make[WSlot](8), .next = 0, .lit_n = 0 };
+    let loc: WLocals = WLocals{
+        .slots = make[WSlot](8), .next = 0, .lit_n = 0,
+        .cleanups = make[ArrayList[u8]](0), .loop_cleanup_base = 0,
+    };
     let env: ArrayList[WBinding] = make[WBinding](8);
     let pi: i32 = 0;
     let wasm_pi: i32 = 0;
@@ -1930,6 +2044,7 @@ fn w_lower_fn(m: *WMod, f: FnDecl) void {
     let body: ArrayList[u8] = make[u8](256);
     m.*.cur_ret = f.ret;
     w_lower_block(&body, f.body, &env, &loc, m);
+    free[ArrayList[u8]](&loc.cleanups);
     // A void-typed if/end with returning branches is still reachable to
     // the Wasm validator. A missing return must trap, never fabricate a value.
     if (f.ret.len > 0 && @strEq(f.ret, "void") == 0) { wb_push(&body, 0); }
@@ -1967,6 +2082,10 @@ fn wm_collect_fns(m: *WMod) void {
         switch (get[*Node](m.*.decls, i).*) {
             .fn_decl => |f| {
                 if (f.is_extern == 0 && len[[]u8](f.tparams) == 0) {
+                    if (f.ret.len > 0 && f.ret[0] == '!') {
+                        wm_err(m, _zag_str_concat("Wasm error-union results and cleanup are unsupported in ", f.name));
+                        return;
+                    }
                     if (m.*.exports.len > 0) { wm_check_signature(m, f); }
                     let ps: ArrayList[[]u8] = make[[]u8](8);
                     let pj: i32 = 0;

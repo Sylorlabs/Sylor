@@ -1,0 +1,184 @@
+// The two inputs can both end exactly at no-access pages. The reference
+// computes multiple scalar values in one loop so no reduction can match it.
+@import("kernels.syl")
+extern fn _zag_darwin_syscall(num:i64,a1:i64,a2:i64,a3:i64,a4:i64,a5:i64,a6:i64) i64
+
+fn raw32(x: f32) i32 { unsafe { return ((&x) as *i32)[0]; } }
+fn raw64(x: f64) i64 { unsafe { return ((&x) as *i64)[0]; } }
+
+fn pattern32(i: i32) i32 {
+    let k: i32 = i & 15;
+    if (k == 0) { return 0; }
+    if (k == 1) { return -2147483648; }
+    if (k == 2) { return 1; }
+    if (k == 3) { return 0x007fffff; }
+    if (k == 4) { return 0x00800000; }
+    if (k == 5) { return 0x7f7fffff; }
+    if (k == 6) { return 0x7f800000; }
+    if (k == 7) { return -8388608; }
+    if (k == 8) { return 0x7fc12345; }
+    if (k == 9) { return 0x7f801234; }
+    if (k == 10) { return 2147483647; }
+    if (k == 11) { return -1; }
+    if (k == 12) { return 0x3f800001; }
+    if (k == 13) { return 0x3f7ffffe; }
+    if (k == 14) { return -1212345; }
+    return 1077936128;
+}
+
+fn pattern64(i: i32) i64 {
+    let k: i32 = i & 15;
+    if (k == 0) { return 0; }
+    if (k == 1) { return -9223372036854775807-1; }
+    if (k == 2) { return 1; }
+    if (k == 3) { return 0x000fffffffffffff; }
+    if (k == 4) { return 0x0010000000000000; }
+    if (k == 5) { return 0x7fefffffffffffff; }
+    if (k == 6) { return 0x7ff0000000000000; }
+    if (k == 7) { return -4503599627370496; }
+    if (k == 8) { return 0x7ff8123456789abc; }
+    if (k == 9) { return 0x7ff0000000001234; }
+    if (k == 10) { return 9223372036854775807; }
+    if (k == 11) { return -1; }
+    if (k == 12) { return 0x3ff0000000000001; }
+    if (k == 13) { return 0x3feffffffffffffe; }
+    if (k == 14) { return -3456789; }
+    return 4613937818241073152;
+}
+
+fn results(a: @borrows *i32, b: @borrows *i32, i: i32, n: i32) i64 {
+    let total: i64 = 37;
+    unsafe { while (i < n) { total = total + (a[i] as i64)*(b[i] as i64); i=i+1; } }
+    return total ^ (i as i64);
+}
+fn fixed(a: @borrows *f64, i: i64) f64 {
+    let t: f64 = -17.0;
+    unsafe { while (i < 5) { t = t + a[i]; i = i+1; } }
+    return t + (i as f64);
+}
+
+fn verify32(a: *i32, b: *i32, start: i32, end: i32) i32 {
+    unsafe {
+        let c: *f32 = a as *f32;
+        let d: *f32 = b as *f32;
+        let x: i32 = -137;
+        let y: i64 = 37;
+        let u: f32 = -1.0 as f32;
+        let v: f32 = -0.0 as f32;
+        let w: f64 = 1.0;
+        let z: f64 = -0.0;
+        let i: i32 = start;
+        while (i < end) {
+            x = x + a[i]*b[i];
+            y = y + (a[i] as i64)*(b[i] as i64);
+            u = u + c[i]*d[i];
+            v = v + c[i];
+            w = w + (c[i] as f64)*(d[i] as f64);
+            z = z + (c[i] as f64);
+            i = i+1;
+        }
+        if (dot_i32(a,b,start,end,-137) != x) { return 10; }
+        if (wide(a,b,start,end,37) != y || results(a,b,start,end) != (y ^ (i as i64))) { return 11; }
+        if (raw32(dot_f32(c,d,start,end,-1.0 as f32)) != raw32(u)) { return 12; }
+        if (raw32(sum_f32(c,start,end,-0.0 as f32)) != raw32(v)) { return 13; }
+        if (raw64(precise(c,d,start,end,1.0)) != raw64(w)) { return 14; }
+        if (raw64(sum_precise(c,start,end,-0.0)) != raw64(z)) { return 15; }
+        return 0;
+    }
+}
+fn verify64(a: *i64, b: *i64, start: i32, end: i32) i32 {
+    unsafe {
+        let c: *f64 = a as *f64;
+        let d: *f64 = b as *f64;
+        let x: i64 = -509;
+        let u: f64 = -1.0;
+        let v: f64 = -0.0;
+        let i: i32 = start;
+        while (i < end) {
+            x = x + a[i]*b[i];
+            u = u + c[i]*d[i];
+            v = v + c[i];
+            i = i+1;
+        }
+        if (dot_i64(a,b,start as i64,end as i64,-509) != x) { return 20; }
+        if (raw64(dot_f64(c,d,start,end,-1.0)) != raw64(u)) { return 21; }
+        if (raw64(sum_f64(c,start,end,-0.0)) != raw64(v)) { return 22; }
+        return 0;
+    }
+}
+fn exercise(region: i64) i32 {
+    unsafe {
+        let p: i64 = region+16384;
+        let q: i64 = region+49152;
+        let n: i32 = 0;
+        while (n <= 67) {
+            let seed: i32 = 0;
+            while (seed < 16) {
+                let start: i32 = (seed & 7)-4;
+                let end: i32 = start+n;
+                let a: *i32 = (p-4*(end as i64)) as *i32;
+                let b: *i32 = (q-4*(end as i64)-(seed & 3)) as *i32;
+                let i: i32 = start;
+                while (i < end) {
+                    a[i] = pattern32(i-start+seed);
+                    b[i] = pattern32(7*i+seed*3);
+                    i=i+1;
+                }
+                let rc: i32 = verify32(a,b,start,end);
+                if (rc != 0) { return rc; }
+                rc = verify32(a,a,start,end);
+                if (rc != 0) { return rc; }
+                if (n > 1) {
+                    rc = verify32(a,((a as i64)+4) as *i32,start,end-1);
+                    if (rc != 0) { return rc; }
+                }
+                let c: *i64 = (p-8*(end as i64)) as *i64;
+                let d: *i64 = (q-8*(end as i64)-(seed & 7)) as *i64;
+                i = start;
+                while (i < end) {
+                    c[i] = pattern64(i-start+seed);
+                    d[i] = pattern64(7*i+seed*3);
+                    i=i+1;
+                }
+                rc = verify64(c,d,start,end);
+                if (rc != 0) { return rc; }
+                rc = verify64(c,c,start,end);
+                if (rc != 0) { return rc; }
+                if (n > 1) {
+                    rc = verify64(c,((c as i64)+8) as *i64,start,end-1);
+                    if (rc != 0) { return rc; }
+                }
+                seed=seed+1;
+            }
+            n=n+1;
+        }
+        // A fused multiply-add would expose a negative residual in both.
+        let aa: *i32 = (p-4) as *i32;
+        let bb: *i32 = (q-4) as *i32;
+        aa[0] = pattern32(12); bb[0] = pattern32(13);
+        if (raw32(dot_f32(aa as *f32,bb as *f32,0,1,-1.0 as f32)) != 0) { return 31; }
+        let cc: *i64 = (p-8) as *i64;
+        let dd: *i64 = (q-8) as *i64;
+        cc[0] = pattern64(12); dd[0] = pattern64(13);
+        if (raw64(dot_f64(cc as *f64,dd as *f64,0,1,-1.0)) != 0) { return 32; }
+        let old: *f64 = (p-40) as *f64;
+        old[0]=9007199254740992.0; old[1]=1.0; old[2]=-9007199254740992.0;
+        old[3]=1.0; old[4]=2.0;
+        if (sum_f64(old,0,5,0.0) != 3.0 || fixed(old,3) != -9.0) { return 33; }
+        if (results(aa,bb,23,-8) != (37 ^ 23)) { return 34; }
+        return 0;
+    }
+}
+fn main() i32 {
+    unsafe {
+        let region: i64 = _zag_darwin_syscall(197,0,65536,3,4098,-1,0);
+        if (region <= 0) { return 1; }
+        let status: i32 = 2;
+        if (_zag_darwin_syscall(74,region+16384,16384,0,0,0,0) == 0 &&
+            _zag_darwin_syscall(74,region+49152,16384,0,0,0,0) == 0) {
+            status = exercise(region);
+        }
+        if (_zag_darwin_syscall(73,region,65536,0,0,0,0) != 0) { return 3; }
+        return status;
+    }
+}

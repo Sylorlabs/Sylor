@@ -1,6 +1,6 @@
 @import("decode.syl")
 @import("services.syl")
-@import("scan.syl")
+@import("window.syl")
 
 // The only consumers of arithmetic flags emitted by this compiler are
 // branches and SETcc. Compare the original operands directly for SUB/CMP
@@ -67,12 +67,21 @@ fn hb_execute(m: *HBMachine, budget: i64, optimized: bool) i32 {
     let x: i64 = 0;
     let y: i64 = 0;
     let r11_unknown: bool = false;
+    let window: HBWindow = hb_window(optimized);
     while (m.*.halted == 0) {
+        if (optimized && !r11_unknown) {
+            resume.x = x; resume.y = y; resume.how = how;
+            hb_advance(m,&window,budget,&resume);
+            x = resume.x; y = resume.y; how = resume.how;
+        }
         let pc: i64 = m.*.pc;
         if (pc < 0x4000e8 || pc >= m.*.code_end) { hb_fault(m, "control transfer outside text", pc); }
         if (m.*.instructions >= budget) { hb_fault(m, "instruction limit exceeded", budget); }
         let q: *HBOp = &cache[pc & 131071];
-        if (q.*.pc != pc) { hb_decode(m,q); }
+        if (q.*.pc != pc) {
+            if (optimized && q.*.pc != 0) { hb_evict(&window,pc); }
+            hb_decode(m,q);
+        }
         let k: i32 = q.*.kind;
         let d: i32 = q.*.dst;
         // Linux SYSCALL clobbers R11. Do not invent a saved RFLAGS value
@@ -185,6 +194,7 @@ fn hb_execute(m: *HBMachine, budget: i64, optimized: bool) i32 {
         else { hb_fault(m, "unimplemented operation", k); }
         m.*.pc = next;
     }
+    hb_window_release(&window);
     if (m.*.trace == 1) {
         hb_note("instructions=",m.*.instructions);
         hb_note("decoded=",m.*.decoded);

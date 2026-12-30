@@ -1,0 +1,393 @@
+// An exact base-10^9 integer. 96 limbs cover 5^1076 times a 55-bit integer.
+struct DecimalInt {
+    limbs: *i64,
+    used: i32,
+    first: i32,
+}
+
+const RADIX: i64 = 1000000000;
+
+fn oracle_fail(message: []u8) void {
+    _zag_eprintln(message);
+    _zag_exit(1);
+}
+
+fn power10(exponent: i32) i64 {
+    let power: i64 = 1;
+    let n: i32 = 0;
+    while (n < exponent) { power = power * 10; n = n + 1; }
+    return power;
+}
+
+fn digit_count(value: i64) i32 {
+    let n: i64 = value;
+    let count: i32 = 1;
+    while (n >= 10) { n = n / 10; count = count + 1; }
+    return count;
+}
+
+fn limb(number: *DecimalInt, i: i32) i64 {
+    if (i >= number.used) { return 0; }
+    return number.limbs[i];
+}
+
+fn normalize(number: *DecimalInt) void {
+    while (number.used > 1 && number.limbs[number.used - 1] == 0) {
+        number.used = number.used - 1;
+    }
+    number.first = 0;
+    while (number.first < number.used && number.limbs[number.first] == 0) {
+        number.first = number.first + 1;
+    }
+}
+
+// Replace out with the product of a precomputed power and a 55-bit scalar.
+// Splitting the scalar keeps each multiply and carry within signed i64.
+fn multiply(out: *DecimalInt, scale: *DecimalInt, scalar: i64) void {
+    let low: i64 = scalar % RADIX;
+    let high: i64 = scalar / RADIX;
+    let carry: i64 = 0;
+    let previous: i64 = 0;
+    let i: i32 = 0;
+    while (i < scale.used) {
+        let current: i64 = scale.limbs[i];
+        let sum: i64 = current * low + previous * high + carry;
+        out.limbs[i] = sum % RADIX;
+        carry = sum / RADIX;
+        previous = current;
+        i = i + 1;
+    }
+    let sum: i64 = previous * high + carry;
+    out.limbs[i] = sum % RADIX;
+    out.limbs[i + 1] = sum / RADIX;
+    out.used = i + 2;
+    normalize(out);
+}
+
+fn multiply_power(number: *DecimalInt, factor: i64) void {
+    let carry: i64 = 0;
+    let i: i32 = 0;
+    while (i < number.used) {
+        let sum: i64 = number.limbs[i] * factor + carry;
+        number.limbs[i] = sum % RADIX;
+        carry = sum / RADIX;
+        i = i + 1;
+    }
+    if (carry > 0) {
+        number.limbs[i] = carry;
+        number.used = i + 1;
+    }
+}
+
+fn divide_power_by_five(number: *DecimalInt) void {
+    let carry: i64 = 0;
+    let i: i32 = number.used;
+    while (i > 0) {
+        i = i - 1;
+        let sum: i64 = carry * RADIX + number.limbs[i];
+        number.limbs[i] = sum / 5;
+        carry = sum % 5;
+    }
+    if (carry != 0) { oracle_fail("nonintegral power of five"); }
+    normalize(number);
+}
+
+struct Projection {
+    integer: i64,
+    tail: i32, // 0 exact, 1 below half, 2 half, 3 above half.
+}
+
+// Divide by 10^discard, retaining the exact comparisons needed for ties.
+fn project(value: *DecimalInt, discard: i32) Projection {
+    let whole: i32 = 0;
+    let partial: i32 = 0;
+    if (discard > 0) { whole = discard / 9; partial = discard % 9; }
+    let radix: i64 = power10(partial);
+    let quotient: i64 = 0;
+    let i: i32 = value.used - 1;
+    while (i > whole) {
+        quotient = quotient * RADIX + value.limbs[i];
+        i = i - 1;
+    }
+    quotient = quotient * (RADIX / radix) + limb(value, whole) / radix;
+    if (discard <= 0) {
+        return Projection{ .integer = quotient * power10(0 - discard), .tail = 0 };
+    }
+    let position: i32 = whole;
+    let remainder: i64 = limb(value, whole) % radix;
+    if (partial == 0) {
+        position = whole - 1;
+        remainder = limb(value, position);
+        radix = RADIX;
+    }
+    let sticky: bool = value.first < position;
+    let tail: i32 = 1;
+    if (remainder == 0 && !sticky) { tail = 0; }
+    if (remainder * 2 == radix) { tail = 2; }
+    if (remainder * 2 > radix || (tail == 2 && sticky)) { tail = 3; }
+    return Projection{ .integer = quotient, .tail = tail };
+}
+
+fn first_grid(lower: Projection, closed: bool) i64 {
+    if (lower.tail == 0 && closed) { return lower.integer; }
+    return lower.integer + 1;
+}
+
+fn last_grid(upper: Projection, closed: bool) i64 {
+    if (upper.tail == 0 && !closed) { return upper.integer - 1; }
+    return upper.integer;
+}
+
+fn nearest_grid(center: Projection) i64 {
+    if (center.tail == 3 || (center.tail == 2 && center.integer % 2 != 0)) {
+        return center.integer + 1;
+    }
+    return center.integer;
+}
+
+struct Binaries {
+    factor: DecimalInt,
+    quantum: i32, // Each midpoint numerator is scaled by 10^quantum.
+    lower: DecimalInt,
+    center: DecimalInt,
+    upper: DecimalInt,
+}
+
+fn init_scale(interval: *Binaries, binary_shift: i32) void {
+    interval.factor.used = 1;
+    interval.factor.first = 0;
+    interval.factor.limbs[0] = 1;
+    interval.quantum = 0;
+    let shift: i32 = 0;
+    if (binary_shift < 0) {
+        while (shift > binary_shift) {
+            multiply_power(&interval.factor, 5);
+            shift = shift - 1;
+        }
+        interval.quantum = binary_shift;
+    } else {
+        while (shift < binary_shift) {
+            multiply_power(&interval.factor, 2);
+            shift = shift + 1;
+        }
+    }
+}
+
+fn next_scale(interval: *Binaries) void {
+    if (interval.quantum < 0) {
+        divide_power_by_five(&interval.factor);
+        interval.quantum = interval.quantum + 1;
+    } else {
+        multiply_power(&interval.factor, 2);
+    }
+}
+
+fn bounds(interval: *Binaries, significand: i64, asymmetric: bool) void {
+    // Midpoints are measured in quarters of an ulp. The predecessor of a
+    // normal power of two uses half an ulp, except at the subnormal boundary.
+    let center: i64 = 4 * significand;
+    let lower_step: i64 = 2;
+    if (asymmetric) { lower_step = 1; }
+    multiply(&interval.lower, &interval.factor, center - lower_step);
+    multiply(&interval.center, &interval.factor, center);
+    multiply(&interval.upper, &interval.factor, center + 2);
+}
+
+struct Decimal { coefficient: i64, exponent: i32 }
+
+fn shortest(interval: *Binaries, closed: bool, max_digits: i32) Decimal {
+    let center: *DecimalInt = &interval.center;
+    let digits: i32 = (center.used - 1) * 9 + digit_count(limb(center, center.used - 1));
+    let precision: i32 = 1;
+    while (precision <= max_digits) {
+        // If the interval reaches a neighboring decade, the power of ten
+        // at that boundary is already on this grid and closer to the center
+        // than any candidate across the boundary.
+        let discard: i32 = digits - precision;
+        let lower: i64 = first_grid(project(&interval.lower, discard), closed);
+        let upper: i64 = last_grid(project(&interval.upper, discard), closed);
+        if (lower <= upper) {
+            let candidate: i64 = nearest_grid(project(center, discard));
+            if (candidate < lower) { candidate = lower; }
+            if (candidate > upper) { candidate = upper; }
+            let exponent: i32 = interval.quantum + discard;
+            while (candidate % 10 == 0) { candidate = candidate / 10; exponent = exponent + 1; }
+            return Decimal{ .coefficient = candidate, .exponent = exponent };
+        }
+        precision = precision + 1;
+    }
+    oracle_fail("no shortest round-trip decimal inside the exact interval");
+    return Decimal{ .coefficient = 0, .exponent = 0 };
+}
+
+struct Text { bytes: *u8, used: i32 }
+
+fn character(out: *Text, byte: u8) void {
+    out.bytes[out.used] = byte;
+    out.used = out.used + 1;
+}
+
+fn word(out: *Text, bytes: []u8) void {
+    let i: i32 = 0;
+    while (i < bytes.len) {
+        character(out, bytes[i]);
+        i = i + 1;
+    }
+}
+
+fn print_decimal(out: *Text, value: Decimal) void {
+    let count: i32 = digit_count(value.coefficient);
+    let place: i32 = count - 1 + value.exponent;
+    let remaining: i64 = value.coefficient;
+    let divisor: i64 = power10(count - 1);
+    let i: i32 = 0;
+    if (place >= -4 && place < 16) {
+        if (place < 0) {
+            word(out, "0.");
+            let pad: i32 = place + 1;
+            while (pad < 0) { character(out, '0'); pad = pad + 1; }
+        }
+        while (i < count || i <= place) {
+            if (i == place + 1 && place >= 0) { character(out, '.'); }
+            let digit: i64 = 0;
+            if (i < count) {
+                digit = remaining / divisor;
+                remaining = remaining % divisor;
+                divisor = divisor / 10;
+            }
+            character(out, (48 + digit) as u8);
+            i = i + 1;
+        }
+        if (place >= 0 && count <= place + 1) { word(out, ".0"); }
+    } else {
+        while (i < count) {
+            if (i == 1) { character(out, '.'); }
+            character(out, (48 + remaining / divisor) as u8);
+            remaining = remaining % divisor;
+            divisor = divisor / 10;
+            i = i + 1;
+        }
+        character(out, 'e');
+        let exponent: i32 = place;
+        if (exponent < 0) { character(out, '-'); exponent = 0 - exponent; }
+        else { character(out, '+'); }
+        if (exponent >= 100) { character(out, (48 + exponent / 100) as u8); }
+        character(out, (48 + (exponent / 10) % 10) as u8);
+        character(out, (48 + exponent % 10) as u8);
+    }
+}
+
+fn spelling(out: *Text, interval: *Binaries, unit: i64, exponent: i32, limit: i32,
+    fraction: i64, negative: bool, max_digits: i32) void {
+    out.used = 0;
+    if (exponent == limit && fraction != 0) { word(out, "nan"); return; }
+    if (negative) { character(out, '-'); }
+    if (exponent == limit) { word(out, "inf"); return; }
+    if (exponent == 0 && fraction == 0) { word(out, "0.0"); return; }
+    let significand: i64 = fraction;
+    if (exponent > 0) { significand = significand + unit; }
+    bounds(interval, significand, exponent > 1 && fraction == 0);
+    print_decimal(out, shortest(interval, significand % 2 == 0, max_digits));
+}
+
+fn expected_spelling(interval: *Binaries, out: *Text, width: i32, exponent: i32, fraction: i64,
+    negative: bool, expected: []u8) void {
+    let unit: i64 = 4503599627370496;
+    let bias: i32 = 1023;
+    let max_digits: i32 = 17;
+    if (width == 23) { unit = 8388608; bias = 127; max_digits = 9; }
+    let adjusted: i32 = exponent;
+    if (adjusted == 0) { adjusted = 1; }
+    init_scale(interval, adjusted - bias - width - 2);
+    spelling(out, interval, unit, exponent, 2 * bias + 1, fraction, negative, max_digits);
+    if (!@strEq(out.bytes[0..out.used], expected)) {
+        _zag_eprintln(expected);
+        _zag_eprintln(out.bytes[0..out.used]);
+        oracle_fail("focused IEEE oracle witness differs");
+    }
+}
+
+fn independent_checks(interval: *Binaries, out: *Text) void {
+    expected_spelling(interval, out, 23, 147, 2, false, "1048576.2");
+    expected_spelling(interval, out, 23, 147, 6, false, "1048576.8");
+    expected_spelling(interval, out, 52, 1072, 2, false, "562949953421312.2");
+    expected_spelling(interval, out, 52, 1072, 6, false, "562949953421312.8");
+    expected_spelling(interval, out, 23, 0, 1, false, "1e-45");
+    expected_spelling(interval, out, 52, 0, 1, false, "5e-324");
+    expected_spelling(interval, out, 23, 1, 0, false, "1.1754944e-38");
+    expected_spelling(interval, out, 52, 1, 0, false, "2.2250738585072014e-308");
+    expected_spelling(interval, out, 23, 254, 8388607, false, "3.4028235e+38");
+    expected_spelling(interval, out, 52, 2046, 4503599627370495, false, "1.7976931348623157e+308");
+    expected_spelling(interval, out, 52, 0, 0, true, "-0.0");
+    expected_spelling(interval, out, 52, 2047, 0, true, "-inf");
+
+    // At a normal power of two, the lower and upper gaps differ. The
+    // shared midpoint belongs to the even significand, never its odd neighbor.
+    init_scale(interval, 0);
+    let even: i64 = 4503599627370496;
+    bounds(interval, even, true);
+    let low: Projection = project(&interval.lower, 0);
+    let high: Projection = project(&interval.upper, 0);
+    if (first_grid(low, true) != 4 * even - 1 || last_grid(high, true) != 4 * even + 2) {
+        oracle_fail("even IEEE midpoint or asymmetric power-of-two gap differs");
+    }
+    bounds(interval, even + 1, false);
+    if (first_grid(project(&interval.lower, 0), false) != high.integer + 1 ||
+        last_grid(project(&interval.upper, 0), false) != 4 * even + 5) {
+        oracle_fail("odd IEEE midpoint was admitted");
+    }
+
+    let i: i32 = 0;
+    while (i < 4) {
+        let expected: []u8 = switch (i) {
+            0 => "1e-05", 1 => "0.0001", 2 => "1000000000000000.0", else => "1e+16",
+        };
+        let place: i32 = switch (i) { 0 => -5, 1 => -4, 2 => 15, else => 16 };
+        out.used = 0;
+        print_decimal(out, Decimal{ .coefficient = 1, .exponent = place });
+        if (!@strEq(out.bytes[0..out.used], expected)) { oracle_fail("decimal notation cutoff differs"); }
+        i = i + 1;
+    }
+}
+
+fn corpus(interval: *Binaries, out: *Text, width: i32, bias: i32, unit: i64, max_digits: i32) void {
+    // Mirror only the corpus inputs. Exponents zero and one share an ulp.
+    init_scale(interval, 1 - bias - width - 2);
+    let limit: i32 = 2 * bias + 1;
+    let exponent: i32 = 0;
+    while (exponent <= limit) {
+        if (exponent > 1 && exponent < limit) { next_scale(interval); }
+        let i: i32 = 0;
+        while (i < 11) {
+            let fraction: i64 = switch (i) {
+                0 => 0, 1 => 1, 2 => 2, 3 => 3, 4 => unit / 2 - 1, 5 => unit / 2,
+                6 => unit / 2 + 1, 7 => unit / 3, 8 => unit - 3, 9 => unit - 2, else => unit - 1,
+            };
+            spelling(out, interval, unit, exponent, limit, fraction, i % 2 != 0, max_digits);
+            _zag_println(out.bytes[0..out.used]);
+            i = i + 1;
+        }
+        exponent = exponent + 1;
+    }
+}
+
+fn allocate_integer() DecimalInt {
+    return DecimalInt{ .limbs = _zag_malloc(96 * 8) as *i64, .used = 1, .first = 0 };
+}
+
+fn main() i32 {
+    let interval: Binaries = Binaries{
+        .factor = allocate_integer(), .quantum = 0, .lower = allocate_integer(),
+        .center = allocate_integer(), .upper = allocate_integer(),
+    };
+    let output: Text = Text{ .bytes = _zag_malloc(32) as *u8, .used = 0 };
+    independent_checks(&interval, &output);
+    corpus(&interval, &output, 23, 127, 8388608, 9);
+    corpus(&interval, &output, 52, 1023, 4503599627370496, 17);
+    _zag_free(interval.factor.limbs as *i8);
+    _zag_free(interval.lower.limbs as *i8);
+    _zag_free(interval.center.limbs as *i8);
+    _zag_free(interval.upper.limbs as *i8);
+    _zag_free(output.bytes as *i8);
+    return 0;
+}

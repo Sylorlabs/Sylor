@@ -1,0 +1,224 @@
+// Edition-2027 Apple Silicon. A strict left fold over one floating stream
+// or a product of two streams. Called only inside the existing areduce_try
+// guards (private straight-line body, no nested loop, no instrumentation).
+@import("aisa.syl")
+
+struct ADot {
+    slots: AReduce,
+    right: i32, // zero for a floating sum
+    floating: bool,
+}
+
+// Preserve the source's precision. A 32-to-64 promotion must be explicit
+// on *each input*, never inferred on a product or from the result slot.
+fn adot_source(n: *Node, index: []u8, ty: []u8, env: *AEnv, cg: *ACg, p: *ADot) i32 {
+    let value: *Node = n;
+    let elem: []u8 = ty;
+    switch (n.*) {
+        .cast_ => |c| {
+            if (!@strEq(c.target,ty)) { return 0; }
+            if (@strEq(ty,"i64")) { elem = "i32"; }
+            else if (@strEq(ty,"f64")) { elem = "f32"; }
+            else { return 0; }
+            value = c.expr;
+        }
+        else => {}
+    }
+    switch (value.*) {
+        .idx => |ix| {
+            if (!@strEq(areduce_name(ix.idx),index)) { return 0; }
+            let base: []u8 = areduce_name(ix.base);
+            let disp: i32 = ac_slot_find(env,base);
+            if (base.len == 0 || disp >= 0 || ac_slot_byref(env,base) != 0) { return 0; }
+            let ptr: []u8 = ac_slot_type(env,base);
+            if (ptr.len < 2 || ptr[0] != '*' || !@strEq(ptr[1..],elem)) { return 0; }
+            let stride: i32 = ac_elem_stride(cg,elem);
+            if ((stride != 4 && stride != 8) || stride != ac_scalar_bytes(cg,elem)) { return 0; }
+            if (p.*.slots.stride != 0 && p.*.slots.stride != stride) { return 0; }
+            p.*.slots.stride = stride;
+            return disp;
+        }
+        else => { return 0; }
+    }
+}
+
+fn adot_match(p: *ADot, lhs: *Node, rhs: *Node, body: ArrayList[*Node], env: *AEnv, cg: *ACg) bool {
+    let index: []u8 = areduce_name(lhs);
+    let acc: []u8 = "";
+    let term: *Node = null as *Node;
+    switch (get[*Node](body,0).*) {
+        .assign => |a| {
+            acc = areduce_name(a.target);
+            switch (a.expr.*) {
+                .bin => |b| {
+                    if (!@strEq(b.op,"+") || !@strEq(areduce_name(b.l),acc)) { return false; }
+                    term = b.r;
+                }
+                else => { return false; }
+            }
+        }
+        else => { return false; }
+    }
+    if (acc.len == 0 || index.len == 0 || !areduce_unit_step(get[*Node](body,1),index)) { return false; }
+    p.*.slots.index_width = areduce_width(env,index);
+    p.*.slots.index = ac_slot_find(env,index);
+    p.*.slots.sum = ac_slot_find(env,acc);
+    if (p.*.slots.index_width == 0 || p.*.slots.sum >= 0 || p.*.slots.sum == p.*.slots.index ||
+        ac_slot_byref(env,acc) != 0) { return false; }
+    let ty: []u8 = ac_slot_type(env,acc);
+    p.*.floating = @strEq(ty,"f32") || @strEq(ty,"f64");
+    if (!p.*.floating && !@strEq(ty,"i32") && !@strEq(ty,"i64")) { return false; }
+    p.*.slots.sum_width = ac_scalar_bytes(cg,ty);
+    if (p.*.slots.sum_width != 4 && p.*.slots.sum_width != 8) { return false; }
+    switch (term.*) {
+        .bin => |mul| {
+            if (!@strEq(mul.op,"*")) { return false; }
+            p.*.slots.base = adot_source(mul.l,index,ty,env,cg,p);
+            p.*.right = adot_source(mul.r,index,ty,env,cg,p);
+            if (p.*.right == 0) { return false; }
+        }
+        else => {
+            if (!p.*.floating) { return false; }
+            p.*.slots.base = adot_source(term,index,ty,env,cg,p);
+        }
+    }
+    return p.*.slots.base != 0 && areduce_limit(&p.*.slots,rhs,env);
+}
+
+// Four consecutive pairs per pass. i32 accumulates ordinary low words.
+// For an explicit i64 product use signed SMLAL and SMLAL2 so no product
+// or intermediate is ever truncated to 32 bits. Every add is modulo the
+// accumulator width. Fold the independent lanes into the user's initial sum.
+fn adot_four(out: *ArrayList[AInstr], cg: *ACg, width: i32, write: i32) void {
+    let top: i32 = ac_fresh(cg);
+    let tail: i32 = ac_fresh(cg);
+    let v: i32 = VW_128();
+    push[AInstr](out,ai_mov_imm(0,2));
+    push[AInstr](out,ai_mov_rr(15,11));
+    push[AInstr](out,ai_lshr(15,0));
+    push[AInstr](out,ai_cmp_imm(15,0));
+    push[AInstr](out,ai_je(tail));
+    push[AInstr](out,ai_vzero(0,v,width));
+    if (width == 8) { push[AInstr](out,ai_vzero(1,v,width)); }
+    push[AInstr](out,ai_mov_imm(4,16));
+    push[AInstr](out,ai_label(top));
+    push[AInstr](out,ai_vload1(2,13,4,4));
+    push[AInstr](out,ai_vload1(3,14,4,4));
+    if (width == 8) {
+        push[AInstr](out,ai_vsmlal(0,2,3,0));
+        push[AInstr](out,ai_vsmlal(1,2,3,1));
+    } else {
+        push[AInstr](out,ai_vmul(2,3,v,4));
+        push[AInstr](out,ai_vadd(0,2,v,4));
+    }
+    push[AInstr](out,ai_subs_one(15));
+    push[AInstr](out,ai_jne(top));
+    if (width == 8) { push[AInstr](out,ai_vadd(0,1,v,8)); }
+    let lane: i32 = 0;
+    while (lane < 16/width) {
+        push[AInstr](out,ai_vextract(0,0,v,width,lane));
+        push[AInstr](out,ai_add(7,0));
+        lane = lane+1;
+    }
+    push[AInstr](out,ai_mov_imm(0,3));
+    push[AInstr](out,ai_andr(11,0));
+    push[AInstr](out,ai_cmp_imm(11,0));
+    push[AInstr](out,ai_je(write));
+    push[AInstr](out,ai_label(tail));
+}
+
+// A binary32 value arrives in a packed frame/element word. Convert it
+// exactly as ac_scalar_read would. The reduction uses D0 for a binary64
+// accumulator or S0 for a packed binary32 accumulator between iterations.
+fn adot_fp_read(out: *ArrayList[AInstr], f: i32, base: i32, stride: i32) void {
+    push[AInstr](out,ai_load_next(f,base,stride,true));
+    if (stride == 4) { push[AInstr](out,ai_fcvt_ds(f,f)); }
+}
+
+// Retain promotion/narrowing on raw binary32 inputs (including sNaNs).
+// An arithmetic result is already binary32 and never a signaling NaN.
+// Its exact transport through binary64 and back is an identity.
+fn adot_fp(out: *ArrayList[AInstr], p: ADot) void {
+    let single: bool = p.slots.sum_width == 4;
+    adot_fp_read(out,1,13,p.slots.stride);
+    if (p.right != 0) {
+        adot_fp_read(out,2,14,p.slots.stride);
+        if (single) {
+            push[AInstr](out,ai_fcvt_sd(1,1));
+            push[AInstr](out,ai_fcvt_sd(2,2));
+            push[AInstr](out,ai_f32_op(AK_FMUL(),1,2));
+        } else { push[AInstr](out,ai_fmul(1,2)); }
+    }
+    if (single) {
+        if (p.right == 0) { push[AInstr](out,ai_fcvt_sd(1,1)); }
+        push[AInstr](out,ai_f32_op(AK_FADD(),0,1));
+    } else { push[AInstr](out,ai_fadd(0,1)); }
+}
+
+fn adot_emit(out: *ArrayList[AInstr], p: ADot, cg: *ACg) void {
+    let s: AReduce = p.slots;
+    let done: i32 = ac_fresh(cg);
+    let top: i32 = ac_fresh(cg);
+    let write: i32 = ac_fresh(cg);
+    areduce_load(out,11,A_X29(),s.index,s.index_width);
+    if (s.limit == 0) { push[AInstr](out,ai_mov_imm(12,s.literal)); }
+    else { areduce_load(out,12,A_X29(),s.limit,s.limit_width); }
+    push[AInstr](out,ai_cmp(11,12));
+    push[AInstr](out,ai_jge(done));
+    let shift: i32 = 2;
+    if (s.stride == 8) { shift = 3; }
+    push[AInstr](out,ai_load(13,A_X29(),s.base));
+    push[AInstr](out,ai_add_shifted(13,11,shift));
+    if (p.right != 0) {
+        push[AInstr](out,ai_load(14,A_X29(),p.right));
+        push[AInstr](out,ai_add_shifted(14,11,shift));
+    }
+    // 0 < bound-start < 2^64 even for a range spanning zero.
+    push[AInstr](out,ai_neg(11,11));
+    push[AInstr](out,ai_add(11,12));
+    if (p.floating) {
+        if (s.sum_width == 4) {
+            push[AInstr](out,ai_loadw(0,A_X29(),s.sum));
+            push[AInstr](out,ai_fmov_sw(0,0));
+            push[AInstr](out,ai_fcvt_ds(0,0));
+            push[AInstr](out,ai_fcvt_sd(0,0));
+        } else {
+            push[AInstr](out,ai_load(0,A_X29(),s.sum));
+            push[AInstr](out,ai_fmov_dx(0,0));
+        }
+    } else {
+        areduce_load(out,7,A_X29(),s.sum,s.sum_width);
+        if (s.stride == 4) { adot_four(out,cg,s.sum_width,write); }
+    }
+    push[AInstr](out,ai_label(top));
+    if (p.floating) { adot_fp(out,p); }
+    else {
+        push[AInstr](out,ai_load_next(0,13,s.stride,false));
+        push[AInstr](out,ai_load_next(1,14,s.stride,false));
+        push[AInstr](out,ai_madd(7,0,1,7));
+    }
+    push[AInstr](out,ai_subs_one(11));
+    push[AInstr](out,ai_jne(top));
+    if (!p.floating && s.stride == 4) { push[AInstr](out,ai_label(write)); }
+    if (p.floating) {
+        if (s.sum_width == 4) { push[AInstr](out,ai_fmov_ws(7,0)); }
+        else { push[AInstr](out,ai_fmov_xd(7,0)); }
+    }
+    areduce_store(out,7,s.sum,s.sum_width);
+    areduce_store(out,12,s.index,s.index_width);
+    push[AInstr](out,ai_label(done));
+}
+
+fn adot_try(out: *ArrayList[AInstr], lhs: *Node, rhs: *Node, body: ArrayList[*Node], env: *AEnv, cg: *ACg) i32 {
+    if (!cg.*.fast_calls || cg.*.compact_scalars != 1) { return 0; }
+    let p: ADot = ADot{};
+    if (!adot_match(&p,lhs,rhs,body,env,cg)) { return 0; }
+    if (archimedes_report_enabled() == 1) {
+        if (p.floating) { _zag_eprintln("Archimedes reduction=ordered-fp"); }
+        else if (p.slots.stride == 8) { _zag_eprintln("Archimedes reduction=madd-i64"); }
+        else if (p.slots.sum_width == 8) { _zag_eprintln("Archimedes reduction=smlal-i32-i64"); }
+        else { _zag_eprintln("Archimedes reduction=dot-i32"); }
+    }
+    adot_emit(out,p,cg);
+    return 1;
+}

@@ -1,0 +1,196 @@
+// Private leaf used by the ARM64 emitter. The caller supplies 3200 bytes
+// of aligned stack storage. Integer arithmetic only. No locale, heap or
+// conversion through a string library. See docs/REAL_NUMBERS.md.
+fn __arc_print_binary(bits: i64, single: i64, scratch: *i64) void {
+    let negative: bool = bits < 0;
+    let magnitude: i64 = bits & 9223372036854775807;
+    let unit: i64 = 4503599627370496;
+    let bias: i64 = 1023;
+    let places: i64 = 52;
+    if (single == 1) {
+        negative = bits >= 2147483648;
+        magnitude = bits & 2147483647;
+        unit = 8388608;
+        bias = 127;
+        places = 23;
+    }
+    let exponent: i64 = magnitude / unit;
+    let m: i64 = magnitude - exponent * unit;
+    if (exponent == bias * 2 + 1) {
+        if (m != 0) { _zag_println("nan"); }
+        else if (negative) { _zag_println("-inf"); }
+        else { _zag_println("inf"); }
+        return;
+    }
+    if (magnitude == 0) {
+        if (negative) { _zag_println("-0.0"); }
+        else { _zag_println("0.0"); }
+        return;
+    }
+
+    // In units of 2^(e-2) all three centers are integers. The gap to the
+    // predecessor halves at a power of two above the smallest normal.
+    let left_gap: i64 = 2;
+    if (m == 0 && exponent > 1) { left_gap = 1; }
+    if (exponent == 0) { exponent = 1; }
+    else { m = m + unit; }
+    let e: i64 = exponent - bias - places - 2;
+    let scale: i64 = 0;
+    if (e < 0) { scale = 0 - e; }
+    let inclusive: bool = (m & 1) == 0;
+
+    // Convert the lower midpoint, number, and upper midpoint to three
+    // integers with common denominator 10^scale. Scratch holds up to
+    // 88 base-10^9 limbs and three little-endian arrays of 800 digits.
+    let digits: *u8 = ((scratch as i64) + 704) as *u8;
+    let low0: i64 = 0;
+    let low1: i64 = 0;
+    let low2: i64 = 0;
+    let top: i64 = 0;
+    let band: i64 = 0;
+    while (band < 3) {
+        let initial: i64 = 4 * m;
+        if (band == 0) { initial = initial - left_gap; }
+        if (band == 2) { initial = initial + 2; }
+        let count: i64 = 0;
+        while (initial > 0) {
+            let quotient: i64 = initial / 1000000000;
+            scratch[count] = initial - quotient * 1000000000;
+            initial = quotient;
+            count = count + 1;
+        }
+        let power: i64 = e;
+        while (power != 0) {
+            let factor: i64 = 1;
+            if (power >= 30) { factor = 1073741824; power = power - 30; }
+            else if (power <= -13) { factor = 1220703125; power = power + 13; }
+            else {
+                while (power < 0) { factor = factor * 5; power = power + 1; }
+                while (power > 0) { factor = factor * 2; power = power - 1; }
+            }
+            let carry: i64 = 0;
+            let k: i64 = 0;
+            while (k < count) {
+                let product: i64 = scratch[k] * factor + carry;
+                carry = product / 1000000000;
+                scratch[k] = product - carry * 1000000000;
+                k = k + 1;
+            }
+            while (carry != 0) {
+                let upper: i64 = carry / 1000000000;
+                scratch[count] = carry - upper * 1000000000;
+                count = count + 1;
+                carry = upper;
+            }
+        }
+        let offset: i64 = band * 800;
+        let size: i64 = 0;
+        let limb: i64 = 0;
+        while (limb < count) {
+            let word: i64 = scratch[limb];
+            let limit: i64 = size + 9;
+            while (size < limit) {
+                let next: i64 = word / 10;
+                digits[offset+size] = (word - next * 10) as u8;
+                word = next;
+                size = size + 1;
+            }
+            limb = limb + 1;
+        }
+        while (size > 0 && digits[offset+size-1] == 0) { size = size - 1; }
+        // The ratio of the largest boundary to the smallest is at most
+        // three. A single leading zero covers differing decimal lengths.
+        digits[offset+size] = 0;
+        if (size > top) { top = size; }
+        let zeros: i64 = 0;
+        while (zeros < size && digits[offset+zeros] == 0) { zeros = zeros + 1; }
+        if (band == 0) { low0 = zeros; }
+        if (band == 1) { low1 = zeros; }
+        if (band == 2) { low2 = zeros; }
+        band = band + 1;
+    }
+
+    // Seek the coarsest decimal grid containing an admissible point.
+    // Round the center to nearest-even on that grid and clamp to the
+    // interval. Point inclusion at an exact endpoint uses binary parity.
+    let floor0: i64 = 0;
+    let floor1: i64 = 0;
+    let floor2: i64 = 0;
+    let cut: i64 = top;
+    let coefficient: i64 = 0;
+    while (cut > 0) {
+        cut = cut - 1;
+        floor0 = 10 * floor0 + (digits[cut] as i64);
+        floor1 = 10 * floor1 + (digits[800+cut] as i64);
+        floor2 = 10 * floor2 + (digits[1600+cut] as i64);
+        let lower: i64 = floor0;
+        let higher: i64 = floor2;
+        if (low0 < cut || !inclusive) { lower = lower + 1; }
+        if (low2 >= cut && !inclusive) { higher = higher - 1; }
+        if (lower <= higher) {
+            coefficient = floor1;
+            if (cut > 0) {
+                let half: i64 = digits[800+cut-1] as i64;
+                if (half > 5 || (half == 5 && (low1 < cut - 1 || (floor1 & 1) == 1))) {
+                    coefficient = coefficient + 1;
+                }
+            }
+            if (coefficient < lower) { coefficient = lower; }
+            if (coefficient > higher) { coefficient = higher; }
+            break;
+        }
+    }
+    if (coefficient <= 0) { _zag_eprintln("E2706: invalid binary interval"); _zag_exit(1); return; }
+    let shift: i64 = cut - scale;
+    while (coefficient % 10 == 0) {
+        coefficient = coefficient / 10;
+        shift = shift + 1;
+    }
+    let n: i64 = 0;
+    while (coefficient > 0) {
+        let q: i64 = coefficient / 10;
+        digits[n] = (48 + coefficient - q * 10) as u8;
+        n = n + 1;
+        coefficient = q;
+    }
+    let line: *u8 = ((scratch as i64) + 3104) as *u8;
+    let end: i64 = 0;
+    if (negative) { line[0] = '-'; end = 1; }
+    let exp10: i64 = n - 1 + shift;
+    if (exp10 >= -4 && exp10 < 16) {
+        let pos: i64 = exp10;
+        if (pos < 0) { pos = 0; }
+        let last: i64 = shift;
+        if (last > -1) { last = 0 - 1; }
+        while (pos >= last) {
+            let character: u8 = '0';
+            if (pos >= shift && pos <= exp10) { character = digits[pos-shift]; }
+            line[end] = character;
+            end = end + 1;
+            if (pos == 0) { line[end] = '.'; end = end + 1; }
+            pos = pos - 1;
+        }
+    } else {
+        let j: i64 = n;
+        while (j > 0) {
+            j = j - 1;
+            line[end] = digits[j];
+            end = end + 1;
+            if (j == n - 1 && j > 0) { line[end] = '.'; end = end + 1; }
+        }
+        line[end] = 'e';
+        end = end + 1;
+        if (exp10 < 0) { line[end] = '-'; exp10 = 0 - exp10; }
+        else { line[end] = '+'; }
+        end = end + 1;
+        if (exp10 >= 100) {
+            line[end] = (48 + exp10 / 100) as u8;
+            end = end + 1;
+            exp10 = exp10 % 100;
+        }
+        line[end] = (48 + exp10 / 10) as u8;
+        line[end + 1] = (48 + exp10 % 10) as u8;
+        end = end + 2;
+    }
+    _zag_println(line[0..end]);
+}

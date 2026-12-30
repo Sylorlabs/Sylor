@@ -1,0 +1,21 @@
+@import("../model.syl") as model
+
+pub struct Summary { count: i32, weighted: i32, peak: i32 }
+
+pub fn summarize() Summary {
+    let data: []u8 = #embed("../../assets/readings.bin");
+    let result: Summary = Summary{ .count = 0, .weighted = 0, .peak = 0 };
+    if (data.len < 4 || data[0] != 'S' || data[1] != 1 || data[3] != 0) { return result; }
+    let count: i32 = data[2] as i32;
+    if (count <= 0 || data.len != 4 + count * 2) { return result; }
+    let index: i32 = 4;
+    while (index < data.len) {
+        let reading: i32 = data[index] as i32;
+        let weight: i32 = data[index + 1] as i32;
+        result.weighted = result.weighted + model.contribution(reading, weight);
+        if (reading > result.peak) { result.peak = reading; }
+        result.count = result.count + 1;
+        index = index + 2;
+    }
+    return result;
+}

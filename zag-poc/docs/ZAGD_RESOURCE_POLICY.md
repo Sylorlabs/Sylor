@@ -36,9 +36,13 @@ fact; rejected planner transformations remain quiet.
 `script_memory_bytes` accepts 1 MiB through 2 GiB and configures the Script
 allocator budget. `allocator=script_process_arena` remains the default;
 `allocator=script_bounded_heap` selects the supported per-allocation policy.
-The arena charges requested payload bytes. The bounded heap charges payload
-plus its 16-byte ownership header per allocation, including a zero-length
-request. Other allocator names are retained as planner input but fail closed
+The arena reserves its full configured capacity on the first accepted
+allocation, including an accepted zero-byte allocation, and releases the
+mapping at Script shutdown. With no accepted arena allocation, the Script
+context stays small and no arena mapping is made. The arena charges requested
+payload bytes. The bounded heap charges payload plus its 16-byte ownership
+header per allocation, including a zero-length request. Other allocator names
+are retained as planner input but fail closed
 at foreground Script compilation unless an explicit supported CLI choice
 overrides them.
 `max_memory_bytes` accepts 64 MiB through 2 GiB and defaults to 512 MiB. The

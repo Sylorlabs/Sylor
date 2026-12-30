@@ -23,10 +23,22 @@ fn check_children(path: []u8, buffer: @borrows_mut *i8) i32 {
     errors = errors + expect(status == adapt.AdaptState.memory_limit && child.peak_observed_rss_bytes > 1 &&
         child.pid == 0 && child.capture_fd < 0, "sampled RSS guard and reap");
 
-    child = adapt.adapt_worker(path, 3, 0, 1);
-    status = adapt.adapt_wait(&child, buffer, 40);
-    errors = errors + expect(status == adapt.AdaptState.exited && child.bytes == 0 && child.exit_status == 1792,
-        "retain the nonzero child status");
+    // A launch failure must never masquerade as a normal worker result.
+    // Exercise repeated group formation and reap while the host is busy.
+    let iteration: i64 = 0;
+    while (iteration < 32) {
+        child = adapt.adapt_worker(path, 3, 0, iteration);
+        status = adapt.adapt_wait(&child, buffer, 40);
+        if (status != adapt.AdaptState.exited || child.bytes != 0 ||
+            child.exit_status != 1792 || child.pid != 0 || child.capture_fd >= 0) {
+            let code: []u8 = _zag_i64_to_str(child.exit_status as i64);
+            _zag_eprintln("rapid worker launch failed, wait status follows");
+            _zag_eprintln(code);
+            _zag_str_free(code);
+            return errors + 1;
+        }
+        iteration = iteration + 1;
+    }
 
     child = adapt.adapt_worker(path, 2, 0, 1);
     adapt.adapt_cancel(&child);

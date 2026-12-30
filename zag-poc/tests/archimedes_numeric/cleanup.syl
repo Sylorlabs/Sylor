@@ -1,0 +1,91 @@
+// Independent native control-flow and result preservation checks.
+error { Expected }
+struct Pair { x: i32, y: i32 }
+
+fn note(t: *i64, v: i32) void { t.* = t.* * 10 + v as i64; }
+
+fn maybe(v: i32) !i32 {
+    if (v == 0) { return error.Expected; }
+    return v * 2;
+}
+
+fn route(t: *i64, v: i32) !i32 {
+    defer note(t, 1);
+    if (v == 1) { return 71; }
+    errdefer note(t, 2);
+    defer note(t, 3);
+    if (v == 2) { return error.Expected; }
+    unsafe {
+        let x: i32 = 4;
+        defer note(t, x);
+        errdefer note(t, 5);
+        let r: i32 = 20 + try maybe(v);
+        if (r > 21) { return r; }
+    }
+    return 21;
+}
+
+fn shadow(t: *i64) Pair {
+    let v: i32 = 9;
+    defer note(t, v);
+    v = 1;
+    if (v == 1) {
+        let v: i32 = 2;
+        defer note(t, v);
+        if (v == 2) {
+            let v: i32 = 3;
+            defer note(t, v);
+            return Pair{ .x = v, .y = 73 };
+        }
+    }
+    return Pair{ .x = 0, .y = 0 };
+}
+
+fn rounds(t: *i64) void {
+    defer note(t, 9);
+    let i: i32 = 0;
+    while (i < 4) {
+        i = i + 1;
+        if (i == 1) { continue; }
+        defer note(t, i);
+        if (i == 2) { defer note(t, 7); continue; }
+        if (i == 4) { defer note(t, 8); break; }
+        if (i == 3) { defer note(t, 6); }
+        note(t, 5);
+    }
+    note(t, 1);
+}
+
+fn relay(t: *i64, n: i32) !i32 {
+    defer note(t, 1);
+    errdefer note(t, 2);
+    return try maybe(n);
+}
+
+fn main() i32 {
+    let t: i64 = 0;
+    let a: i32 = route(&t, 1) catch 0;
+    if (a != 71 || t != 1) { return 11; }
+    t = 0;
+    let b: i32 = route(&t, 2) catch 19;
+    if (b != 19 || t != 321) { return 12; }
+    t = 0;
+    let c: i32 = route(&t, 0) catch 13;
+    if (c != 13 || t != 54321) { return 13; }
+    t = 0;
+    let d: i32 = route(&t, 3) catch 14;
+    if (d != 26 || t != 431) { return 14; }
+    t = 0;
+    let p: Pair = shadow(&t);
+    if (p.x != 3 || p.y != 73 || t != 321) { return 15; }
+    t = 0;
+    rounds(&t);
+    if (t != 726538419) { return 16; }
+    t = 0;
+    let f: i32 = relay(&t, 0) catch 17;
+    if (f != 17 || t != 21) { return 17; }
+    t = 0;
+    let g: i32 = relay(&t, 7) catch 18;
+    if (g != 14 || t != 1) { return 18; }
+    return 0;
+}

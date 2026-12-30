@@ -18,7 +18,27 @@ fn packed(full: bool) Packed {
     if (full) { return Packed{.first=22, .gap=1789, .middle=901, .last=88}; }
     return Packed{.first=252, .last=129};
 }
+// A new name becomes visible after the initializer has read the outer
+// declaration. A reused stack slot must behave the same on each trip.
+struct Paint { base: i32, len: i32, loaded: bool, depth: f64 }
+fn shadow(n: i32) i32 {
+    let paint: Paint = Paint{.base=8, .len=73, .loaded=true, .depth=8.5};
+    let total: i32 = 0;
+    let i: i32 = 0;
+    let x: i32 = 100;
+    while (i < n) {
+        let paint: Paint = Paint{.base=paint.len + i};
+        if (paint.len != 0 || paint.loaded || paint.depth != 0.0) { return -1; }
+        let x: i32 = x + i;
+        if (x != 100 + i) { return -2; }
+        total = total + paint.base;
+        i = i + 1;
+    }
+    if (x != 100 || paint.len != 73 || !paint.loaded || paint.depth != 8.5) { return -3; }
+    return total + paint.base;
+}
 fn main() i32 {
+    if (shadow(0) != 8 || shadow(3) != 230) { return 8; }
     let a: Pair = prior();
     let b: Pair = next();
     if (a.y != 73 || b.x != 2 || b.y != 0) { return 1; }

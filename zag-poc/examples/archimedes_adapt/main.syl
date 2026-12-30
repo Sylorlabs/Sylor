@@ -2,9 +2,11 @@
 @import("std:archimedes_history") as history
 @import("std:archimedes_adapt") as adapt
 @import("worker.syl") as worker
+@import("timing.syl") as timing
 
 struct Batch { seed: i64, count: i64, token: i64 }
-struct Measurement { valid: bool, micros: i64, value: i64 }
+enum WorkerFault { none, timeout, supervisor_io, unavailable, invalid_response, stale_response }
+struct Measurement { valid: bool, micros: i64, value: i64, fault: WorkerFault }
 enum Preparation { ready, unavailable, invalid_baseline }
 struct TrialSummary { valid: bool, fastest_baseline_us: i64, slowest_candidate_us: i64 }
 
@@ -40,8 +42,8 @@ fn baseline(job: Batch) Measurement {
     let result: i64 = worker.recurrence(job.seed as i32, job.count as i32) as i64;
     let end: i64 = _zag_clock_monotonic_ms();
     let valid: bool = result == proved_result(job.seed, job.count);
-    if (start < 0 || end <= start + 1) { return Measurement{ .valid = valid, .micros = 1, .value = result }; }
-    return Measurement{ .valid = valid, .micros = (end - start - 1) * 1000, .value = result };
+    if (start < 0 || end <= start + 1) { return Measurement{ .valid = valid, .micros = 1, .value = result, .fault = WorkerFault.none }; }
+    return Measurement{ .valid = valid, .micros = (end - start - 1) * 1000, .value = result, .fault = WorkerFault.none };
 }
 
 fn packet_word(buffer: @borrows *i8, start: i32) i64 {
@@ -62,14 +64,41 @@ fn candidate(path: @borrows []u8, job: Batch, buffer: @borrows_mut *i8, stale_re
     let process: adapt.AdaptProcess = adapt.adapt_worker(path, job.seed, job.count, token);
     let status: adapt.AdaptState = adapt.adapt_wait(&process, buffer, 40);
     let end: i64 = _zag_clock_monotonic_ms();
-    if (status != adapt.AdaptState.exited || process.exit_status != 0 || process.bytes != 40 ||
-        packet_word(buffer, 0) != 1535999281 || packet_word(buffer, 8) != job.seed ||
-        packet_word(buffer, 16) != job.count || packet_word(buffer, 24) != job.token ||
-        packet_word(buffer, 32) != proved_result(job.seed, job.count) ||
-        start < 0 || end < start) {
-        return Measurement{ .valid = false, .micros = 0, .value = 0 };
+    if (status == adapt.AdaptState.timed_out) { return worker_failed(WorkerFault.timeout); }
+    if (status == adapt.AdaptState.io_error) { return worker_failed(WorkerFault.supervisor_io); }
+    if (status != adapt.AdaptState.exited || process.exit_status != 0) {
+        show_total("worker process state=", status as i64);
+        show_total("worker process status=", process.exit_status as i64);
+        return worker_failed(WorkerFault.unavailable);
     }
-    return Measurement{ .valid = true, .micros = (end - start + 1) * 1000, .value = packet_word(buffer, 32) };
+    if (start < 0 || end < start) {
+        _zag_println("worker clock did not produce an elapsed time");
+        return worker_failed(WorkerFault.unavailable);
+    }
+    if (process.bytes != 40 || packet_word(buffer, 0) != 1535999281 ||
+        packet_word(buffer, 8) != job.seed || packet_word(buffer, 16) != job.count ||
+        packet_word(buffer, 32) != proved_result(job.seed, job.count)) {
+        return worker_failed(WorkerFault.invalid_response);
+    }
+    if (packet_word(buffer, 24) != job.token) { return worker_failed(WorkerFault.stale_response); }
+    return Measurement{ .valid = true, .micros = (end - start + 1) * 1000,
+        .value = packet_word(buffer, 32), .fault = WorkerFault.none };
+}
+
+fn worker_failed(fault: WorkerFault) Measurement {
+    return Measurement{ .valid = false, .micros = 0, .value = 0, .fault = fault };
+}
+
+fn show_worker_fault(fault: WorkerFault) void {
+    _zag_print("worker result=");
+    switch (fault) {
+        .timeout => { _zag_println("timeout"); }
+        .supervisor_io => { _zag_println("supervisor-io"); }
+        .unavailable => { _zag_println("unavailable"); }
+        .invalid_response => { _zag_println("invalid-response"); }
+        .stale_response => { _zag_println("stale-response"); }
+        .none => { _zag_println("completion-watchdog"); }
+    }
 }
 
 fn current_scope() history.HistoryScope {
@@ -104,7 +133,7 @@ fn calibration(path: @borrows []u8, buffer: @borrows_mut *i8, scope: *history.Hi
     let summary: TrialSummary = TrialSummary{ .valid = false, .fastest_baseline_us = 1000000000, .slowest_candidate_us = 1 };
     while (index < 7) {
         let job: Batch = batch_for(index + 100);
-        let base: Measurement = Measurement{ .valid = false, .micros = 0, .value = 0 };
+        let base: Measurement = worker_failed(WorkerFault.none);
         let optimized: Measurement = base;
         if ((index & 1) == 0) {
             base = baseline(job);
@@ -113,14 +142,21 @@ fn calibration(path: @borrows []u8, buffer: @borrows_mut *i8, scope: *history.Hi
             optimized = candidate(path, job, buffer, false);
             base = baseline(job);
         }
-        if (!base.valid || !optimized.valid) { return summary; }
-        if (base.micros < summary.fastest_baseline_us) { summary.fastest_baseline_us = base.micros; }
-        if (optimized.micros > summary.slowest_candidate_us) { summary.slowest_candidate_us = optimized.micros; }
+        if (!base.valid) { _zag_println("calibration baseline failed validation"); return summary; }
+        if (!optimized.valid) {
+            _zag_println("calibration worker failed validation");
+            show_worker_fault(optimized.fault);
+            return summary;
+        }
+        let baseline_us: i64 = timing.admission_us(base.micros, timing.AdmissionTime.baseline_trial);
+        let candidate_us: i64 = timing.admission_us(optimized.micros, timing.AdmissionTime.candidate_trial);
+        if (baseline_us < summary.fastest_baseline_us) { summary.fastest_baseline_us = baseline_us; }
+        if (candidate_us > summary.slowest_candidate_us) { summary.slowest_candidate_us = candidate_us; }
         // Include all valid trials. The decision evaluates the fastest
         // baseline against the slowest worker to guard the service tail.
         if (!history.archimedes_history_observe(learned, scope, controls,
             evidence(1, 33554432), evidence(1, 100663296), history.HistoryTrial{
-                .work_units = 1, .baseline_us = base.micros, .candidate_us = optimized.micros,
+                .work_units = 1, .baseline_us = baseline_us, .candidate_us = candidate_us,
                 .startup_us = 0, .switch_us = 0,
             })) { return summary; }
         index = index + 1;
@@ -131,7 +167,10 @@ fn calibration(path: @borrows []u8, buffer: @borrows_mut *i8, scope: *history.Hi
 
 fn prepare(compiler: []u8, directory: []u8, buffer: @borrows_mut *i8, checked: bool) Preparation {
     let process: adapt.AdaptProcess = adapt.adapt_compile(compiler, directory, checked);
-    if (process.state != adapt.AdaptState.running) { return Preparation.unavailable; }
+    if (process.state != adapt.AdaptState.running) {
+        _zag_println("background compiler could not start");
+        return Preparation.unavailable;
+    }
     _zag_println("background build started");
     let _first: adapt.AdaptState = adapt.adapt_poll(&process, buffer, adapt.adapt_capture_capacity());
     let token: i64 = 10;
@@ -144,8 +183,13 @@ fn prepare(compiler: []u8, directory: []u8, buffer: @borrows_mut *i8, checked: b
         let _state: adapt.AdaptState = adapt.adapt_poll(&process, buffer, adapt.adapt_capture_capacity());
         token = token + 1;
     }
-    if (process.state == adapt.AdaptState.exited && process.exit_status == 0 &&
-        adapt.adapt_report_promoted(buffer, process.bytes)) { return Preparation.ready; }
+    if (process.state == adapt.AdaptState.timed_out) { _zag_println("background build timed out"); }
+    else if (process.state == adapt.AdaptState.io_error) { _zag_println("background supervisor I/O failure"); }
+    else if (process.state != adapt.AdaptState.exited || process.exit_status != 0) {
+        _zag_println("background compiler did not exit successfully");
+    } else if (!adapt.adapt_report_promoted(buffer, process.bytes)) {
+        _zag_println("background compiler promotion report was rejected");
+    } else { return Preparation.ready; }
     return Preparation.unavailable;
 }
 
@@ -164,12 +208,14 @@ fn serve(path: @borrows []u8, buffer: @borrows_mut *i8, active: bool, exercise_r
     let digest: i64 = 0;
     while (token < 1000 + batches) {
         let job: Batch = batch_for(token);
-        let result: Measurement = Measurement{ .valid = false, .micros = 0, .value = 0 };
+        let result: Measurement = worker_failed(WorkerFault.none);
         if (selected) {
             result = candidate(path, job, buffer, exercise_rollback && token == 1002);
-            if (!result.valid || result.micros > maximum_us) {
+            if (!result.valid || timing.batch_us(result.micros, token, maximum_us) > maximum_us) {
                 selected = false;
                 _zag_println("rolled back at batch boundary");
+                show_worker_fault(result.fault);
+                show_total("rollback batch token=", token);
             } else {
                 candidate_count = candidate_count + 1;
             }
@@ -229,12 +275,15 @@ fn run(compiler: []u8, directory: []u8, buffer: @borrows_mut *i8, checked: bool,
                 evidence(summary.fastest_baseline_us, 33554432), evidence(summary.slowest_candidate_us, 100663296),
                 history.HistoryHorizon{
                     .remaining_work_units = remaining, .remaining_session_us = 2500000,
-                    .startup_us = (prepared - start) * 1000, .switch_us = (calibrated - prepared) * 1000,
+                    .startup_us = timing.admission_us((prepared - start) * 1000, timing.AdmissionTime.startup),
+                    .switch_us = timing.admission_us((calibrated - prepared) * 1000, timing.AdmissionTime.switch_cost),
                     .rollback_us = 0, .candidate_active = false, .safe_point = true,
                     .activation_peak = arch.ArchimedesFootprint{ .system_bytes = 100663296, .graphics_bytes = 0 },
                 });
             active = decision.action == history.HistoryAction.switch_now;
         }
+    } else if (preparation == Preparation.ready) {
+        _zag_println("candidate executable did not pass sealing");
     }
     if (active) { _zag_println("switched at batch boundary"); }
     else { _zag_println("baseline retained"); }

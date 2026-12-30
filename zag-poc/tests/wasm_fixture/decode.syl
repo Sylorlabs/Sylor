@@ -1,0 +1,283 @@
+// Decoder for the fixed, trusted test fixture format. Any other section,
+// type, opcode, export shape or memory form is an explicit failure.
+@import("std:list")
+
+struct FixtureReader { bytes: []u8, at: i32, stop: i32 }
+struct FixtureType { params: i32, floats: i64, result: i32 }
+struct FixtureFn { shape: FixtureType, locals: i32, floats: i64, first: i32, end: i32 }
+struct FixtureExport { name: []u8, function: i32 }
+struct FixtureOp { op: i32, arg: i64, end: i32, other: i32 }
+struct FixtureModule {
+    types: ArrayList[FixtureType],
+    functions: ArrayList[FixtureFn],
+    exports: ArrayList[FixtureExport],
+    ops: ArrayList[FixtureOp],
+    memory: ArrayList[i64],
+}
+
+fn reject_fixture(why: []u8) void {
+    _zag_eprintln(_zag_str_concat("Wasm fixture rejected: ", why));
+    _zag_exit(2);
+}
+fn fixture_require(ok: bool, why: []u8) void { if (!ok) { reject_fixture(why); } }
+
+fn fixture_byte(r: *FixtureReader) i32 {
+    fixture_require(r.at < r.stop, "truncated bytes");
+    let value: i32 = r.bytes[r.at] as i32;
+    r.at = r.at + 1;
+    return value;
+}
+
+fn fixture_u(r: *FixtureReader) i32 {
+    let result: i64 = 0;
+    let group: i32 = 0;
+    while (group < 5) {
+        let byte: i32 = fixture_byte(r);
+        let low: i32 = byte & 127;
+        result = result | ((low as i64) << (group * 7));
+        if (byte < 128) {
+            fixture_require((group == 0 || low != 0) && result <= 2147483647, "invalid bounded unsigned LEB128");
+            return result as i32;
+        }
+        group = group + 1;
+    }
+    reject_fixture("unsigned LEB128 too wide");
+    return 0;
+}
+
+fn fixture_s(r: *FixtureReader) i64 {
+    let result: i64 = 0;
+    let group: i32 = 0;
+    while (group < 5) {
+        let byte: i32 = fixture_byte(r);
+        result = result | (((byte & 127) as i64) << (group * 7));
+        if (byte < 128) {
+            if ((byte & 64) != 0) { result = result - (1 as i64 << ((group + 1) * 7)); }
+            fixture_require(result >= -2147483648 && result <= 2147483647, "invalid i32 LEB128");
+            return result;
+        }
+        group = group + 1;
+    }
+    reject_fixture("signed LEB128 too wide");
+    return 0;
+}
+
+fn fixture_f64_bits(r: *FixtureReader) i64 {
+    let bits: i64 = 0;
+    let i: i32 = 0;
+    while (i < 8) {
+        bits = bits | ((fixture_byte(r) as i64) << (i * 8));
+        i = i + 1;
+    }
+    return bits;
+}
+
+fn fixture_region(r: *FixtureReader, size: i32) FixtureReader {
+    fixture_require(size >= 0 && size <= r.stop - r.at, "bad section or body length");
+    let region: FixtureReader = FixtureReader{ .bytes = r.bytes, .at = r.at, .stop = r.at + size };
+    r.at = r.at + size;
+    return region;
+}
+
+fn fixture_section(r: *FixtureReader, id: i32) FixtureReader {
+    fixture_require(fixture_byte(r) == id, "unexpected section; expected the freestanding fixture layout");
+    let size: i32 = fixture_u(r);
+    return fixture_region(r, size);
+}
+
+fn fixture_exhausted(r: *FixtureReader) void {
+    fixture_require(r.at == r.stop, "extra bytes in a bounded region");
+}
+
+fn fixture_type(r: *FixtureReader) i32 {
+    let ty: i32 = fixture_byte(r);
+    fixture_require(ty == 127 || ty == 124, "fixture supports only i32 and f64");
+    return ty;
+}
+
+fn fixture_types(m: *FixtureModule, reader: *FixtureReader) void {
+    let r: FixtureReader = fixture_section(reader, 1);
+    let count: i32 = fixture_u(&r);
+    fixture_require(count > 0 && count <= 16, "type count outside fixture limit");
+    let i: i32 = 0;
+    while (i < count) {
+        fixture_require(fixture_byte(&r) == 96, "expected a function type");
+        let params: i32 = fixture_u(&r);
+        fixture_require(params <= 4, "too many fixture parameters");
+        let floats: i64 = 0;
+        let p: i32 = 0;
+        while (p < params) {
+            if (fixture_type(&r) == 124) { floats = floats | (1 as i64 << p); }
+            p = p + 1;
+        }
+        let results: i32 = fixture_u(&r);
+        fixture_require(results <= 1, "fixture functions support at most one result");
+        let result: i32 = 0;
+        if (results == 1) { result = fixture_type(&r); }
+        push[FixtureType](&m.types, FixtureType{ .params = params, .floats = floats, .result = result });
+        i = i + 1;
+    }
+    fixture_exhausted(&r);
+}
+
+fn fixture_declarations(m: *FixtureModule, reader: *FixtureReader) void {
+    let r: FixtureReader = fixture_section(reader, 3);
+    let count: i32 = fixture_u(&r);
+    fixture_require(count > 0 && count <= 16, "function count outside fixture limit");
+    let i: i32 = 0;
+    while (i < count) {
+        let ty: i32 = fixture_u(&r);
+        fixture_require(ty < m.types.len, "function type index out of bounds");
+        let shape: FixtureType = get[FixtureType](m.types, ty);
+        push[FixtureFn](&m.functions, FixtureFn{
+            .shape = shape, .locals = shape.params, .floats = shape.floats, .first = -1, .end = -1,
+        });
+        i = i + 1;
+    }
+    fixture_exhausted(&r);
+}
+
+fn fixture_memory(m: *FixtureModule, reader: *FixtureReader) void {
+    let r: FixtureReader = fixture_section(reader, 5);
+    fixture_require(fixture_u(&r) == 1 && fixture_u(&r) == 0 && fixture_u(&r) == 1,
+        "fixture needs one unshared initial page with no declared maximum");
+    fixture_exhausted(&r);
+    let index: i32 = 0;
+    while (index < 8192) { push[i64](&m.memory, 0); index = index + 1; }
+}
+
+fn fixture_exports(m: *FixtureModule, reader: *FixtureReader) void {
+    let r: FixtureReader = fixture_section(reader, 7);
+    fixture_require(fixture_u(&r) == 8, "expected seven named functions and memory");
+    let seen_memory: bool = false;
+    let i: i32 = 0;
+    while (i < 8) {
+        let size: i32 = fixture_u(&r);
+        fixture_require(size > 0 && size <= 32, "invalid export name length");
+        let name_reader: FixtureReader = fixture_region(&r, size);
+        let name: []u8 = name_reader.bytes[name_reader.at..name_reader.stop];
+        let kind: i32 = fixture_byte(&r);
+        let index: i32 = fixture_u(&r);
+        if (kind == 2) {
+            fixture_require(!seen_memory && @strEq(name, "memory") && index == 0, "unexpected memory export");
+            seen_memory = true;
+        } else {
+            fixture_require(kind == 0 && index < m.functions.len, "invalid function export");
+            let k: i32 = 0;
+            while (k < m.exports.len) {
+                let previous: FixtureExport = get[FixtureExport](m.exports, k);
+                fixture_require(!@strEq(previous.name, name) && previous.function != index, "duplicate or aliased export");
+                k = k + 1;
+            }
+            push[FixtureExport](&m.exports, FixtureExport{ .name = name, .function = index });
+        }
+        i = i + 1;
+    }
+    fixture_require(seen_memory, "missing exported memory");
+    fixture_exhausted(&r);
+}
+
+fn fixture_scalar_opcode(op: i32) bool {
+    // unreachable, drop, return, integer comparisons/maths, f64 comparisons
+    // and the arithmetic/conversion used by the fixtures.
+    return op == 0 || op == 15 || op == 26 || op == 69 || op == 70 || op == 71 ||
+        op == 72 || op == 74 || op == 76 || op == 78 ||
+        (op >= 97 && op <= 102) || (op >= 106 && op <= 108) ||
+        op == 160 || op == 161 || op == 162 || op == 183;
+}
+
+fn fixture_body(m: *FixtureModule, r: *FixtureReader, function: i32) void {
+    let fnc: FixtureFn = get[FixtureFn](m.functions, function);
+    let groups: i32 = fixture_u(r);
+    fixture_require(groups <= 32, "too many fixture local groups");
+    let i: i32 = 0;
+    while (i < groups) {
+        let count: i32 = fixture_u(r);
+        let ty: i32 = fixture_type(r);
+        fixture_require(count > 0 && count <= 32 - fnc.locals, "too many fixture locals");
+        let k: i32 = 0;
+        while (k < count) {
+            if (ty == 124) { fnc.floats = fnc.floats | (1 as i64 << fnc.locals); }
+            fnc.locals = fnc.locals + 1;
+            k = k + 1;
+        }
+        i = i + 1;
+    }
+    fnc.first = m.ops.len;
+    let nesting: ArrayList[i32] = make[i32](16);
+    while (r.at < r.stop) {
+        fixture_require(m.ops.len < 1024, "too many fixture instructions");
+        let op: i32 = fixture_byte(r);
+        let instruction: FixtureOp = FixtureOp{ .op = op, .arg = 0, .end = -1, .other = -1 };
+        if (op == 2 || op == 3 || op == 4) {
+            instruction.arg = fixture_byte(r) as i64;
+            fixture_require(instruction.arg == 64 || (op == 4 && instruction.arg == 127), "unsupported control result type");
+            fixture_require(nesting.len < 16, "excessive control depth");
+            push[i32](&nesting, m.ops.len);
+        } else if (op == 5 || op == 11) {
+            if (nesting.len == 0) {
+                fixture_require(op == 11, "else outside if");
+                fixture_exhausted(r);
+                fnc.end = m.ops.len;
+            } else {
+                let start: i32 = get[i32](nesting, nesting.len - 1);
+                let opening: FixtureOp = get[FixtureOp](m.ops, start);
+                if (op == 5) {
+                    fixture_require(opening.op == 4 && opening.other < 0, "invalid else");
+                    opening.other = m.ops.len;
+                } else {
+                    fixture_require(opening.arg == 64 || opening.other >= 0, "value-producing if without else");
+                    opening.end = m.ops.len;
+                    nesting.len = nesting.len - 1;
+                }
+                set[FixtureOp](&m.ops, start, opening);
+            }
+        } else if (op == 12 || op == 13) {
+            let depth: i32 = fixture_u(r);
+            fixture_require(depth < nesting.len, "branch target outside fixture controls");
+            let target: i32 = get[i32](nesting, nesting.len - 1 - depth);
+            fixture_require(get[FixtureOp](m.ops, target).arg == 64, "branch target with value outside fixture subset");
+            instruction.arg = depth as i64;
+        } else if (op == 16 || op == 32 || op == 33) {
+            let index: i32 = fixture_u(r);
+            if (op == 16) { fixture_require(index < m.functions.len, "call target out of bounds"); }
+            else { fixture_require(index < fnc.locals, "local index out of bounds"); }
+            instruction.arg = index as i64;
+        } else if (op == 43 || op == 57) {
+            fixture_require(fixture_u(r) == 3 && fixture_u(r) == 0, "unsupported fixture memory immediate");
+        } else if (op == 65) { instruction.arg = fixture_s(r); }
+        else if (op == 68) { instruction.arg = fixture_f64_bits(r); }
+        else { fixture_require(fixture_scalar_opcode(op), "unsupported opcode"); }
+        push[FixtureOp](&m.ops, instruction);
+    }
+    fixture_require(fnc.end >= fnc.first && nesting.len == 0, "unterminated function body");
+    free[i32](&nesting);
+    set[FixtureFn](&m.functions, function, fnc);
+}
+
+fn fixture_decode(bytes: []u8) FixtureModule {
+    fixture_require(bytes.len > 8 && bytes.len <= 16384, "module size outside the fixture limit");
+    fixture_require(bytes[0] == 0 && bytes[1] == 97 && bytes[2] == 115 && bytes[3] == 109 &&
+        bytes[4] == 1 && bytes[5] == 0 && bytes[6] == 0 && bytes[7] == 0, "wrong magic or version");
+    let r: FixtureReader = FixtureReader{ .bytes = bytes, .at = 8, .stop = bytes.len };
+    let m: FixtureModule = FixtureModule{
+        .types = make[FixtureType](16), .functions = make[FixtureFn](16), .exports = make[FixtureExport](4),
+        .ops = make[FixtureOp](1024), .memory = make[i64](8192),
+    };
+    fixture_types(&m, &r);
+    fixture_declarations(&m, &r);
+    fixture_memory(&m, &r);
+    fixture_exports(&m, &r);
+    let code: FixtureReader = fixture_section(&r, 10);
+    fixture_require(fixture_u(&code) == m.functions.len, "function and body count mismatch");
+    let function: i32 = 0;
+    while (function < m.functions.len) {
+        let size: i32 = fixture_u(&code);
+        let body: FixtureReader = fixture_region(&code, size);
+        fixture_body(&m, &body, function);
+        function = function + 1;
+    }
+    fixture_exhausted(&code);
+    fixture_exhausted(&r);
+    return m;
+}

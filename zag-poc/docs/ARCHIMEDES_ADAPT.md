@@ -29,9 +29,10 @@ record. For a checked app, build the host with `--safety=checked` and use
 
 An absent compiler, an occupied work path, opt-out, failed validation, or
 insufficient projected benefit leaves work on the baseline. The rollback
-exercise deliberately presents a stale response token on the third candidate
-batch. The app discards that result, recomputes the batch on the starting path,
-and finishes there.
+exercise presents a stale response token on the third candidate batch if
+live qualification admits the worker and the first two batches complete
+within the watchdog bound. The app discards a stale or late result,
+recomputes that batch on the starting path, and finishes there.
 
 ## Preparation and admission
 
@@ -59,7 +60,12 @@ and finishes there.
    latency failure retires the worker path and recomputes the batch natively.
 
 The build and worker are children of the app. Fork and exec use explicit
-arguments. The supervisor caps captured output, supervises the compile with
+arguments. Only the child establishes its group. It must succeed before
+executing the tool. Cancellation also addresses the child directly during
+startup. The supervisor can distinguish child launch failures by exit code.
+Group setup uses 121, output and error redirection 122 and 123, resource
+limits 124, working directory 125 and execution itself 127.
+The supervisor caps captured output, supervises the compile with
 a three-second deadline and each worker with a 500 ms deadline. It sets
 Darwin CPU and file-size limits and reaps a child on completion, error, or
 cancel. The app samples live child resident memory at each supervision poll
@@ -99,6 +105,22 @@ From the compiler checkout on macOS arm64:
 ZNC=/absolute/path/to/archimedes bash tests/run_archimedes_adapt.sh
 ```
 
-The gate uses temporary projects and real processes in ordinary and checked
-modes. It exercises automatic switching, rollback, opt-out, an absent or
-failing compiler, an occupied work path, child output caps, sampled memory refusal, cancellation and timeouts. All paths produce the same expected committed batch digest.
+The gate runs the normal example with live timing in ordinary and checked
+modes. It accepts either a verified switch or a baseline decision and checks
+the same committed digest on both paths. It also covers opt-out, absent and
+failing compilers, an occupied work path, child output caps, sampled memory
+refusal, cancellation, and timeouts.
+
+Separate fixture binaries replace the timing module at build time in a
+private copy. They still build and seal the native worker, run all seven
+paired trials, validate their real outputs, and call the same history policy.
+The fixtures supply deterministic admission times for rejection and switching
+and inject an over-bound worker time to exercise the completion watchdog.
+The stale-token case checks rollback after exactly two committed worker
+batches. If live supervision ends an attempt earlier, the gate verifies the
+fallback and retries the required witness with a fresh build, up to three
+attempts. It repeats the fixtures twice per safety mode by default.
+Set `ARCHIMEDES_ADAPT_TEST_ROUNDS` to a value from 1 through 5.
+
+The normal example always uses measured timing. Fixture times establish
+policy behavior and provide no performance measurement.

@@ -14,6 +14,21 @@ struct ADPlan {
     barrier: bool,
     dynamic: bool,
     oversized: bool,
+    changed: bool,
+    visible: i32,
+}
+
+// Eligibility is local to a connected arithmetic group. Remove a binding
+// used in a call, address, or other observable representation. Repeat a
+// read-only walk over the source until every remaining use is closed.
+// Each changed pass removes at least one name, so the walk terminates.
+fn ad27_exclude(p: *ADPlan, index: i32) void {
+    if (index < 0) { return; }
+    if (p.*.emit) { p.*.valid = false; return; }
+    if (p.*.vars.data[index].name.len != 0) {
+        p.*.vars.data[index].name = "";
+        p.*.changed = true;
+    }
 }
 
 fn ad27_runtime_name(name: []u8) bool {
@@ -85,9 +100,13 @@ fn ad27_value(p: *ADPlan, n: *Node) *Node {
     switch (n.*) {
         .ilit => |x| { return ad27_literal(p, n, x.text); }
         .id => |id| {
+            let index: i32 = exact_decimal_find(p.*.vars, id.name);
+            if (index < 0 || index >= p.*.visible) {
+                ad27_exclude(p, index);
+                return n;
+            }
             if (p.*.barrier) { p.*.dynamic = true; }
             if (!p.*.emit) { return n; }
-            let index: i32 = exact_decimal_find(p.*.vars, id.name);
             return ad27_one("__ad27_keep", mk_ident(p.*.vars.data[index].text));
         }
         .un => |u| {
@@ -115,8 +134,8 @@ fn ad27_ordinary(p: *ADPlan, n: *Node) void {
     if (!p.*.valid) { return; }
     switch (n.*) {
         .id => |id| {
-            if (exact_decimal_find(p.*.vars, id.name) >= 0 || ad27_runtime_name(id.name) ||
-                cg_is_clos_name(id.name) == 1) { p.*.valid = false; }
+            ad27_exclude(p, exact_decimal_find(p.*.vars, id.name));
+            if (ad27_runtime_name(id.name) || cg_is_clos_name(id.name) == 1) { p.*.valid = false; }
         }
         .ilit => |_x| {}
         .slit => |_x| {}
@@ -163,7 +182,7 @@ fn ad27_predicate(p: *ADPlan, n: *Node) *Node {
                 return n;
             }
             if (exact_decimal_predicate(b.op, 0) >= 0 &&
-                exact_decimal_shape(b.l, p.*.vars, 0) && exact_decimal_shape(b.r, p.*.vars, 0) &&
+                exact_decimal_pair(b.l, b.r, p.*.vars) &&
                 (ad27_has_name(b.l) || ad27_has_name(b.r))) {
                 let lhs: *Node = ad27_value(p, b.l);
                 let rhs: *Node = ad27_value(p, b.r);
@@ -185,8 +204,9 @@ fn ad27_predicate(p: *ADPlan, n: *Node) *Node {
 }
 
 fn ad27_write(p: *ADPlan, n: *Node, idx: i32, e: *Node) *Node {
-    if (!exact_decimal_shape(e, p.*.vars, 0)) {
-        p.*.valid = false;
+    if (exact_decimal_kind(e, p.*.vars, 0) == 0) {
+        ad27_exclude(p, idx);
+        ad27_ordinary(p, e);
         return n;
     }
     let value: *Node = ad27_value(p, e);
@@ -201,8 +221,13 @@ fn ad27_stmt(p: *ADPlan, n: *Node, top: bool) *Node {
             let idx: i32 = exact_decimal_find(p.*.vars, l.name);
             if (ad27_runtime_name(l.name)) { p.*.valid = false; return n; }
             if (idx >= 0) {
-                if (!top || l.has_init == 0 || l.has_dty == 1) { p.*.valid = false; return n; }
-                return ad27_write(p, n, idx, l.expr);
+                if (!top || l.has_init == 0 || l.has_dty == 1 || idx < p.*.visible) {
+                    ad27_exclude(p, idx);
+                    return n;
+                }
+                let result: *Node = ad27_write(p, n, idx, l.expr);
+                p.*.visible = idx + 1;
+                return result;
             }
             if (l.has_init == 1) {
                 let init: *Node = ad27_predicate(p, l.expr);
@@ -217,7 +242,8 @@ fn ad27_stmt(p: *ADPlan, n: *Node, top: bool) *Node {
             switch (a.target.*) {
                 .id => |id| {
                     let idx: i32 = exact_decimal_find(p.*.vars, id.name);
-                    if (idx >= 0) { return ad27_write(p, n, idx, a.expr); }
+                    if (idx >= p.*.visible) { ad27_exclude(p, idx); }
+                    else if (idx >= 0) { return ad27_write(p, n, idx, a.expr); }
                 }
                 else => {}
             }
@@ -225,7 +251,20 @@ fn ad27_stmt(p: *ADPlan, n: *Node, top: bool) *Node {
             let e: *Node = ad27_predicate(p, a.expr);
             if (e != a.expr) { return mk_assign(a.target, e); }
         }
-        .estmt => |e| { ad27_ordinary(p, e.expr); }
+        .estmt => |e| {
+            let arg: *Node = ac_decimal_output(e.expr);
+            if (arg == null as *Node) { ad27_ordinary(p, e.expr); }
+            else if (exact_decimal_shape(arg, p.*.vars, 0)) {
+                let value: *Node = ad27_value(p, arg);
+                if (p.*.emit) {
+                    return mk_estmt(ad27_two("__ad27_print", value, mk_int(_zag_i64_to_str(p.*.scale as i64))));
+                }
+                return n;
+            } else {
+                let rendered: *Node = ad27_predicate(p, arg);
+                if (rendered != arg) { return ac_decimal_print_call(rendered); }
+            }
+        }
         .ret => |r| {
             if (r.has_expr == 1) {
                 let result: *Node = ad27_predicate(p, r.expr);
@@ -307,15 +346,40 @@ fn ad27_function(n: *Node, f: FnDecl, err: *i32) *Node {
         i = i + 1;
     }
     let p: ADPlan = ADPlan{ .vars = vars, .scale = 0, .valid = unique, .emit = false,
-                            .barrier = false, .dynamic = false, .oversized = false };
-    let unchanged: ArrayList[*Node] = ad27_block(&p, f.body, true);
+                            .barrier = false, .dynamic = false, .oversized = false,
+                            .changed = true, .visible = 0 };
+    while (p.valid && p.changed && vars.len > 0) {
+        p.changed = false;
+        p.scale = 0;
+        p.barrier = false;
+        p.dynamic = false;
+        p.oversized = false;
+        p.visible = 0;
+        let unchanged: ArrayList[*Node] = ad27_block(&p, f.body, true);
+        if (p.changed) {
+            i = 0;
+            let retained: i32 = 0;
+            while (i < vars.len) {
+                if (vars.data[i].name.len == 0) { _zag_str_free(vars.data[i].text); }
+                else {
+                    vars.data[retained] = vars.data[i];
+                    retained = retained + 1;
+                }
+                i = i + 1;
+            }
+            vars.len = retained;
+            p.vars = vars;
+        }
+    }
     let result: *Node = n;
-    if (p.valid && p.dynamic) {
+    if (p.valid && p.dynamic && vars.len > 0) {
         if (cg_fn_has_annot(f, "@noalloc") == 1 || cg_fn_has_annot(f, "@realtime") == 1) {
             _zag_eprintln("E2705: dynamic exact decimal may allocate here. Specify a bounded representation.");
             err.* = err.* + 1;
         } else {
             p.emit = true;
+            p.visible = 0;
+            p.barrier = false;
             let lowered: FnDecl = f;
             lowered.body = ad27_block(&p, f.body, true);
             if (p.oversized || !p.valid) {

@@ -1,0 +1,332 @@
+// Byte equality and ordering on Darwin arm64, restricted to ordinary
+// optimized products. All loads are wholly inside the compared intervals,
+// including unaligned reads and the overlapping final word.
+@import("aisa.syl")
+
+fn abyte_load(out: *ArrayList[AInstr], dst: i32, base: i32, offset: i32, w: i32) void {
+    if (w == 8) { push[AInstr](out,ai_load(dst,base,offset)); }
+    else if (w == 4) { push[AInstr](out,ai_loadw(dst,base,offset)); }
+    else if (w == 2) { push[AInstr](out,ai_loadh(dst,base,offset)); }
+    else { push[AInstr](out,ai_loadb(dst,base,offset)); }
+}
+
+// Byte zero occupies the least significant lane. Sign the first accumulator
+// byte for the full width so even a literal ending in FF fits signed i64.
+fn abyte_word(data: ArrayList[u8], at: i32, width: i32) i64 {
+    let i: i32 = width-1;
+    let word: i64 = get[u8](data,at+i) as i64;
+    if (width == 8 && word >= 128) { word = word-256; }
+    while (i > 0) {
+        i = i-1;
+        word = word*256 + (get[u8](data,at+i) as i64);
+    }
+    return word;
+}
+
+struct AByteKey { n: i32, width: i32, first: i64, last: i64 }
+
+// Decode with the very same escape logic as .slit. The temporary data tail
+// is discarded before lowering either operand. No descriptor or address of
+// the literal can escape this equality operation.
+fn abyte_key(cg: *ACg, raw: []u8) AByteKey {
+    let key: AByteKey = AByteKey{.n=-1,.width=0,.first=0,.last=0};
+    if (raw.len > 66) { return key; }
+    let data: *ArrayList[u8] = cg.*.data;
+    let at: i32 = data.*.len;
+    ac_decode_str(raw,data);
+    let n: i32 = data.*.len-at;
+    if (n <= 16) {
+        key.n = n;
+        if (n > 0) {
+            let w: i32 = 1;
+            if (n >= 8) { w = 8; }
+            else if (n >= 4) { w = 4; }
+            else if (n >= 2) { w = 2; }
+            key.width = w;
+            key.first = abyte_word(data.*,at,w);
+            if (n > w) { key.last = abyte_word(data.*,at+n-w,w); }
+        }
+    }
+    data.*.len = at;
+    return key;
+}
+
+// A negative fail label requests an ordinary 0/1 expression. Otherwise the
+// caller consumes a condition directly. Evaluate the nonliteral once. Local
+// headers can be read directly, preserving by-reference parameter handling.
+fn abyte_literal(out: *ArrayList[AInstr], c: Call, env: *AEnv, syms: *AFnSymbols,
+                 cg: *ACg, fail: i32) bool {
+    if (!cg.*.fast_calls || c.args.len != 2 || c.targs.len != 0) { return false; }
+    let lhs: *Node = get[*Node](c.args,0);
+    let rhs: *Node = get[*Node](c.args,1);
+    let key: AByteKey = AByteKey{};
+    switch (rhs.*) {
+        .slit => |s| { key = abyte_key(cg,s.text); }
+        else => { return false; }
+    }
+    if (key.n < 0 || !@strEq(ac_expr_type(lhs,env,syms,cg),"[]u8")) { return false; }
+    let base: i32 = A_X2();
+    let slot: i32 = 0;
+    switch (lhs.*) {
+        .id => |id| {
+            let disp: i32 = ac_slot_find(env,id.name);
+            if (disp < 0 && @strEq(ac_slot_type(env,id.name),"[]u8")) {
+                slot = disp;
+                if (ac_slot_byref(env,id.name) == 0) { base = A_X29(); }
+                else { push[AInstr](out,ai_load(base,A_X29(),slot)); }
+            }
+        }
+        else => {}
+    }
+    if (slot == 0) {
+        ac_lower_expr(out,lhs,env,syms,cg);
+        push[AInstr](out,ai_pop(base));
+    }
+    if (base != A_X29()) { slot = 0; }
+    let miss: i32 = fail;
+    if (fail < 0) {
+        miss = ac_fresh(cg);
+        push[AInstr](out,ai_mov_imm(A_X0(),0));
+    }
+    push[AInstr](out,ai_load(A_X1(),base,slot+8));
+    push[AInstr](out,ai_cmp_imm(A_X1(),key.n as i64));
+    push[AInstr](out,ai_jne(miss));
+    if (key.n > 0) {
+        push[AInstr](out,ai_load(A_X2(),base,slot));
+        abyte_load(out,A_X1(),A_X2(),0,key.width);
+        push[AInstr](out,ai_cmp_imm(A_X1(),key.first));
+        push[AInstr](out,ai_jne(miss));
+        if (key.n > key.width) {
+            abyte_load(out,A_X1(),A_X2(),key.n-key.width,key.width);
+            push[AInstr](out,ai_cmp_imm(A_X1(),key.last));
+            push[AInstr](out,ai_jne(miss));
+        }
+    }
+    if (fail < 0) {
+        push[AInstr](out,ai_mov_imm(A_X0(),1));
+        push[AInstr](out,ai_label(miss));
+        push[AInstr](out,ai_push(A_X0()));
+    }
+    return true;
+}
+
+fn abyte_cond(out: *ArrayList[AInstr], cond: *Node, env: *AEnv, syms: *AFnSymbols,
+              cg: *ACg, fail: i32) bool {
+    switch (cond.*) {
+        .call => |c| {
+            switch (c.callee.*) {
+                .id => |id| {
+                    if (@strEq(id.name,"@strEq")) { return abyte_literal(out,c,env,syms,cg,fail); }
+                }
+                else => {}
+            }
+        }
+        else => {}
+    }
+    return false;
+}
+
+// At a mismatch the two pointers still identify the start of these words.
+fn abyte_compare_word(out: *ArrayList[AInstr], width: i32, diff: i32) void {
+    abyte_load(out,6,0,0,width);
+    abyte_load(out,7,1,0,width);
+    push[AInstr](out,ai_cmp(6,7));
+    push[AInstr](out,ai_jne(diff));
+}
+
+
+// X0/X1 current pointers, X2 count, X5 result after an equal prefix.
+// X6/X7 are zero-extended 1- or 8-byte words. No frame or calls.
+// Raw memcmp and ordered slices return the actual unsigned byte difference.
+fn abyte_runtime(out: *ArrayList[AInstr], lbl: i32, cg: *ACg, slices: bool, ordered: bool) void {
+    let equal: i32 = ac_fresh(cg);
+    let diff: i32 = ac_fresh(cg);
+    let bulk: i32 = ac_fresh(cg);
+    let last: i32 = ac_fresh(cg);
+    let short: i32 = ac_fresh(cg);
+    let tiny: i32 = ac_fresh(cg);
+    push[AInstr](out,ai_label(lbl));
+    if (slices) {
+        push[AInstr](out,ai_load(2,0,8));
+        push[AInstr](out,ai_load(3,1,8));
+        if (ordered) {
+            let ready: i32 = ac_fresh(cg);
+            push[AInstr](out,ai_mov_rr(5,2));
+            push[AInstr](out,ai_sub(5,3));
+            push[AInstr](out,ai_cmp(2,3));
+            push[AInstr](out,ai_jle(ready));
+            push[AInstr](out,ai_mov_rr(2,3));
+            push[AInstr](out,ai_label(ready));
+        } else {
+            push[AInstr](out,ai_cmp(2,3));
+            push[AInstr](out,ai_jne(diff));
+            push[AInstr](out,ai_mov_imm(5,1));
+        }
+        push[AInstr](out,ai_load(0,0,0));
+        push[AInstr](out,ai_load(1,1,0));
+    } else { push[AInstr](out,ai_mov_imm(5,0)); }
+    // Preserve the existing zero-trip convention for nonpositive counts.
+    push[AInstr](out,ai_cmp_imm(2,8));
+    push[AInstr](out,ai_jl(short));
+    // Count down the distance from the current word to the final legal
+    // start. After the loop, the delta can be negative by at most seven.
+    push[AInstr](out,ai_sub_imm(2,8));
+    push[AInstr](out,ai_cmp_imm(2,0));
+    push[AInstr](out,ai_je(last));
+    push[AInstr](out,ai_label(bulk));
+    abyte_compare_word(out,8,diff);
+    push[AInstr](out,ai_add_imm(0,8));
+    push[AInstr](out,ai_add_imm(1,8));
+    push[AInstr](out,ai_sub_imm(2,8));
+    push[AInstr](out,ai_cmp_imm(2,0));
+    push[AInstr](out,ai_jg(bulk));
+    push[AInstr](out,ai_label(last));
+    push[AInstr](out,ai_add(0,2));
+    push[AInstr](out,ai_add(1,2));
+    abyte_compare_word(out,8,diff);
+    push[AInstr](out,ai_label(equal));
+    push[AInstr](out,ai_mov_rr(0,5));
+    push[AInstr](out,ai_ret());
+    push[AInstr](out,ai_label(short));
+    // A first-byte mismatch is common on tiny keys. Avoid dispatching by
+    // width or decoding a differing lane for these lengths.
+    push[AInstr](out,ai_cmp_imm(2,0));
+    push[AInstr](out,ai_jle(equal));
+    push[AInstr](out,ai_label(tiny));
+    let byte_diff: i32 = diff;
+    if (ordered) { byte_diff = ac_fresh(cg); }
+    abyte_compare_word(out,1,byte_diff);
+    push[AInstr](out,ai_add_imm(0,1));
+    push[AInstr](out,ai_add_imm(1,1));
+    push[AInstr](out,ai_subs_one(2));
+    push[AInstr](out,ai_jne(tiny));
+    push[AInstr](out,ai_jmp(equal));
+    if (ordered) {
+        push[AInstr](out,ai_label(byte_diff));
+        push[AInstr](out,ai_mov_rr(0,6));
+        push[AInstr](out,ai_sub(0,7));
+        push[AInstr](out,ai_ret());
+    }
+    push[AInstr](out,ai_label(diff));
+    if (ordered) {
+        // Words are little endian. Count trailing equal bits of A xor B,
+        // divide by eight, then subtract exactly the first differing bytes.
+        push[AInstr](out,ai_xor(6,7));
+        push[AInstr](out,ai_rbit64(6,6));
+        push[AInstr](out,ai_clz64(6,6));
+        push[AInstr](out,ai_asr_imm(6,6,3));
+        push[AInstr](out,ai_add(0,6));
+        push[AInstr](out,ai_add(1,6));
+        push[AInstr](out,ai_loadb(0,0,0));
+        push[AInstr](out,ai_loadb(1,1,0));
+        push[AInstr](out,ai_sub(0,1));
+    } else { push[AInstr](out,ai_mov_imm(0,0)); }
+    push[AInstr](out,ai_ret());
+}
+
+// Equality alternatives on one local slice. Admit only a tree of || over
+// direct @strEq(local, literal) calls. In particular, no call or field
+// evaluation can be lost through regrouping. The depth bound also limits
+// speculative compiler work on large generated conditions.
+fn abyte_gather(keys: *ArrayList[AByteKey], subject: *[]u8, n: *Node, cg: *ACg, depth: i32) bool {
+    if (depth > 16 || keys.*.len >= 16) { return false; }
+    switch (n.*) {
+        .bin => |b| {
+            if (!@strEq(b.op,"||")) { return false; }
+            return abyte_gather(keys,subject,b.l,cg,depth+1) && abyte_gather(keys,subject,b.r,cg,depth+1);
+        }
+        .call => |c| {
+            if (c.args.len != 2 || c.targs.len != 0 || !@strEq(acall_name(c.callee),"@strEq")) { return false; }
+            let name: []u8 = areduce_name(get[*Node](c.args,0));
+            if (name.len == 0) { return false; }
+            if (keys.*.len == 0) { subject.* = name; }
+            else if (!@strEq(name,subject.*)) { return false; }
+            switch (get[*Node](c.args,1).*) {
+                .slit => |s| {
+                    let key: AByteKey = abyte_key(cg,s.text);
+                    if (key.n < 0) { return false; }
+                    push[AByteKey](keys,key);
+                    return true;
+                }
+                else => { return false; }
+            }
+        }
+        else => { return false; }
+    }
+}
+
+fn abyte_members(out: *ArrayList[AInstr], keys: ArrayList[AByteKey], cg: *ACg, disp: i32, indirect: bool) void {
+    let yes: i32 = ac_fresh(cg);
+    let end: i32 = ac_fresh(cg);
+    let base: i32 = A_X29();
+    let slot: i32 = disp;
+    if (indirect) {
+        push[AInstr](out,ai_load(2,A_X29(),disp));
+        base = 2;
+        slot = 0;
+    }
+    push[AInstr](out,ai_mov_imm(0,0));
+    push[AInstr](out,ai_load(1,base,slot+8));
+    let seen: i32 = 0;
+    let i: i32 = 0;
+    while (i < keys.len) {
+        let group: AByteKey = get[AByteKey](keys,i);
+        let bit: i32 = 1 << group.n;
+        if ((seen & bit) == 0) {
+            seen = seen | bit;
+            push[AInstr](out,ai_cmp_imm(1,group.n as i64));
+            if (group.n == 0) { push[AInstr](out,ai_je(yes)); }
+            else {
+                let next: i32 = ac_fresh(cg);
+                push[AInstr](out,ai_jne(next));
+                push[AInstr](out,ai_load(2,base,slot));
+                abyte_load(out,3,2,0,group.width);
+                if (group.n > group.width) { abyte_load(out,4,2,group.n-group.width,group.width); }
+                let j: i32 = i;
+                while (j < keys.len) {
+                    let key: AByteKey = get[AByteKey](keys,j);
+                    if (key.n == group.n) {
+                        push[AInstr](out,ai_cmp_imm(3,key.first));
+                        if (group.n == group.width) { push[AInstr](out,ai_je(yes)); }
+                        else {
+                            let skip: i32 = ac_fresh(cg);
+                            push[AInstr](out,ai_jne(skip));
+                            push[AInstr](out,ai_cmp_imm(4,key.last));
+                            push[AInstr](out,ai_je(yes));
+                            push[AInstr](out,ai_label(skip));
+                        }
+                    }
+                    j = j+1;
+                }
+                push[AInstr](out,ai_jmp(end));
+                push[AInstr](out,ai_label(next));
+            }
+        }
+        i = i+1;
+    }
+    push[AInstr](out,ai_jmp(end));
+    push[AInstr](out,ai_label(yes));
+    push[AInstr](out,ai_mov_imm(0,1));
+    push[AInstr](out,ai_label(end));
+    push[AInstr](out,ai_push(0));
+}
+
+fn abyte_set(out: *ArrayList[AInstr], b: Bin, env: *AEnv, cg: *ACg) bool {
+    if (!cg.*.fast_calls || !@strEq(b.op,"||")) { return false; }
+    switch (b.r.*) {
+        .call => |c| { if (!@strEq(acall_name(c.callee),"@strEq")) { return false; } }
+        else => { return false; }
+    }
+    let subject: []u8 = "";
+    let keys: ArrayList[AByteKey] = make[AByteKey](4);
+    let ok: bool = false;
+    if (abyte_gather(&keys,&subject,b.l,cg,1) && abyte_gather(&keys,&subject,b.r,cg,1)) {
+        let disp: i32 = ac_slot_find(env,subject);
+        if (disp < 0 && @strEq(ac_slot_type(env,subject),"[]u8")) {
+            abyte_members(out,keys,cg,disp,ac_slot_byref(env,subject) == 1);
+            ok = true;
+        }
+    }
+    free[AByteKey](&keys);
+    return ok;
+}

@@ -27,15 +27,18 @@ fn main() i32 {
     if (count < 1 || count > 65536 || passes < 1 || passes > 8192) { return 2; }
     unsafe {
         let values: *i64 = _zag_malloc(count * 8) as *i64;
-        if (values == null as *i64) { return 3; }
-        fill(values, count);
-        let pass: i32 = 0;
+        let allocated: bool = values != null as *i64;
         let total: i64 = 0;
-        while (pass < passes) {
-            total = total + reduce(values, count);
-            pass = pass + 1;
+        if (allocated) {
+            fill(values, count);
+            let pass: i32 = 0;
+            while (pass < passes) {
+                total = total + reduce(values, count);
+                pass = pass + 1;
+            }
         }
         _zag_free(values as *i8);
+        if (!allocated) { return 3; }
         _zag_println(_zag_i64_to_str(total));
     }
     return 0;

@@ -1,0 +1,28 @@
+@import("../../selfhost/native/aarch64.syl")
+
+fn rejected(ins: AInstr) bool {
+    let program: ArrayList[AInstr] = make[AInstr](1);
+    push[AInstr](&program,ins);
+    let errors: ArrayList[i32] = make[i32](1);
+    let code: ArrayList[u8] = aencode_counted(program,&errors);
+    let ok: bool = errors.len > 0 && get[i32](errors,0) == ins.kind && code.len == 0;
+    free[u8](&code);
+    free[i32](&errors);
+    free[AInstr](&program);
+    return ok;
+}
+fn main() i32 {
+    if (!rejected(ai_load_next(2,2,4,false))) { return 1; }
+    if (!rejected(ai_load_next(0,31,8,true))) { return 2; }
+    if (!rejected(ai_load_next(31,0,4,false))) { return 3; }
+    if (!rejected(ai_load_next(0,2,16,true))) { return 4; }
+    if (!rejected(ains6(AK_LOAD_NEXT(),0,2,8,2,-1))) { return 5; }
+    if (!rejected(ai_vsmlal(0,2,3,2))) { return 6; }
+    if (!rejected(ai_vsmlal(-1,2,3,0))) { return 7; }
+    if (!rejected(ai_vsmlal(0,32,3,0))) { return 8; }
+    if (!rejected(ai_vsmlal(0,2,32,1))) { return 9; }
+    if (!rejected(ains6(AK_VSMLAL(),0,2,av_desc(VW_128(),8),3,-1))) { return 10; }
+    if (a_is_veclike(AK_VSMLAL()) != 1 || a_is_veclike(AK_LOAD_NEXT()) != 0 ||
+        a_is_veclike(AK_MSUB_RRR()) != 0) { return 11; }
+    return 0;
+}

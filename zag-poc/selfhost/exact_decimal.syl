@@ -24,33 +24,54 @@ fn exact_decimal_find(facts: ArrayList[ExactDecimalBinding], name: []u8) i32 {
     return 0 - 1;
 }
 
-// Only plain decimal tokens enter this path. An explicit cast, untracked
-// binding, call or unsupported operator leaves the original expression alone.
-fn exact_decimal_shape(n: *Node, facts: ArrayList[ExactDecimalBinding], depth: i32) bool {
-    if (depth > 256) { return false; }
+// 0 = not closed, 1 = only whole-number literals, 2 = at least one
+// decimal literal or known exact binding. Whole digits in a decimal sum
+// share its scale. Never redirect an ordinary integer sum or comparison.
+fn exact_decimal_kind(n: *Node, facts: ArrayList[ExactDecimalBinding], depth: i32) i32 {
+    if (depth > 256) { return 0; }
     switch (n.*) {
         .ilit => |x| {
-            let dot: bool = false;
+            if (x.text.len == 0) { return 0; }
+            let kind: i32 = 1;
             let i: i32 = 0;
             while (i < x.text.len) {
                 let b: u8 = x.text[i];
-                if (b == '.') { dot = true; }
-                else if (b < '0' || b > '9') { return false; }
+                if (b == '.') { kind = 2; }
+                else if (b < '0' || b > '9') { return 0; }
                 i = i + 1;
             }
-            return dot;
+            return kind;
         }
-        .id => |id| { return exact_decimal_find(facts, id.name) >= 0; }
+        .id => |id| {
+            if (exact_decimal_find(facts, id.name) >= 0) { return 2; }
+            return 0;
+        }
         .un => |u| {
-            return @strEq(u.op, "-") && exact_decimal_shape(u.e, facts, depth + 1);
+            if (!@strEq(u.op, "-")) { return 0; }
+            return exact_decimal_kind(u.e, facts, depth + 1);
         }
         .bin => |b| {
-            return (@strEq(b.op, "+") || @strEq(b.op, "-")) &&
-                exact_decimal_shape(b.l, facts, depth + 1) &&
-                exact_decimal_shape(b.r, facts, depth + 1);
+            if (!@strEq(b.op, "+") && !@strEq(b.op, "-")) { return 0; }
+            let left: i32 = exact_decimal_kind(b.l, facts, depth + 1);
+            if (left == 0) { return 0; }
+            let right: i32 = exact_decimal_kind(b.r, facts, depth + 1);
+            if (right == 0) { return 0; }
+            if (left == 2 || right == 2) { return 2; }
+            return 1;
         }
-        else => { return false; }
+        else => { return 0; }
     }
+}
+
+fn exact_decimal_shape(n: *Node, facts: ArrayList[ExactDecimalBinding], depth: i32) bool {
+    return exact_decimal_kind(n, facts, depth) == 2;
+}
+
+fn exact_decimal_pair(left: *Node, right: *Node, facts: ArrayList[ExactDecimalBinding]) bool {
+    let a: i32 = exact_decimal_kind(left, facts, 0);
+    if (a == 0) { return false; }
+    let b: i32 = exact_decimal_kind(right, facts, 0);
+    return b != 0 && (a == 2 || b == 2);
 }
 
 fn exact_decimal_eval(n: *Node, facts: ArrayList[ExactDecimalBinding], limit: i32) Decimal {
@@ -95,7 +116,7 @@ fn exact_decimal_test(n: *Node, facts: ArrayList[ExactDecimalBinding], limit: i3
     switch (n.*) {
         .bin => |b| {
             if (exact_decimal_predicate(b.op, 0) < 0) { return 0 - 1; }
-            if (!exact_decimal_shape(b.l, facts, 0) || !exact_decimal_shape(b.r, facts, 0)) {
+            if (!exact_decimal_pair(b.l, b.r, facts)) {
                 return 0 - 1;
             }
             let left: Decimal = exact_decimal_eval(b.l, facts, limit);

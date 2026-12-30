@@ -17,6 +17,37 @@ fn ac_decimal_text(n: *Node, facts: ArrayList[ExactDecimalBinding], cg: *ACg) []
 }
 
 fn ac_decimal_bool(n: *Node, facts: ArrayList[ExactDecimalBinding], cg: *ACg) *Node {
+    // Do not fold the right of an effectful left operand using stale
+    // bindings. The original short-circuit operators and order are kept.
+    switch (n.*) {
+        .un => |u| {
+            if (@strEq(u.op, "!")) {
+                let child: *Node = ac_decimal_bool(u.e, facts, cg);
+                if (child != u.e) { return mk_un(u.op, child); }
+            }
+        }
+        .bin => |b| {
+            if (@strEq(b.op, "&&") || @strEq(b.op, "||")) {
+                let left: *Node = ac_decimal_bool(b.l, facts, cg);
+                let safe: bool = false;
+                switch (left.*) {
+                    .id => |_id| { safe = true; }
+                    else => {}
+                }
+                let right: *Node = b.r;
+                if (safe || facts.len == 0) {
+                    right = ac_decimal_bool(b.r, facts, cg);
+                } else {
+                    let empty: ArrayList[ExactDecimalBinding] = make[ExactDecimalBinding](0);
+                    right = ac_decimal_bool(b.r, empty, cg);
+                    free[ExactDecimalBinding](&empty);
+                }
+                if (left != b.l || right != b.r) { return mk_bin(b.op, left, right); }
+                return n;
+            }
+        }
+        else => {}
+    }
     let result: i32 = exact_decimal_test(n, facts, decimal_max_digits());
     if (result == 0) { return mk_ident("false"); }
     if (result == 1) { return mk_ident("true"); }
@@ -24,6 +55,29 @@ fn ac_decimal_bool(n: *Node, facts: ArrayList[ExactDecimalBinding], cg: *ACg) *N
         ac_err(cg, "E2705: exact decimal comparison exceeds available storage");
     }
     return n;
+}
+
+fn ac_decimal_output(n: *Node) *Node {
+    switch (n.*) {
+        .call => |c| {
+            if (c.args.len == 1 && c.targs.len == 0) {
+                switch (c.callee.*) {
+                    .id => |id| {
+                        if (@strEq(id.name, "_zag_println")) { return c.args.data[0]; }
+                    }
+                    else => {}
+                }
+            }
+        }
+        else => {}
+    }
+    return null as *Node;
+}
+
+fn ac_decimal_print_call(arg: *Node) *Node {
+    let args: ArrayList[*Node] = make[*Node](1);
+    push[*Node](&args, arg);
+    return mk_estmt(mk_call(mk_ident("_zag_println"), args));
 }
 
 fn ac_decimal_stmt(out: *ArrayList[AInstr], n: *Node, env: *AEnv, syms: *AFnSymbols,
@@ -50,11 +104,27 @@ fn ac_decimal_stmt(out: *ArrayList[AInstr], n: *Node, env: *AEnv, syms: *AFnSymb
             ac_lower_stmt(out, &bool_stmt, env, syms, cg);
             return true;
         }
+        .estmt => |e| {
+            let arg: *Node = ac_decimal_output(e.expr);
+            if (arg == null as *Node) { return false; }
+            if (exact_decimal_shape(arg, facts.*, 0)) {
+                let text: []u8 = ac_decimal_text(arg, facts.*, cg);
+                if (text.len > 0) {
+                    ac_lower_stmt(out, ac_decimal_print_call(mk_str(text)), env, syms, cg);
+                }
+                return true;
+            }
+            let folded: *Node = ac_decimal_bool(arg, facts.*, cg);
+            if (folded == arg) { return false; }
+            exact_decimal_reset(facts);
+            ac_lower_stmt(out, ac_decimal_print_call(folded), env, syms, cg);
+            return true;
+        }
         .assign => |a| {
             switch (a.target.*) {
                 .id => |id| {
                     let i: i32 = exact_decimal_find(facts.*, id.name);
-                    if (i < 0 || !exact_decimal_shape(a.expr, facts.*, 0)) { return false; }
+                    if (i < 0 || exact_decimal_kind(a.expr, facts.*, 0) == 0) { return false; }
                     let text: []u8 = ac_decimal_text(a.expr, facts.*, cg);
                     if (text.len == 0) { return true; }
                     let assign: Node = Node{.assign=Assign{.target=a.target, .expr=mk_int(text)}};

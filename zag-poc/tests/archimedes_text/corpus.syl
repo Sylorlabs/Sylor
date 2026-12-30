@@ -1,0 +1,45 @@
+// Cross each power-of-two boundary, including both normal/subnormal
+// transitions and the special exponents. Supply exact storage bits so
+// this test does not depend on the decimal literal parser.
+fn show(bits: i64, single: bool) void {
+    unsafe {
+        if (single) {
+            let address: *f32 = (&bits) as *f32;
+            _zag_println(address.*);
+        } else {
+            let wide: *f64 = (&bits) as *f64;
+            _zag_println(wide.*);
+        }
+    }
+}
+fn test(single: bool) void {
+    let unit: i64 = 4503599627370496;
+    let sign: i64 = (0 - 9223372036854775807) - 1;
+    let count: i64 = 2048;
+    if (single) {
+        unit = 8388608;
+        sign = 2147483648;
+        count = 256;
+    }
+    let i: i64 = 0;
+    while (i < count) {
+        let origin: i64 = i * unit;
+        show(origin, single);
+        show(sign + origin + 1, single);
+        show(origin + 2, single);
+        show(sign + origin + 3, single);
+        show(origin + unit/2 - 1, single);
+        show(sign + origin + unit/2, single);
+        show(origin + unit/2 + 1, single);
+        show(sign + origin + (unit/3), single);
+        show(origin + (unit-3), single);
+        show(sign + origin + (unit-2), single);
+        show(origin + (unit-1), single);
+        i = i + 1;
+    }
+}
+fn main() i32 {
+    test(true);
+    test(false);
+    return 0;
+}

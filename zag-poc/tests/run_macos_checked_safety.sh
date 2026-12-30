@@ -127,6 +127,64 @@ make_case checked_oob \
 expect_trap checked_oob --safety=checked \
     'zag safety: allocator pointer access out of bounds'
 
+# Every freed allocation keeps a negative marker. Later live rows must
+# remain visible, including the last slot at a completely full registry.
+make_case checked_after_freed \
+    'fn main() i32 { unsafe {
+        let a: *i8 = _zag_malloc(8) as *i8;
+        let b: *i8 = _zag_malloc(8) as *i8;
+        _zag_free(a);
+        b[7] = 42;
+        let answer: i32 = b[7] as i32;
+        _zag_free(b);
+        return answer;
+    } }'
+make_case checked_after_freed_oob \
+    'fn main() i32 { unsafe {
+        let a: *i8 = _zag_malloc(8) as *i8;
+        let b: *i8 = _zag_malloc(8) as *i8;
+        _zag_free(a);
+        let answer: i32 = b[8] as i32;
+        _zag_free(b);
+        return answer;
+    } }'
+make_case checked_after_freed_stale \
+    'fn main() i32 { unsafe {
+        let a: *i8 = _zag_malloc(8) as *i8;
+        let b: *i8 = _zag_malloc(8) as *i8;
+        let address: i64 = (b as i64) + 0;
+        _zag_free(a);
+        _zag_free(b);
+        let stale: *i8 = address as *i8;
+        return stale[2] as i32;
+    } }'
+for safety in --safety=checked --sanitize=memory; do
+    expect_exit checked_after_freed "$safety" 42
+    expect_trap checked_after_freed_oob "$safety" \
+        'zag safety: allocator pointer access out of bounds'
+    expect_trap checked_after_freed_stale "$safety" \
+        'zag safety: use after free of allocator pointer'
+done
+for count in 3071 3072; do
+    make_case "registry_boundary_$count" \
+        "fn main() i32 { unsafe {
+            let i: i32 = 0;
+            while (i < $count) {
+                let p: *i8 = _zag_malloc(1) as *i8;
+                _zag_free(p);
+                i = i + 1;
+            }
+            let q: *i8 = _zag_malloc(1) as *i8;
+            let answer: i32 = q[1] as i32;
+            _zag_free(q);
+            return answer;
+        } }"
+done
+expect_trap registry_boundary_3071 --safety=checked \
+    'zag safety: allocator pointer access out of bounds'
+expect_trap registry_boundary_3072 --safety=checked \
+    'zag runtime: checked allocation provenance registry exhausted'
+
 make_case checked_index_overflow \
     'fn main() i32 { unsafe { let p:*i64=_zag_malloc(8) as *i64; let i:i64=2305843009213693952; let value:i32=p[i] as i32; _zag_free(p); return value; } }'
 expect_trap checked_index_overflow --safety=checked \

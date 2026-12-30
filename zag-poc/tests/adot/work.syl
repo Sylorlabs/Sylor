@@ -1,0 +1,53 @@
+// One block of signed samples and coefficients, processed repeatedly.
+// The floating inputs are dyadic so shell arithmetic can verify every sum.
+@import("kernels.syl")
+
+fn process(storage: @borrows_mut *i8, mode: i32, n: i32, passes: i32, seed: i32) i64 {
+    unsafe {
+        let right: *i8 = &storage[n*8];
+        let x: *i32 = storage as *i32; let y: *i32 = right as *i32;
+        let a: *i64 = storage as *i64; let b: *i64 = right as *i64;
+        let c: *f32 = storage as *f32; let d: *f32 = right as *f32;
+        let e: *f64 = storage as *f64; let f: *f64 = right as *f64;
+        let i: i32 = 0;
+        while (i < n) {
+            let t: i32 = ((i+seed)&63)-32;
+            let u: i32 = ((5*i+17)&63)-32;
+            if (mode == 2) { a[i] = (t*8191) as i64; b[i] = (u*2731) as i64; }
+            else if (mode <= 3) { x[i] = t*8191; y[i] = u*2731; }
+            else if (mode == 5) { e[i] = (t as f64)*0.25; f[i] = (u as f64)*0.5; }
+            else { c[i] = (t as f32)*(0.25 as f32); d[i] = (u as f32)*(0.5 as f32); }
+            i=i+1;
+        }
+        let score: i64 = 0;
+        i=0;
+        while (i < passes) {
+            if (mode == 1) { score = score+(dot_i32(x,y,0,n,0) as i64); }
+            else if (mode == 2) { score = score+dot_i64(a,b,0,n as i64,0); }
+            else if (mode == 3) { score = score+wide(x,y,0,n,0); }
+            else if (mode == 4) { score = score+((dot_f32(c,d,0,n,0.0 as f32)*(8.0 as f32)) as i64); }
+            else if (mode == 5) { score = score+((dot_f64(e,f,0,n,0.0)*8.0) as i64); }
+            else { score = score+((precise(c,d,0,n,0.0)*8.0) as i64); }
+            i=i+1;
+        }
+        return score;
+    }
+}
+fn main() i32 {
+    if (_zag_argc() != 5) { return 1; }
+    let mode: i32 = _zag_str_to_i64(_zag_arg(1)) as i32;
+    let n: i32 = _zag_str_to_i64(_zag_arg(2)) as i32;
+    let passes: i32 = _zag_str_to_i64(_zag_arg(3)) as i32;
+    let seed: i32 = _zag_str_to_i64(_zag_arg(4)) as i32;
+    if (mode < 1 || mode > 6 || n < 1 || n > 16384 || passes < 1 || passes > 8192 || seed < 0 || seed >= 64) { return 2; }
+    unsafe {
+        let data: *i8 = _zag_malloc(n*16);
+        if (data == null as *i8) { return 3; }
+        let score: i64 = process(data,mode,n,passes,seed);
+        _zag_free(data);
+        let output: []u8 = _zag_i64_to_str(score);
+        _zag_println(output);
+        _zag_str_free(output);
+    }
+    return 0;
+}

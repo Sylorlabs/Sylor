@@ -1,0 +1,14 @@
+def add(v: float) -> float:
+    return v + 1.0
+a = 1.5
+print(add(a))
+b: float = 0.1
+print(b)
+credits = 0.0
+for tick in range(3):
+    credits += 0.1
+if credits == 0.3:
+    print("equal")
+else:
+    print("wrong")
+print(credits)

@@ -57,7 +57,5 @@ fn ac_error_return(out: *ArrayList[AInstr], cg: *ACg, env: *AEnv,
         }
     }
     push[AInstr](out, ai_mov_rr(A_X0(), A_X10()));
-    push[AInstr](out, ai_load(A_X9(), A_X10(), 0));
-    push[AInstr](out, ai_store(A_X29(), env.*.is_err_slot, A_X9()));
-    push[AInstr](out, ai_jmp(cg.*.pre_epilogue));
+    ac_leave_fn(out, env, cg);
 }

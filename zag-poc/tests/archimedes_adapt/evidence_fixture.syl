@@ -1,0 +1,22 @@
+// Copied over timing.syl only in the gate's private fixture build. Real
+// process, protocol, identity, result and clock validity checks run first.
+@import("fixture_case.syl") as fixture
+
+pub enum AdmissionTime { baseline_trial, candidate_trial, startup, switch_cost }
+
+pub fn admission_us(measured: i64, kind: AdmissionTime) i64 {
+    if (kind == AdmissionTime.baseline_trial) { return 600000; }
+    if (kind == AdmissionTime.candidate_trial) { return 5000; }
+    if (kind == AdmissionTime.startup) {
+        _zag_println("test-only admission evidence applied");
+        if (fixture.reject()) { return 2500000; }
+    }
+    return 1000;
+}
+
+pub fn batch_us(measured: i64, token: i64, maximum_us: i64) i64 {
+    if (fixture.watchdog() && token == 1001 && measured <= maximum_us) {
+        return maximum_us + 1;
+    }
+    return measured;
+}

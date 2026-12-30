@@ -1,0 +1,10 @@
+script;
+if (args_len() > 1) {
+    let active: *i8 = script_alloc(4);
+    if (active == null as *i8 || script_alloc_used() != 4) { return 2; }
+} else {
+    let refused: *i8 = script_alloc(67108865);
+    if (refused != null as *i8 || script_alloc_used() != 0) { return 3; }
+}
+println("Script branch passed");
+return 0;

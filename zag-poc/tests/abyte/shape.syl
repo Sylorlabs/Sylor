@@ -1,0 +1,10 @@
+fn contains(s: []u8) bool {
+    return @strEq(s,"zz") || @strEq(s,"yy") || @strEq(s,"xx") || @strEq(s,"ww");
+}
+fn main() i32 {
+    if (_zag_argc() != 2) { return 1; }
+    let s: []u8 = _zag_arg(1);
+    if (@strEq(s,"xxxx")) { return 2; }
+    if (!contains(s)) { return 3; }
+    return 0;
+}

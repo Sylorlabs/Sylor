@@ -9,6 +9,8 @@
 @import("v2_edition.syl")
 @import("vsa_type.syl")
 @import("decl_lookup.syl")
+@import("owner_exits.syl")
+@import("owner_cleanup.syl")
 @import("native/archimedes_options.syl")
 
 fn zt_starts(s: []u8, prefix: []u8) i32 {
@@ -3921,24 +3923,33 @@ fn zt_collect_owned_body(body:ArrayList[*Node],owned:*ArrayList[[]u8],returned:*
     else=>{}
 }i=i+1;}}
 
-fn zt_check_direct_free_body(body:ArrayList[*Node],freed:*ArrayList[[]u8],aliases:*ArrayList[ZTOwnAlias],decls:ArrayList[*Node],sums:ArrayList[ZTOwnSummary],context:[]u8)i32{
+fn zt_check_direct_free_body(body:ArrayList[*Node],freed:*ArrayList[[]u8],aliases:*ArrayList[ZTOwnAlias],decls:ArrayList[*Node],sums:ArrayList[ZTOwnSummary],context:[]u8,flow:*ZTDropFlow)i32{
     let errors:i32=0;let i:i32=0;
-    while(i<body.len){switch(body.data[i].*){
+    let base_drop: i32 = flow.*.items.len;
+    while (i < body.len) {
+        if (flow.*.items.len > 0) {
+            errors = errors + zt_cleanup_check_edge(body.data[i],flow,freed.*,aliases.*);
+        }
+        switch (body.data[i].*) {
         .let_=>|l|{if(l.has_init==1){errors=errors+zt_check_embedded_terminal_call(l.expr,decls,0,context)+zt_check_freed_expr(l.expr,freed.*,aliases.*,context);let legacy:[]u8=zt_legacy_owned_acquire_name(l.expr,sums,decls);if(legacy.len>0){zt_alias_set(aliases,l.name,l.name);}else{let source:[]u8=zt_expr_transparent_id(l.expr);if(source.len>0){zt_alias_set(aliases,l.name,zt_alias_root(aliases.*,source));}}let transferred:[]u8="";if(legacy.len>0){transferred=zt_return_owner_source_name(l.expr,sums);}if(transferred.len>0){let root:[]u8=zt_alias_root(aliases.*,transferred);if(zt_in_names(freed.*,root)==0){push[[]u8](freed,root);}}}}
         .ret=>|r|{if(r.has_expr==1){errors=errors+zt_check_embedded_terminal_call(r.expr,decls,0,context)+zt_check_freed_expr(r.expr,freed.*,aliases.*,context);}}
         .assign=>|a|{errors=errors+zt_check_embedded_terminal_call(a.target,decls,0,context)+zt_check_embedded_terminal_call(a.expr,decls,0,context)+zt_check_freed_expr(a.target,freed.*,aliases.*,context)+zt_check_freed_expr(a.expr,freed.*,aliases.*,context);let legacy:[]u8=zt_legacy_owned_acquire_name(a.expr,sums,decls);let transferred:[]u8="";if(legacy.len>0){transferred=zt_return_owner_source_name(a.expr,sums);}let transferred_root:[]u8=zt_alias_root(aliases.*,transferred);let target:[]u8=zt_expr_transparent_id(a.target);let source:[]u8=zt_expr_transparent_id(a.expr);if(target.len>0){if(legacy.len>0){zt_alias_set(aliases,target,target);}else if(source.len>0){zt_alias_set(aliases,target,zt_alias_root(aliases.*,source));}else{zt_alias_set(aliases,target,"");}}if(transferred.len>0&&zt_in_names(freed.*,transferred_root)==0){push[[]u8](freed,transferred_root);}}
-        .estmt=>|e|{let allocator_owner:[]u8=zt_allocator_deallocate_owner(e.expr);if(allocator_owner.len>0){let root:[]u8=zt_alias_root(aliases.*,allocator_owner);if(zt_in_names(freed.*,root)==1){errors=errors+zt_machine_error("use after consumed SystemAllocator handle",context);}else{push[[]u8](freed,root);}}else{switch(e.expr.*){.call=>|c|{let name:[]u8=zt_direct_name(c.callee);if(zt_owned_release_name(name)==1&&c.args.len==1){let owner:[]u8=zt_expr_transparent_id(c.args.data[0]);if(owner.len==0){if(zt_resource_terminal_lvalue(c.args.data[0])==0){errors=errors+zt_machine_error("release requires a named owner argument",context);}}else{let root:[]u8=zt_alias_root(aliases.*,owner);if(zt_in_names(freed.*,root)==1){errors=errors+zt_machine_error("double free of named allocation",context);}else{push[[]u8](freed,root);}}}else if(zt_fn_has_consumes_contract(decls,name)==1){let ai:i32=0;while(ai<c.args.len){if(zt_direct_consumes_param(decls,name,ai)==1){let owner:[]u8=zt_expr_transparent_id(c.args.data[ai]);if(owner.len==0){if(zt_resource_terminal_lvalue(c.args.data[ai])==0){errors=errors+zt_machine_error("@consumes requires named owner arguments",context);}}else{let root:[]u8=zt_alias_root(aliases.*,owner);if(zt_in_names(freed.*,root)==1){errors=errors+zt_machine_error("consumes an already released owner",context);}else{push[[]u8](freed,root);}}}ai=ai+1;}}else{errors=errors+zt_check_embedded_terminal_call(e.expr,decls,1,context)+zt_check_freed_expr(e.expr,freed.*,aliases.*,context);}}else=>{errors=errors+zt_check_embedded_terminal_call(e.expr,decls,1,context)+zt_check_freed_expr(e.expr,freed.*,aliases.*,context);}}}}
-        .unsafe_=>|u|{errors=errors+zt_check_direct_free_body(u.body,freed,aliases,decls,sums,context);}
-        .defer_=>|d|{let allocator_owner:[]u8=zt_allocator_deallocate_owner(d.expr);if(allocator_owner.len>0){let root:[]u8=zt_alias_root(aliases.*,allocator_owner);if(zt_in_names(freed.*,root)==1){errors=errors+zt_machine_error("use after consumed SystemAllocator handle",context);}else{push[[]u8](freed,root);}}else{switch(d.expr.*){.call=>|c|{let name:[]u8=zt_direct_name(c.callee);if(zt_owned_release_name(name)==1&&c.args.len==1){let owner:[]u8=zt_expr_transparent_id(c.args.data[0]);if(owner.len==0){if(zt_resource_terminal_lvalue(c.args.data[0])==0){errors=errors+zt_machine_error("release requires a named owner argument",context);}}else{let root:[]u8=zt_alias_root(aliases.*,owner);if(zt_in_names(freed.*,root)==1){errors=errors+zt_machine_error("deferred double free of named allocation",context);}else{push[[]u8](freed,root);}}}else if(zt_fn_has_consumes_contract(decls,name)==1){let ai:i32=0;while(ai<c.args.len){if(zt_direct_consumes_param(decls,name,ai)==1){let owner:[]u8=zt_expr_transparent_id(c.args.data[ai]);if(owner.len==0){if(zt_resource_terminal_lvalue(c.args.data[ai])==0){errors=errors+zt_machine_error("@consumes requires named owner arguments",context);}}else{let root:[]u8=zt_alias_root(aliases.*,owner);if(zt_in_names(freed.*,root)==1){errors=errors+zt_machine_error("deferred consumes an already released owner",context);}else{push[[]u8](freed,root);}}}ai=ai+1;}}else{errors=errors+zt_check_embedded_terminal_call(d.expr,decls,1,context)+zt_check_freed_expr(d.expr,freed.*,aliases.*,context);}}else=>{errors=errors+zt_check_embedded_terminal_call(d.expr,decls,1,context)+zt_check_freed_expr(d.expr,freed.*,aliases.*,context);}}}}
+        .estmt => |e| { errors = errors + zt_apply_terminal(e.expr,freed,aliases.*,decls,context); }
+        .unsafe_=>|u|{errors=errors+zt_check_direct_free_body(u.body,freed,aliases,decls,sums,context,flow);}
+        .defer_ => |d| {
+            let saved_aliases: ArrayList[ZTOwnAlias] = zt_alias_clone(aliases.*);
+            push[ZTDelayedAction](&flow.*.items,ZTDelayedAction{
+                .expr=d.expr,.aliases=saved_aliases,.conditional=d.is_err});
+        }
         .if_=>|x|{
             errors=errors+zt_check_embedded_terminal_call(x.cond,decls,0,context)+zt_check_freed_expr(x.cond,freed.*,aliases.*,context);
             let base:ArrayList[[]u8]=zt_names_clone(freed.*);let basea:ArrayList[ZTOwnAlias]=zt_alias_clone(aliases.*);
             let tf:ArrayList[[]u8]=zt_names_clone(base);let ta:ArrayList[ZTOwnAlias]=zt_alias_clone(basea);
-            errors=errors+zt_check_direct_free_body(x.then_body,&tf,&ta,decls,sums,context);
+            errors=errors+zt_check_direct_free_body(x.then_body,&tf,&ta,decls,sums,context,flow);
             let ef:ArrayList[[]u8]=zt_names_clone(base);let ea:ArrayList[ZTOwnAlias]=zt_alias_clone(basea);
-            if(x.has_els==1){errors=errors+zt_check_direct_free_body(x.els_body,&ef,&ea,decls,sums,context);}
-            let next_aliases:ArrayList[ZTOwnAlias]=zt_alias_agree(ta,ea);
-            zt_names_merge(freed,tf);zt_names_merge(freed,ef);
+            if(x.has_els==1){errors=errors+zt_check_direct_free_body(x.els_body,&ef,&ea,decls,sums,context,flow);}
+            let next_aliases: ArrayList[ZTOwnAlias] = zt_exit_join_names(tf,ef,ta,ea,
+                zt_remaining_edges(x.then_body) != 0,zt_remaining_edges(x.els_body) != 0,freed);
             free[[]u8](&base);free[ZTOwnAlias](&basea);free[[]u8](&tf);free[ZTOwnAlias](&ta);free[[]u8](&ef);free[ZTOwnAlias](&ea);
             zt_alias_replace(aliases,next_aliases);
         }
@@ -3946,9 +3957,9 @@ fn zt_check_direct_free_body(body:ArrayList[*Node],freed:*ArrayList[[]u8],aliase
             errors=errors+zt_check_embedded_terminal_call(x.cond,decls,0,context)+zt_check_freed_expr(x.cond,freed.*,aliases.*,context);
             let basea:ArrayList[ZTOwnAlias]=zt_alias_clone(aliases.*);
             let wf:ArrayList[[]u8]=zt_names_clone(freed.*);let wa:ArrayList[ZTOwnAlias]=zt_alias_clone(basea);
-            errors=errors+zt_check_direct_free_body(x.body,&wf,&wa,decls,sums,context);
-            let next_aliases:ArrayList[ZTOwnAlias]=zt_alias_agree(basea,wa);
-            zt_names_merge(freed,wf);
+            errors=errors+zt_check_direct_free_body(x.body,&wf,&wa,decls,sums,context,flow);
+            let next_aliases: ArrayList[ZTOwnAlias] = zt_exit_join_names(freed.*,wf,basea,wa,
+                true,zt_remaining_edges(x.body) != 0,freed);
             free[ZTOwnAlias](&basea);free[[]u8](&wf);free[ZTOwnAlias](&wa);
             zt_alias_replace(aliases,next_aliases);
         }
@@ -3959,70 +3970,37 @@ fn zt_check_direct_free_body(body:ArrayList[*Node],freed:*ArrayList[[]u8],aliase
             let have:i32=0;let ai:i32=0;
             while(ai<x.arms.len){
                 let af:ArrayList[[]u8]=zt_names_clone(base);let aa:ArrayList[ZTOwnAlias]=zt_alias_clone(basea);
-                errors=errors+zt_check_direct_free_body(x.arms.data[ai].body,&af,&aa,decls,sums,context);
-                zt_names_merge(&joined,af);free[[]u8](&af);
-                if(have==0){free[ZTOwnAlias](&joined_alias);joined_alias=aa;have=1;}
-                else{let next_aliases:ArrayList[ZTOwnAlias]=zt_alias_agree(joined_alias,aa);free[ZTOwnAlias](&joined_alias);free[ZTOwnAlias](&aa);joined_alias=next_aliases;}
+                errors=errors+zt_check_direct_free_body(x.arms.data[ai].body,&af,&aa,decls,sums,context,flow);
+                if (zt_remaining_edges(x.arms.data[ai].body) != 0) {
+                    zt_names_merge(&joined,af);free[[]u8](&af);
+                    if(have==0){free[ZTOwnAlias](&joined_alias);joined_alias=aa;have=1;}
+                    else{let next_aliases:ArrayList[ZTOwnAlias]=zt_alias_agree(joined_alias,aa);free[ZTOwnAlias](&joined_alias);free[ZTOwnAlias](&aa);joined_alias=next_aliases;}
+                } else { free[[]u8](&af); free[ZTOwnAlias](&aa); }
                 ai=ai+1;
             }
             let ef:ArrayList[[]u8]=zt_names_clone(base);let ea:ArrayList[ZTOwnAlias]=zt_alias_clone(basea);
-            errors=errors+zt_check_direct_free_body(x.els_body,&ef,&ea,decls,sums,context);
-            zt_names_merge(&joined,ef);free[[]u8](&ef);
-            if(have==0){free[ZTOwnAlias](&joined_alias);joined_alias=ea;}
-            else{let next_aliases:ArrayList[ZTOwnAlias]=zt_alias_agree(joined_alias,ea);free[ZTOwnAlias](&joined_alias);free[ZTOwnAlias](&ea);joined_alias=next_aliases;}
+            errors=errors+zt_check_direct_free_body(x.els_body,&ef,&ea,decls,sums,context,flow);
+            if (zt_remaining_edges(x.els_body) != 0) {
+                zt_names_merge(&joined,ef);free[[]u8](&ef);
+                if(have==0){free[ZTOwnAlias](&joined_alias);joined_alias=ea;}
+                else{let next_aliases:ArrayList[ZTOwnAlias]=zt_alias_agree(joined_alias,ea);free[ZTOwnAlias](&joined_alias);free[ZTOwnAlias](&ea);joined_alias=next_aliases;}
+            } else { free[[]u8](&ef); free[ZTOwnAlias](&ea); }
             zt_names_merge(freed,joined);
             free[[]u8](&base);free[ZTOwnAlias](&basea);free[[]u8](&joined);
             zt_alias_replace(aliases,joined_alias);
         }
         else=>{}
-    }i=i+1;}return errors;
-}
-
-// Per-owner terminal lattice: 0 live, 1 discharged on every path, 2 differs.
-fn zt_owner_terminal_state(body:ArrayList[*Node],root:[]u8,aliases:*ArrayList[ZTOwnAlias],decls:ArrayList[*Node],sums:ArrayList[ZTOwnSummary],state:i32)i32{
-    let out:i32=state;let i:i32=0;
-    while(i<body.len){switch(body.data[i].*){
-        .let_=>|l|{if(l.has_init==1){if(zt_legacy_owned_acquire_name(l.expr,sums,decls).len>0){let source:[]u8=zt_owner_transfer_source_name(l.expr,sums);if(source.len>0&&@strEq(zt_alias_root(aliases.*,source),root)){out=1;}zt_alias_set(aliases,l.name,l.name);}else{let source:[]u8=zt_expr_transparent_id(l.expr);if(source.len>0){zt_alias_set(aliases,l.name,zt_alias_root(aliases.*,source));}}}}
-        .assign=>|a|{let target:[]u8=zt_expr_transparent_id(a.target);let source:[]u8=zt_expr_transparent_id(a.expr);if(target.len>0){if(zt_legacy_owned_acquire_name(a.expr,sums,decls).len>0){let transfer_source:[]u8=zt_owner_transfer_source_name(a.expr,sums);if(transfer_source.len>0&&@strEq(zt_alias_root(aliases.*,transfer_source),root)&&@strEq(target,root)==0){out=1;}zt_alias_set(aliases,target,target);}else if(source.len>0){zt_alias_set(aliases,target,zt_alias_root(aliases.*,source));}else{zt_alias_set(aliases,target,"");}}}
-        .ret=>|r|{if(r.has_expr==1&&zt_expr_uses_name(r.expr,root,aliases.*)==1){out=1;}}
-        .estmt=>|e|{let allocator_owner:[]u8=zt_allocator_deallocate_owner(e.expr);if(allocator_owner.len>0&&@strEq(zt_alias_root(aliases.*,allocator_owner),root)){out=1;}else{switch(e.expr.*){.call=>|c|{let name:[]u8=zt_direct_name(c.callee);if(zt_owned_release_name(name)==1&&c.args.len==1&&zt_expr_uses_name(c.args.data[0],root,aliases.*)==1){out=1;}else if(zt_fn_has_consumes_contract(decls,name)==1){let ai:i32=0;while(ai<c.args.len){if(zt_consumes_param(decls,name,ai)==1&&zt_expr_uses_name(c.args.data[ai],root,aliases.*)==1){out=1;}ai=ai+1;}}}else=>{}}}}
-        .unsafe_=>|u|{out=zt_owner_terminal_state(u.body,root,aliases,decls,sums,out);}
-        .defer_=>|d|{let allocator_owner:[]u8=zt_allocator_deallocate_owner(d.expr);if(allocator_owner.len>0&&@strEq(zt_alias_root(aliases.*,allocator_owner),root)){out=1;}else{switch(d.expr.*){.call=>|c|{let name:[]u8=zt_direct_name(c.callee);if(zt_owned_release_name(name)==1&&c.args.len==1&&zt_expr_uses_name(c.args.data[0],root,aliases.*)==1){out=1;}else if(zt_fn_has_consumes_contract(decls,name)==1){let ai:i32=0;while(ai<c.args.len){if(zt_consumes_param(decls,name,ai)==1&&zt_expr_uses_name(c.args.data[ai],root,aliases.*)==1){out=1;}ai=ai+1;}}}else=>{}}}}
-        .if_=>|x|{
-            let basea:ArrayList[ZTOwnAlias]=zt_alias_clone(aliases.*);
-            let ta:ArrayList[ZTOwnAlias]=zt_alias_clone(basea);let ts:i32=zt_owner_terminal_state(x.then_body,root,&ta,decls,sums,out);
-            let ea:ArrayList[ZTOwnAlias]=zt_alias_clone(basea);let es:i32=out;if(x.has_els==1){es=zt_owner_terminal_state(x.els_body,root,&ea,decls,sums,out);}
-            let next_aliases:ArrayList[ZTOwnAlias]=zt_alias_agree(ta,ea);
-            free[ZTOwnAlias](&basea);free[ZTOwnAlias](&ta);free[ZTOwnAlias](&ea);
-            zt_alias_replace(aliases,next_aliases);
-            if(ts==es){out=ts;}else{out=2;}
         }
-        .while_=>|x|{
-            let basea:ArrayList[ZTOwnAlias]=zt_alias_clone(aliases.*);let wa:ArrayList[ZTOwnAlias]=zt_alias_clone(basea);
-            let ws:i32=zt_owner_terminal_state(x.body,root,&wa,decls,sums,out);
-            let next_aliases:ArrayList[ZTOwnAlias]=zt_alias_agree(basea,wa);
-            free[ZTOwnAlias](&basea);free[ZTOwnAlias](&wa);zt_alias_replace(aliases,next_aliases);
-            if(ws!=out){out=2;}
-        }
-        .switch_=>|x|{
-            let basea:ArrayList[ZTOwnAlias]=zt_alias_clone(aliases.*);let joined:i32=-1;
-            let joined_alias:ArrayList[ZTOwnAlias]=zt_alias_clone(basea);let have:i32=0;let ai:i32=0;
-            while(ai<x.arms.len){
-                let aa:ArrayList[ZTOwnAlias]=zt_alias_clone(basea);
-                let arm:i32=zt_owner_terminal_state(x.arms.data[ai].body,root,&aa,decls,sums,out);
-                if(joined<0){joined=arm;}else if(joined!=arm){joined=2;}
-                if(have==0){free[ZTOwnAlias](&joined_alias);joined_alias=aa;have=1;}
-                else{let next_aliases:ArrayList[ZTOwnAlias]=zt_alias_agree(joined_alias,aa);free[ZTOwnAlias](&joined_alias);free[ZTOwnAlias](&aa);joined_alias=next_aliases;}
-                ai=ai+1;
-            }
-            let ea:ArrayList[ZTOwnAlias]=zt_alias_clone(basea);let els:i32=zt_owner_terminal_state(x.els_body,root,&ea,decls,sums,out);
-            if(joined<0){joined=els;}else if(joined!=els){joined=2;}
-            if(have==0){free[ZTOwnAlias](&joined_alias);joined_alias=ea;}
-            else{let next_aliases:ArrayList[ZTOwnAlias]=zt_alias_agree(joined_alias,ea);free[ZTOwnAlias](&joined_alias);free[ZTOwnAlias](&ea);joined_alias=next_aliases;}
-            free[ZTOwnAlias](&basea);zt_alias_replace(aliases,joined_alias);out=joined;
-        }
-        else=>{}
-    }i=i+1;}return out;
+        i = i + 1;
+    }
+    if (flow.*.items.len > base_drop && zt_remaining_edges(body) != 0) {
+        errors = errors + zt_cleanup_run(flow,base_drop,false,freed);
+    }
+    while (flow.*.items.len > base_drop) {
+        let action: ZTDelayedAction = pop[ZTDelayedAction](&flow.*.items);
+        free[ZTOwnAlias](&action.aliases);
+    }
+    return errors;
 }
 
 // Calls are checked recursively so casts, aggregates, and nested calls cannot
@@ -4146,8 +4124,9 @@ fn zt_check_owner_state_body(body:ArrayList[*Node],live:*ArrayList[[]u8],aliases
             errors=errors+zt_check_owner_state_body(x.then_body,&tl,&ta,decls,sums,context);
             let el:ArrayList[[]u8]=zt_names_clone(base);let ea:ArrayList[ZTOwnAlias]=zt_alias_clone(basea);
             if(x.has_els==1){errors=errors+zt_check_owner_state_body(x.els_body,&el,&ea,decls,sums,context);}
-            let next_live:ArrayList[[]u8]=zt_names_clone(tl);zt_names_merge(&next_live,el);
-            let next_aliases:ArrayList[ZTOwnAlias]=zt_alias_agree(ta,ea);
+            let next_live: ArrayList[[]u8] = make[[]u8](tl.len + el.len);
+            let next_aliases: ArrayList[ZTOwnAlias] = zt_exit_join_names(tl,el,ta,ea,
+                zt_remaining_edges(x.then_body) != 0,zt_remaining_edges(x.els_body) != 0,&next_live);
             free[[]u8](&base);free[ZTOwnAlias](&basea);free[[]u8](&tl);free[ZTOwnAlias](&ta);free[[]u8](&el);free[ZTOwnAlias](&ea);
             zt_names_replace(live,next_live);zt_alias_replace(aliases,next_aliases);
         }
@@ -4155,8 +4134,9 @@ fn zt_check_owner_state_body(body:ArrayList[*Node],live:*ArrayList[[]u8],aliases
             let base:ArrayList[[]u8]=zt_names_clone(live.*);let basea:ArrayList[ZTOwnAlias]=zt_alias_clone(aliases.*);
             let wl:ArrayList[[]u8]=zt_names_clone(base);let wa:ArrayList[ZTOwnAlias]=zt_alias_clone(basea);
             errors=errors+zt_check_owner_state_body(x.body,&wl,&wa,decls,sums,context);
-            let next_live:ArrayList[[]u8]=zt_names_clone(base);zt_names_merge(&next_live,wl);
-            let next_aliases:ArrayList[ZTOwnAlias]=zt_alias_agree(basea,wa);
+            let next_live: ArrayList[[]u8] = make[[]u8](base.len + wl.len);
+            let next_aliases: ArrayList[ZTOwnAlias] = zt_exit_join_names(base,wl,basea,wa,
+                true,zt_remaining_edges(x.body) != 0,&next_live);
             free[[]u8](&base);free[ZTOwnAlias](&basea);free[[]u8](&wl);free[ZTOwnAlias](&wa);
             zt_names_replace(live,next_live);zt_alias_replace(aliases,next_aliases);
         }
@@ -4167,16 +4147,20 @@ fn zt_check_owner_state_body(body:ArrayList[*Node],live:*ArrayList[[]u8],aliases
             while(ai<x.arms.len){
                 let al:ArrayList[[]u8]=zt_names_clone(base);let aa:ArrayList[ZTOwnAlias]=zt_alias_clone(basea);
                 errors=errors+zt_check_owner_state_body(x.arms.data[ai].body,&al,&aa,decls,sums,context);
-                zt_names_merge(&joined,al);free[[]u8](&al);
-                if(have==0){free[ZTOwnAlias](&joined_alias);joined_alias=aa;have=1;}
-                else{let next_aliases:ArrayList[ZTOwnAlias]=zt_alias_agree(joined_alias,aa);free[ZTOwnAlias](&joined_alias);free[ZTOwnAlias](&aa);joined_alias=next_aliases;}
+                if (zt_remaining_edges(x.arms.data[ai].body) != 0) {
+                    zt_names_merge(&joined,al);free[[]u8](&al);
+                    if(have==0){free[ZTOwnAlias](&joined_alias);joined_alias=aa;have=1;}
+                    else{let next_aliases:ArrayList[ZTOwnAlias]=zt_alias_agree(joined_alias,aa);free[ZTOwnAlias](&joined_alias);free[ZTOwnAlias](&aa);joined_alias=next_aliases;}
+                } else { free[[]u8](&al); free[ZTOwnAlias](&aa); }
                 ai=ai+1;
             }
             let el:ArrayList[[]u8]=zt_names_clone(base);let ea:ArrayList[ZTOwnAlias]=zt_alias_clone(basea);
             errors=errors+zt_check_owner_state_body(x.els_body,&el,&ea,decls,sums,context);
-            zt_names_merge(&joined,el);free[[]u8](&el);
-            if(have==0){free[ZTOwnAlias](&joined_alias);joined_alias=ea;}
-            else{let next_aliases:ArrayList[ZTOwnAlias]=zt_alias_agree(joined_alias,ea);free[ZTOwnAlias](&joined_alias);free[ZTOwnAlias](&ea);joined_alias=next_aliases;}
+            if (zt_remaining_edges(x.els_body) != 0) {
+                zt_names_merge(&joined,el);free[[]u8](&el);
+                if(have==0){free[ZTOwnAlias](&joined_alias);joined_alias=ea;}
+                else{let next_aliases:ArrayList[ZTOwnAlias]=zt_alias_agree(joined_alias,ea);free[ZTOwnAlias](&joined_alias);free[ZTOwnAlias](&ea);joined_alias=next_aliases;}
+            } else { free[[]u8](&el); free[ZTOwnAlias](&ea); }
             free[[]u8](&base);free[ZTOwnAlias](&basea);
             zt_names_replace(live,joined);zt_alias_replace(aliases,joined_alias);
         }
@@ -4257,7 +4241,10 @@ fn zt_check_v2_direct_frees(decls:ArrayList[*Node],file:[]u8)i32{
             if(legacy_consumes==1&&borrow>0){errors=errors+zt_machine_error("@consumes cannot be combined with a borrow contract",context);}
             if(consumes==1){let owner_params:i32=0;let pi:i32=0;while(pi<f.params.len){if(zt_consumes_param(decls,f.name,pi)==1){owner_params=owner_params+1;}pi=pi+1;}if(owner_params==0){errors=errors+zt_machine_error("@consumes requires at least one raw-pointer or Allocation owner parameter",context);}}
             let freed:ArrayList[[]u8]=make[[]u8](4);let aliases:ArrayList[ZTOwnAlias]=make[ZTOwnAlias](4);
-            errors=errors+zt_check_direct_free_body(f.body,&freed,&aliases,decls,sums,context);
+            let drop_flow: ZTDropFlow = ZTDropFlow{.items=make[ZTDelayedAction](1),.context=context,
+                .facts=ZTExitContext{.root="",.decls=decls,.summaries=sums,.result_type=f.ret}};
+            errors=errors+zt_check_direct_free_body(f.body,&freed,&aliases,decls,sums,context,&drop_flow);
+            free[ZTDelayedAction](&drop_flow.items);
             free[[]u8](&freed);free[ZTOwnAlias](&aliases);
             let owned:ArrayList[[]u8]=make[[]u8](4);let returned:ArrayList[[]u8]=make[[]u8](2);let transfer_aliases:ArrayList[ZTOwnAlias]=make[ZTOwnAlias](4);
             if(consumes==1&&f.is_extern==0){let pi:i32=0;while(pi<f.params.len){let p:Param=f.params.data[pi];if(zt_legacy_allocation_consumes_param(decls,f.name,pi)==1){push[[]u8](&owned,p.name);zt_alias_set(&transfer_aliases,p.name,p.name);}pi=pi+1;}}
@@ -4272,7 +4259,8 @@ fn zt_check_v2_direct_frees(decls:ArrayList[*Node],file:[]u8)i32{
             let oi:i32=0;while(oi<owned.len){
                 let name:[]u8=owned.data[oi];let flow_aliases:ArrayList[ZTOwnAlias]=make[ZTOwnAlias](4);
                 if(consumes==1&&f.is_extern==0){let pi:i32=0;while(pi<f.params.len){let p:Param=f.params.data[pi];if(zt_legacy_allocation_consumes_param(decls,f.name,pi)==1){zt_alias_set(&flow_aliases,p.name,p.name);}pi=pi+1;}}
-                let terminal:i32=zt_owner_terminal_state(f.body,name,&flow_aliases,decls,sums,0);
+                let parameter: bool = consumes == 1 && f.is_extern == 0 && zt_consumes_owner_named(decls,f.name,name) == 1;
+                let terminal: i32 = zt_owner_terminal_state(f,name,&flow_aliases,decls,sums,parameter);
                 free[ZTOwnAlias](&flow_aliases);
                 let structured_async:i32=zt_async_owner_declared(f.body,name);
                 if(structured_async==1){
@@ -4978,7 +4966,16 @@ fn zt_agg_nonlocal_store(n:*Node,target:ZTAggPath,flow:ZTAggFlow,decls:ArrayList
     if(loan.len>0){errors=errors+zt_machine_error(_zag_str_concat("borrowed view `",_zag_str_concat(loan,"` cannot be stored in a non-local aggregate")),context);}
     return errors;
 }
-fn zt_agg_check_body(body:ArrayList[*Node],flow:*ZTAggFlow,decls:ArrayList[*Node],sums:ArrayList[ZTOwnSummary],context:[]u8,arena:*ArrayList[ZTAggPathNode])i32{
+fn zt_agg_after_arms(base: ZTAggFlow, left: ZTAggFlow, right: ZTAggFlow,
+                     arena: ArrayList[ZTAggPathNode], a: bool, b: bool) ZTAggFlow {
+    if (!a && !b) { return zt_agg_flow_clone(base); }
+    if (!a) { return zt_agg_flow_join(base,right,right,arena); }
+    if (!b) { return zt_agg_flow_join(base,left,left,arena); }
+    return zt_agg_flow_join(base,left,right,arena);
+}
+
+fn zt_agg_check_body(body:ArrayList[*Node],flow:*ZTAggFlow,decls:ArrayList[*Node],sums:ArrayList[ZTOwnSummary],context:[]u8,arena:*ArrayList[ZTAggPathNode],returned:*ArrayList[[]u8],actions:*ArrayList[Defer])i32{
+    let action_base: i32 = actions.*.len;
     let errors:i32=0;let i:i32=0;
     while(i<body.len){switch(body.data[i].*){
         .let_=>|l|{
@@ -5034,32 +5031,45 @@ fn zt_agg_check_body(body:ArrayList[*Node],flow:*ZTAggFlow,decls:ArrayList[*Node
                 switch(r.expr.*){.slit_=>{stack=zt_stack_return_address_root(r.expr,flow.*.locals,flow.*.stack_aliases,decls);}else=>{}}
             }
             if(stack.len>0){errors=errors+zt_machine_error(_zag_str_concat("address of local `",_zag_str_concat(stack,"` escapes through return")),context);}if(may_carry==1){errors=errors+zt_agg_return_loan_error(r.expr,flow.*,decls,context,arena);}
-        }}
+        }
+            if (actions.*.len > 0) {
+                errors = errors + zt_agg_unwind(actions.*,0,zt_cleanup_failed(r),flow,decls,context,arena);
+            }
+            i = body.len;
+            // Save outstanding aggregate obligations on the return edge
+            // before removing it from later alias and free checks.
+            zt_names_merge(returned,flow.*.owners);
+        }
         .estmt=>|e|{errors=errors+zt_agg_check_freed_expr(e.expr,flow.*,context,arena)+zt_agg_check_calls(e.expr,flow,decls,context,arena);}
-        .defer_=>|d|{errors=errors+zt_agg_check_freed_expr(d.expr,flow.*,context,arena)+zt_agg_check_calls(d.expr,flow,decls,context,arena);}
-        .unsafe_=>|u|{errors=errors+zt_agg_check_body(u.body,flow,decls,sums,context,arena);}
+        .defer_ => |d| { push[Defer](actions,d); }
+        .unsafe_=>|u|{errors=errors+zt_agg_check_body(u.body,flow,decls,sums,context,arena,returned,actions);}
         .if_=>|x|{
             errors=errors+zt_agg_check_freed_expr(x.cond,flow.*,context,arena)+zt_agg_check_calls(x.cond,flow,decls,context,arena);
-            let base:ZTAggFlow=zt_agg_flow_clone(flow.*);let then_flow:ZTAggFlow=zt_agg_flow_clone(base);errors=errors+zt_agg_check_body(x.then_body,&then_flow,decls,sums,context,arena);
-            let else_flow:ZTAggFlow=zt_agg_flow_clone(base);if(x.has_els==1){errors=errors+zt_agg_check_body(x.els_body,&else_flow,decls,sums,context,arena);}
-            let joined:ZTAggFlow=zt_agg_flow_join(base,then_flow,else_flow,arena.*);
+            let base:ZTAggFlow=zt_agg_flow_clone(flow.*);let then_flow:ZTAggFlow=zt_agg_flow_clone(base);errors=errors+zt_agg_check_body(x.then_body,&then_flow,decls,sums,context,arena,returned,actions);
+            let else_flow:ZTAggFlow=zt_agg_flow_clone(base);if(x.has_els==1){errors=errors+zt_agg_check_body(x.els_body,&else_flow,decls,sums,context,arena,returned,actions);}
+            let joined: ZTAggFlow = zt_agg_after_arms(base,then_flow,else_flow,arena.*,
+                zt_remaining_edges(x.then_body) != 0,zt_remaining_edges(x.els_body) != 0);
             zt_agg_flow_free(&base);zt_agg_flow_free(&then_flow);zt_agg_flow_free(&else_flow);zt_agg_flow_replace(flow,joined);
         }
         .while_=>|x|{
             errors=errors+zt_agg_check_freed_expr(x.cond,flow.*,context,arena)+zt_agg_check_calls(x.cond,flow,decls,context,arena);
-            let base:ZTAggFlow=zt_agg_flow_clone(flow.*);let loop_flow:ZTAggFlow=zt_agg_flow_clone(base);errors=errors+zt_agg_check_body(x.body,&loop_flow,decls,sums,context,arena);
-            let joined:ZTAggFlow=zt_agg_flow_join(base,base,loop_flow,arena.*);
+            let base:ZTAggFlow=zt_agg_flow_clone(flow.*);let loop_flow:ZTAggFlow=zt_agg_flow_clone(base);errors=errors+zt_agg_check_body(x.body,&loop_flow,decls,sums,context,arena,returned,actions);
+            let joined:ZTAggFlow=zt_agg_after_arms(base,base,loop_flow,arena.*,true,zt_remaining_edges(x.body)!=0);
             zt_agg_flow_free(&base);zt_agg_flow_free(&loop_flow);zt_agg_flow_replace(flow,joined);
         }
         .switch_=>|x|{
             errors=errors+zt_agg_check_freed_expr(x.subject,flow.*,context,arena)+zt_agg_check_calls(x.subject,flow,decls,context,arena);
             let base:ZTAggFlow=zt_agg_flow_clone(flow.*);let joined:ZTAggFlow=zt_agg_flow_clone(base);let ai:i32=0;
-            while(ai<x.arms.len){let arm:ZTAggFlow=zt_agg_flow_clone(base);errors=errors+zt_agg_check_body(x.arms.data[ai].body,&arm,decls,sums,context,arena);let next:ZTAggFlow=zt_agg_flow_join(base,joined,arm,arena.*);zt_agg_flow_free(&joined);zt_agg_flow_free(&arm);joined=next;ai=ai+1;}
-            if(x.has_els==1){let els:ZTAggFlow=zt_agg_flow_clone(base);errors=errors+zt_agg_check_body(x.els_body,&els,decls,sums,context,arena);let next:ZTAggFlow=zt_agg_flow_join(base,joined,els,arena.*);zt_agg_flow_free(&joined);zt_agg_flow_free(&els);joined=next;}
+            while(ai<x.arms.len){let arm:ZTAggFlow=zt_agg_flow_clone(base);errors=errors+zt_agg_check_body(x.arms.data[ai].body,&arm,decls,sums,context,arena,returned,actions);let next:ZTAggFlow=zt_agg_after_arms(base,joined,arm,arena.*,true,zt_remaining_edges(x.arms.data[ai].body)!=0);zt_agg_flow_free(&joined);zt_agg_flow_free(&arm);joined=next;ai=ai+1;}
+            if(x.has_els==1){let els:ZTAggFlow=zt_agg_flow_clone(base);errors=errors+zt_agg_check_body(x.els_body,&els,decls,sums,context,arena,returned,actions);let next:ZTAggFlow=zt_agg_after_arms(base,joined,els,arena.*,true,zt_remaining_edges(x.els_body)!=0);zt_agg_flow_free(&joined);zt_agg_flow_free(&els);joined=next;}
             zt_agg_flow_free(&base);zt_agg_flow_replace(flow,joined);
         }
         else=>{}
     }i=i+1;}
+    if (actions.*.len > action_base && zt_remaining_edges(body) != 0) {
+        errors = errors + zt_agg_unwind(actions.*,action_base,false,flow,decls,context,arena);
+    }
+    actions.*.len = action_base;
     return errors;
 }
 fn zt_check_v2_aggregate_provenance(decls:ArrayList[*Node],file:[]u8)i32{
@@ -5068,7 +5078,12 @@ fn zt_check_v2_aggregate_provenance(decls:ArrayList[*Node],file:[]u8)i32{
     while(i<decls.len){switch(decls.data[i].*){.fn_decl=>|f|{if(f.is_extern==0){
         let flow:ZTAggFlow=zt_agg_flow_new(f.params.len+8);flow.return_ty=f.ret;let arena:ArrayList[ZTAggPathNode]=make[ZTAggPathNode](16);let pi:i32=0;while(pi<f.params.len){let p:Param=f.params.data[pi];push[ZTBind](&flow.env,ZTBind{.name=p.name,.ty=p.pty});let borrow_mode:i32=zt_param_borrow_mode(decls,f.name,pi);if(borrow_mode>0){zt_agg_add_entry(&flow.prov,zt_agg_root_path(p.name),p.name,3,0,arena);}if((@strEq(p.contract,"@retained_by_return")||zt_fn_inferred_retained_param(decls,f.name,pi)==1||(pi==0&&zt_fn_has_legacy_borrow(decls,f.name)==1&&zt_type_carries_borrow(f.ret,decls,0)==1))&&zt_in_names(flow.retained_roots,p.name)==0){push[[]u8](&flow.retained_roots,p.name);}if(borrow_mode==2&&zt_in_names(flow.mutable_roots,p.name)==0){push[[]u8](&flow.mutable_roots,p.name);}pi=pi+1;}
         if(zt_fn_has_consumes_contract(decls,f.name)==1){let pi:i32=0;while(pi<f.params.len){let p:Param=f.params.data[pi];if(zt_legacy_allocation_consumes_param(decls,f.name,pi)==1){push[[]u8](&flow.owners,p.name);zt_alias_set(&flow.owner_aliases,p.name,p.name);}pi=pi+1;}}
-        errors=errors+zt_agg_check_body(f.body,&flow,decls,sums,_zag_str_concat("function ",f.name),&arena);
+        let return_owners: ArrayList[[]u8] = make[[]u8](2);
+        let actions: ArrayList[Defer] = make[Defer](1);
+        errors=errors+zt_agg_check_body(f.body,&flow,decls,sums,_zag_str_concat("function ",f.name),&arena,&return_owners,&actions);
+        free[Defer](&actions);
+        zt_names_merge(&flow.owners,return_owners);
+        free[[]u8](&return_owners);
         // This is the terminal half of aggregate ownership transfer.  A root
         // deliberately leaves the name-only checker once stored in a value
         // aggregate; it must therefore be discharged here on every path.
@@ -5085,7 +5100,9 @@ fn zt_check_v2_aggregate_provenance(decls:ArrayList[*Node],file:[]u8)i32{
 // Loans record which local/container still retains a view into a resource
 // root, allowing generic collection mutation to extend that lifetime without
 // making the collection implementation or element type compiler-known.
-struct ZTResSlot { path:ZTAggPath, ty:[]u8, release:[]u8, state:i32 }
+// State zero includes both a previously consumed slot and an absent
+// allocation. Only the latter may safely reach the null-tolerant free.
+struct ZTResSlot { path:ZTAggPath, ty:[]u8, release:[]u8, state:i32, known_null:bool }
 struct ZTResLoan { holder:ZTAggPath, owner:[]u8 }
 struct ZTLoanStoreSummary { matched:i32, destination:i32, source:i32 }
 struct ZTResFlow {
@@ -5121,7 +5138,7 @@ fn zt_res_add_type_slots_depth(flow:*ZTResFlow,path:ZTAggPath,ty0:[]u8,state:i32
     if(depth>64){return;}
     let ty:[]u8=ty0;while(ty.len>0&&(ty[0]=='?'||ty[0]=='!')){ty=ty[1..];}let di:i32=zt_res_struct_for_type(ty,decls);if(di<0){return;}
     let args:ArrayList[[]u8]=make[[]u8](0);if(is_generic_app(ty)){let lb:i32=zt_find(ty,'[');free[[]u8](&args);args=split_args(ty[lb+1..ty.len-1]);}
-    switch(decls.data[di].*){.struct_=>|s|{let fi:i32=0;while(fi<s.fields.len){let field:Param=s.fields.data[fi];let release:[]u8=zt_relation_arg(field.contract,"@owned(");let field_ty:[]u8=zt_subst_type(field.pty,s.tparams,args);let field_path:ZTAggPath=zt_agg_path_append(arena,path,field.name);if(release.len>0){let existing:i32=zt_res_slot_has(flow.*.slots,field_path,arena.*);if(existing>=0){flow.*.slots.data[existing]=ZTResSlot{.path=field_path,.ty=field_ty,.release=release,.state=state};}else{push[ZTResSlot](&flow.*.slots,ZTResSlot{.path=field_path,.ty=field_ty,.release=release,.state=state});}}
+    switch(decls.data[di].*){.struct_=>|s|{let fi:i32=0;while(fi<s.fields.len){let field:Param=s.fields.data[fi];let release:[]u8=zt_relation_arg(field.contract,"@owned(");let field_ty:[]u8=zt_subst_type(field.pty,s.tparams,args);let field_path:ZTAggPath=zt_agg_path_append(arena,path,field.name);if(release.len>0){let existing:i32=zt_res_slot_has(flow.*.slots,field_path,arena.*);if(existing>=0){flow.*.slots.data[existing]=ZTResSlot{.path=field_path,.ty=field_ty,.release=release,.state=state,.known_null=false};}else{push[ZTResSlot](&flow.*.slots,ZTResSlot{.path=field_path,.ty=field_ty,.release=release,.state=state,.known_null=false});}}
         // An explicit @owned relation is the terminal for that field.  Plain
         // fields whose concrete substituted type is itself structural resource
         // storage recurse to its exact terminal slots instead of double-counting
@@ -5170,13 +5187,13 @@ fn zt_res_indexed_address(n:*Node)i32{switch(n.*){
     .un=>|x|{if(@strEq(x.op,"&")){switch(x.e.*){.idx=>{return 1;}else=>{}}}}
     else=>{}
 }return 0;}
-fn zt_res_set_under(flow:*ZTResFlow,path:ZTAggPath,state:i32,arena:ArrayList[ZTAggPathNode])i32{let changed:i32=0;let i:i32=0;while(i<flow.*.slots.len){if(zt_agg_path_prefix(arena,path,flow.*.slots.data[i].path)==1){flow.*.slots.data[i].state=state;changed=1;}i=i+1;}return changed;}
+fn zt_res_set_under(flow:*ZTResFlow,path:ZTAggPath,state:i32,arena:ArrayList[ZTAggPathNode])i32{let changed:i32=0;let i:i32=0;while(i<flow.*.slots.len){if(zt_agg_path_prefix(arena,path,flow.*.slots.data[i].path)==1){flow.*.slots.data[i].state=state;flow.*.slots.data[i].known_null=false;changed=1;}i=i+1;}return changed;}
 fn zt_res_transition_under(flow:*ZTResFlow,path:ZTAggPath,state:i32,context:[]u8,arena:ArrayList[ZTAggPathNode])i32{
     let changed:i32=zt_res_set_under(flow,path,state,arena);
     if(changed==1){return 0;}
     return zt_machine_error("resource transition has no tracked owned fields",context);
 }
-fn zt_res_remap_slots(flow:*ZTResFlow,src:ZTAggPath,dst:ZTAggPath,arena:*ArrayList[ZTAggPathNode])i32{let moved:i32=0;let count:i32=flow.*.slots.len;let i:i32=0;while(i<count){let slot:ZTResSlot=flow.*.slots.data[i];if(slot.state==1&&zt_agg_path_prefix(arena.*,src,slot.path)==1){let target:ZTAggPath=zt_agg_remap_path(arena,src,dst,slot.path);let existing:i32=zt_res_slot_has(flow.*.slots,target,arena.*);let next:ZTResSlot=ZTResSlot{.path=target,.ty=slot.ty,.release=slot.release,.state=1};if(existing>=0){flow.*.slots.data[existing]=next;}else{push[ZTResSlot](&flow.*.slots,next);}flow.*.slots.data[i].state=0;moved=1;}i=i+1;}return moved;}
+fn zt_res_remap_slots(flow:*ZTResFlow,src:ZTAggPath,dst:ZTAggPath,arena:*ArrayList[ZTAggPathNode])i32{let moved:i32=0;let count:i32=flow.*.slots.len;let i:i32=0;while(i<count){let slot:ZTResSlot=flow.*.slots.data[i];if(slot.state==1&&zt_agg_path_prefix(arena.*,src,slot.path)==1){let target:ZTAggPath=zt_agg_remap_path(arena,src,dst,slot.path);let existing:i32=zt_res_slot_has(flow.*.slots,target,arena.*);let next:ZTResSlot=ZTResSlot{.path=target,.ty=slot.ty,.release=slot.release,.state=1,.known_null=false};if(existing>=0){flow.*.slots.data[existing]=next;}else{push[ZTResSlot](&flow.*.slots,next);}flow.*.slots.data[i].state=0;moved=1;}i=i+1;}return moved;}
 // A plain value aggregate can still carry an affine raw-pointer slot.  Keep
 // that slot path-sensitive when a literal stores the pointer, so a later
 // consuming return-owner call can move `box.ptr` into its result instead of
@@ -5476,6 +5493,14 @@ fn zt_res_allocation_create_consume(flow:*ZTResFlow,c:Call,decls:ArrayList[*Node
 fn zt_res_call(n:*Node,flow:*ZTResFlow,decls:ArrayList[*Node],context:[]u8,arena:*ArrayList[ZTAggPathNode])i32{
     let errors:i32=0;switch(n.*){
         .call=>|c|{
+            if (c.args.len == 1 && @strEq(zt_direct_name(c.callee),"_zag_free")) {
+                let owner: []u8 = zt_exit_pointer_name(c.args.data[0]);
+                if (owner.len > 0) {
+                    let index: i32 = zt_res_slot_has(flow.*.slots,zt_agg_root_path(owner),arena.*);
+                    if (index >= 0 && flow.*.slots.data[index].state == 0 &&
+                        flow.*.slots.data[index].known_null) { return 0; }
+                }
+            }
             let ai:i32=0;while(ai<c.args.len){errors=errors+zt_res_call(c.args.data[ai],flow,decls,context,arena);ai=ai+1;}
             let name:[]u8=zt_direct_name(c.callee);
             errors=errors+zt_res_allocation_create_consume(flow,c,decls,context,arena);
@@ -5627,10 +5652,10 @@ fn zt_res_init_value(flow:*ZTResFlow,target:ZTAggPath,ty:[]u8,n:*Node,decls:Arra
         if(zt_resource_type(ty,decls)==0){
             if(source.depth==0&&source.name.len>0){zt_res_raw_remove(flow,source.name);}
             if(target.depth==0&&target.name.len>0){zt_res_raw_add(flow,target.name);}
-            let existing:i32=zt_res_slot_has(flow.*.slots,target,arena.*);if(existing>=0&&flow.*.slots.data[existing].state!=0){errors=errors+zt_machine_error("live acquired resource is overwritten before release",context);}let slot:ZTResSlot=ZTResSlot{.path=target,.ty=ty,.release=release,.state=1};if(existing>=0){flow.*.slots.data[existing]=slot;}else{push[ZTResSlot](&flow.*.slots,slot);}
+            let existing:i32=zt_res_slot_has(flow.*.slots,target,arena.*);if(existing>=0&&flow.*.slots.data[existing].state!=0){errors=errors+zt_machine_error("live acquired resource is overwritten before release",context);}let slot:ZTResSlot=ZTResSlot{.path=target,.ty=ty,.release=release,.state=1,.known_null=false};if(existing>=0){flow.*.slots.data[existing]=slot;}else{push[ZTResSlot](&flow.*.slots,slot);}
             return errors;
         }
-        let existing:i32=zt_res_slot_has(flow.*.slots,target,arena.*);if(existing>=0&&flow.*.slots.data[existing].state!=0){errors=errors+zt_machine_error("live acquired resource is overwritten before release",context);}let initial:i32=1;if(ty.len>0&&ty[0]=='?'){initial=3;}let slot:ZTResSlot=ZTResSlot{.path=target,.ty=ty,.release=release,.state=initial};if(existing>=0){flow.*.slots.data[existing]=slot;}else{push[ZTResSlot](&flow.*.slots,slot);}zt_res_retained_call_loans(flow,n,target,decls,arena);return errors;}
+        let existing:i32=zt_res_slot_has(flow.*.slots,target,arena.*);if(existing>=0&&flow.*.slots.data[existing].state!=0){errors=errors+zt_machine_error("live acquired resource is overwritten before release",context);}let initial:i32=1;if(ty.len>0&&ty[0]=='?'){initial=3;}let slot:ZTResSlot=ZTResSlot{.path=target,.ty=ty,.release=release,.state=initial,.known_null=false};if(existing>=0){flow.*.slots.data[existing]=slot;}else{push[ZTResSlot](&flow.*.slots,slot);}zt_res_retained_call_loans(flow,n,target,decls,arena);return errors;}
     let target_slot:i32=zt_res_slot_has(flow.*.slots,target,arena.*);
     if(target_slot>=0){
         if(flow.*.slots.data[target_slot].state==1){return errors+zt_machine_error("live acquired resource is overwritten before release",context);}
@@ -5642,19 +5667,42 @@ fn zt_res_init_value(flow:*ZTResFlow,target:ZTAggPath,ty:[]u8,n:*Node,decls:Arra
     // in that result just as the foreign @acquires path above does.
     zt_res_retained_call_loans(flow,n,target,decls,arena);return errors;
 }
-fn zt_res_join(base:ZTResFlow,a:ZTResFlow,b:ZTResFlow,arena:ArrayList[ZTAggPathNode])ZTResFlow{if(a.terminated==1&&b.terminated==0){return zt_res_flow_clone(b);}if(b.terminated==1&&a.terminated==0){return zt_res_flow_clone(a);}let out:ZTResFlow=zt_res_flow_clone(base);out.terminated=a.terminated&b.terminated;let all:ArrayList[ZTResSlot]=make[ZTResSlot](a.slots.len+b.slots.len+1);let i:i32=0;while(i<a.slots.len){push[ZTResSlot](&all,a.slots.data[i]);i=i+1;}i=0;while(i<b.slots.len){if(zt_res_slot_has(all,b.slots.data[i].path,arena)<0){push[ZTResSlot](&all,b.slots.data[i]);}i=i+1;}free[ZTResSlot](&out.slots);out.slots=all;i=0;while(i<out.slots.len){let ia:i32=zt_res_slot_has(a.slots,out.slots.data[i].path,arena);let ib:i32=zt_res_slot_has(b.slots,out.slots.data[i].path,arena);let sa:i32=0;let sb:i32=0;if(ia>=0){sa=a.slots.data[ia].state;}if(ib>=0){sb=b.slots.data[ib].state;}if(sa==sb){out.slots.data[i].state=sa;}else{out.slots.data[i].state=2;}i=i+1;}free[ZTResLoan](&out.loans);out.loans=make[ZTResLoan](a.loans.len+b.loans.len+1);i=0;while(i<a.loans.len){zt_res_add_loan(&out,a.loans.data[i].holder,a.loans.data[i].owner,arena);i=i+1;}i=0;while(i<b.loans.len){zt_res_add_loan(&out,b.loans.data[i].holder,b.loans.data[i].owner,arena);i=i+1;}
+fn zt_res_join(base:ZTResFlow,a:ZTResFlow,b:ZTResFlow,arena:ArrayList[ZTAggPathNode])ZTResFlow{if(a.terminated==1&&b.terminated==0){return zt_res_flow_clone(b);}if(b.terminated==1&&a.terminated==0){return zt_res_flow_clone(a);}let out:ZTResFlow=zt_res_flow_clone(base);out.terminated=a.terminated&b.terminated;let all:ArrayList[ZTResSlot]=make[ZTResSlot](a.slots.len+b.slots.len+1);let i:i32=0;while(i<a.slots.len){push[ZTResSlot](&all,a.slots.data[i]);i=i+1;}i=0;while(i<b.slots.len){if(zt_res_slot_has(all,b.slots.data[i].path,arena)<0){push[ZTResSlot](&all,b.slots.data[i]);}i=i+1;}free[ZTResSlot](&out.slots);out.slots=all;i=0;while(i<out.slots.len){let ia:i32=zt_res_slot_has(a.slots,out.slots.data[i].path,arena);let ib:i32=zt_res_slot_has(b.slots,out.slots.data[i].path,arena);let sa:i32=0;let sb:i32=0;if(ia>=0){sa=a.slots.data[ia].state;}if(ib>=0){sb=b.slots.data[ib].state;}out.slots.data[i].known_null=ia>=0&&ib>=0&&a.slots.data[ia].known_null&&b.slots.data[ib].known_null;if(sa==sb){out.slots.data[i].state=sa;}else{out.slots.data[i].state=2;}i=i+1;}free[ZTResLoan](&out.loans);out.loans=make[ZTResLoan](a.loans.len+b.loans.len+1);i=0;while(i<a.loans.len){zt_res_add_loan(&out,a.loans.data[i].holder,a.loans.data[i].owner,arena);i=i+1;}i=0;while(i<b.loans.len){zt_res_add_loan(&out,b.loans.data[i].holder,b.loans.data[i].owner,arena);i=i+1;}
     // A raw identity is valid after a join only when both paths still own it.
     // If one path consumed or released it, dropping it here is conservative;
     // aggregate provenance remains responsible for the underlying pointer.
     free[[]u8](&out.raw_producers);out.raw_producers=make[[]u8](a.raw_producers.len+b.raw_producers.len+1);i=0;while(i<a.raw_producers.len){if(zt_res_raw_has(b,a.raw_producers.data[i])==1){push[[]u8](&out.raw_producers,a.raw_producers.data[i]);}i=i+1;}return out;}
 fn zt_res_live_errors(flow:ZTResFlow,context:[]u8)i32{let errors:i32=0;let si:i32=0;while(si<flow.slots.len){let slot:ZTResSlot=flow.slots.data[si];if(slot.state!=0){if(slot.state==2){errors=errors+zt_machine_error("resource is released or moved on only some control-flow paths",context);}else if(slot.state==3){errors=errors+zt_machine_error("nullable acquired resource is not proven absent or released",context);}else{errors=errors+zt_machine_error(_zag_str_concat("resource owned by `",_zag_str_concat(slot.path.name,"` is neither released, moved, nor returned")),context);}}si=si+1;}return errors;}
-fn zt_res_null_path(n:*Node,arena:*ArrayList[ZTAggPathNode])ZTAggPath{switch(n.*){.bin=>|x|{if(@strEq(x.op,"==")||@strEq(x.op,"!=")){let left:ZTAggPath=zt_agg_expr_path(x.l,arena);let right:ZTAggPath=zt_agg_expr_path(x.r,arena);let lid:[]u8=zt_expr_transparent_id(x.l);let rid:[]u8=zt_expr_transparent_id(x.r);if(@strEq(rid,"null")){return left;}if(@strEq(lid,"null")){return right;}}}else=>{}}return zt_agg_empty_path();}
+fn zt_res_null_operand(n: *Node, arena: *ArrayList[ZTAggPathNode]) ZTAggPath {
+    switch (n.*) {
+        .id => |id| { return zt_agg_root_path(id.name); }
+        .fld => |_f| { return zt_agg_expr_path(n,arena); }
+        .cast_ => |c| {
+            if (c.target.len > 1 && c.target[0] == '*') { return zt_res_null_operand(c.expr,arena); }
+        }
+        else => {}
+    }
+    return zt_agg_empty_path();
+}
+
+fn zt_res_null_path(n: *Node, arena: *ArrayList[ZTAggPathNode]) ZTAggPath {
+    switch (n.*) {
+        .bin => |x| {
+            if (@strEq(x.op,"==") || @strEq(x.op,"!=")) {
+                if (@strEq(zt_exit_pointer_name(x.r),"null")) { return zt_res_null_operand(x.l,arena); }
+                if (@strEq(zt_exit_pointer_name(x.l),"null")) { return zt_res_null_operand(x.r,arena); }
+            }
+        }
+        else => {}
+    }
+    return zt_agg_empty_path();
+}
 fn zt_res_null_is_equal(n:*Node)i32{switch(n.*){.bin=>|x|{return @strEq(x.op,"==") as i32;}else=>{}}return 0;}
 // Raw allocator returns use non-optional pointer syntax but may still return
 // null.  A direct null test therefore refines both the explicit nullable
 // state (3) and a live raw allocation state (1): the null arm owns nothing,
 // while the non-null arm retains the release obligation.
-fn zt_res_refine_null(cond:*Node,yes:*ZTResFlow,no:*ZTResFlow,arena:*ArrayList[ZTAggPathNode])void{let path:ZTAggPath=zt_res_null_path(cond,arena);if(path.name.len==0){return;}let yi:i32=zt_res_slot_has(yes.*.slots,path,arena.*);let ni:i32=zt_res_slot_has(no.*.slots,path,arena.*);if(yi<0||ni<0||((yes.*.slots.data[yi].state!=3&&yes.*.slots.data[yi].state!=1)||(no.*.slots.data[ni].state!=3&&no.*.slots.data[ni].state!=1))){return;}if(zt_res_null_is_equal(cond)==1){yes.*.slots.data[yi].state=0;no.*.slots.data[ni].state=1;}else{yes.*.slots.data[yi].state=1;no.*.slots.data[ni].state=0;}}
+fn zt_res_refine_null(cond:*Node,yes:*ZTResFlow,no:*ZTResFlow,arena:*ArrayList[ZTAggPathNode])void{let path:ZTAggPath=zt_res_null_path(cond,arena);if(path.name.len==0){return;}let yi:i32=zt_res_slot_has(yes.*.slots,path,arena.*);let ni:i32=zt_res_slot_has(no.*.slots,path,arena.*);if(yi<0||ni<0||((yes.*.slots.data[yi].state!=3&&yes.*.slots.data[yi].state!=1)||(no.*.slots.data[ni].state!=3&&no.*.slots.data[ni].state!=1))){return;}if(zt_res_null_is_equal(cond)==1){yes.*.slots.data[yi].state=0;yes.*.slots.data[yi].known_null=true;no.*.slots.data[ni].state=1;}else{yes.*.slots.data[yi].state=1;no.*.slots.data[ni].state=0;no.*.slots.data[ni].known_null=true;}}
 fn zt_res_move_return_values(flow:*ZTResFlow,n:*Node,decls:ArrayList[*Node],context:[]u8,arena:*ArrayList[ZTAggPathNode])i32{
     let errors:i32=0;
     switch(n.*){
@@ -5682,22 +5730,35 @@ fn zt_res_end_scope(flow:*ZTResFlow,binding_start:i32,env_start:i32,context:[]u8
     let kept:ArrayList[ZTResLoan]=make[ZTResLoan](flow.*.loans.len+1);let li:i32=0;while(li<flow.*.loans.len){let loan:ZTResLoan=flow.*.loans.data[li];let holder_local:i32=zt_res_scope_binding(flow.*,binding_start,loan.holder.name);let owner_local:i32=zt_res_scope_binding(flow.*,binding_start,loan.owner);if(holder_local==0&&owner_local==1&&flow.*.terminated==0){errors=errors+zt_machine_error("borrowed view escapes a local resource scope",context);}if(holder_local==0&&owner_local==0&&zt_res_loan_has(kept,loan,arena)==0){push[ZTResLoan](&kept,loan);}li=li+1;}
     free[ZTResLoan](&flow.*.loans);flow.*.loans=kept;flow.*.bindings.len=binding_start;flow.*.env.len=env_start;return errors;
 }
-fn zt_res_check_scoped_body(body:ArrayList[*Node],flow:*ZTResFlow,decls:ArrayList[*Node],context:[]u8,arena:*ArrayList[ZTAggPathNode])i32{
-    let binding_start:i32=flow.*.bindings.len;let env_start:i32=flow.*.env.len;let errors:i32=zt_res_check_body(body,flow,decls,context,arena);return errors+zt_res_end_scope(flow,binding_start,env_start,context,arena.*);
+fn zt_res_check_scoped_body(body:ArrayList[*Node],flow:*ZTResFlow,decls:ArrayList[*Node],context:[]u8,arena:*ArrayList[ZTAggPathNode],actions:*ArrayList[Defer])i32{
+    let binding_start:i32=flow.*.bindings.len;let env_start:i32=flow.*.env.len;let errors:i32=zt_res_check_body(body,flow,decls,context,arena,actions);return errors+zt_res_end_scope(flow,binding_start,env_start,context,arena.*);
 }
-fn zt_res_check_body(body:ArrayList[*Node],flow:*ZTResFlow,decls:ArrayList[*Node],context:[]u8,arena:*ArrayList[ZTAggPathNode])i32{
+fn zt_res_check_body(body:ArrayList[*Node],flow:*ZTResFlow,decls:ArrayList[*Node],context:[]u8,arena:*ArrayList[ZTAggPathNode],actions:*ArrayList[Defer])i32{
+    let action_base: i32 = actions.*.len;
     let errors:i32=0;let i:i32=0;while(i<body.len){switch(body.data[i].*){
         .let_=>|l|{if(l.has_init==1){errors=errors+zt_res_call(l.expr,flow,decls,context,arena);}let ty:[]u8=l.dty;if(l.has_dty==0&&l.has_init==1){let value:ZTExpr=zt_expr_type(l.expr,flow.*.env,decls,context);if(value.known==1){ty=value.ty;}}if(ty.len==0){ty="?";}push[ZTBind](&flow.*.env,ZTBind{.name=l.name,.ty=ty});if(zt_in_names(flow.*.bindings,l.name)==0){push[[]u8](&flow.*.bindings,l.name);}if(l.has_init==1){errors=errors+zt_res_init_value(flow,zt_agg_root_path(l.name),ty,l.expr,decls,context,arena);}}
         .assign=>|a|{let target:ZTAggPath=zt_agg_expr_path(a.target,arena);if(target.depth>0){errors=errors+zt_res_call(a.target,flow,decls,context,arena);}if(zt_res_realloc_reassign(a.target,a.expr)==1){let state:i32=zt_res_path_state(flow.*,target,arena.*);if(state>=0&&state!=1){errors=errors+zt_machine_error("reallocates a resource field after move or release",context);}errors=errors+zt_res_realloc_tail_calls(a.expr,flow,decls,context,arena);}else{errors=errors+zt_res_call(a.expr,flow,decls,context,arena);let value:ZTExpr=zt_expr_type(a.target,flow.*.env,decls,context);let ty:[]u8="";if(value.known==1){ty=value.ty;}if(ty.len>0){errors=errors+zt_res_init_value(flow,target,ty,a.expr,decls,context,arena);}else{zt_res_assign_loans(flow,target,a.expr,arena);}}}
-        .ret=>|r|{if(r.has_expr==1){errors=errors+zt_res_call(r.expr,flow,decls,context,arena);if(zt_resource_type(flow.*.return_ty,decls)==1){let returned:ZTAggPath=zt_agg_root_path("<resource-return>");errors=errors+zt_res_init_value(flow,returned,flow.*.return_ty,r.expr,decls,context,arena);let moved_errors:i32=zt_res_transition_under(flow,returned,0,context,arena.*);errors=errors+moved_errors;if(moved_errors==0){zt_res_clear_loans(flow,returned,arena.*);}}else{errors=errors+zt_res_move_return_values(flow,r.expr,decls,context,arena);}}errors=errors+zt_res_live_errors(flow.*,context);flow.*.terminated=1;i=body.len;}
+        .ret=>|r|{if(r.has_expr==1){errors=errors+zt_res_call(r.expr,flow,decls,context,arena);if(zt_resource_type(flow.*.return_ty,decls)==1){let returned:ZTAggPath=zt_agg_root_path("<resource-return>");errors=errors+zt_res_init_value(flow,returned,flow.*.return_ty,r.expr,decls,context,arena);let moved_errors:i32=zt_res_transition_under(flow,returned,0,context,arena.*);errors=errors+moved_errors;if(moved_errors==0){zt_res_clear_loans(flow,returned,arena.*);}}else{errors=errors+zt_res_move_return_values(flow,r.expr,decls,context,arena);}}
+            if (actions.*.len > 0) {
+                errors = errors + zt_res_unwind(actions.*,0,zt_cleanup_failed(r),flow,decls,context,arena);
+            }
+            errors=errors+zt_res_live_errors(flow.*,context);
+            flow.*.terminated=1;
+            i=body.len;
+        }
         .estmt=>|e|{errors=errors+zt_res_call(e.expr,flow,decls,context,arena);}
-        .defer_=>|d|{errors=errors+zt_res_call(d.expr,flow,decls,context,arena);}
-        .unsafe_=>|u|{errors=errors+zt_res_check_scoped_body(u.body,flow,decls,context,arena);}
-        .if_=>|x|{errors=errors+zt_res_call(x.cond,flow,decls,context,arena);let base:ZTResFlow=zt_res_flow_clone(flow.*);let a:ZTResFlow=zt_res_flow_clone(base);let b:ZTResFlow=zt_res_flow_clone(base);zt_res_refine_null(x.cond,&a,&b,arena);errors=errors+zt_res_check_scoped_body(x.then_body,&a,decls,context,arena);if(x.has_els==1){errors=errors+zt_res_check_scoped_body(x.els_body,&b,decls,context,arena);}let joined:ZTResFlow=zt_res_join(base,a,b,arena.*);zt_res_flow_free(&base);zt_res_flow_free(&a);zt_res_flow_free(&b);zt_res_flow_replace(flow,joined);}
-        .while_=>|x|{errors=errors+zt_res_call(x.cond,flow,decls,context,arena);let base:ZTResFlow=zt_res_flow_clone(flow.*);let a:ZTResFlow=zt_res_flow_clone(base);errors=errors+zt_res_check_scoped_body(x.body,&a,decls,context,arena);let joined:ZTResFlow=zt_res_join(base,base,a,arena.*);zt_res_flow_free(&base);zt_res_flow_free(&a);zt_res_flow_replace(flow,joined);}
-        .switch_=>|x|{errors=errors+zt_res_call(x.subject,flow,decls,context,arena);let base:ZTResFlow=zt_res_flow_clone(flow.*);let joined:ZTResFlow=zt_res_flow_clone(base);let have:i32=0;let ai:i32=0;while(ai<x.arms.len){let arm:ZTResFlow=zt_res_flow_clone(base);errors=errors+zt_res_check_scoped_body(x.arms.data[ai].body,&arm,decls,context,arena);if(have==0){zt_res_flow_free(&joined);joined=arm;have=1;}else{let next:ZTResFlow=zt_res_join(base,joined,arm,arena.*);zt_res_flow_free(&joined);zt_res_flow_free(&arm);joined=next;}ai=ai+1;}if(x.has_els==1){let els:ZTResFlow=zt_res_flow_clone(base);errors=errors+zt_res_check_scoped_body(x.els_body,&els,decls,context,arena);if(have==0){zt_res_flow_free(&joined);joined=els;have=1;}else{let next:ZTResFlow=zt_res_join(base,joined,els,arena.*);zt_res_flow_free(&joined);zt_res_flow_free(&els);joined=next;}}zt_res_flow_free(&base);zt_res_flow_replace(flow,joined);}
+        .defer_ => |d| { push[Defer](actions,d); }
+        .unsafe_=>|u|{errors=errors+zt_res_check_scoped_body(u.body,flow,decls,context,arena,actions);}
+        .if_=>|x|{errors=errors+zt_res_call(x.cond,flow,decls,context,arena);let base:ZTResFlow=zt_res_flow_clone(flow.*);let a:ZTResFlow=zt_res_flow_clone(base);let b:ZTResFlow=zt_res_flow_clone(base);zt_res_refine_null(x.cond,&a,&b,arena);errors=errors+zt_res_check_scoped_body(x.then_body,&a,decls,context,arena,actions);if(x.has_els==1){errors=errors+zt_res_check_scoped_body(x.els_body,&b,decls,context,arena,actions);}let joined:ZTResFlow=zt_res_join(base,a,b,arena.*);zt_res_flow_free(&base);zt_res_flow_free(&a);zt_res_flow_free(&b);zt_res_flow_replace(flow,joined);}
+        .while_=>|x|{errors=errors+zt_res_call(x.cond,flow,decls,context,arena);let base:ZTResFlow=zt_res_flow_clone(flow.*);let a:ZTResFlow=zt_res_flow_clone(base);errors=errors+zt_res_check_scoped_body(x.body,&a,decls,context,arena,actions);let joined:ZTResFlow=zt_res_join(base,base,a,arena.*);zt_res_flow_free(&base);zt_res_flow_free(&a);zt_res_flow_replace(flow,joined);}
+        .switch_=>|x|{errors=errors+zt_res_call(x.subject,flow,decls,context,arena);let base:ZTResFlow=zt_res_flow_clone(flow.*);let joined:ZTResFlow=zt_res_flow_clone(base);let have:i32=0;let ai:i32=0;while(ai<x.arms.len){let arm:ZTResFlow=zt_res_flow_clone(base);errors=errors+zt_res_check_scoped_body(x.arms.data[ai].body,&arm,decls,context,arena,actions);if(have==0){zt_res_flow_free(&joined);joined=arm;have=1;}else{let next:ZTResFlow=zt_res_join(base,joined,arm,arena.*);zt_res_flow_free(&joined);zt_res_flow_free(&arm);joined=next;}ai=ai+1;}if(x.has_els==1){let els:ZTResFlow=zt_res_flow_clone(base);errors=errors+zt_res_check_scoped_body(x.els_body,&els,decls,context,arena,actions);if(have==0){zt_res_flow_free(&joined);joined=els;have=1;}else{let next:ZTResFlow=zt_res_join(base,joined,els,arena.*);zt_res_flow_free(&joined);zt_res_flow_free(&els);joined=next;}}zt_res_flow_free(&base);zt_res_flow_replace(flow,joined);}
         else=>{}
-    }i=i+1;}return errors;
+    }i=i+1;}
+    if (actions.*.len > action_base && flow.*.terminated == 0) {
+        errors = errors + zt_res_unwind(actions.*,action_base,false,flow,decls,context,arena);
+    }
+    actions.*.len = action_base;
+    return errors;
 }
 fn zt_check_resource_flows(decls:ArrayList[*Node])i32{
     let errors:i32=0;let i:i32=0;
@@ -5707,7 +5768,9 @@ fn zt_check_resource_flows(decls:ArrayList[*Node])i32{
         // the callee; otherwise returning/storing/releasing the value has no
         // owned source and remains fail-closed.
         if(zt_resource_type(p.pty,decls)==1&&zt_consumes_param(decls,f.name,pi)==1){zt_res_add_type_slots(&flow,zt_agg_root_path(p.name),p.pty,1,decls,&arena);}
-        else if(zt_consumes_param(decls,f.name,pi)==1&&p.pty.len>1&&p.pty[0]=='*'&&zt_resource_type(p.pty[1..],decls)==1){zt_res_add_type_slots(&flow,zt_agg_path_append(&arena,zt_agg_root_path(p.name),"*"),p.pty[1..],1,decls,&arena);}pi=pi+1;}let context:[]u8=_zag_str_concat("function ",f.name);errors=errors+zt_res_check_body(f.body,&flow,decls,context,&arena);if(flow.terminated==0){errors=errors+zt_res_live_errors(flow,context);}zt_res_flow_free(&flow);free[ZTAggPathNode](&arena);}}else=>{}}i=i+1;}return errors;
+        else if(zt_consumes_param(decls,f.name,pi)==1&&p.pty.len>1&&p.pty[0]=='*'&&zt_resource_type(p.pty[1..],decls)==1){zt_res_add_type_slots(&flow,zt_agg_path_append(&arena,zt_agg_root_path(p.name),"*"),p.pty[1..],1,decls,&arena);}pi=pi+1;}let context:[]u8=_zag_str_concat("function ",f.name);let actions: ArrayList[Defer] = make[Defer](1);
+        errors=errors+zt_res_check_body(f.body,&flow,decls,context,&arena,&actions);
+        free[Defer](&actions);if(flow.terminated==0){errors=errors+zt_res_live_errors(flow,context);}zt_res_flow_free(&flow);free[ZTAggPathNode](&arena);}}else=>{}}i=i+1;}return errors;
 }
 fn zt_check_v2_resources(decls:ArrayList[*Node],file:[]u8)i32{if(@strEq(v2_project_edition(file),"2027")==0){return 0;}return zt_check_resource_flows(decls);}
 

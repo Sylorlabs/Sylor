@@ -1,0 +1,27 @@
+// Classifier with shared lengths, prefix pairs and two runtime misses.
+fn keyword(s: []u8) bool {
+    return @strEq(s,"else") || @strEq(s,"if") || @strEq(s,"while") ||
+        @strEq(s,"fn") || @strEq(s,"return") || @strEq(s,"let") ||
+        @strEq(s,"switch") || @strEq(s,"const") || @strEq(s,"struct") ||
+        @strEq(s,"for") || @strEq(s,"continue") || @strEq(s,"extern") ||
+        @strEq(s,"break") || @strEq(s,"enum") || @strEq(s,"pub");
+}
+fn score(a: []u8, b: []u8, c: []u8, d: []u8, count: i32) i32 {
+    let i: i32 = 0;
+    let sum: i64 = 0;
+    while (i < count) {
+        if (keyword(a)) { sum = sum+1; }
+        if (keyword(b)) { sum = sum+2; }
+        if (keyword(c)) { sum = sum+4; }
+        if (keyword(d)) { sum = sum+8; }
+        i = i+1;
+    }
+    let output: []u8 = _zag_i64_to_str(sum);
+    _zag_println(output);
+    _zag_str_free(output);
+    return 0;
+}
+fn main() i32 {
+    if (_zag_argc() != 6) { return 1; }
+    return score(_zag_arg(1),_zag_arg(2),_zag_arg(3),_zag_arg(4),_zag_str_to_i64(_zag_arg(5)) as i32);
+}

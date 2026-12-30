@@ -1,0 +1,20 @@
+cleared = 0.59
+cleared += 0.06
+cleared -= 0.05
+if cleared >= 0.60:
+    print("unlocked")
+else:
+    print("wrong")
+print(cleared)
+amount = -0.01
+print(amount)
+print(0.1 + 0.2 == 0.3)
+for point in range(23):
+    amount += 1
+    amount -= 0.90
+    if point < 3:
+        print(amount)
+print(amount)
+print(0.001 - amount)
+print(999999999999999999999999999999.9 + 0.1)
+print(1 - 0.1 - 0.9)

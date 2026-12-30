@@ -91,6 +91,26 @@ and the portable Script restrictions.
 ZNC=/path/to/archimedes bash tests/run_archimedes_universal.sh
 ```
 
+## Cross-target execution
+
+The execution gate packs one strict edition-2027 entry with a chain of
+local imports and an embedded binary readings table. It removes the
+source project and prepares both targets from the same unchanged package.
+The program reads the embedded bytes and prints a count, a weighted
+total, and a peak reading. Both executions must match the exact expected
+console output and exit successfully.
+
+On Apple Silicon, the Mach-O runs natively. The gate embeds the prepared
+ELF in the existing bounded first-party Hostbridge scalar witness, then
+checks Linux x86-64 guest execution in both reference and cached modes.
+The witness is built specifically for the local sample and takes no
+external guest path. On Linux x86-64 the gate runs the ELF natively and
+checks the prepared Mach-O header.
+
+```sh
+ZNC=/path/to/archimedes bash tests/run_archimedes_universal_exec.sh
+```
+
 Review packages before preparing them and apply the same trust decisions
 to the executable as to one built from any other supplied source.
 The package format has no stable executable ABI across compiler versions.

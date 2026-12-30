@@ -1,0 +1,54 @@
+extern fn _zag_strcmp(a:[]u8,b:[]u8) i32;
+extern fn _zag_str_eq(a:[]u8,b:[]u8) i32;
+struct Token { text: []u8, value: i32 }
+
+fn member(name: []u8) bool {
+    return @strEq(name,"+") || @strEq(name,"abcd") || @strEq(name,"") ||
+        @strEq(name,"abcdefghi") || @strEq(name,"abcdefghk") || @strEq(name,"xbcdefghi") ||
+        @strEq(name,"abcd") || @strEq(name,"♥") || @strEq(name,"\\") || @strEq(name,"\0\t\xFF");
+}
+
+fn bump(ptr: *i32) i32 {
+    ptr.* = ptr.* + 1;
+    return ptr.*;
+}
+
+fn branch(a: []u8, b: []u8, ptr: *i32) bool {
+    return @strEq(a,"one") || @strEq(b,"two") || bump(ptr) == 1;
+}
+
+// A nonlocal left operand has to be re-evaluated on a miss.
+fn changing(s: []u8, ptr: *i32) bool {
+    return @strEq(s[bump(ptr)..5],"miss") || @strEq(s[bump(ptr)..5],"abc");
+}
+
+fn main() i32 {
+    let count: i32 = 0;
+    if (!branch("one","other",&count) || !branch("other","two",&count) || count != 0) { return 1; }
+    if (!branch("two","one",&count) || count != 1) { return 2; }
+    let whole: []u8 = "xxabc";
+    if (!@strEq(whole[bump(&count)..5],"abc") || count != 2) { return 3; }
+    let t: Token = Token{.text="♥", .value=6};
+    if (@strEq(t.text,"♥")) { count = count+1; }
+    if (count != 3 || !member(t.text) || !member("\\") || !member("\x00\x09\xff")) { return 4; }
+    if (!member("") || !member("+") || !member("abcd") || member("-") || member("abc")) { return 5; }
+    if (!member("abcdefghi") || !member("abcdefghk") || !member("xbcdefghi") ||
+        member("xbcdefghk") || member("abcdefghijklmnopq")) { return 6; }
+    let high: []u8 = "A\0B\nC\"D\xff";
+    if (_zag_strcmp(high,"A\x00B\nC\"D\xff") != 1 || _zag_str_eq(high,"A\0B\nC\"D\x7f") != 0) { return 7; }
+    let min: []u8 = "\0\0\0\0\0\0\0\x80";
+    if (!@strEq(min,"\x00\0\0\0\0\0\0\x80") || @strEq(min,"\0\0\0\0\0\0\0\0")) { return 8; }
+    let full: []u8 = "\xff\xff\xff\xff\xff\xff\xff\xff";
+    if (!@strEq(full,"\xff\xff\xff\xff\xff\xff\xff\xff")) { return 9; }
+    let word: []u8 = "token";
+    if (@strEq(word,"other") || @strEq(word,"token")) { count = count+1; }
+    word = "other";
+    if (@strEq(word,"token") || @strEq(word,"wrong")) { return 10; }
+    if (count != 4) { return 11; }
+    count = 0;
+    if (!changing(whole,&count) || count != 2) { return 12; }
+    count = 0;
+    if (!changing("xmiss",&count) || count != 1) { return 13; }
+    _zag_println("literal comparisons passed");
+    return 0;
+}

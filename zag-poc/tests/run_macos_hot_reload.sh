@@ -77,7 +77,7 @@ if zag_run_bounded 300 "$compiler" "$root/tests/macos_hot_live.syl" \
     record 'hot build records native text layout' test -s "$tmp/.zag_hotlen"
     record 'hot build records native data layout' test -s "$tmp/.zag_hotdlen"
     record 'hot build records page/import layout contract' \
-        sh -c 'grep -q "^macos-arm64-wx-v1;vm-page=16384;code-off=4096;fn-entry-align=16384;text-end-align=16384;edition2027=0;archimedes=2;math=0;recurrence=1;safety-checked=0;sanitize-memory=0;imports=" "$1"' \
+        sh -c 'grep -q "^macos-arm64-wx-v1;vm-page=16384;code-off=4096;fn-entry-align=16384;text-end-align=16384;edition2027=0;archimedes=2;math=0;recurrence=1;reachability=1;data=1;safety-checked=0;sanitize-memory=0;imports=" "$1"' \
             _ "$tmp/.zag_hotlayout"
     record 'hot build starts RX with an explicit write-capable maximum' \
         hot_text_protections "$tmp/live"

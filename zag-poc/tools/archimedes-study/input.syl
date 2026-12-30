@@ -1,0 +1,373 @@
+@import("../../selfhost/native/macho_arm64.syl")
+
+struct StudyCursor { at: i32, line: i32 }
+struct StudyPlan {
+    build_pairs: i32, runtime_pairs: i32, mode: []u8, math: []u8,
+    baseline_mode: []u8, baseline_policy: []u8, candidate_policy: []u8,
+    baseline_sha: []u8, candidate_sha: []u8, revision: []u8, host: []u8, started: []u8,
+    v3: bool, min_bps: i64, dirty: []u8,
+}
+
+fn study_die(msg: []u8) void {
+    _zag_eprintln(_zag_str_concat("archimedes-study: ", msg));
+    _zag_exit(2);
+}
+
+fn study_expect(ok: bool, msg: []u8) void { if (!ok) { study_die(msg); } }
+
+fn study_read_sized(path: []u8, limit: i64, allow_empty: bool) []u8 {
+    // Darwin fstat64, descriptor-local identity, no following leaf symlinks.
+    let c_path: []u8 = _zag_str_concat(path, "\0");
+    let fd: i64 = _zag_raw_syscall(2, _zag_slice_ptr(c_path) as i64, 657408, 0, 0, 0, 0);
+    _zag_free(_zag_slice_ptr(c_path));
+    study_expect(fd >= 0, "cannot open campaign file or explicitly selected compiler image");
+    let stat: *u8 = _zag_malloc(144) as *u8;
+    study_expect(stat != null as *u8, "allocation failed");
+    study_expect(_zag_raw_syscall(5, fd, stat as i64, 0, 0, 0, 0) == 0 && (stat[5] & 240) == 128,
+        "campaign inputs must be regular files");
+    let size: i64 = (stat as *i64)[12];
+    study_expect((size > 0 || (size == 0 && allow_empty)) && size <= limit, "input exceeds the format size limit or is empty");
+    let content: *u8 = _zag_malloc((size as i32) + 1) as *u8;
+    study_expect(content != null as *u8, "allocation failed");
+    let got: i64 = 0;
+    while (got <= size) {
+        let count: i64 = _zag_raw_syscall(0, fd, (content as i64) + got, size + 1 - got, 0, 0, 0);
+        if (count == (0 - 4)) { continue; }
+        study_expect(count >= 0, "error reading campaign input");
+        if (count == 0) { break; }
+        got = got + count;
+    }
+    study_expect(got == size && _zag_raw_syscall(5, fd, stat as i64, 0, 0, 0, 0) == 0 &&
+        (stat as *i64)[12] == size, "file size changed while reading");
+    let closed: i64 = _zag_raw_syscall(3, fd, 0, 0, 0, 0, 0);
+    study_expect(closed == 0, "error closing campaign input");
+    _zag_free(stat as *i8);
+    return content[0..(size as i32)];
+}
+
+fn study_read(path: []u8, limit: i64) []u8 { return study_read_sized(path, limit, false); }
+
+fn study_uint(text: []u8, max: i64) i64 {
+    if (text.len == 0 || (text.len > 1 && text[0] == '0')) { return -1; }
+    let value: i64 = 0;
+    let index: i32 = 0;
+    while (index < text.len) {
+        let digit: i64 = (text[index] as i64) - 48;
+        if (digit < 0 || digit > 9 || digit > max || value > (max - digit) / 10) { return -1; }
+        value = value * 10 + digit;
+        index = index + 1;
+    }
+    return value;
+}
+
+fn study_hex(text: []u8, expected: i32) bool {
+    if (text.len != expected) { return false; }
+    let index: i32 = 0;
+    while (index < expected) {
+        let byte: u8 = text[index];
+        if ((byte < '0' || byte > '9') && (byte < 'a' || byte > 'f')) { return false; }
+        index = index + 1;
+    }
+    return true;
+}
+
+fn study_hash_matches(bytes: []u8, expected: []u8) bool {
+    if (!study_hex(expected, 64)) { return false; }
+    let hash: ArrayList[u8] = macho_sha256(bytes);
+    let alphabet: []u8 = "0123456789abcdef";
+    let matches: bool = true;
+    let index: i32 = 0;
+    while (index < 32) {
+        let byte: i32 = get[u8](hash, index) as i32;
+        if (expected[index * 2] != alphabet[byte / 16] || expected[index * 2 + 1] != alphabet[byte & 15]) {
+            matches = false;
+        }
+        index = index + 1;
+    }
+    free[u8](&hash);
+    return matches;
+}
+
+fn study_line(bytes: []u8, cursor: *StudyCursor) []u8 {
+    let start: i32 = cursor.at;
+    let end: i32 = start;
+    while (end < bytes.len && bytes[end] != 10) { end = end + 1; }
+    study_expect(end < bytes.len && end > start && end - start <= 2048,
+        "missing, empty, overlong or unterminated input line");
+    cursor.at = end + 1;
+    cursor.line = cursor.line + 1;
+    return bytes[start..end];
+}
+
+fn study_index(text: []u8, byte: u8) i32 {
+    let at: i32 = 0;
+    while (at < text.len && text[at] != byte) { at = at + 1; }
+    return at;
+}
+
+fn study_meta(text: []u8, key: []u8) []u8 {
+    let cursor: StudyCursor = StudyCursor{ .at = 0, .line = 0 };
+    while (cursor.at < text.len) {
+        let line: []u8 = study_line(text, &cursor);
+        let equals: i32 = study_index(line, '=');
+        if (@strEq(line[0..equals], key) && equals < line.len) { return line[equals + 1..]; }
+    }
+    return "";
+}
+
+fn study_metadata_syntax(text: []u8) void {
+    let cursor: StudyCursor = StudyCursor{ .at = 0, .line = 0 };
+    while (cursor.at < text.len) {
+        let stop: i32 = cursor.at;
+        let line: []u8 = study_line(text, &cursor);
+        let equals: i32 = study_index(line, '=');
+        study_expect(equals > 0 && equals < line.len && cursor.line <= 64, "invalid metadata shape");
+        let at: i32 = 0;
+        while (at < line.len) {
+            let c: u8 = line[at];
+            study_expect(c >= 32 && c <= 126, "metadata contains a control or non-ASCII byte");
+            if (at < equals) {
+                study_expect((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_' || c == '.',
+                    "invalid metadata key");
+            }
+            at = at + 1;
+        }
+        let earlier: StudyCursor = StudyCursor{ .at = 0, .line = 0 };
+        while (earlier.at < stop) {
+            let entry: []u8 = study_line(text, &earlier);
+            let boundary: i32 = study_index(entry, '=');
+            study_expect(!@strEq(entry[0..boundary], line[0..equals]), "duplicate metadata key");
+        }
+    }
+}
+
+fn study_timestamp(text: []u8) bool {
+    if (text.len != 20) { return false; }
+    let at: i32 = 0;
+    while (at < 20) {
+        let c: u8 = text[at];
+        if (at == 4 || at == 7) { if (c != '-') { return false; } }
+        else if (at == 10) { if (c != 'T') { return false; } }
+        else if (at == 13 || at == 16) { if (c != ':') { return false; } }
+        else if (at == 19) { if (c != 'Z') { return false; } }
+        else if (c < '0' || c > '9') { return false; }
+        at = at + 1;
+    }
+    let year: i32 = ((text[0] as i32) - 48) * 1000 + study_digits2(text, 1) * 10 + ((text[3] as i32) - 48);
+    let month: i32 = study_digits2(text, 5);
+    let day: i32 = study_digits2(text, 8);
+    if (year < 2000 || month < 1 || month > 12 || day < 1 ||
+        study_digits2(text, 11) > 23 || study_digits2(text, 14) > 59 || study_digits2(text, 17) > 60) { return false; }
+    let days: i32 = 31;
+    if (month == 4 || month == 6 || month == 9 || month == 11) { days = 30; }
+    if (month == 2) {
+        days = 28;
+        if (year % 4 == 0 && (year % 100 != 0 || year % 400 == 0)) { days = 29; }
+    }
+    return day <= days;
+}
+
+fn study_digits2(text: []u8, start: i32) i32 {
+    return ((text[start] as i32) - 48) * 10 + ((text[start + 1] as i32) - 48);
+}
+
+fn study_workload(index: i32) []u8 {
+    return switch (index) {
+        0 => "loop_chain", 1 => "buffer_reduction",
+        2 => "event_dispatch", else => "record_scan",
+    };
+}
+
+fn study_source(index: i32) []u8 {
+    if (index == 0) { return #embed("../../benchmarks/cases/loop_chain.syl"); }
+    if (index == 1) { return #embed("../../tests/archimedes_measure/buffer_reduction.syl"); }
+    if (index == 2) { return #embed("../../tests/archimedes_measure/event_dispatch.syl"); }
+    return #embed("../../tests/archimedes_measure/record_scan.syl");
+}
+
+fn study_witness(index: i32) []u8 {
+    // Fixed outputs independently derived from the benchmark domains.
+    return switch (index) {
+        0 => "14333703\n", 1 => "13203668992\n",
+        2 => "8089763840\n", else => "1310720\n17367040\n",
+    };
+}
+
+fn study_witness_meta(text: []u8, source_name: []u8, suffix: []u8, content: []u8) bool {
+    let key: []u8 = _zag_str_concat(source_name, suffix);
+    let matches: bool = study_hash_matches(content, study_meta(text, key));
+    _zag_free(_zag_slice_ptr(key));
+    return matches;
+}
+
+fn study_record_input_matches(expected: []u8) bool {
+    let block: []u8 = "job=173;tag=2\njob=904;tag=7\njob=026;tag=1\njob=551;tag=0\n";
+    let size: i32 = block.len * 16384;
+    let input: *u8 = _zag_malloc(size) as *u8;
+    study_expect(input != null as *u8, "allocation failed");
+    let at: i32 = 0;
+    while (at < size) {
+        _zag_memcpy((&input[at]) as *i8, _zag_slice_ptr(block), block.len);
+        at = at + block.len;
+    }
+    let matches: bool = study_hash_matches(input[0..size], expected);
+    _zag_free(input as *i8);
+    return matches;
+}
+
+fn study_workload_contract(text: []u8, v3: bool) void {
+    let index: i32 = 0;
+    while (index < 4) {
+        let name: []u8 = study_workload(index);
+        let argv_key: []u8 = _zag_str_concat(name, "_runtime_argv");
+        let declaration: []u8 = study_meta(text, argv_key);
+        let expected: []u8 = switch (index) {
+            0 => "", 1 => " 16384 2048", 2 => " 20971520", else => " records.txt 20",
+        };
+        study_expect(@strEq(declaration, expected), "runtime arguments differ from the declared workload");
+        // An empty argv is allowed only when its key exists.
+        let cursor: StudyCursor = StudyCursor{ .at = 0, .line = 0 };
+        let present: bool = false;
+        while (cursor.at < text.len && !present) {
+            let row: []u8 = study_line(text, &cursor);
+            let equals: i32 = study_index(row, '=');
+            present = @strEq(row[0..equals], argv_key);
+        }
+        study_expect(present, "missing workload argument declaration");
+        _zag_free(_zag_slice_ptr(argv_key));
+        if (!v3 && index == 1) {
+            // The v2 fixture predates the release on the allocation failure path.
+            study_expect(@strEq(study_meta(text, "buffer_reduction_source_sha256"),
+                "30d172f141b73638074b36b108458d6582f1705b9abd45110a10eff0404ad412"),
+                "v2 buffer reduction source SHA-256 differs from the historical fixture");
+        } else {
+            study_expect(study_witness_meta(text, name, "_source_sha256", study_source(index)),
+                "workload source SHA-256 differs from sources embedded in scorer");
+        }
+        study_expect(study_witness_meta(text, name, "_expected_stdout_sha256", study_witness(index)),
+            "expected stdout SHA-256 differs from the fixed workload witness");
+        index = index + 1;
+    }
+    study_expect(study_record_input_matches(study_meta(text, "record_scan_input_sha256")),
+        "record scan input differs from the fixed format-v2 fixture");
+    study_expect(study_hash_matches("name = \"archimedes-measure\"\nversion = \"0\"\nedition = \"2027\"\n",
+        study_meta(text, "project_manifest_sha256")), "project manifest SHA-256 differs from the v2 fixture");
+}
+
+struct StudyPolicy { mode: []u8, math: []u8 }
+
+fn study_mode_valid(mode: []u8) bool {
+    return @strEq(mode, "default") || @strEq(mode, "off") ||
+        @strEq(mode, "performance") || @strEq(mode, "balanced");
+}
+
+fn study_math_valid(math: []u8) bool {
+    return @strEq(math, "default") || @strEq(math, "off") || @strEq(math, "on");
+}
+
+fn study_policy(value: []u8) StudyPolicy {
+    let remaining: []u8 = value;
+    let at: i32 = 0;
+    let result: StudyPolicy = StudyPolicy{ .mode = "", .math = "" };
+    while (at < 5) {
+        let comma: i32 = study_index(remaining, ',');
+        study_expect((at < 4 && comma < remaining.len) || (at == 4 && comma == remaining.len),
+            "policy must declare five selections");
+        let cell: []u8 = remaining[0..comma];
+        if (at == 0) {
+            study_expect(study_mode_valid(cell), "invalid optimization mode");
+            result.mode = cell;
+        } else if (at == 1) {
+            study_expect(study_math_valid(cell) && !(@strEq(result.mode, "off") && @strEq(cell, "on")),
+                "invalid math setting");
+            result.math = cell;
+        } else {
+            let other: []u8 = switch (at) { 2 => "full", 3 => "plain", else => "keep" };
+            study_expect(@strEq(cell, "default") || @strEq(cell, "auto") || @strEq(cell, other),
+                "invalid data, recurrence or reachability setting");
+        }
+        if (at < 4) { remaining = remaining[comma + 1..]; }
+        at = at + 1;
+    }
+    return result;
+}
+
+fn study_plan(text: []u8) StudyPlan {
+    study_metadata_syntax(text);
+    let format: []u8 = study_meta(text, "format");
+    let v3: bool = @strEq(format, "archimedes-native-pair-v3");
+    study_expect(v3 || @strEq(format, "archimedes-native-pair-v2"), "unsupported measurement format");
+    let build: i64 = study_uint(study_meta(text, "build_runs_per_compiler"), 256);
+    let run: i64 = study_uint(study_meta(text, "runtime_runs_per_compiler"), 256);
+    study_expect(build >= 16 && run >= 16,
+        "ineligible campaign: require a declared 16 to 256 pairs per phase, with every pair present");
+    let mode: []u8 = study_meta(text, "candidate_mode");
+    let math: []u8 = study_meta(text, "candidate_math");
+    let base_mode: []u8 = "default";
+    let base_policy: []u8 = "";
+    let candidate_policy: []u8 = "";
+    let dirty: []u8 = "";
+    let min_bps: i64 = 0;
+    if (v3) {
+        base_policy = study_meta(text, "baseline_policy");
+        candidate_policy = study_meta(text, "candidate_policy");
+        let base_profile: StudyPolicy = study_policy(base_policy);
+        let candidate_profile: StudyPolicy = study_policy(candidate_policy);
+        base_mode = base_profile.mode;
+        mode = candidate_profile.mode;
+        math = candidate_profile.math;
+        dirty = study_meta(text, "source_status");
+        min_bps = study_uint(study_meta(text, "min_bps"), 100);
+        study_expect((@strEq(dirty, "clean") || @strEq(dirty, "dirty")) && min_bps >= 1 &&
+            study_hex(study_meta(text, "source_status_sha256"), 64) &&
+            study_hex(study_meta(text, "runner_sha256"), 64) &&
+            study_hex(study_meta(text, "plan_sha256"), 64), "missing trial or source provenance");
+    } else {
+        study_expect(study_mode_valid(mode), "invalid candidate mode");
+        study_expect(study_math_valid(math), "invalid candidate math setting");
+        let flag: []u8 = study_meta(text, "candidate_additional_compile_arg");
+        if (@strEq(mode, "default")) { study_expect(flag.len == 0, "inconsistent candidate mode flag"); }
+        else {
+            study_expect(flag.len >= 13 && @strEq(flag[0..13], "--archimedes=") && @strEq(flag[13..], mode),
+                "inconsistent candidate mode flag");
+        }
+    }
+    study_expect(@strEq(study_meta(text, "pair_order"), "alternate the first compiler; reverse orientation for each next workload"),
+        "unknown pair order");
+    study_expect(@strEq(study_meta(text, "timer"),
+        "bash time wall seconds at 0.001 s resolution including env and time wrappers, Darwin time -lp for CPU and memory"),
+        "unknown wall timer resolution");
+    study_expect(@strEq(study_meta(text, "compile_args"),
+        "main.syl -o app --target macos-arm64 --no-zagd --no-foreground-cache --no-analyze") &&
+        @strEq(study_meta(text, "environment"), "LC_ALL=C; empty PATH; no inherited environment for timed commands") &&
+        @strEq(study_meta(text, "runtime_scope"), "process startup, workload, and captured output") &&
+        @strEq(study_meta(text, "filesystem_cache_policy"), "OS file cache left under normal host control") &&
+        @strEq(study_meta(text, "compiler_cache_policy"),
+            "fresh edition-2027 project directory per build; daemon and foreground cache disabled"),
+        "measurement configuration differs from the campaign");
+    let base: []u8 = study_meta(text, "baseline_sha256");
+    let candidate: []u8 = study_meta(text, "candidate_sha256");
+    let revision: []u8 = study_meta(text, "source_revision");
+    let host: []u8 = study_meta(text, "machdep.cpu.brand_string");
+    let started: []u8 = study_meta(text, "started_utc");
+    let finished: []u8 = study_meta(text, "finished_utc");
+    study_expect(study_hex(base, 64) && study_hex(candidate, 64) && study_hex(revision, 40) &&
+        host.len > 0 && study_meta(text, "baseline_version").len > 0 && study_meta(text, "candidate_version").len > 0 &&
+        study_metadata_platform(text), "missing compiler, project or host identity");
+    study_expect(study_timestamp(started) && study_timestamp(finished) && _zag_strcmp_ord(started, finished) < 0,
+        "campaign timestamps missing, invalid or out of order");
+    study_workload_contract(text, v3);
+    return StudyPlan{
+        .build_pairs = build as i32, .runtime_pairs = run as i32, .mode = mode, .math = math,
+        .baseline_mode = base_mode, .baseline_policy = base_policy, .candidate_policy = candidate_policy,
+        .baseline_sha = base, .candidate_sha = candidate, .revision = revision, .host = host, .started = started,
+        .v3 = v3, .min_bps = min_bps, .dirty = dirty,
+    };
+}
+
+fn study_metadata_platform(text: []u8) bool {
+    let kernel: []u8 = study_meta(text, "kernel");
+    return kernel.len > 13 && @strEq(kernel[0..7], "Darwin ") &&
+        @strEq(kernel[kernel.len - 6..], " arm64") &&
+        study_meta(text, "macos_version").len > 0 && study_meta(text, "hw.model").len > 0;
+}

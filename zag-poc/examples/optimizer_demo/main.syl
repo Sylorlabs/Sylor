@@ -1,0 +1,346 @@
+// Frostline Observatory. A deterministic renderer replay, with no wall clock.
+@import("std:archimedes") as arch
+@import("std:archimedes_settings") as settings
+@import("std:archimedes_history") as history
+
+enum Replay { smooth, fps, memory, host_guarantee }
+
+struct Brush { start: i64, end: i64 }
+struct Raster { cleared: i64, ink: i64, commands: i64 }
+struct Comparison {
+    baseline: arch.ArchimedesEvidence,
+    candidate: arch.ArchimedesEvidence,
+    baseline_us: i64,
+    candidate_us: i64,
+}
+
+fn gib(amount: i64) i64 { return amount * 1073741824; }
+fn virtual_us(commands: i64) i64 { return commands * 10; }
+fn favors_fps(mode: Replay) bool { return mode != Replay.smooth; }
+fn triangular(n: i64) i64 { return n * (n + 1) / 2; }
+
+// The layer is 100 pixels. Each input overlaps the contiguous cleared prefix
+// or begins at its end. Frozen pixels use twice the ink of cleared pixels.
+fn reference(before: i64, stroke: Brush) Raster {
+    let image: Raster = Raster{ .cleared = 0, .ink = 0, .commands = 0 };
+    let pixel: i64 = 0;
+    while (pixel < 100) {
+        let cleared: bool = pixel < before || (stroke.start <= pixel && pixel < stroke.end);
+        let ink: i64 = (pixel + 1) * 2;
+        if (cleared) {
+            ink = pixel + 1;
+            image.cleared = image.cleared + 1;
+        }
+        image.ink = image.ink + ink;
+        image.commands = image.commands + 1;
+        pixel = pixel + 1;
+    }
+    return image;
+}
+
+fn span(before: i64, stroke: Brush, restored: i64) Raster {
+    let end: i64 = before;
+    if (stroke.end > end) { end = stroke.end; }
+    let image: Raster = Raster{ .cleared = end, .ink = 10100 - triangular(end), .commands = 1 };
+    if (restored > 0) {
+        // After a simulated surface loss, restore the stale strip and
+        // regenerate the persistent image before handing it to presentation.
+        let raster: Raster = reference(before, stroke);
+        let strip: i64 = 0;
+        let pixel: i64 = 0;
+        while (pixel < restored) {
+            let ink: i64 = (pixel + 1) * 2;
+            if (pixel < image.cleared) { ink = pixel + 1; }
+            strip = strip + ink;
+            pixel = pixel + 1;
+        }
+        let clear_strip: i64 = restored;
+        if (end < clear_strip) { clear_strip = end; }
+        if (strip != 2 * triangular(restored) - triangular(clear_strip) ||
+            raster.ink != image.ink || raster.cleared != image.cleared) { image.ink = -1; }
+        image.commands = image.commands + raster.commands + pixel;
+    }
+    return image;
+}
+
+fn footprint(system: i64, graphics: i64) arch.ArchimedesFootprint {
+    return arch.ArchimedesFootprint{ .system_bytes = gib(system), .graphics_bytes = gib(graphics) };
+}
+
+fn evidence(cost: i64, tail: i64, is_reference: bool, equivalent: bool) arch.ArchimedesEvidence {
+    let missed: i64 = 0;
+    // A window has four warm frames and one restore, with a 2000-unit deadline.
+    if (tail > 2000) { missed = 200000; }
+    return arch.ArchimedesEvidence{
+        .comparable = true, .is_reference = is_reference,
+        .behavior_equivalent = equivalent, .appearance_equivalent = equivalent,
+        .performance = arch.ArchimedesPerformance{
+            .median_frame_us = cost, .p99_frame_us = tail,
+            .input_latency_us = 0, .missed_frames_ppm = missed,
+        },
+        .memory = footprint(5, 2), .energy_measured = false, .energy_microjoules = 0,
+    };
+}
+
+// Execute the same five operations through both native paths. A warm result
+// costs one span command and the restored result captures the model's tail.
+// Ten virtual microseconds per command is an explicit replay convention.
+fn compare_window(start: i64, restored: i64) Comparison {
+    let matches: bool = true;
+    let baseline_total: i64 = 0;
+    let candidate_total: i64 = 0;
+    let baseline_warm: i64 = 0;
+    let candidate_warm: i64 = 0;
+    let candidate_tail: i64 = 0;
+    let i: i64 = 0;
+    while (i < 5) {
+        let stripe: i64 = 0;
+        if (i == 4) { stripe = restored; }
+        let before: i64 = start + i;
+        let stroke: Brush = Brush{ .start = before, .end = before + 1 };
+        let baseline: Raster = reference(before, stroke);
+        let candidate: Raster = span(before, stroke, stripe);
+        if (baseline.cleared != before + 1 || baseline.cleared != candidate.cleared ||
+            baseline.ink != candidate.ink) { matches = false; }
+        baseline_warm = virtual_us(baseline.commands);
+        candidate_tail = virtual_us(candidate.commands);
+        if (i == 0) { candidate_warm = candidate_tail; }
+        baseline_total = baseline_total + baseline_warm;
+        candidate_total = candidate_total + candidate_tail;
+        i = i + 1;
+    }
+    return Comparison{
+        .baseline = evidence(baseline_warm, baseline_warm, true, matches),
+        .candidate = evidence(candidate_warm, candidate_tail, false, matches),
+        .baseline_us = baseline_total, .candidate_us = candidate_total,
+    };
+}
+
+fn brush(frame: i64) Brush {
+    switch (frame) {
+        1 => { return Brush{ .start = 0, .end = 34 }; }
+        2 => { return Brush{ .start = 31, .end = 50 }; }
+        3 => { return Brush{ .start = 47, .end = 59 }; }
+        4 => { return Brush{ .start = 58, .end = 60 }; }
+        5 => { return Brush{ .start = 58, .end = 60 }; }
+        6 => { return Brush{ .start = 60, .end = 67 }; }
+        7 => { return Brush{ .start = 64, .end = 74 }; }
+        else => { return Brush{ .start = 73, .end = 80 }; }
+    }
+}
+
+fn number(label: []u8, value: i64) void {
+    let digits: []u8 = _zag_i64_to_str(value);
+    _zag_print(label);
+    _zag_print(digits);
+    _zag_str_free(digits);
+}
+
+fn settings_for(mode: Replay, dev: *settings.SettingsDefaults) settings.SettingsStatus {
+    let host: settings.SettingsHost = settings.archimedes_settings_observed_host(arch.ArchimedesMemoryHost{
+        .shared = true, .available_system_bytes = gib(12), .available_graphics_bytes = 0,
+    });
+    let player: settings.SettingsPlayer = settings.archimedes_settings_player_defaults();
+    if (favors_fps(mode)) {
+        // The player opts into a bounded tail trade. Input latency, missed
+        // frames, quality and the budget keep their original guards.
+        player.policy.regression = true;
+        player.policy.values.allowed_regression.p99_frame_us = virtual_us(21);
+    }
+    if (mode == Replay.memory || mode == Replay.host_guarantee) {
+        player.policy.protection = true;
+        player.policy.values.protection.minimum_system_bytes = gib(16);
+        player.policy.values.protection.preferred_system_bytes = gib(32);
+        if (mode == Replay.host_guarantee) {
+            player.policy.values.protection.minimum_system_bytes = gib(6);
+            player.policy.values.protection.preferred_system_bytes = gib(12);
+        }
+        player.requirements_set = true;
+        player.requirements.require_os_caps = true;
+        player.requirements.require_os_floor = true;
+    }
+    return settings.archimedes_settings_resolve(dev, &player, host);
+}
+
+fn print_budget(status: *settings.SettingsStatus) void {
+    number("Shared device offer ", status.host.memory.available_system_bytes / gib(1));
+    number(" GiB | hard selection cap ", status.memory_budget.system_bytes / gib(1));
+    _zag_println(" GiB");
+    if (status.protection.minimum_system_bytes > 0) {
+        number("Protected request ", status.protection.minimum_system_bytes / gib(1));
+        number(" to ", status.protection.preferred_system_bytes / gib(1));
+        number(" GiB | possible under cap ", status.protection.possible_system_bytes / gib(1));
+        number(" GiB | planned ", status.protection.planned_system_bytes / gib(1));
+        number(" GiB | guaranteed ", status.host.reserved_system_floor_bytes / gib(1));
+        _zag_println(" GiB");
+    }
+}
+
+fn train(record: *history.ArchimedesHistory, scope: *history.HistoryScope, controls: history.HistoryControls,
+    status: *settings.SettingsStatus) bool {
+    let trial: i64 = 0;
+    while (trial < 5) {
+        let pair: Comparison = compare_window(35 + trial, 20 - trial);
+        if (!pair.baseline.behavior_equivalent || !pair.candidate.behavior_equivalent) { return false; }
+        let gate: settings.SettingsEvaluation = settings.archimedes_settings_evaluate(status, pair.baseline, pair.candidate);
+        if (gate.candidate_allowed) {
+            if (!history.archimedes_history_observe(record, scope, controls, pair.baseline, pair.candidate,
+                history.HistoryTrial{
+                    .work_units = 5, .baseline_us = pair.baseline_us, .candidate_us = pair.candidate_us,
+                    .startup_us = virtual_us(10), .switch_us = virtual_us(5),
+                })) { return false; }
+        }
+        trial = trial + 1;
+    }
+    return true;
+}
+
+fn plan(record: *history.ArchimedesHistory, scope: *history.HistoryScope, controls: history.HistoryControls,
+    active: bool, frame: i64, pair: Comparison) history.HistoryDecision {
+    // These three boundaries have a spare submission slot. At frame 2
+    // bringing up both paths would need an extra 2 GiB in the shared pool.
+    let peak: arch.ArchimedesFootprint = footprint(5, 3);
+    if (frame == 2) { peak = footprint(5, 4); }
+    return history.archimedes_history_decide(record, scope, controls, pair.baseline, pair.candidate,
+        history.HistoryHorizon{
+            .remaining_work_units = 9 - frame, .remaining_session_us = (9 - frame) * 2000,
+            .startup_us = virtual_us(10), .switch_us = virtual_us(5), .rollback_us = virtual_us(5),
+            .activation_peak = peak, .candidate_active = active,
+            .safe_point = frame == 2 || frame == 3 || frame == 6,
+        });
+}
+
+fn notice_frame(status: *settings.SettingsStatus, state: *settings.SettingsNoticeState, frame: i64) void {
+    let notice: settings.SettingsNotice = settings.archimedes_settings_notice(status, state, frame == 4);
+    state.* = notice.state;
+    if (notice.warn_quietly) {
+        number("Quiet status before frame ", frame);
+        _zag_println("");
+        if (status.gate == settings.SettingsGate.protection_unavailable) {
+            _zag_println(settings.archimedes_settings_protection_reason(status));
+        }
+        _zag_println(settings.archimedes_settings_guarantee_help(status.os_caps));
+    }
+    if (notice.prompt_now) {
+        number("Nonblocking prompt after frame ", frame);
+        _zag_println("");
+        if (status.gate == settings.SettingsGate.protection_unavailable) {
+            _zag_println(settings.archimedes_settings_protection_action(status));
+        }
+        _zag_println("Use a host with confirmed protection, or explicitly choose a planning floor and selection-only cap.");
+    }
+}
+
+fn replay(mode: Replay) i32 {
+    let dev: settings.SettingsDefaults = settings.archimedes_settings_defaults();
+    dev.policy.memory_caps.system_bytes = gib(8);
+    let status: settings.SettingsStatus = settings_for(mode, &dev);
+    let scope: history.HistoryScope = history.HistoryScope{
+        .identity = history.HistoryIdentity{
+            .app = 8561, .user = 1, .device = 1, .workload = 1,
+            .baseline_revision = 1, .candidate_revision = 1,
+        },
+        .preferences = status.policy, .host = status.host.memory,
+    };
+    let controls: history.HistoryControls = history.archimedes_history_defaults();
+    let record: history.ArchimedesHistory = history.archimedes_history_new(&scope);
+    if (!train(&record, &scope, controls, &status)) { return 1; }
+    let normal: Comparison = compare_window(42, 20);
+    let storm: Comparison = compare_window(58, 50);
+    if (!normal.candidate.behavior_equivalent || !storm.candidate.behavior_equivalent ||
+        !arch.archimedes_memory_fits(status.memory_budget, normal.baseline.memory)) { return 1; }
+
+    _zag_println("Frostline Observatory / deterministic replay");
+    if (favors_fps(mode)) { _zag_println("Priority: maximize FPS with a 210 virtual us of frame-tail allowance"); }
+    else { _zag_println("Priority: keep the default smoothness guard"); }
+    print_budget(&status);
+    number("Virtual median us ", normal.baseline.performance.median_frame_us);
+    number(" to ", normal.candidate.performance.median_frame_us);
+    number(" | virtual p99 us ", normal.baseline.performance.p99_frame_us);
+    number(" to ", normal.candidate.performance.p99_frame_us);
+    _zag_println("");
+
+    let notices: settings.SettingsNoticeState = settings.archimedes_settings_notice_start();
+    let active: bool = false;
+    let cleared: i64 = 0;
+    let unlock: i64 = 0;
+    let input_order: i64 = 0;
+    let frame: i64 = 1;
+    while (frame < 9) {
+        if (frame != 4) { notice_frame(&status, &notices, frame); }
+        let restore: i64 = 0;
+        let pair: Comparison = normal;
+        if (frame >= 5) { pair = storm; }
+        if (frame == 5) { restore = 50; }
+        if (status.gate == settings.SettingsGate.available) {
+            let decision: history.HistoryDecision = plan(&record, &scope, controls, active, frame, pair);
+            if (decision.action == history.HistoryAction.seek_alternative) { return 1; }
+            if (frame == 1 && decision.policy_reason == arch.ArchimedesReason.protected_performance_regression) {
+                _zag_println("Keep reference: the faster median worsens the protected frame tail");
+            }
+            if (decision.action == history.HistoryAction.defer_switch) {
+                _zag_println("Qualified span: wait for a submission boundary");
+            }
+            if (decision.policy_reason == arch.ArchimedesReason.memory_budget_exceeded) {
+                _zag_println("Keep reference: 5 + 4 GiB activation exceeds the shared 8 GiB cap");
+            }
+            if (decision.action == history.HistoryAction.switch_now) {
+                if (decision.reason != history.HistoryReason.profitable) { return 1; }
+                active = true;
+                number("Switch to span before frame ", frame);
+                number(" | paired windows ", decision.samples as i64);
+                number(" | conservative virtual us saved ", decision.conservative_net_us);
+                _zag_println("");
+            }
+            if (decision.action == history.HistoryAction.defer_rollback) {
+                if (decision.policy_reason != arch.ArchimedesReason.protected_performance_regression) { return 1; }
+                number("Restore burst virtual p99 us ", pair.candidate.performance.p99_frame_us);
+                _zag_println(" exceeds allowance: roll back at next boundary");
+            }
+            if (decision.action == history.HistoryAction.rollback_now) {
+                active = false;
+                number("Roll back to reference before frame ", frame);
+                _zag_println("");
+            }
+        }
+
+        let stroke: Brush = brush(frame);
+        if (stroke.start > cleared || stroke.end < stroke.start || stroke.end > 100) { return 1; }
+        let expected: Raster = reference(cleared, stroke);
+        let rendered: Raster = expected;
+        if (active) { rendered = span(cleared, stroke, restore); }
+        if (rendered.cleared != expected.cleared || rendered.ink != expected.ink) { return 1; }
+        input_order = input_order * 17 + stroke.start * 101 + stroke.end;
+        number("Frame ", frame);
+        number(" | brush ", stroke.start);
+        number("..", stroke.end);
+        number(" | frost cleared ", rendered.cleared);
+        number("% | ink ", rendered.ink);
+        if (active) { _zag_println(" | span"); }
+        else { _zag_println(" | reference"); }
+        if (cleared < 60 && rendered.cleared >= 60 && unlock == 0) {
+            unlock = frame;
+            number("Observatory gate opened at frame ", unlock);
+            _zag_println("");
+        }
+        cleared = rendered.cleared;
+        if (frame == 4) { notice_frame(&status, &notices, frame); }
+        frame = frame + 1;
+    }
+    number("Ordered input witness ", input_order);
+    _zag_println("");
+    if (cleared != 80 || unlock != 4) { return 1; }
+    return 0;
+}
+
+fn main() i32 {
+    if (_zag_argc() == 2) {
+        let mode: []u8 = _zag_arg(1);
+        if (@strEq(mode, "smooth")) { return replay(Replay.smooth); }
+        if (@strEq(mode, "fps")) { return replay(Replay.fps); }
+        if (@strEq(mode, "memory")) { return replay(Replay.memory); }
+        if (@strEq(mode, "host-guarantee")) { return replay(Replay.host_guarantee); }
+    }
+    _zag_eprintln("Usage: frostline smooth|fps|memory|host-guarantee");
+    return 2;
+}

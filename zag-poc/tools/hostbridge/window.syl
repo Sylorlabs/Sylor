@@ -1,0 +1,341 @@
+// A plan is data owned by the bridge. Neither code nor guest addresses
+// become host instructions. Only operations already in the exact-PC decode
+// cache qualify. On any doubt the ordinary interpreter resumes at that PC.
+@import("scan.syl")
+
+struct HBPlan {
+    pc: i64, kind: i64, next: i64, a: i64, b: i64, c: i64, d: i64, e: i64
+}
+struct HBWindow { plans: *HBPlan, eras: *i64 }
+
+fn hb_window(active: bool) HBWindow {
+    let w: HBWindow = HBWindow{.plans=null as *HBPlan,.eras=null as *i64};
+    if (active) {
+        if (@sizeOf[HBPlan]() != 64) { hb_stop("unexpected host HBPlan layout"); }
+        w.plans = _zag_malloc(8388608) as *HBPlan;
+        w.eras = _zag_malloc(1024) as *i64;
+        if (((&w.plans[1]) as i64)-(w.plans as i64) != 64) { hb_stop("unexpected host HBPlan stride"); }
+        hb_zero(w.plans as *u8,8388608);
+        hb_zero(w.eras as *u8,1024);
+    }
+    return w;
+}
+
+fn hb_window_release(w: *HBWindow) void {
+    if (w.*.plans != null as *HBPlan) {
+        _zag_free(w.*.plans as *i8);
+        _zag_free(w.*.eras as *i8);
+        w.*.plans = null as *HBPlan;
+        w.*.eras = null as *i64;
+    }
+}
+
+// Single instructions own one slot. Each group starts and ends in the
+// same 1 KiB stripe of guest opcode starts. Invalidate all groups in that
+// stripe on a decode eviction. Filling an empty slot cannot disturb a
+// group because every member had an exact hit when it was formed.
+fn hb_evict(w: *HBWindow, pc: i64) void {
+    let stripe: i64 = (pc >> 10) & 127;
+    w.*.eras[stripe] = w.*.eras[stripe]+1;
+    w.*.plans[pc & 131071].pc = 0;
+}
+
+// All accepted instruction starts advance monotonically inside this stripe.
+// Only the last operation may transfer control outside it.
+fn hb_follow(m: *HBMachine, prev: *HBOp, bound: i64) *HBOp {
+    let next: i64 = prev.*.next;
+    if (next <= prev.*.pc || next >= bound || next >= m.*.code_end) { return null as *HBOp; }
+    let q: *HBOp = &m.*.cache[next & 131071];
+    if (q.*.pc != next) { return null as *HBOp; }
+    return q;
+}
+
+// Kind 129 address calculation, 130 materialized comparison and branch,
+// 131 mask/XOR/subtract, 132 frame save, 133 restore and return,
+// 134 stack temporary, 135 one through eight ordered copy triples.
+// The low seven bits select a template. Bits 8 and above are its epoch.
+fn hb_link(m: *HBMachine, q: *HBOp, plan: *HBPlan) bool {
+    let start: i64 = q.*.pc;
+    let bound: i64 = (start | 1023)+1;
+    let a: *HBOp = hb_follow(m,q,bound);
+    if (a == null as *HBOp) { return false; }
+    let b: *HBOp = hb_follow(m,a,bound);
+    if (b == null as *HBOp) { return false; }
+    if (q.*.kind == HB_PUSH() && a.*.kind == HB_MOV() && a.*.dst != 4 && b.*.kind == HB_POP() && b.*.dst != 4) {
+        plan.*.kind = 134; plan.*.next = b.*.next;
+        plan.*.a = a.*.dst; plan.*.b = a.*.src; plan.*.c = a.*.imm; plan.*.d = b.*.dst;
+        return true;
+    }
+    if (q.*.kind == HB_LOAD() && q.*.width == 8 && a.*.kind == HB_MOV() && a.*.imm == 0 &&
+        b.*.kind == HB_STORE() && b.*.width == 8 && b.*.src == a.*.dst && b.*.dst == q.*.dst &&
+        q.*.dst != a.*.dst && q.*.dst != q.*.src && q.*.dst != a.*.src &&
+        a.*.dst != q.*.src && a.*.dst != a.*.src) {
+        let n: i64 = 1;
+        let next: i64 = b.*.next;
+        while (n < 8 && next < bound) {
+            let rd: *HBOp = hb_seen(m,next,HB_LOAD());
+            if (rd == null as *HBOp || rd.*.width != 8 || rd.*.dst != q.*.dst ||
+                rd.*.src != q.*.src || rd.*.imm != q.*.imm+8*n || rd.*.next >= bound) { break; }
+            let mv: *HBOp = hb_seen(m,rd.*.next,HB_MOV());
+            if (mv == null as *HBOp || mv.*.dst != a.*.dst || mv.*.src != a.*.src ||
+                mv.*.imm != 0 || mv.*.next >= bound) { break; }
+            let wr: *HBOp = hb_seen(m,mv.*.next,HB_STORE());
+            if (wr == null as *HBOp || wr.*.width != 8 || wr.*.dst != b.*.dst ||
+                wr.*.src != b.*.src || wr.*.imm != b.*.imm+8*n) { break; }
+            n = n+1;
+            next = wr.*.next;
+        }
+        plan.*.kind = 135; plan.*.next = next;
+        plan.*.a = a.*.dst; plan.*.b = a.*.src; plan.*.c = b.*.imm; plan.*.d = n;
+        return true;
+    }
+    if (q.*.kind == HB_MOV() && a.*.kind == HB_ADD() && b.*.kind == HB_LOAD() &&
+        a.*.dst == q.*.dst && a.*.src == 16 && b.*.src == q.*.dst && b.*.width == 8) {
+        plan.*.kind = 129; plan.*.next = b.*.next;
+        plan.*.a = a.*.imm; plan.*.b = b.*.imm; plan.*.c = b.*.dst;
+        return true;
+    }
+    let c: *HBOp = hb_follow(m,b,bound);
+    if (c == null as *HBOp) { return false; }
+    let d: *HBOp = hb_follow(m,c,bound);
+    if (d == null as *HBOp) { return false; }
+    if (q.*.kind == HB_CMP() && a.*.kind == HB_SET() && b.*.kind == HB_BYTE() && c.*.kind == HB_CMP() && d.*.kind == HB_JCC() &&
+        b.*.src == a.*.dst && b.*.dst == a.*.dst && c.*.dst == a.*.dst && c.*.src == 16 && c.*.imm == 0 &&
+        (a.*.imm == 4 || a.*.imm == 5 || (a.*.imm >= 12 && a.*.imm <= 15)) && (d.*.dst == 4 || d.*.dst == 5)) {
+        plan.*.kind = 130; plan.*.next = d.*.next;
+        plan.*.a = a.*.imm; plan.*.b = a.*.dst; plan.*.c = d.*.imm; plan.*.d = d.*.dst;
+        return true;
+    }
+    if (q.*.kind == HB_MOV() && q.*.src == 16 && a.*.kind == HB_AND() && b.*.kind == HB_MOV() && b.*.src == 16 &&
+        c.*.kind == HB_XOR() && d.*.kind == HB_SUB() && q.*.dst != a.*.dst && b.*.dst == q.*.dst &&
+        a.*.src == q.*.dst && c.*.src == q.*.dst && d.*.src == q.*.dst &&
+        c.*.dst == a.*.dst && d.*.dst == a.*.dst) {
+        plan.*.kind = 131; plan.*.next = d.*.next;
+        plan.*.a = a.*.dst; plan.*.b = b.*.imm;
+        return true;
+    }
+    let e: *HBOp = hb_follow(m,d,bound);
+    if (e == null as *HBOp) { return false; }
+    let f: *HBOp = hb_follow(m,e,bound);
+    if (f == null as *HBOp) { return false; }
+    if (q.*.kind == HB_PUSH() && q.*.dst == 5 && a.*.kind == HB_MOV() && a.*.src == 4 && a.*.imm == 0 && a.*.dst == 5 &&
+        b.*.kind == HB_SUB() && b.*.dst == 4 && b.*.src == 16 && b.*.imm >= 0 && b.*.imm <= 4096 &&
+        c.*.kind == HB_PUSH() && c.*.dst != 4 && d.*.kind == HB_PUSH() && d.*.dst != 4 &&
+        e.*.kind == HB_PUSH() && e.*.dst != 4 && f.*.kind == HB_PUSH() && f.*.dst != 4) {
+        plan.*.kind = 132; plan.*.next = f.*.next;
+        plan.*.a = b.*.imm; plan.*.b = c.*.dst; plan.*.c = d.*.dst; plan.*.d = e.*.dst; plan.*.e = f.*.dst;
+        return true;
+    }
+    if (q.*.kind == HB_LOAD() && q.*.src == 5 && q.*.width == 8 && q.*.imm <= -8 && q.*.imm >= -4096 &&
+        q.*.dst != 5 && a.*.kind == HB_LOAD() && a.*.src == 5 && a.*.width == 8 && a.*.imm == q.*.imm - 8 &&
+        a.*.dst != 5 && b.*.kind == HB_LOAD() && b.*.src == 5 && b.*.width == 8 && b.*.imm == q.*.imm - 16 &&
+        b.*.dst != 5 && c.*.kind == HB_LOAD() && c.*.src == 5 && c.*.width == 8 && c.*.imm == q.*.imm - 24 &&
+        c.*.dst != 5 && d.*.kind == HB_MOV() && d.*.src == 5 && d.*.dst == 4 && d.*.imm == 0 &&
+        e.*.kind == HB_POP() && e.*.dst == 5 && f.*.kind == HB_RET()) {
+        plan.*.kind = 133; plan.*.next = f.*.next;
+        plan.*.a = q.*.imm; plan.*.b = a.*.dst; plan.*.c = b.*.dst; plan.*.d = c.*.dst;
+        return true;
+    }
+    return false;
+}
+
+fn hb_bind(m: *HBMachine, p: *HBPlan, cur: i64, eras: *i64) bool {
+    let q: *HBOp = &m.*.cache[cur & 131071];
+    if (q.*.pc != cur) { return false; }
+    let op: i32 = q.*.kind;
+    p.*.pc = cur;
+    if (op == 1 || op == 2 || op == 4 || op == 6) {
+        if (hb_link(m,q,p)) {
+            p.*.kind = p.*.kind | (eras[(cur >> 10) & 127] << 8);
+            return true;
+        }
+    }
+    p.*.kind = op as i64;
+    if (op < 1 || op > 24) { p.*.kind = 0; }
+    if ((op == 2 || op == 3) && q.*.width != 8) { p.*.kind = 0; }
+    p.*.a = q.*.dst;
+    p.*.b = q.*.src;
+    p.*.c = q.*.imm;
+    p.*.next = q.*.next;
+    return true;
+}
+
+// The normal dispatch loop owns service calls, cold instructions, faults,
+// backward jumps and syscall-clobbered R11. State is written back only
+// after executing a complete prefix of admitted instructions.
+fn hb_advance(m: *HBMachine, w: *HBWindow, budget: i64, flags: *HBExit) void {
+    if (budget <= m.*.instructions) { return; }
+    let r: *i64 = m.*.reg;
+    let cache: *HBOp = m.*.cache;
+    let x: i64 = flags.*.x;
+    let y: i64 = flags.*.y;
+    let how: i32 = flags.*.how;
+    let left: i64 = budget-m.*.instructions;
+    let cur: i64 = m.*.pc;
+    let pages: *u8 = m.*.pages;
+    let ram: i64 = m.*.ram as i64;
+    let plans: *HBPlan = w.*.plans;
+    let eras: *i64 = w.*.eras;
+    let end: i64 = m.*.code_end;
+    while (left > 0) {
+        if (cur < 0x4000e8 || cur >= end) { break; }
+        let a: *HBPlan = &plans[cur & 131071];
+        if (a.*.pc != cur) {
+            if (!hb_bind(m,a,cur,eras)) { break; }
+        }
+        let op: i64 = a.*.kind;
+        if (op >= 128) {
+            if ((op >> 8) != eras[(cur >> 10) & 127]) {
+                a.*.pc = 0;
+                continue;
+            }
+            let what: i64 = op & 127;
+            if (what < 1 || what > 7) { break; }
+            let plan: *HBPlan = a;
+            let resume: i64 = plan.*.next;
+            let cost: i64 = 7;
+            if (what == 1 || what == 6) { cost = 3; }
+            else if (what == 2 || what == 3) { cost = 5; }
+            else if (what == 7) { cost = 3*plan.*.d; }
+            if (left < cost) { break; }
+            let q: *HBOp = &cache[cur & 131071];
+            let v0: i64 = r[q.*.src]+q.*.imm;
+            let dst: i32 = q.*.dst;
+            if (what == 1) {
+                let addr: i64 = v0 + plan.*.a + plan.*.b;
+                if (addr < 4096 || addr > 0x17fffff8 || (addr & 4095) > 4088 || pages[addr >> 12] < 1) { break; }
+                x = v0; y = plan.*.a; how = 2;
+                r[dst] = x+y;
+                r[plan.*.c] = ((ram+addr) as *i64)[0];
+            }
+            else if (what == 2) {
+                x = hb_cond(m,plan.*.a as i32,1,r[dst],v0) as i64;
+                y = 0; how = 1;
+                r[plan.*.b] = x;
+                if ((x == 0) == (plan.*.d == 4)) { resume = plan.*.c; }
+            }
+            else if (what == 3) {
+                y = plan.*.b;
+                x = (r[plan.*.a] & v0) ^ y;
+                how = 1;
+                r[dst] = y;
+                r[plan.*.a] = x-y;
+            }
+            else if (what == 4) {
+                let frame: i64 = r[4]-8;
+                let sp: i64 = frame - plan.*.a - 32;
+                if (frame < 4096 || frame > 0x17fffff8 || ((frame+7) >> 12) != (sp >> 12) || pages[frame >> 12] < 2) { break; }
+                ((ram+frame) as *i64)[0] = r[5];
+                r[5] = frame;
+                let p: *i64 = (ram+sp) as *i64;
+                p[3] = r[plan.*.b]; p[2] = r[plan.*.c]; p[1] = r[plan.*.d]; p[0] = r[plan.*.e];
+                r[4] = sp; how = 1; x = frame; y = plan.*.a;
+            }
+            else if (what == 5) {
+                let frame: i64 = r[5];
+                let first: i64 = frame + plan.*.a - 24;
+                if (frame < 4096 || frame > 0x17fffff0 || ((frame+15) >> 12) != (first >> 12) || pages[frame >> 12] < 1) { break; }
+                let p: *i64 = (ram+first) as *i64;
+                r[dst] = p[3]; r[plan.*.b] = p[2]; r[plan.*.c] = p[1]; r[plan.*.d] = p[0];
+                r[4] = frame+16;
+                p = (ram+frame) as *i64;
+                r[5] = p[0];
+                resume = p[1];
+            }
+            else if (what == 6) {
+                let sp: i64 = r[4]-8;
+                if (sp < 4096 || sp > 0x17fffff8 || (sp & 4095) > 4088 || pages[sp >> 12] < 2) { break; }
+                let pushed: i64 = r[dst];
+                ((ram+sp) as *i64)[0] = pushed;
+                let input: i64 = r[plan.*.b];
+                if (plan.*.b == 4) { input = sp; }
+                r[plan.*.a] = input+plan.*.c;
+                r[plan.*.d] = pushed;
+            }
+            else if (what == 7) {
+                let dest: i64 = r[plan.*.b]+plan.*.c;
+                let count: i64 = plan.*.d;
+                let limit: i64 = 4096-8*count;
+                if (v0 < 4096 || v0 >= 0x18000000 || (v0 & 4095) > limit ||
+                    dest < 4096 || dest >= 0x18000000 || (dest & 4095) > limit ||
+                    pages[v0 >> 12] < 1 || pages[dest >> 12] < 2) { break; }
+                let p: *i64 = (ram+v0) as *i64;
+                let t: *i64 = (ram+dest) as *i64;
+                let i: i64 = 0;
+                let word: i64 = 0;
+                while (i < count) { word = p[i]; t[i] = word; i = i+1; }
+                r[dst] = word; r[plan.*.a] = r[plan.*.b];
+            }
+            cur = resume;
+            left = left-cost;
+            continue;
+        }
+        if (op == 0) { break; }
+        let dst: i64 = a.*.a;
+        let v0: i64 = r[a.*.b]+a.*.c;
+        let after: i64 = a.*.next;
+        if (op == 1) { r[dst] = v0; }
+        else if (op <= 5) {
+            let addr: i64 = v0;
+            if (op == 4) { addr = r[4]-8; }
+            if (op == 5) { addr = r[4]; }
+            if (addr < 4096 || addr > 0x17fffff8 || (addr & 4095) > 4088) { break; }
+            if (op == 2 || op == 5) {
+                if (pages[addr >> 12] < 1) { break; }
+                r[dst] = ((ram+addr) as *i64)[0];
+                if (op == 5) { r[4] = addr+8; }
+            } else {
+                if (pages[addr >> 12] < 2) { break; }
+                ((ram+addr) as *i64)[0] = r[dst];
+                if (op == 4) { r[4] = addr; }
+            }
+        }
+        else if (op == 6) { how = 1; x = r[dst]; y = v0; }
+        else if (op == 7) {
+            if (how != 1) { break; }
+            if (dst == 4) { if (x == y) { after = v0; } }
+            else if (dst == 5) { if (x != y) { after = v0; } }
+            else if (dst == 12) { if (x < y) { after = v0; } }
+            else if (dst == 13) { if (x >= y) { after = v0; } }
+            else if (dst == 14) { if (x <= y) { after = v0; } }
+            else if (dst == 15) { if (x > y) { after = v0; } }
+            else { break; }
+        }
+        else if (op == 8) { x = r[dst]; y = v0; how = 2; r[dst] = x+y; }
+        else if (op == 9) { x = r[dst]; y = v0; how = 1; r[dst] = x-y; }
+        else if (op == 10) {
+            let sp: i64 = r[4]-8;
+            if (sp < 4096 || sp > 0x17fffff8 || (sp & 4095) > 4088 || pages[sp >> 12] < 2) { break; }
+            ((ram+sp) as *i64)[0] = after;
+            r[4] = sp;
+            after = v0;
+        }
+        else if (op == 11) {
+            let sp: i64 = r[4];
+            if (sp < 4096 || sp > 0x17fffff8 || (sp & 4095) > 4088 || pages[sp >> 12] < 1) { break; }
+            after = ((ram+sp) as *i64)[0];
+            r[4] = sp+8;
+        }
+        else if (op == 12) {
+            if (v0 < cur) { break; }
+            after = v0;
+        }
+        else if (op == 13) {
+            if (how != 1 || v0 < 4 || v0 > 15 || (v0 > 5 && v0 < 12)) { break; }
+            let bit: i64 = 0;
+            if (hb_cond(m,v0 as i32,how,x,y)) { bit = 1; }
+            r[dst] = (r[dst] & -256) | bit;
+        }
+        else if (op == 14) { x = r[dst] & v0; y = 0; how = 1; r[dst] = x; }
+        else if (op == 16) { x = r[dst] ^ v0; y = 0; how = 1; r[dst] = x; }
+        else if (op == 24) { r[dst] = v0 & 255; }
+        else { break; }
+        cur = after;
+        left = left - 1;
+    }
+    m.*.instructions = budget-left;
+    m.*.pc = cur;
+    flags.*.x = x;
+    flags.*.y = y;
+    flags.*.how = how;
+}

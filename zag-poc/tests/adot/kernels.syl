@@ -1,0 +1,89 @@
+fn dot_i32(a: @borrows *i32, b: @borrows *i32, i: i32, n: i32, t: i32) i32 {
+    unsafe {
+        while (i < n) {
+            t = t + a[i] * b[i];
+            i = i + 1;
+        }
+    }
+    return t;
+}
+
+fn dot_i64(a: @borrows *i64, b: @borrows *i64, i: i64, n: i64, t: i64) i64 {
+    unsafe {
+        while (i < n) {
+            t = t + a[i] * b[i];
+            i = i + 1;
+        }
+    }
+    return t;
+}
+
+fn wide(a: @borrows *i32, b: @borrows *i32, i: i32, n: i32, t: i64) i64 {
+    unsafe {
+        while (i < n) {
+            t = t + (a[i] as i64) * (b[i] as i64);
+            i = i + 1;
+        }
+    }
+    return t;
+}
+
+fn dot_f32(a: @borrows *f32, b: @borrows *f32, i: i32, n: i32, t: f32) f32 {
+    unsafe {
+        while (i < n) {
+            t = t + a[i] * b[i];
+            i = i + 1;
+        }
+    }
+    return t;
+}
+
+fn dot_f64(a: @borrows *f64, b: @borrows *f64, i: i32, n: i32, t: f64) f64 {
+    unsafe {
+        while (i < n) {
+            t = t + a[i] * b[i];
+            i = i + 1;
+        }
+    }
+    return t;
+}
+
+fn precise(a: @borrows *f32, b: @borrows *f32, i: i32, n: i32, t: f64) f64 {
+    unsafe {
+        while (i < n) {
+            t = t + (a[i] as f64) * (b[i] as f64);
+            i = i + 1;
+        }
+    }
+    return t;
+}
+
+fn sum_f32(a: @borrows *f32, i: i32, n: i32, t: f32) f32 {
+    unsafe {
+        while (i < n) {
+            t = t + a[i];
+            i = i + 1;
+        }
+    }
+    return t;
+}
+
+fn sum_f64(a: @borrows *f64, i: i32, n: i32, t: f64) f64 {
+    unsafe {
+        while (i < n) {
+            t = t + a[i];
+            i = i + 1;
+        }
+    }
+    return t;
+}
+
+fn sum_precise(a: @borrows *f32, i: i32, n: i32, t: f64) f64 {
+    unsafe {
+        while (i < n) {
+            t = t + (a[i] as f64);
+            i = i + 1;
+        }
+    }
+    return t;
+}

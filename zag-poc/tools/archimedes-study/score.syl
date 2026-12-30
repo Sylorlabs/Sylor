@@ -1,0 +1,384 @@
+@import("input.syl")
+
+struct StudyRow { ms: i64, bytes: i64, digest: []u8 }
+struct StudyImages { baseline: StudyRow, candidate: StudyRow }
+
+struct StudyCell {
+    pairs: i32,
+    baseline_first: i32,
+    raw_faster: i32,
+    raw_slower: i32,
+    faster_a: i32, faster_b: i32,
+    slower_a: i32, slower_b: i32,
+    baseline_median_us: i64,
+    candidate_median_us: i64,
+    fast_upper_ppm: i64,
+    slow_upper_ppm: i64,
+    image_relation: []u8, evidence_gate: []u8,
+    verdict: []u8,
+}
+
+fn study_plan_header() []u8 { return "phase\tworkload\tpair\tposition\tcompiler\tmode"; }
+
+fn study_header(v3: bool) []u8 {
+    let v2: []u8 = "phase\tworkload\tpair\tposition\tcompiler\tmode\twall_s\tuser_s\tsystem_s\tmax_rss_bytes\tpeak_footprint_bytes\tinstructions_retired\tcycles_elapsed\tbinary_bytes\tbinary_sha256";
+    if (!v3) { return v2; }
+    return _zag_str_concat(v2, "\texit_code\tstdout_sha256\tstderr_sha256\tprocess_sha256\tsource_sha256");
+}
+
+struct StudyEvidence {
+    directory: []u8, schedule: []u8, cursor: StudyCursor, source_sha: []u8, witness: []u8,
+}
+
+fn study_planned_metadata(metadata: []u8, seal: []u8) bool {
+    let prefix: []u8 = "metadata_sha256=";
+    let key: []u8 = "plan_sha256=";
+    if (seal.len != prefix.len + 64 || !@strEq(seal[0..prefix.len], prefix)) { return false; }
+    let end: StudyCursor = StudyCursor{ .at = 0, .line = 0 };
+    while (end.at < metadata.len) {
+        let begin: i32 = end.at;
+        let row: []u8 = study_line(metadata, &end);
+        if (row.len >= key.len && @strEq(row[0..key.len], key)) {
+            if (end.at >= metadata.len) { return false; }
+            let finished: []u8 = study_line(metadata, &end);
+            return end.at == metadata.len && finished.len >= 13 &&
+                @strEq(finished[0..13], "finished_utc=") &&
+                study_hash_matches(metadata[0..begin], seal[prefix.len..]);
+        }
+    }
+    return false;
+}
+
+fn study_evidence(metadata: []u8, plan: StudyPlan, directory: []u8) StudyEvidence {
+    let evidence: StudyEvidence = StudyEvidence{
+        .directory = directory, .schedule = "", .cursor = StudyCursor{ .at = 0, .line = 0 },
+        .source_sha = "", .witness = "",
+    };
+    if (!plan.v3) { return evidence; }
+    let path: []u8 = _zag_str_concat(directory, "/plan.tsv");
+    evidence.schedule = study_read(path, 524288);
+    _zag_free(_zag_slice_ptr(path));
+    study_expect(study_hash_matches(evidence.schedule, study_meta(metadata, "plan_sha256")),
+        "predeclared plan digest differs");
+    study_expect(study_planned_metadata(metadata, study_line(evidence.schedule, &evidence.cursor)),
+        "pre-run metadata differs from the predeclared plan");
+    study_expect(@strEq(study_line(evidence.schedule, &evidence.cursor), study_plan_header()),
+        "predeclared plan header differs");
+    path = _zag_str_concat(directory, "/checkout-status.bin");
+    let status: []u8 = study_read_sized(path, 4194304, true);
+    _zag_free(_zag_slice_ptr(path));
+    study_expect((status.len > 0) == @strEq(plan.dirty, "dirty") &&
+        study_hash_matches(status, study_meta(metadata, "source_status_sha256")),
+        "checkout status bytes or dirty state differs from declared provenance");
+    _zag_free(_zag_slice_ptr(status));
+    return evidence;
+}
+
+fn study_capture_part(path: []u8, separator: []u8, part: []u8) []u8 {
+    let prefix: []u8 = _zag_str_concat(path, separator);
+    let complete: []u8 = _zag_str_concat(prefix, part);
+    _zag_free(_zag_slice_ptr(path));
+    _zag_free(_zag_slice_ptr(prefix));
+    return complete;
+}
+
+fn study_capture_path(directory: []u8, phase: []u8, workload: []u8, pair: i32, side: []u8, suffix: []u8) []u8 {
+    let result: []u8 = _zag_str_concat(directory, "/captures/");
+    let pair_text: []u8 = _zag_i64_to_str(pair as i64);
+    result = study_capture_part(result, "", phase);
+    result = study_capture_part(result, ".", workload);
+    result = study_capture_part(result, ".", pair_text);
+    result = study_capture_part(result, ".", side);
+    result = study_capture_part(result, ".", suffix);
+    _zag_free(_zag_slice_ptr(pair_text));
+    return result;
+}
+
+fn study_capture(evidence: *StudyEvidence, phase: []u8, workload: []u8, pair: i32, side: []u8,
+    suffix: []u8, digest: []u8) void {
+    let path: []u8 = study_capture_path(evidence.directory, phase, workload, pair, side, suffix);
+    let captured: []u8 = study_read_sized(path, 65536, true);
+    _zag_free(_zag_slice_ptr(path));
+    study_expect(study_hash_matches(captured, digest), "per-sample captured output SHA-256 differs");
+    if (!@strEq(phase, "build")) {
+        if (@strEq(suffix, "stdout")) {
+            study_expect(@strEq(captured, evidence.witness), "per-sample stdout differs from the workload witness");
+        } else {
+            study_expect(captured.len == 0, "per-sample runtime stderr is nonempty");
+        }
+    }
+    _zag_free(_zag_slice_ptr(captured));
+}
+
+fn study_field(line: []u8, at: *i32, last: bool) []u8 {
+    let start: i32 = at.*;
+    let part: []u8 = line[start..];
+    let gap: i32 = study_index(part, 9);
+    study_expect((last && gap == part.len) || (!last && gap < part.len), "invalid TSV column count");
+    at.* = start + gap + 1;
+    return part[0..gap];
+}
+
+fn study_fixed_time(text: []u8, digits: i32) i64 {
+    let dot: i32 = study_index(text, '.');
+    if (dot >= text.len || text.len - dot - 1 != digits) { return -1; }
+    let integer: i64 = study_uint(text[0..dot], 86400);
+    if (integer < 0) { return -1; }
+    let value: i64 = integer;
+    let at: i32 = dot + 1;
+    while (at < text.len) {
+        let digit: i64 = (text[at] as i64) - 48;
+        if (digit < 0 || digit > 9) { return -1; }
+        value = value * 10 + digit;
+        at = at + 1;
+    }
+    return value;
+}
+
+fn study_cpu_time_valid(text: []u8) bool {
+    let fraction: i32 = text.len - study_index(text, '.') - 1;
+    return fraction >= 1 && fraction <= 6 && study_fixed_time(text, fraction) >= 0;
+}
+
+fn study_read_row(text: []u8, cursor: *StudyCursor, workload: []u8, phase: []u8,
+    pair: i32, position: i32, baseline: bool, plan: StudyPlan, evidence: *StudyEvidence) StudyRow {
+    let row: []u8 = study_line(text, cursor);
+    let at: i32 = 0;
+    study_expect(@strEq(study_field(row, &at, false), phase) && @strEq(study_field(row, &at, false), workload) &&
+        study_uint(study_field(row, &at, false), 256) == (pair as i64) &&
+        study_uint(study_field(row, &at, false), 2) == (position as i64),
+        "row phase, workload, pair, or position disagrees with the fixed schedule");
+    let side: []u8 = "candidate";
+    let expected_mode: []u8 = plan.mode;
+    if (baseline) { side = "baseline"; expected_mode = plan.baseline_mode; }
+    study_expect(@strEq(study_field(row, &at, false), side) && @strEq(study_field(row, &at, false), expected_mode),
+        "side or mode disagrees with the alternating order");
+    if (plan.v3) {
+        let trial: []u8 = study_line(evidence.schedule, &evidence.cursor);
+        study_expect(@strEq(trial, row[0..at - 1]), "sample identity disagrees with the predeclared trial");
+    }
+    let wall: i64 = study_fixed_time(study_field(row, &at, false), 3);
+    study_expect(wall > 0 && study_cpu_time_valid(study_field(row, &at, false)) &&
+        study_cpu_time_valid(study_field(row, &at, false)), "invalid or zero elapsed time");
+    let rss: i64 = study_uint(study_field(row, &at, false), 9223372036854775807);
+    let peak: i64 = study_uint(study_field(row, &at, false), 9223372036854775807);
+    let instructions: i64 = study_uint(study_field(row, &at, false), 9223372036854775807);
+    let cycles: i64 = study_uint(study_field(row, &at, false), 9223372036854775807);
+    let size: i64 = study_uint(study_field(row, &at, false), 9223372036854775807);
+    let digest: []u8 = study_field(row, &at, !plan.v3);
+    study_expect(rss > 0 && peak >= 0 && instructions >= 0 && cycles >= 0 && size > 0 && study_hex(digest, 64),
+        "invalid numeric counter, image size or SHA-256");
+    if (plan.v3) {
+        study_expect(@strEq(study_field(row, &at, false), "0"), "sample exit status is not zero");
+        let stdout_sha: []u8 = study_field(row, &at, false);
+        let stderr_sha: []u8 = study_field(row, &at, false);
+        let process_sha: []u8 = study_field(row, &at, false);
+        let source_sha: []u8 = study_field(row, &at, true);
+        let expected_process: []u8 = digest;
+        if (@strEq(phase, "build")) {
+            expected_process = plan.candidate_sha;
+            if (baseline) { expected_process = plan.baseline_sha; }
+        }
+        study_expect(@strEq(process_sha, expected_process) && @strEq(source_sha, evidence.source_sha),
+            "sample executable or source identity differs from the campaign");
+        study_capture(evidence, phase, workload, pair, side, "stdout", stdout_sha);
+        study_capture(evidence, phase, workload, pair, side, "stderr", stderr_sha);
+    }
+    return StudyRow{ .ms = wall, .bytes = size, .digest = digest };
+}
+
+fn study_image_match(row: StudyRow, expected: StudyRow) bool {
+    return row.bytes == expected.bytes && @strEq(row.digest, expected.digest);
+}
+
+fn study_sorted_insert(values: *ArrayList[i64], time: i64) void {
+    push[i64](values, time);
+    let index: i32 = values.len - 1;
+    while (index > 0 && get[i64](values.*, index - 1) > time) {
+        set[i64](values, index, get[i64](values.*, index - 1));
+        index = index - 1;
+    }
+    set[i64](values, index, time);
+}
+
+fn study_median_us(values: ArrayList[i64], count: i32) i64 {
+    return (get[i64](values, (count - 1) / 2) + get[i64](values, count / 2)) * 500;
+}
+
+fn study_wins(candidate_ms: i64, baseline_ms: i64, bps: i64, uncertainty_ms: i64) bool {
+    return (candidate_ms + uncertainty_ms) * 10000 <=
+        (baseline_ms - uncertainty_ms) * (10000 - bps);
+}
+
+// Upper tail for a fair-coin count, using scaled integer probabilities.
+// Each halving rounds up so the reported tail is exact through 42 trials
+// and an upper bound above 42. The test never rounds in favor of a claim.
+fn study_tails(trials: i32) ArrayList[i64] {
+    let scale: i64 = 4398046511104; // 2^42; conversion to ppm fits i64.
+    let tail: ArrayList[i64] = make[i64](trials + 1);
+    push[i64](&tail, scale);
+    let at: i32 = 1;
+    while (at <= trials) { push[i64](&tail, 0); at = at + 1; }
+    let trial: i32 = 1;
+    while (trial <= trials) {
+        at = trial;
+        while (at > 0) {
+            set[i64](&tail, at, (get[i64](tail, at) + get[i64](tail, at - 1) + 1) / 2);
+            at = at - 1;
+        }
+        set[i64](&tail, 0, (get[i64](tail, 0) + 1) / 2);
+        trial = trial + 1;
+    }
+    let cumulative: i64 = 0;
+    at = trials;
+    while (at >= 0) {
+        cumulative = cumulative + get[i64](tail, at);
+        let capped: i64 = cumulative;
+        if (capped > scale) { capped = scale; }
+        set[i64](&tail, at, (capped * 1000000 + scale - 1) / scale);
+        at = at - 1;
+    }
+    return tail;
+}
+
+fn study_cell(text: []u8, cursor: *StudyCursor, index: i32, phase: []u8,
+    plan: StudyPlan, evidence: *StudyEvidence, n: i32, bps: i64, tails: ArrayList[i64],
+    images: *StudyImages) StudyCell {
+    let result: StudyCell = StudyCell{
+        .pairs = n, .baseline_first = 0, .raw_faster = 0, .raw_slower = 0,
+        .faster_a = 0, .faster_b = 0, .slower_a = 0, .slower_b = 0,
+        .baseline_median_us = 0, .candidate_median_us = 0, .fast_upper_ppm = 0, .slow_upper_ppm = 0,
+        .image_relation = "different", .evidence_gate = "eligible", .verdict = "unresolved",
+    };
+    let baseline_times: ArrayList[i64] = make[i64](n);
+    let candidate_times: ArrayList[i64] = make[i64](n);
+    let pair: i32 = 1;
+    while (pair <= n) {
+        let baseline_first: bool = ((pair + index + 1) & 1) == 0;
+        let first: StudyRow = study_read_row(text, cursor, study_workload(index), phase, pair, 1, baseline_first, plan, evidence);
+        let second: StudyRow = study_read_row(text, cursor, study_workload(index), phase, pair, 2, !baseline_first, plan, evidence);
+        let baseline: StudyRow = second;
+        let candidate: StudyRow = first;
+        if (baseline_first) {
+            baseline = first;
+            candidate = second;
+            result.baseline_first = result.baseline_first + 1;
+        }
+        if (images.baseline.bytes == 0) {
+            images.baseline = baseline;
+            images.candidate = candidate;
+        }
+        study_expect(study_image_match(baseline, images.baseline) && study_image_match(candidate, images.candidate),
+            "binary size or SHA-256 changed across build and runtime samples");
+        study_expect(!@strEq(baseline.digest, candidate.digest) || baseline.bytes == candidate.bytes,
+            "identical image SHA-256 has inconsistent sizes");
+        study_sorted_insert(&baseline_times, baseline.ms);
+        study_sorted_insert(&candidate_times, candidate.ms);
+        if (study_wins(candidate.ms, baseline.ms, bps, 0)) { result.raw_faster = result.raw_faster + 1; }
+        if (study_wins(baseline.ms, candidate.ms, bps, 0)) { result.raw_slower = result.raw_slower + 1; }
+        if (study_wins(candidate.ms, baseline.ms, bps, 1)) {
+            if (baseline_first) { result.faster_a = result.faster_a + 1; }
+            else { result.faster_b = result.faster_b + 1; }
+        }
+        if (study_wins(baseline.ms, candidate.ms, bps, 1)) {
+            if (baseline_first) { result.slower_a = result.slower_a + 1; }
+            else { result.slower_b = result.slower_b + 1; }
+        }
+        pair = pair + 1;
+    }
+    result.baseline_median_us = study_median_us(baseline_times, n);
+    result.candidate_median_us = study_median_us(candidate_times, n);
+    free[i64](&candidate_times);
+    free[i64](&baseline_times);
+    let a: i32 = result.baseline_first;
+    let b: i32 = n - a;
+    study_expect(a - b <= 1 && b - a <= 1, "imbalanced order counts");
+    result.fast_upper_ppm = get[i64](tails, result.faster_a + result.faster_b);
+    result.slow_upper_ppm = get[i64](tails, result.slower_a + result.slower_b);
+    // 50,000 ppm / (8 cells * 2 possible directional labels).
+    if (result.fast_upper_ppm <= 3125 && 2 * result.faster_a > a && 2 * result.faster_b > b) {
+        result.verdict = "faster";
+    }
+    if (result.slow_upper_ppm <= 3125 && 2 * result.slower_a > a && 2 * result.slower_b > b) {
+        result.verdict = "slower";
+    }
+    if (@strEq(images.baseline.digest, images.candidate.digest)) {
+        result.image_relation = "identical";
+        if (@strEq(phase, "runtime")) {
+            result.evidence_gate = "identical-runtime-image";
+            result.verdict = "unresolved";
+        }
+    }
+    return result;
+}
+
+fn study_consistent_sizes(images: ArrayList[StudyRow], row: StudyRow) void {
+    let at: i32 = 0;
+    while (at < images.len) {
+        let prior: StudyRow = get[StudyRow](images, at);
+        study_expect(!@strEq(prior.digest, row.digest) || prior.bytes == row.bytes,
+            "identical image SHA-256 has inconsistent sizes across workloads");
+        at = at + 1;
+    }
+}
+
+fn study_cells(text: []u8, metadata: []u8, directory: []u8, plan: StudyPlan, bps: i64) ArrayList[StudyCell] {
+    let evidence: StudyEvidence = study_evidence(metadata, plan, directory);
+    let cursor: StudyCursor = StudyCursor{ .at = 0, .line = 0 };
+    let header: []u8 = study_header(plan.v3);
+    study_expect(@strEq(study_line(text, &cursor), header), "sample TSV header differs from the campaign schema");
+    if (plan.v3) { _zag_free(_zag_slice_ptr(header)); }
+    let result: ArrayList[StudyCell] = make[StudyCell](8);
+    let identities: ArrayList[StudyRow] = make[StudyRow](8);
+    let build: ArrayList[i64] = study_tails(plan.build_pairs);
+    let runtime: ArrayList[i64] = study_tails(plan.runtime_pairs);
+    let index: i32 = 0;
+    while (index < 4) {
+        let empty: StudyRow = StudyRow{ .ms = 0, .bytes = 0, .digest = "" };
+        let images: StudyImages = StudyImages{ .baseline = empty, .candidate = empty };
+        let workload: []u8 = study_workload(index);
+        if (plan.v3) {
+            let key: []u8 = _zag_str_concat(workload, "_source_sha256");
+            evidence.source_sha = study_meta(metadata, key);
+            evidence.witness = study_witness(index);
+            _zag_free(_zag_slice_ptr(key));
+        }
+        let compile: StudyCell = study_cell(text, &cursor, index, "build", plan, &evidence,
+            plan.build_pairs, bps, build, &images);
+        let identical_policy: bool = @strEq(plan.mode, "default") && @strEq(plan.math, "default");
+        if (plan.v3) { identical_policy = @strEq(plan.baseline_policy, plan.candidate_policy); }
+        if (@strEq(plan.baseline_sha, plan.candidate_sha) && identical_policy) {
+            compile.evidence_gate = "identical-build-configuration";
+            compile.verdict = "unresolved";
+        }
+        push[StudyCell](&result, compile);
+        if (plan.v3) {
+            let baseline_first: bool = ((index + 1) & 1) == 0;
+            let first: StudyRow = study_read_row(text, &cursor, workload, "warmup", 0, 1,
+                baseline_first, plan, &evidence);
+            let second: StudyRow = study_read_row(text, &cursor, workload, "warmup", 0, 2,
+                !baseline_first, plan, &evidence);
+            let a: StudyRow = images.candidate;
+            let b: StudyRow = images.baseline;
+            if (baseline_first) { a = images.baseline; b = images.candidate; }
+            study_expect(study_image_match(first, a) && study_image_match(second, b),
+                "warmup image differs from the built executable");
+        }
+        push[StudyCell](&result, study_cell(text, &cursor, index, "runtime", plan, &evidence,
+            plan.runtime_pairs, bps, runtime, &images));
+        study_consistent_sizes(identities, images.baseline);
+        study_consistent_sizes(identities, images.candidate);
+        push[StudyRow](&identities, images.baseline);
+        push[StudyRow](&identities, images.candidate);
+        index = index + 1;
+    }
+    study_expect(cursor.at == text.len, "extra rows after the declared campaign");
+    if (plan.v3) {
+        study_expect(evidence.cursor.at == evidence.schedule.len, "extra trials in the predeclared plan");
+        _zag_free(_zag_slice_ptr(evidence.schedule));
+    }
+    free[StudyRow](&identities);
+    free[i64](&build);
+    free[i64](&runtime);
+    return result;
+}

@@ -1,0 +1,27 @@
+extern fn _zag_memcmp(a: @borrows *i8,b: @borrows *i8,n:i32) i32;
+extern fn _zag_strcmp_ord(a: @borrows []u8,b: @borrows []u8) i32;
+fn main() i32 {
+    if (_zag_argc() != 4) { return 1; }
+    let left: []u8 = _zag_read_file(_zag_arg(1));
+    let right: []u8 = _zag_read_file(_zag_arg(2));
+    if (left.len <= 0 || right.len != left.len) {
+        unsafe { _zag_free(_zag_slice_ptr(left)); _zag_free(_zag_slice_ptr(right)); }
+        return 2;
+    }
+    let count: i32 = _zag_str_to_i64(_zag_arg(3)) as i32;
+    let i: i32 = 0;
+    let total: i64 = 0;
+    while (i < count) {
+        if (@strEq(left,right)) { total = total+1; }
+        total = total + (_zag_strcmp_ord(left,right) as i64);
+        unsafe {
+            total = total + (_zag_memcmp(_zag_slice_ptr(left),_zag_slice_ptr(right),left.len) as i64);
+        }
+        i = i+1;
+    }
+    let output: []u8 = _zag_i64_to_str(total);
+    _zag_println(output);
+    _zag_str_free(output);
+    unsafe { _zag_free(_zag_slice_ptr(left)); _zag_free(_zag_slice_ptr(right)); }
+    return 0;
+}

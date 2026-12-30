@@ -1,0 +1,116 @@
+@import("score.syl")
+
+fn study_number(prefix: []u8, number: i64) void {
+    let text: []u8 = _zag_i64_to_str(number);
+    _zag_print(prefix);
+    _zag_print(text);
+    _zag_free(_zag_slice_ptr(text));
+}
+
+fn study_emit(cells: ArrayList[StudyCell], plan: StudyPlan, bps: i64, local_hashes_checked: bool) void {
+    _zag_println("# archimedes-study-v1");
+    if (bps == 100) { _zag_println("# threshold_class=public-size"); }
+    else { _zag_println("# threshold_class=diagnostic-only"); }
+    study_number("# threshold_bps=", bps);
+    _zag_println("");
+    _zag_println("# family=8 cells; 16 one-sided tests; maximum p upper=3125 ppm; timer guard=1 ms per observation");
+    _zag_print("# baseline_sha256="); _zag_println(plan.baseline_sha);
+    _zag_print("# candidate_sha256="); _zag_println(plan.candidate_sha);
+    _zag_print("# source_revision="); _zag_println(plan.revision);
+    _zag_print("# candidate_mode="); _zag_println(plan.mode);
+    _zag_print("# candidate_math="); _zag_println(plan.math);
+    _zag_print("# host="); _zag_println(plan.host);
+    _zag_print("# started_utc="); _zag_println(plan.started);
+    _zag_println("# verified=embedded source, planned arguments, expected witness SHA-256, reported image consistency");
+    if (plan.v3) {
+        _zag_print("# baseline_policy="); _zag_println(plan.baseline_policy);
+        _zag_print("# candidate_policy="); _zag_println(plan.candidate_policy);
+        _zag_print("# source_status="); _zag_println(plan.dirty);
+        _zag_println("# per-sample evidence=predeclared schedule, exit, source and process SHA-256, captured stdout and stderr");
+    } else {
+        _zag_println("# actual per-sample evidence=runner-attested; campaign v2 does not retain stdout or image bytes");
+    }
+    if (local_hashes_checked) { _zag_println("# local compiler images=SHA-256 verified"); }
+    _zag_println("phase\tworkload\tn\tbaseline_first\tcandidate_first\tbaseline_median_us\tcandidate_median_us\traw_faster\traw_slower\tfaster_a\tfaster_b\tslower_a\tslower_b\tfast_p_upper_ppm\tslow_p_upper_ppm\timage_relation\tevidence_gate\tverdict");
+    let index: i32 = 0;
+    while (index < 8) {
+        let row: StudyCell = get[StudyCell](cells, index);
+        if ((index & 1) == 0) { _zag_print("build\t"); }
+        else { _zag_print("runtime\t"); }
+        _zag_print(study_workload(index / 2));
+        study_number("\t", row.pairs as i64);
+        study_number("\t", row.baseline_first as i64);
+        study_number("\t", (row.pairs - row.baseline_first) as i64);
+        study_number("\t", row.baseline_median_us);
+        study_number("\t", row.candidate_median_us);
+        study_number("\t", row.raw_faster as i64);
+        study_number("\t", row.raw_slower as i64);
+        study_number("\t", row.faster_a as i64);
+        study_number("\t", row.faster_b as i64);
+        study_number("\t", row.slower_a as i64);
+        study_number("\t", row.slower_b as i64);
+        study_number("\t", row.fast_upper_ppm);
+        study_number("\t", row.slow_upper_ppm);
+        _zag_print("\t"); _zag_print(row.image_relation);
+        _zag_print("\t"); _zag_print(row.evidence_gate);
+        _zag_print("\t"); _zag_println(row.verdict);
+        index = index + 1;
+    }
+}
+
+fn study_verify_compiler(path: []u8, expected: []u8) void {
+    let bytes: []u8 = study_read(path, 33554432);
+    let matched: bool = study_hash_matches(bytes, expected);
+    _zag_free(_zag_slice_ptr(bytes));
+    study_expect(matched, "explicit compiler image does not match the campaign SHA-256");
+}
+
+fn main() i32 {
+    if (_zag_argc() < 2) {
+        study_die("usage: archimedes-study CAMPAIGN_DIR [--min-bps N] [--compiler-images BASELINE CANDIDATE]");
+    }
+    let bps: i64 = 100;
+    let bps_seen: bool = false;
+    let image_check: bool = false;
+    let baseline_image: []u8 = "";
+    let candidate_image: []u8 = "";
+    let arg: i32 = 2;
+    while (arg < _zag_argc()) {
+        if (@strEq(_zag_arg(arg), "--min-bps") && !bps_seen && arg + 1 < _zag_argc()) {
+            bps = study_uint(_zag_arg(arg + 1), 100);
+            study_expect(bps >= 1, "threshold must be between 1 and 100 basis points");
+            bps_seen = true;
+            arg = arg + 2;
+        } else if (@strEq(_zag_arg(arg), "--compiler-images") && !image_check && arg + 2 < _zag_argc()) {
+            baseline_image = _zag_arg(arg + 1);
+            candidate_image = _zag_arg(arg + 2);
+            image_check = true;
+            arg = arg + 3;
+        } else {
+            study_die("unrecognized, repeated or incomplete option");
+        }
+    }
+    let directory: []u8 = _zag_arg(1);
+    study_expect(directory.len > 0 && directory.len <= 1000, "invalid campaign directory");
+    let metadata_path: []u8 = _zag_str_concat(directory, "/metadata.txt");
+    let samples_path: []u8 = _zag_str_concat(directory, "/measurements.tsv");
+    let metadata: []u8 = study_read(metadata_path, 32768);
+    let plan: StudyPlan = study_plan(metadata);
+    if (plan.v3) {
+        study_expect(!bps_seen || bps == plan.min_bps, "threshold differs from the predeclared plan");
+        bps = plan.min_bps;
+    }
+    let samples: []u8 = study_read(samples_path, 4194304);
+    let cells: ArrayList[StudyCell] = study_cells(samples, metadata, directory, plan, bps);
+    if (image_check) {
+        study_verify_compiler(baseline_image, plan.baseline_sha);
+        study_verify_compiler(candidate_image, plan.candidate_sha);
+    }
+    study_emit(cells, plan, bps, image_check);
+    free[StudyCell](&cells);
+    _zag_free(_zag_slice_ptr(samples));
+    _zag_free(_zag_slice_ptr(metadata));
+    _zag_free(_zag_slice_ptr(samples_path));
+    _zag_free(_zag_slice_ptr(metadata_path));
+    return 0;
+}

@@ -197,4 +197,6 @@ strict_status=0
 test "$strict_status" = 42
 test ! -e rejected
 
+ZNC="$compiler" bash "$root/tests/run_archimedes_universal_exec.sh"
+
 echo 'Sylor source packages, compact Script and embedded resources: PASS'

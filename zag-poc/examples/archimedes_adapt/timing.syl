@@ -1,0 +1,7 @@
+// The example bases admission and the live watchdog on measured time.
+// The regression gate can build a separate host with this module replaced.
+pub enum AdmissionTime { baseline_trial, candidate_trial, startup, switch_cost }
+
+pub fn admission_us(measured: i64, kind: AdmissionTime) i64 { return measured; }
+
+pub fn batch_us(measured: i64, token: i64, maximum_us: i64) i64 { return measured; }

@@ -31,6 +31,7 @@
 // with `switch (n.*) { .tag => |x| {...} else => {...} }`. Helpers prefixed cg_.
 
 @import("isa.syl")
+@import("ndefer.syl")
 @import("../parse.syl")   // AST (Node/Param/Bin/Call/FnDecl/...) + ArrayList + @strEq + _zag_str_to_i64
 @import("ncodegen_types.syl")   // type predicates, mangling, normalization
 @import("ncodegen_strings.syl")   // string decoding, data blob interning
@@ -1696,10 +1697,7 @@ fn cg_lower_expr(out: *ArrayList[Instr], n: *Node, env: *Env, syms: ArrayList[Fn
                     }
                     push[Instr](out, i_load(R_RAX(), R_RBP(), env.*.sret_disp));
                 }
-                // try error propagation: set is_err=1 for errdefer, jump to cleanup
-                push[Instr](out, i_mov_imm(R_R11(), 1));
-                push[Instr](out, i_store(R_RBP(), env.*.is_err_slot, R_R11()));
-                push[Instr](out, i_jmp(env.*.pre_epilogue));
+                cg_leave_fn(out, env, cg);
                 push[Instr](out, i_label(l_ok3));
                 let try_ty: []u8 = cg_expr_type(u.e, env, syms, cg);
                 let payload_ty: []u8 = try_ty[1..];
@@ -5157,34 +5155,15 @@ fn cg_lower_native_rt(out: *ArrayList[Instr], fname: []u8, c: Call, env: *Env, s
         // shut down.
         push[Instr](out, i_mov_imm(R_RCX(), 16843009));
         push[Instr](out, i_store(R_RAX(), 56, R_RCX()));
-        // Start with no backing storage. Allocator policy 1 eagerly reserves
-        // one bounded Script-lifetime mapping below. Policy 2 allocates
-        // individually tracked native blocks on demand.
-        let context_slot: i32 = cg_slot_scratch(env);
-        push[Instr](out, i_store(R_RBP(), context_slot, R_RAX()));
-        push[Instr](out, i_load(R_RCX(), R_RBP(), context_slot));
-        push[Instr](out, i_mov_imm(R_RDX(), 0));
-        push[Instr](out, i_store(R_RCX(), 64, R_RDX()));
-        push[Instr](out, i_store(R_RCX(), 72, R_RDX()));
-        push[Instr](out, i_store(R_RCX(), 80, R_RDX()));
-        push[Instr](out, i_store(R_RCX(), 88, R_RDX()));
-        push[Instr](out, i_store(R_RCX(), 96, R_RDX()));
-        push[Instr](out, i_store(R_RCX(), 104, R_RDX()));
-        let backing_ready:i32=cg_fresh(cg);
-        push[Instr](out, i_load(R_RDX(), R_RCX(), 48));
-        push[Instr](out, i_mov_imm(R_R8(), 255));
-        push[Instr](out, i_and(R_RDX(), R_R8()));
-        push[Instr](out, i_cmp_imm(R_RDX(), 1));
-        push[Instr](out, i_jne(backing_ready));
-        push[Instr](out, i_load(R_RDI(), R_RCX(), 0));
-        cg.*.use_al = 1;
-        push[Instr](out, i_call(cg.*.al_lbl));
-        push[Instr](out, i_load(R_RCX(), R_RBP(), context_slot));
-        push[Instr](out, i_store(R_RCX(), 64, R_RAX()));
-        push[Instr](out, i_load(R_RDX(), R_RCX(), 0));
-        push[Instr](out, i_store(R_RCX(), 80, R_RDX()));
-        push[Instr](out, i_label(backing_ready));
-        push[Instr](out, i_mov_rr(R_RAX(), R_RCX()));
+        // Both policies start without storage. The first admitted arena
+        // allocation reserves its one full-size, nonmoving backing mapping.
+        push[Instr](out, i_mov_imm(R_RCX(), 0));
+        push[Instr](out, i_store(R_RAX(), 64, R_RCX()));
+        push[Instr](out, i_store(R_RAX(), 72, R_RCX()));
+        push[Instr](out, i_store(R_RAX(), 80, R_RCX()));
+        push[Instr](out, i_store(R_RAX(), 88, R_RCX()));
+        push[Instr](out, i_store(R_RAX(), 96, R_RCX()));
+        push[Instr](out, i_store(R_RAX(), 104, R_RCX()));
         push[Instr](out, i_push(R_RAX()));
         return 1;
     }
@@ -5241,6 +5220,8 @@ fn cg_lower_native_rt(out: *ArrayList[Instr], fname: []u8, c: Call, env: *Env, s
         // Native output uses unbuffered write(2), so reaching this boundary is
         // the deterministic flush point. Policy 1 reclaims its one arena.
         push[Instr](out, i_load(R_RSI(), R_RDI(), 80));
+        push[Instr](out, i_cmp_imm(R_RSI(), 0));
+        push[Instr](out, i_je(allocation_done));
         push[Instr](out, i_load(R_RCX(), R_RDI(), 64));
         push[Instr](out, i_load(R_R8(), R_RDI(), 8));
         push[Instr](out, i_mov_imm(R_RAX(), 11));
@@ -5296,6 +5277,8 @@ fn cg_lower_native_rt(out: *ArrayList[Instr], fname: []u8, c: Call, env: *Env, s
         // charge negative and committing corrupted used/count metadata.
         let allocation_arena_budget:i32=cg_fresh(cg);
         let allocation_budget_ready:i32=cg_fresh(cg);
+        let context_slot: i32 = cg_slot_scratch(env);
+        let request_slot: i32 = cg_slot_scratch(env);
         push[Instr](out, i_mov_rr(R_R10(), R_RSI()));
         push[Instr](out, i_load(R_RCX(), R_RDI(), 0)); // limit
         push[Instr](out, i_load(R_RDX(), R_RDI(), 8)); // used
@@ -5314,6 +5297,23 @@ fn cg_lower_native_rt(out: *ArrayList[Instr], fname: []u8, c: Call, env: *Env, s
         push[Instr](out, i_jmp(allocation_budget_ready));
         push[Instr](out, i_label(allocation_arena_budget));
         push[Instr](out, i_cmp(R_RSI(), R_RCX())); push[Instr](out, i_jg(failed));
+        push[Instr](out, i_load(R_RAX(), R_RDI(), 80));
+        push[Instr](out, i_cmp_imm(R_RAX(), 0));
+        push[Instr](out, i_jne(allocation_budget_ready));
+        // Keep the full limit and contiguous pointer layout. Reserve it only
+        // after admission, including a successful zero-byte request.
+        push[Instr](out, i_store(R_RBP(), context_slot, R_RDI()));
+        push[Instr](out, i_store(R_RBP(), request_slot, R_RSI()));
+        push[Instr](out, i_load(R_RDI(), R_RDI(), 0));
+        cg.*.use_al = 1;
+        push[Instr](out, i_call(cg.*.al_lbl));
+        push[Instr](out, i_load(R_RDI(), R_RBP(), context_slot));
+        push[Instr](out, i_store(R_RDI(), 64, R_RAX()));
+        push[Instr](out, i_load(R_RCX(), R_RDI(), 0));
+        push[Instr](out, i_store(R_RDI(), 80, R_RCX()));
+        push[Instr](out, i_load(R_RSI(), R_RBP(), request_slot));
+        push[Instr](out, i_mov_rr(R_R10(), R_RSI()));
+        push[Instr](out, i_load(R_RDX(), R_RDI(), 8));
         push[Instr](out, i_label(allocation_budget_ready));
         push[Instr](out, i_add(R_RDX(), R_R10())); push[Instr](out, i_store(R_RDI(), 8, R_RDX()));
         push[Instr](out, i_load(R_RDX(), R_RDI(), 88));
@@ -5342,16 +5342,14 @@ fn cg_lower_native_rt(out: *ArrayList[Instr], fname: []u8, c: Call, env: *Env, s
         // exact; allocator metadata/capacity is separately visible through
         // native allocator telemetry.
         push[Instr](out, i_label(heap_allocate));
-        let heap_context_slot:i32=cg_slot_scratch(env);
-        let heap_count_slot:i32=cg_slot_scratch(env);
-        push[Instr](out, i_store(R_RBP(), heap_context_slot, R_RDI()));
-        push[Instr](out, i_store(R_RBP(), heap_count_slot, R_RSI()));
+        push[Instr](out, i_store(R_RBP(), context_slot, R_RDI()));
+        push[Instr](out, i_store(R_RBP(), request_slot, R_RSI()));
         push[Instr](out, i_mov_rr(R_RDI(), R_RSI()));
         push[Instr](out, i_add_imm(R_RDI(), 16));
         cg.*.use_ml=1;
         push[Instr](out, i_call(cg.*.ml_lbl));
-        push[Instr](out, i_load(R_RDI(), R_RBP(), heap_context_slot));
-        push[Instr](out, i_load(R_RSI(), R_RBP(), heap_count_slot));
+        push[Instr](out, i_load(R_RDI(), R_RBP(), context_slot));
+        push[Instr](out, i_load(R_RSI(), R_RBP(), request_slot));
         push[Instr](out, i_load(R_RCX(), R_RDI(), 104));
         push[Instr](out, i_store(R_RAX(), 0, R_RCX()));
         push[Instr](out, i_store(R_RAX(), 8, R_RSI()));
@@ -7082,6 +7080,7 @@ fn cg_lower_arm_value(out: *ArrayList[Instr], body: ArrayList[*Node], env: *Env,
     // real block, and allow a final explicit return (which exits the containing
     // function); leave an unreachable dummy value solely to keep the branch
     // stack shape well-formed for code generation after that jump.
+    let cleanup_base: i32 = env.*.cleanups.len;
     let i: i32 = 0;
     while (i + 1 < len[*Node](body)) {
         cg_lower_stmt(out, get[*Node](body, i), env, syms, cg);
@@ -7097,6 +7096,7 @@ fn cg_lower_arm_value(out: *ArrayList[Instr], body: ArrayList[*Node], env: *Env,
         }
         else => { cg_lower_expr(out, last, env, syms, cg); }
     }
+    cg_finish_scope(out, env, cg, cleanup_base);
 }
 
 // ── statement lowering ───────────────────────────────────────────────────────
@@ -7144,14 +7144,15 @@ fn cg_lower_stmt(out: *ArrayList[Instr], n: *Node, env: *Env, syms: ArrayList[Fn
                 // OPTIONAL-typed let `let o: ?T = <null | value | optional>`.
                 // Reserve the {has,val} block and write the optional INTO it.
                 let onf: i32 = cg_agg_words(cg, lty);
-                let obase: i32 = cg_slot_alloc_typed(env, l.name, lty, onf);
+                let obase: i32 = cg_slot_scratch_n(env, onf);
                 let ops: i32 = cg_pslot_for_frame(out, obase, env);
                 cg_store_opt_into(out, ops, 0, lty, l.expr, env, syms, cg);
+                cg_bind_local(env, l.name, lty, obase, 0);
             } else if (cg_type_is_agg(cg, lty) == 1) {
                 // AGGREGATE-typed let (struct or []u8 slice). Reserve the N-word
                 // INLINE block, then materialize the initializer DIRECTLY into it.
                 let nf: i32 = cg_agg_words(cg, lty);
-                let base: i32 = cg_slot_alloc_typed(env, l.name, lty, nf);
+                let base: i32 = cg_slot_scratch_n(env, nf);
                 let done: i32 = 0;
                 switch (l.expr.*) {
                     .slit_ => |s| {
@@ -7229,6 +7230,7 @@ fn cg_lower_stmt(out: *ArrayList[Instr], n: *Node, env: *Env, syms: ArrayList[Fn
                         }
                     }
                 }
+                cg_bind_local(env, l.name, lty, base, 0);
             } else {
                 // SCALAR let.
                 if (l.has_init == 0) {
@@ -7433,14 +7435,12 @@ fn cg_lower_stmt(out: *ArrayList[Instr], n: *Node, env: *Env, syms: ArrayList[Fn
                         zi = zi + 1;
                     }
                     push[Instr](out, i_load(R_RAX(), R_RBP(), sps));
-                    push[Instr](out, i_mov_imm(R_R11(), 0));
-                    push[Instr](out, i_store(R_RBP(), env.*.is_err_slot, R_R11()));
-                    push[Instr](out, i_jmp(env.*.pre_epilogue));
+                    cg_leave_fn(out, env, cg);
                     return;
                 }
                 if (r.has_expr == 0) {
                     cg_err(cg, "native: aggregate-returning fn must return a value");
-                    push[Instr](out, i_jmp(env.*.pre_epilogue));
+                    cg_leave_fn(out, env, cg);
                     return;
                 }
                 if (rty.len > 1 && rty[0] == '!') {
@@ -7489,9 +7489,7 @@ fn cg_lower_stmt(out: *ArrayList[Instr], n: *Node, env: *Env, syms: ArrayList[Fn
                         push[Instr](out, i_store(R_RCX(), 0, R_RAX()));  // err = 0
                     }
                     push[Instr](out, i_load(R_RAX(), R_RBP(), sps));
-                    push[Instr](out, i_mov_imm(R_R11(), is_err_ret as i64));
-                    push[Instr](out, i_store(R_RBP(), env.*.is_err_slot, R_R11()));
-                    push[Instr](out, i_jmp(env.*.pre_epilogue));
+                    cg_leave_fn(out, env, cg);
                     return;
                 } else if (cg_type_is_opt(cg, rty) == 1) {
                     // wrap into the ?T result block (null / value / optional).
@@ -7517,9 +7515,7 @@ fn cg_lower_stmt(out: *ArrayList[Instr], n: *Node, env: *Env, syms: ArrayList[Fn
                     }
                 }
                 push[Instr](out, i_load(R_RAX(), R_RBP(), env.*.sret_disp));  // rax = dest
-                push[Instr](out, i_mov_imm(R_R11(), 0));
-                push[Instr](out, i_store(R_RBP(), env.*.is_err_slot, R_R11()));
-                push[Instr](out, i_jmp(env.*.pre_epilogue));
+                cg_leave_fn(out, env, cg);
                 return;
             }
             if (r.has_expr == 1) {
@@ -7528,22 +7524,7 @@ fn cg_lower_stmt(out: *ArrayList[Instr], n: *Node, env: *Env, syms: ArrayList[Fn
             } else {
                 push[Instr](out, i_mov_imm(R_RAX(), 0));
             }
-            // Detect error return for errdefer: return error.X from a !T function.
-            let non_sret_err: i32 = 0;
-            if (r.has_expr == 1) {
-                switch (r.expr.*) {
-                    .fld => |ef| {
-                        switch (ef.base.*) {
-                            .id => |eid2| { if (@strEq(eid2.name, "error") && cg_slot_find(env.*, eid2.name) == cg_not_found()) { non_sret_err = 1; } }
-                            else => { }
-                        }
-                    }
-                    else => { }
-                }
-            }
-            push[Instr](out, i_mov_imm(R_R11(), non_sret_err as i64));
-            push[Instr](out, i_store(R_RBP(), env.*.is_err_slot, R_R11()));
-            push[Instr](out, i_jmp(env.*.pre_epilogue));
+            cg_leave_fn(out, env, cg);
         }
         .if_ => |iff| {
             let else_lbl: i32 = cg_fresh(cg);
@@ -7687,26 +7668,20 @@ fn cg_lower_stmt(out: *ArrayList[Instr], n: *Node, env: *Env, syms: ArrayList[Fn
         }
         .unsafe_ => |u| { cg_lower_scoped_block(out, u.body, env, syms, cg); }
         .defer_ => |d| {
-            // Collect the deferred expression; it will be lowered at pre_epilogue.
-            // defer runs at all exits; errdefer runs only on error exits.
-            if (d.is_err == 0) {
-                push[*Node](&env.*.defer_exprs, d.expr);
-            } else {
-                push[*Node](&env.*.errdefer_exprs, d.expr);
-            }
+            cg_register_cleanup(env, syms, cg, d.expr, d.is_err);
         }
         .break_ => |_b| {
             let tgt: i32 = cg_break_top(env);
             if (tgt < 0) {
                 cg_err(cg, "native: break outside loop");
             } else {
-                push[Instr](out, i_jmp(tgt));
+                cg_leave_loop(out, env, cg, tgt);
             }
         }
         .continue_ => |_c| {
             let tgt: i32 = cg_continue_top(env);
             if (tgt < 0) { cg_err(cg, "native: continue outside loop"); }
-            else { push[Instr](out, i_jmp(tgt)); }
+            else { cg_leave_loop(out, env, cg, tgt); }
         }
         .estmt => |e| {
             cg_lower_expr(out, e.expr, env, syms, cg);
@@ -7722,11 +7697,13 @@ fn cg_lower_stmt(out: *ArrayList[Instr], n: *Node, env: *Env, syms: ArrayList[Fn
 }
 
 fn cg_lower_block(out: *ArrayList[Instr], body: ArrayList[*Node], env: *Env, syms: ArrayList[FnSym], cg: *Cg) void {
+    let cleanup_base: i32 = env.*.cleanups.len;
     let i: i32 = 0;
     while (i < len[*Node](body)) {
         cg_lower_stmt(out, get[*Node](body, i), env, syms, cg);
         i = i + 1;
     }
+    cg_finish_scope(out, env, cg, cleanup_base);
 }
 
 // Lower a nested lexical block with its own binding layer. Frame slots remain
@@ -7874,13 +7851,6 @@ fn cg_lower_fn(out: *ArrayList[Instr], f: FnDecl, lbl: i32, syms: ArrayList[FnSy
         push[Instr](out, i_store(R_RBP(), sd, R_R10()));
     }
 
-    // ── allocate the error-return flag slot for defer/errdefer ──
-    // This single word stores 1 for error returns, 0 for success returns.
-    // The pre_epilogue cleanup chain reads it to decide whether to run errdefers.
-    env.is_err_slot = cg_slot_scratch(&env);
-    push[Instr](out, i_mov_imm(R_RAX(), 0));
-    push[Instr](out, i_store(R_RBP(), env.is_err_slot, R_RAX()));
-
     // ── closure: spill hidden env ptr (rdi) + shift user params ──
     // ONLY capturing closures receive the hidden env arg: the call site picks
     // the ABI at runtime by env_ptr==0, so a capture-less closure (env always
@@ -7998,42 +7968,18 @@ fn cg_lower_fn(out: *ArrayList[Instr], f: FnDecl, lbl: i32, syms: ArrayList[FnSy
     // produce stack corruption or nondeterministic compiler behavior.
     cg_patch_frame_size(out, frame_sub_idx, scanned_frame_size, env.frame_words);
 
-    // ── fall-through: success return → pre_epilogue ──
-    // A void/no-explicit-return function falls through here. Set is_err=0 (success)
-    // and jump to the cleanup chain. RAX holds whatever the body left (0 for void).
+    // Void fallthrough returns zero and skips the local subroutines.
     push[Instr](out, i_mov_imm(R_RAX(), 0));
-    push[Instr](out, i_store(R_RBP(), env.is_err_slot, R_RAX()));
-    push[Instr](out, i_jmp(pre_epilogue));
-
-    // ── pre_epilogue: defer/errdefer cleanup chain ──
-    // All return paths jump here. RAX holds the return value (scalar) or sret
-    // pointer (aggregate). Save it, run defers, conditionally run errdefers,
-    // restore it, then fall through to the real epilogue.
+    if (env.cleanup_code.len > 0) { push[Instr](out, i_jmp(pre_epilogue)); }
+    // Each exit already called its own active lexical cleanups. Append
+    // their bodies once, out of line, before the shared async cleanup.
+    let ci: i32 = 0;
+    while (ci < env.cleanup_code.len) {
+        push[Instr](out, env.cleanup_code.data[ci]);
+        ci = ci + 1;
+    }
     push[Instr](out, i_label(pre_epilogue));
-    push[Instr](out, i_push(R_RAX()));   // save return value
-    // Run all defer expressions (unconditional), in reverse registration order (LIFO).
-    let di: i32 = len[*Node](env.defer_exprs) - 1;
-    while (di >= 0) {
-        let dexpr: *Node = get[*Node](env.defer_exprs, di);
-        cg_lower_expr(out, dexpr, &env, syms, cg);
-        push[Instr](out, i_pop(R_RAX()));   // discard expression result
-        di = di - 1;
-    }
-    // Run errdefer expressions only if is_err_slot != 0.
-    if (len[*Node](env.errdefer_exprs) > 0) {
-        let skip_err: i32 = cg_fresh(cg);
-        push[Instr](out, i_load(R_RAX(), R_RBP(), env.is_err_slot));
-        push[Instr](out, i_cmp_imm(R_RAX(), 0));
-        push[Instr](out, i_je(skip_err));
-        let ei: i32 = len[*Node](env.errdefer_exprs) - 1;
-        while (ei >= 0) {
-            let eexpr: *Node = get[*Node](env.errdefer_exprs, ei);
-            cg_lower_expr(out, eexpr, &env, syms, cg);
-            push[Instr](out, i_pop(R_RAX()));   // discard expression result
-            ei = ei - 1;
-        }
-        push[Instr](out, i_label(skip_err));
-    }
+    if (env.async_task_disps.len > 0) { push[Instr](out, i_push(R_RAX())); }
     // Structured SylorScript async locals are compiler-owned resources. Any
     // task that was not consumed by an explicit `await` still has a nonzero
     // handle in its original affine local. Request cooperative cancellation,
@@ -8079,7 +8025,7 @@ fn cg_lower_fn(out: *ArrayList[Instr], f: FnDecl, lbl: i32, syms: ArrayList[FnSy
         push[Instr](out, i_label(task_done));
         ati = ati - 1;
     }
-    push[Instr](out, i_pop(R_RAX()));   // restore return value
+    if (env.async_task_disps.len > 0) { push[Instr](out, i_pop(R_RAX())); }
 
     // ── epilogue ──
     push[Instr](out, i_label(epilogue));
@@ -9089,7 +9035,7 @@ fn cg_emit_fixed_region_deinit(out:*ArrayList[Instr],cg:*Cg)void{
 // accepted merely because its final address happens to land in another live
 // allocation.
 fn cg_emit_alloc_access_probe(out:*ArrayList[Instr],cg:*Cg)void{
-    let loop:i32=cg_fresh(cg);let next:i32=cg_fresh(cg);let nonzero:i32=cg_fresh(cg);
+    let loop:i32=cg_fresh(cg);let next:i32=cg_fresh(cg);
     let have_base:i32=cg_fresh(cg);let contains:i32=cg_fresh(cg);let freed:i32=cg_fresh(cg);
     let bounds:i32=cg_fresh(cg);let valid:i32=cg_fresh(cg);let done:i32=cg_fresh(cg);
     push[Instr](out,i_mov_imm(R_R8(),0));
@@ -9103,9 +9049,9 @@ fn cg_emit_alloc_access_probe(out:*ArrayList[Instr],cg:*Cg)void{
     push[Instr](out,i_add_imm(R_R10(),ALLOC_ACCESS_REGISTRY()));
     push[Instr](out,i_load(R_R9(),R_R10(),0));
     push[Instr](out,i_cmp_imm(R_R9(),0));
-    push[Instr](out,i_jne(nonzero));
-    push[Instr](out,i_jmp(next));
-    push[Instr](out,i_label(nonzero));
+    // Acquisition uses the first zero row. Release negates the entry,
+    // preserving all nonzero rows in a contiguous prefix.
+    push[Instr](out,i_je(done));
     push[Instr](out,i_mov_rr(R_RDX(),R_R9()));
     push[Instr](out,i_cmp_imm(R_RDX(),0));
     push[Instr](out,i_jg(have_base));

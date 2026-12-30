@@ -1,0 +1,294 @@
+// Synthetic records exercise the same decode cache as the scan tests.
+// No test adds an executable input mode or changes guest instruction bytes.
+@import("../../tools/hostbridge/execute.syl")
+
+fn put(m: *HBMachine, i: i32, k: i32, d: i32, s: i32, imm: i64) void {
+    let pc: i64 = 0x4000e8 + (i as i64);
+    m.*.cache[pc & 131071] = HBOp{.pc=pc,.next=pc+1,.kind=k,.dst=d,.src=s,.imm=imm,.width=8};
+}
+
+fn reset(m: *HBMachine, v: i32) void {
+    m.*.instructions = 0; m.*.halted = 0; m.*.calls = 0; m.*.pc = 0x4000e8;
+    let i: i32 = 0;
+    while (i < 49) { m.*.reg[i] = (i as i64)*391+v; i = i+1; }
+    let r: *i64 = m.*.reg;
+    r[16] = 0; r[4] = 0x8000c00 - (v & 7); r[5] = 0x8000800;
+    r[15] = 0x8001000;
+    let p: *u8 = hb_span(m,0x8000000,4096,2);
+    i = 0;
+    while (i < 4096) { p[i] = ((i*197+v) & 255) as u8; i = i+1; }
+    put(m,0,HB_CMP(),12,16,13);
+}
+
+// Before the interpreter's EXIT clobbers registers, record all sixteen
+// scalar registers and three independent conditions in a second page.
+fn checkpoint(m: *HBMachine, at: i32) void {
+    let i: i32 = 0;
+    while (i < 16) { put(m,at+i,HB_STORE(),i,15,i*8); i=i+1; }
+    i = 0;
+    while (i < 3) {
+        let cc: i32 = 2;
+        if (i == 1) { cc = 4; }
+        if (i == 2) { cc = 12; }
+        put(m,at+16+3*i,HB_SET(),0,16,cc);
+        put(m,at+17+3*i,HB_BYTE(),0,0,0);
+        put(m,at+18+3*i,HB_STORE(),0,15,128+i*8);
+        i=i+1;
+    }
+    put(m,at+25,HB_MOV(),7,16,at);
+    put(m,at+26,HB_MOV(),0,16,60);
+    put(m,at+27,HB_SYS(),0,16,0);
+}
+
+fn fixture(m: *HBMachine, group: i32, v: i32) i32 {
+    reset(m,v);
+    let r: *i64 = m.*.reg;
+    if (group == 1) {
+        let into: i32 = 1;
+        if ((v & 1) != 0) { into = 5; }
+        put(m,1,HB_MOV(),5,5,v-17);
+        put(m,2,HB_ADD(),5,16,41);
+        put(m,3,HB_LOAD(),into,5,-19);
+        return 3;
+    }
+    if (group == 2) {
+        let cc: i32 = 4+v%6;
+        if (cc > 5) { cc = cc+6; }
+        let branch: i32 = 4+(v/6)%2;
+        r[0] = 0;
+        if (v >= 12) { r[0] = -9223372036854775807-1; }
+        if (v >= 24) { r[0] = 9223372036854775807; }
+        put(m,1,HB_CMP(),0,16,0);
+        put(m,2,HB_SET(),0,16,cc);
+        put(m,3,HB_BYTE(),0,0,0);
+        put(m,4,HB_CMP(),0,16,0);
+        put(m,5,HB_JCC(),branch,16,0x4000e8+34);
+        return 5;
+    }
+    if (group == 3) {
+        r[0] = (v as i64)*3100000231-42000000012;
+        put(m,1,HB_MOV(),8,16,4294967295);
+        put(m,2,HB_AND(),0,8,0);
+        put(m,3,HB_MOV(),8,16,2147483648);
+        put(m,4,HB_XOR(),0,8,0);
+        put(m,5,HB_SUB(),0,8,0);
+        return 5;
+    }
+    if (group == 4) {
+        put(m,1,HB_PUSH(),5,16,0);
+        put(m,2,HB_MOV(),5,4,0);
+        put(m,3,HB_SUB(),4,16,v*9);
+        put(m,4,HB_PUSH(),3,16,0);
+        put(m,5,HB_PUSH(),12,16,0);
+        put(m,6,HB_PUSH(),5,16,0);
+        put(m,7,HB_PUSH(),3,16,0);
+        return 7;
+    }
+    if (group == 5) {
+        let fp: *i64 = hb_span(m,r[5],16,2) as *i64;
+        fp[1] = 0x4000e8+8;
+        put(m,1,HB_LOAD(),9,5,-8-v);
+        put(m,2,HB_LOAD(),8,5,-16-v);
+        put(m,3,HB_LOAD(),7,5,-24-v);
+        put(m,4,HB_LOAD(),9,5,-32-v);
+        put(m,5,HB_MOV(),4,5,0);
+        put(m,6,HB_POP(),5,16,0);
+        put(m,7,HB_RET(),0,16,0);
+        return 7;
+    }
+    if (group == 6) {
+        put(m,1,HB_PUSH(),v%6,16,0);
+        put(m,2,HB_MOV(),2,4,v-9);
+        put(m,3,HB_POP(),v%4,16,0);
+        return 3;
+    }
+    if (group == 8) {
+        // Uncombined records, including PUSH rsp, CALL/RET, condition
+        // consumers, signed wrap and a budget ending at a branch.
+        let cc: i32 = 4+v%6;
+        if (cc > 5) { cc = cc+6; }
+        put(m,1,HB_MOV(),3,16,9223372036854775795);
+        put(m,2,HB_ADD(),3,16,v);
+        put(m,3,HB_PUSH(),4,16,0);
+        put(m,4,HB_POP(),9,16,0);
+        put(m,5,HB_STORE(),3,5,v-21);
+        put(m,6,HB_LOAD(),12,5,v-21);
+        put(m,7,HB_CALL(),0,16,0x4000e8+9);
+        put(m,8,HB_JMP(),0,16,0x4000e8+12);
+        put(m,9,HB_XOR(),2,3,0);
+        put(m,10,HB_AND(),2,8,0);
+        put(m,11,HB_RET(),0,16,0);
+        put(m,12,HB_SUB(),2,12,0);
+        put(m,13,HB_SET(),8,16,cc);
+        put(m,14,HB_BYTE(),6,8,0);
+        put(m,15,HB_CMP(),2,3,0);
+        put(m,16,HB_JCC(),cc,16,0x4000e8+18);
+        put(m,17,HB_JMP(),0,16,0x4000e8+19);
+        put(m,18,HB_MOV(),2,16,171);
+        return 17;
+    }
+    // Ascending word copies, including partial overlap in both directions.
+    r[7] = 0x8000100 + v%8;
+    r[6] = r[7] + (v/8)*5-10;
+    let i: i32 = 0;
+    while (i <= v%8) {
+        put(m,1+i*3,HB_LOAD(),8,7,i*8-3);
+        put(m,2+i*3,HB_MOV(),9,6,0);
+        put(m,3+i*3,HB_STORE(),8,9,i*8-3);
+        i=i+1;
+    }
+    return 3*i;
+}
+
+fn replay(m: *HBMachine, w: *HBWindow, group: i32, v: i32, snapshot: *u8) i32 {
+    let n: i32 = fixture(m,group,v);
+    let pc: i64 = 0x4000e9;
+    let terminal: i32 = n+1;
+    if (group == 8) { terminal = 19; }
+    put(m,terminal,HB_SYS(),0,16,0);
+    let i: i32 = 1;
+    while (i < terminal) {
+        hb_evict(w,pc+i);
+        i = i+1;
+    }
+    hb_evict(w,pc);
+    m.*.pc = pc;
+    let flags: HBExit = HBExit{.next=0,.how=1,.x=m.*.reg[12],.y=13};
+    let initial: *u8 = hb_span(m,0x8000000,4096,1);
+    _zag_memcpy(snapshot as *i8,initial as *i8,4096);
+    let regs: *i64 = ((snapshot as i64)+4096) as *i64;
+    _zag_memcpy(regs as *i8,m.*.reg as *i8,392);
+    hb_advance(m,w,n-1,&flags);
+    if (group == 8) {
+        if (m.*.instructions != 16 || (m.*.pc != pc+16 && m.*.pc != pc+17)) { return 28; }
+    } else {
+        if ((w.*.plans[pc & 131071].kind & 255) != 128+group) { return 10+group; }
+        if (m.*.instructions != 0 || m.*.pc != pc || flags.x != regs[12] || flags.y != 13 || flags.how != 1 ||
+            _zag_memcmp(snapshot as *i8,initial as *i8,4096) != 0 ||
+            _zag_memcmp(regs as *i8,m.*.reg as *i8,392) != 0) { return 20+group; }
+    }
+    hb_advance(m,w,n,&flags);
+    if (m.*.instructions != n) { return 30+group; }
+    let stop: i64 = m.*.pc;
+    _zag_memcpy(snapshot as *i8,initial as *i8,4096);
+    _zag_memcpy(regs as *i8,m.*.reg as *i8,392);
+    let same: i32 = fixture(m,group,v);
+    checkpoint(m,terminal);
+    if (group == 2) { checkpoint(m,34); }
+    let code: i32 = hb_run(m,n+29);
+    if (same != n || code != stop-0x4000e8 || m.*.pc != stop+28 || m.*.instructions != n+29 ||
+        m.*.calls != 1 || m.*.decoded != 0) { return 40+group; }
+    let expected: *i64 = hb_span(m,0x8001000,152,1) as *i64;
+    if (_zag_memcmp(snapshot as *i8,initial as *i8,4096) != 0 ||
+        _zag_memcmp(regs as *i8,expected as *i8,128) != 0 ||
+        _zag_memcmp((&regs[16]) as *i8,(&m.*.reg[16]) as *i8,264) != 0) { return 50+group; }
+    if (expected[16] != (hb_cond(m,2,flags.how,flags.x,flags.y) as i64) ||
+        expected[17] != (hb_cond(m,4,flags.how,flags.x,flags.y) as i64) ||
+        expected[18] != (hb_cond(m,12,flags.how,flags.x,flags.y) as i64)) { return 60+group; }
+    return 0;
+}
+
+// Exercise eviction in the middle of a group and miswired lookalikes.
+// A fresh record may change a later operand without changing the head.
+fn stale(m: *HBMachine, w: *HBWindow) i32 {
+    let pc: i64 = 0x4000e9;
+    let n: i32 = fixture(m,1,0);
+    let flags: HBExit = HBExit{.next=0,.how=0,.x=0,.y=0};
+    m.*.pc = pc;
+    hb_evict(w,pc);
+    hb_advance(m,w,n-1,&flags);
+    let head: *HBPlan = &w.*.plans[pc & 131071];
+    if ((head.*.kind & 255) != 129) { return 70; }
+    hb_evict(w,pc+1+131072);
+    put(m,2,HB_ADD(),5,16,101);
+    hb_advance(m,w,n,&flags);
+    if (m.*.reg[5] != 0x8000800-17+101 || flags.x != 0x8000800-17 || flags.y != 101 ||
+        flags.how != 2 || m.*.instructions != 3 || m.*.pc != pc+3) { return 71; }
+    let plan: HBPlan = HBPlan{};
+    let q: *HBOp = &m.*.cache[pc & 131071];
+    m.*.cache[(pc+1) & 131071].pc = pc+1+131072;
+    if (hb_link(m,q,&plan)) { return 72; }
+    n = fixture(m,1,0);
+    m.*.cache[(pc+2) & 131071].width = 1;
+    if (hb_link(m,q,&plan)) { return 73; }
+    n = fixture(m,2,0);
+    put(m,4,HB_CMP(),0,16,1);
+    if (hb_link(m,q,&plan)) { return 74; }
+    n = fixture(m,3,0);
+    put(m,4,HB_XOR(),0,9,0);
+    if (hb_link(m,q,&plan)) { return 75; }
+    n = fixture(m,4,0);
+    put(m,4,HB_PUSH(),4,16,0);
+    if (hb_link(m,q,&plan)) { return 76; }
+    n = fixture(m,5,0);
+    put(m,4,HB_LOAD(),5,5,-32);
+    if (hb_link(m,q,&plan)) { return 77; }
+    n = fixture(m,6,0);
+    put(m,2,HB_MOV(),4,5,0);
+    if (hb_link(m,q,&plan)) { return 78; }
+    n = fixture(m,7,0);
+    put(m,1,HB_LOAD(),8,8,-3);
+    if (hb_link(m,q,&plan)) { return 79; }
+    // The cache stripe changes before the third instruction.
+    n = fixture(m,1,0);
+    q.*.next = 0x4003ff;
+    put(m,791,HB_ADD(),5,16,101);
+    put(m,792,HB_LOAD(),5,5,0);
+    if (hb_link(m,q,&plan)) { return 80; }
+    return 0;
+}
+
+fn refusal(m: *HBMachine, mode: []u8, optimized: bool) i32 {
+    let n: i32 = fixture(m,1,0);
+    let limit: i64 = 12;
+    put(m,4,HB_SYS(),0,16,0);
+    if (@strEq(mode,"cross")) { m.*.reg[5] = 0x803fff8; }
+    else if (@strEq(mode,"text")) { put(m,3,HB_STORE(),8,5,0); m.*.reg[5] = 0x400200; }
+    else if (@strEq(mode,"fuel")) { limit = 3; }
+    else if (@strEq(mode,"outside")) { put(m,1,HB_JMP(),0,16,m.*.code_end); limit = 2; }
+    else if (@strEq(mode,"flags")) {
+        put(m,1,HB_MUL(),0,1,0);
+        put(m,2,HB_JCC(),4,16,0x4000eb);
+    }
+    else if (@strEq(mode,"clobber")) {
+        m.*.reg[0] = 1; m.*.reg[7] = 1; m.*.reg[2] = 0;
+        put(m,1,HB_SYS(),0,16,0);
+        put(m,2,HB_MOV(),0,11,0);
+    }
+    else if (@strEq(mode,"stack")) {
+        m.*.reg[4] = 0x400200;
+        put(m,1,HB_PUSH(),4,16,0);
+        put(m,2,HB_MOV(),1,4,3);
+        put(m,3,HB_POP(),2,16,0);
+    }
+    else if (@strEq(mode,"copy")) {
+        n = fixture(m,7,3);
+        m.*.reg[6] = 0x803fffb;
+        limit = n+1;
+    }
+    else { return 9; }
+    return hb_execute(m,limit,optimized);
+}
+fn main() i32 {
+    let image: []u8 = hb_read_local("result.elf",2097152);
+    let machine: HBMachine = hb_new(image,"",0,0);
+    if (_zag_argc() > 1) { return refusal(&machine,_zag_arg(1),_zag_argc() == 2); }
+    let w: HBWindow = hb_window(true);
+    let snapshot: *u8 = _zag_malloc(4488) as *u8;
+    let group: i32 = 1;
+    while (group <= 8) {
+        let v: i32 = 0;
+        while (v < 40) {
+            let rc: i32 = replay(&machine,&w,group,v,snapshot);
+            if (rc != 0) { return rc; }
+            v=v+1;
+        }
+        group=group+1;
+    }
+    let rc: i32 = stale(&machine,&w);
+    if (rc != 0) { return rc; }
+    _zag_free(snapshot as *i8);
+    hb_window_release(&w);
+    hb_release(&machine);
+    return 0;
+}

@@ -96,6 +96,15 @@ fn adapt_limit_child_resources() bool {
         _zag_darwin_syscall(195, 0, (&cpu) as i64, 0, 0, 0, 0) == 0;
 }
 
+fn adapt_join_child_group() bool {
+    // The child is the only writer. It cannot exec until its own group
+    // exists. Cancellation also addresses the child directly during this
+    // window, so the parent never has to race this operation.
+    let result: i64 = _zag_raw_syscall(109, 0, 0, 0, 0, 0, 0);
+    while (result == 0 - 4) { result = _zag_raw_syscall(109, 0, 0, 0, 0, 0, 0); }
+    return result == 0;
+}
+
 fn adapt_spawn(block: @borrows *i8, directory: i32, timeout_ms: i64, memory: i64) AdaptProcess {
     let process: AdaptProcess = adapt_unstarted();
     let start: i64 = _zag_clock_monotonic_ms();
@@ -115,13 +124,11 @@ fn adapt_spawn(block: @borrows *i8, directory: i32, timeout_ms: i64, memory: i64
     }
     let pid: i64 = _zag_raw_syscall(57, 0, 0, 0, 0, 0, 0);
     if (pid == 0) {
-        if (_zag_raw_syscall(109, 0, 0, 0, 0, 0, 0) < 0 ||
-            _zag_raw_syscall(33, wr, 1, 0, 0, 0, 0) < 0 ||
-            _zag_raw_syscall(33, wr, 2, 0, 0, 0, 0) < 0 ||
-            !adapt_limit_child_resources() ||
-            (directory > 0 && _zag_darwin_syscall(12, (block as i64) + directory, 0, 0, 0, 0, 0) < 0)) {
-            _zag_exit(126);
-        }
+        if (!adapt_join_child_group()) { _zag_exit(121); }
+        if (_zag_raw_syscall(33, wr, 1, 0, 0, 0, 0) < 0) { _zag_exit(122); }
+        if (_zag_raw_syscall(33, wr, 2, 0, 0, 0, 0) < 0) { _zag_exit(123); }
+        if (!adapt_limit_child_resources()) { _zag_exit(124); }
+        if (directory > 0 && _zag_darwin_syscall(12, (block as i64) + directory, 0, 0, 0, 0, 0) < 0) { _zag_exit(125); }
         adapt_close(rd);
         adapt_close(wr);
         let entries: *i64 = block as *i64;
@@ -133,7 +140,6 @@ fn adapt_spawn(block: @borrows *i8, directory: i32, timeout_ms: i64, memory: i64
         adapt_close(rd);
         return process;
     }
-    let _group: i64 = _zag_raw_syscall(109, pid, pid, 0, 0, 0, 0);
     process.state = AdaptState.running;
     process.pid = pid;
     process.capture_fd = rd;

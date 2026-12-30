@@ -135,11 +135,12 @@ struct Env {
     sret_type:   []u8,   // the aggregate return type string ("" if not sret)
     break_lbls:  ArrayList[i32],   // innermost loop exit labels (for `break`)
     continue_lbls: ArrayList[i32], // innermost loop condition labels (`continue`)
-    defer_exprs:   ArrayList[*Node],   // defer expressions (run at all exits)
-    errdefer_exprs: ArrayList[*Node],  // errdefer expressions (run on error exits only)
+    cleanups: ArrayList[i32],
+    loop_cleanup: ArrayList[i32],
+    cleanup_code: ArrayList[Instr],
+    in_cleanup: i32,
     async_task_disps: ArrayList[i32],  // Script @asyncSpawn local slots; auto cancel+join at fn exit
     pre_epilogue:  i32,    // label: cleanup chain before epilogue (returns jump here)
-    is_err_slot:   i32,    // frame slot: 1 = error return, 0 = success return
 }
 
 fn cg_env_new(epilogue: i32) Env {
@@ -156,11 +157,12 @@ fn cg_env_new(epilogue: i32) Env {
         .sret_words = 0,
         .break_lbls = make[i32](4),
         .continue_lbls = make[i32](4),
-        .defer_exprs = make[*Node](4),
-        .errdefer_exprs = make[*Node](4),
+        .cleanups = make[i32](4),
+        .loop_cleanup = make[i32](4),
+        .cleanup_code = make[Instr](1),
+        .in_cleanup = 0,
         .async_task_disps = make[i32](4),
         .pre_epilogue = 0,
-        .is_err_slot = 0,
         .sret_type = "",
     };
 }
@@ -175,8 +177,9 @@ fn cg_env_dispose(env: *Env) void {
     free[i32](&env.*.byref);
     free[i32](&env.*.break_lbls);
     free[i32](&env.*.continue_lbls);
-    free[*Node](&env.*.defer_exprs);
-    free[*Node](&env.*.errdefer_exprs);
+    free[i32](&env.*.cleanups);
+    free[i32](&env.*.loop_cleanup);
+    free[Instr](&env.*.cleanup_code);
     free[i32](&env.*.async_task_disps);
 }
 
@@ -203,10 +206,12 @@ fn cg_scope_end(env: *Env, mark: CgScopeMark) void {
 }
 
 fn cg_break_push(env: *Env, lbl: i32) void {
+    push[i32](&env.*.loop_cleanup, env.*.cleanups.len);
     push[i32](&env.*.break_lbls, lbl);
 }
 
 fn cg_break_pop(env: *Env) void {
+    if (env.*.loop_cleanup.len > 0) { env.*.loop_cleanup.len = env.*.loop_cleanup.len - 1; }
     if (env.*.break_lbls.len > 0) {
         env.*.break_lbls.len = env.*.break_lbls.len - 1;
     }
@@ -268,13 +273,18 @@ fn cg_slot_alloc_br(env: *Env, name: []u8, ty: []u8, words: i32, byref: i32) i32
     // Block occupies words [first .. first+words-1]; the first word sits at the
     // lowest address: disp = -(8*(first+words)). Field k is at disp + 8*k.
     let disp: i32 = 0 - (8 * (first + words));
+    cg_bind_local(env,name,ty,disp,byref);
+    env.*.frame_words = env.*.frame_words + words;
+    return disp;
+}
+
+// Bind only after any initializer using an outer name has completed.
+fn cg_bind_local(env: *Env, name: []u8, ty: []u8, disp: i32, byref: i32) void {
     push[[]u8](&env.*.names, name);
     push[i32](&env.*.disps, disp);
     push[[]u8](&env.*.types, ty);
     push[i32](&env.*.byref, byref);
     env.*.count = env.*.count + 1;
-    env.*.frame_words = env.*.frame_words + words;
-    return disp;
 }
 
 // Allocate inline storage (byref=0) for `name`: a scalar (1 word) or an
