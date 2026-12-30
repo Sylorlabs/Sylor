@@ -10740,7 +10740,9 @@ fn aload_program_target_metadata(decls0: ArrayList[*Node], errout: *i32, dataout
     let decimal_digits: i32 = 0;
     if (v2_edition == 1 && inferred_decimal_selection() != 2) {
         decimal_digits = inferred_decimal_digits();
-        decls = ad27_program(decls,&top_err,decimal_digits);
+        let pooled: bool = safety_checked == 0 && sanitize_memory == 0 &&
+            object_mode == 0 && dynamic_mode == 0;
+        decls = ad27_program(decls,&top_err,decimal_digits,pooled);
     }
     phase_stamp = archimedes_phase(phase_stamp, "lower.generics");
 

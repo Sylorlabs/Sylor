@@ -243,12 +243,22 @@ result also fit. A runtime signed count can qualify for a guarded
 local. Bind effectful input to a signed local before calling the helper.
 The guard uses a scaled signed 63-bit coefficient for both operands and
 checks the count against the remaining distance to the limit. Every
-skipped intermediate must fit. The ordered exact loop runs when the
-guard declines, including when the update needs wide storage. A zero or
-negative count leaves the starting balance intact. Other strides and
-loops with additional work use ordinary execution. Explicit IEEE
-arithmetic, binary inference, and `@noalloc` acceptance stay under their
-existing rules.
+skipped intermediate must fit. A zero or negative count leaves the
+starting balance intact. Other strides and loops with additional work
+use ordinary execution. Explicit IEEE arithmetic, binary inference, and
+`@noalloc` acceptance follow their existing rules.
+
+The same opt-in can reduce a series such as `total(1e80, 0.1, count)`
+on the ordinary native pooled allocator. This path requires at least
+16 trips, an existing wide coefficient of at least 39 digits, and a
+step that fits the tagged representation at the group's scale. The
+guard proves that the monotone result keeps its sign and coefficient
+width for all trips, then performs the first two original updates
+before applying one exact scaled product. Checked and sanitized builds
+keep wide updates ordered. The guard also leaves wide steps, tagged
+crossings, possible digit-width changes, and programs that observe
+native allocation counters or invoke foreign or concurrent code on
+the ordered wide path.
 [Exact repetition example](../examples/script27/exact_series.syls)
 [Metered charge from command-line input](../examples/script27/exact_runtime_series.syls)
 
@@ -258,7 +268,8 @@ archimedes examples/script27/exact_runtime_series.syls --archimedes-math=on -o c
 ```
 
 Use `--archimedes-report` on any of those targets to see which functions
-received `exact_decimal_series` or `exact_decimal_series_guarded` lowering.
+received `exact_decimal_series`, `exact_decimal_series_guarded`, or
+`exact_decimal_series_wide_guarded` lowering.
 The same math option works with [portable prepare and run](UNIVERSAL.md).
 
 A deferred expression and other positions that cannot introduce local

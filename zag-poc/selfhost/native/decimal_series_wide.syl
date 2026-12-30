@@ -1,0 +1,96 @@
+
+// Sign and width stay constant in this guarded domain. Apply a positive
+// base-10 limb to the owned result, returning one carry or borrow.
+fn __ad27_series_apply_limb(bytes: *u8, pos: i64, end: i64,
+                            limb: i64, carry_in: i64, grows: bool) i64 {
+    let i: i64 = pos;
+    let value: i64 = limb;
+    let carry: i64 = carry_in;
+    while (i < end) {
+        let next: i64 = value / 10;
+        let digit: i64 = value - 10 * next;
+        value = next;
+        let updated: i64 = (bytes[i] as i64) + carry;
+        if (grows) { updated = updated + digit; }
+        else { updated = updated - digit; }
+        carry = 0;
+        if (updated >= 10) { updated = updated - 10; carry = 1; }
+        if (updated < 0) { updated = updated + 10; carry = 0 - 1; }
+        bytes[i] = updated as u8;
+        i = i + 1;
+    }
+    return carry;
+}
+
+// Both factors fit positive i64 and their product is below 10^38. Split at
+// 10^9 and 10^18. The largest unnormalized limb is below 2*10^18.
+fn __ad27_series_apply_product(bytes: *u8, width: i64, step: i64, count: i64,
+                               grows: bool) void {
+    let base: i64 = 1000000000;
+    let step_hi: i64 = step / base;
+    let count_hi: i64 = count / base;
+    let a0: i64 = step - step_hi * base;
+    let b0: i64 = count - count_hi * base;
+    let a2: i64 = step_hi / base;
+    let b2: i64 = count_hi / base;
+    let a1: i64 = step_hi - a2 * base;
+    let b1: i64 = count_hi - b2 * base;
+
+    let product: i64 = a0 * b0;
+    let next: i64 = product / base;
+    let carry: i64 = __ad27_series_apply_limb(bytes,0,9,product - next * base,0,grows);
+    product = a0 * b1 + a1 * b0 + next;
+    next = product / base;
+    carry = __ad27_series_apply_limb(bytes,9,18,product - next * base,carry,grows);
+    product = a0 * b2 + a1 * b1 + a2 * b0 + next;
+    next = product / base;
+    carry = __ad27_series_apply_limb(bytes,18,27,product - next * base,carry,grows);
+    product = a1 * b2 + a2 * b1 + next;
+    next = product / base;
+    carry = __ad27_series_apply_limb(bytes,27,36,product - next * base,carry,grows);
+    carry = __ad27_series_apply_limb(bytes,36,38,a2 * b2 + next,carry,grows);
+
+    let i: i64 = 38;
+    while (i < width && carry != 0) {
+        carry = __ad27_series_apply_limb(bytes,i,i+1,0,carry,grows);
+        i = i + 1;
+    }
+}
+
+fn __ad27_series_try_wide(slot: *i64, step: i64, count: i64, subtract: i64) bool {
+    if (__ad27_series_try(slot,step,count,subtract)) { return true; }
+    let start: i64 = slot.*;
+    if (count < 16 || (start & 1) == 0 || (step & 1) != 0) { return false; }
+
+    let seed: *i64 = (start - 1) as *i64;
+    let width: i64 = seed[2];
+    if (width < 39) { return false; }
+    let delta: i64 = step / 2;
+    if (subtract != 0) { delta = 0 - delta; }
+    let grows: bool = (delta > 0) == (seed[1] > 0);
+    let digits: *u8 = ((seed as i64) + 24) as *u8;
+    let leading: u8 = digits[width-1];
+    // At either permitted edge, the leading digit leaves at least 10^(width-1)
+    // of room in the direction of travel. The product is smaller, so the
+    // monotonic trajectory keeps the original sign and budget-safe width.
+    if (delta != 0 && ((grows && leading == 9) || (!grows && leading == 1))) {
+        return false;
+    }
+
+    // Execute the first two original updates. In the pooled allocator the
+    // second establishes steady state: a freed wide destination of size
+    // width+1 and freed tagged-step scratch. All later updates would use those
+    // same size classes, with no new allocation high-water mark.
+    let first: i64 = __ad27_add(__ad27_keep(start),step,subtract);
+    __ad27_replace(slot,first);
+    let second: i64 = __ad27_add(__ad27_keep(first),step,subtract);
+    __ad27_replace(slot,second);
+    if (delta == 0) { return true; }
+    if (delta < 0) { delta = 0 - delta; }
+
+    // __ad27_add created a fresh block. Only slot owns the second result;
+    // borrowed seed/step values and any previous aliases stay untouched.
+    let result_bytes: *u8 = ((second - 1) + 24) as *u8;
+    __ad27_series_apply_product(result_bytes,width,delta,count - 2,grows);
+    return true;
+}
