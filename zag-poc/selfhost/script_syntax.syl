@@ -79,7 +79,7 @@ struct ZsNormalized {
     origins: ArrayList[ZsOriginSegment],
 }
 
-fn zs_origin_id(src:[]u8,start:i32,end:i32,line:i32)i64{
+fn zs_origin_id(src:@borrows []u8,start:i32,end:i32,line:i32)i64{
     let h:i64=17;let i:i32=start;
     // Four steps of the same polynomial fit before taking the remainder:
     // h stays below the modulus and (modulus - 1) * 257^4 is below i64.max.
@@ -670,7 +670,7 @@ fn zs_close_script_suite(out: *ArrayList[u8], blocks: *ArrayList[i32],
 fn script_syntax_normalize_with_context(src:[]u8, ctx: ZsScriptContext)ZsNormalized{
     return zs_normalize_for_parser(src,ctx,null as *ArrayList[Token]);
 }
-fn zs_identity_projection(src:[]u8)ArrayList[ZsOriginSegment]{
+fn zs_identity_projection(src:@borrows []u8)ArrayList[ZsOriginSegment]{
     let origins:ArrayList[ZsOriginSegment]=make[ZsOriginSegment](1);
     if(src.len>0){
         push[ZsOriginSegment](&origins,ZsOriginSegment{.generated_start=0,.generated_end=src.len,

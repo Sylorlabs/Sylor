@@ -3464,26 +3464,27 @@ fn parser_identity_input(src:[]u8,tokens:*ArrayList[Token])bool{
     return true;
 }
 
-fn resolve_src_with_context(src: []u8, base_dir: []u8, seen: *ArrayList[[]u8], out: *ArrayList[*Node], aliases: *ArrayList[[]u8], loading: *ArrayList[[]u8], is_root: i32, root_profile: *i32, current_path:[]u8, modules:*ArrayList[ResolvedModule], imports:*ArrayList[ResolvedImport], resources:*ArrayList[ResolvedResource],origins:*ArrayList[NodeOrigin], script_context: ZsScriptContext) void {
-    let toks:ArrayList[Token]=ArrayList[Token]{.data=null as *Token,.len=0,.cap=0};
+fn parser_normalize_input(src:[]u8, ctx:ZsScriptContext, toks:*ArrayList[Token],
+                          identity:bool)ZsNormalized{
+    if(!identity){return zs_normalize_for_parser_reused(src,ctx,toks,toks.*.len>0);}
     // The original bootstrap compiler can leave omitted fields uninitialized.
     // The identity route still reads the empty token slice and releases all
     // four lists. Give each a defined empty representation on every seed.
-    let normalized:ZsNormalized=ZsNormalized{.source=src,
-        .origins=ArrayList[ZsOriginSegment]{.data=null as *ZsOriginSegment,.len=0,.cap=0},
+    return ZsNormalized{.source=src,
+        .origins=zs_identity_projection(src),
         .cst=ZsCst{.source=src,.valid=1,
             .lines=ArrayList[ZsCstLine]{.data=null as *ZsCstLine,.len=0,.cap=0},
             .tokens=ArrayList[ZsCstToken]{.data=null as *ZsCstToken,.len=0,.cap=0},
             .layouts=ArrayList[ZsCstLayout]{.data=null as *ZsCstLayout,.len=0,.cap=0},
             .recoveries=ArrayList[ZsCstRecovery]{.data=null as *ZsCstRecovery,.len=0,.cap=0}}};
+}
+
+fn resolve_src_with_context(src: []u8, base_dir: []u8, seen: *ArrayList[[]u8], out: *ArrayList[*Node], aliases: *ArrayList[[]u8], loading: *ArrayList[[]u8], is_root: i32, root_profile: *i32, current_path:[]u8, modules:*ArrayList[ResolvedModule], imports:*ArrayList[ResolvedImport], resources:*ArrayList[ResolvedResource],origins:*ArrayList[NodeOrigin], script_context: ZsScriptContext) void {
+    let toks:ArrayList[Token]=ArrayList[Token]{.data=null as *Token,.len=0,.cap=0};
     let identity:bool=!script_context.edition2027&&script_context.prefix_lines==0&&parser_identity_input(src,&toks);
-    if(identity){
-        normalized.origins=zs_identity_projection(src);
-    }else{
-        normalized=zs_normalize_for_parser_reused(src,script_context,&toks,toks.len>0);
-        if(script_syntax_cst_valid(normalized.cst)==0){
-            _zag_eprintln("E0018: invalid Script CST source-span projection");_zag_exit(1);
-        }
+    let normalized:ZsNormalized=parser_normalize_input(src,script_context,&toks,identity);
+    if(!identity&&script_syntax_cst_valid(normalized.cst)==0){
+        _zag_eprintln("E0018: invalid Script CST source-span projection");_zag_exit(1);
     }
     let parse_src:[]u8=normalized.source;
     if(toks.len==0){toks=parser_lex(parse_src);}
