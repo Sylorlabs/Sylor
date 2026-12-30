@@ -1,0 +1,12 @@
+def total(start, step, count):
+    balance = start
+    for tick in range(count):
+        balance += step
+    return balance
+
+def read_count() -> i64:
+    _zag_println("count")
+    return _zag_str_to_i64(_zag_arg(1))
+
+count: i64 = read_count()
+print(total(0.25, 0.1, count))

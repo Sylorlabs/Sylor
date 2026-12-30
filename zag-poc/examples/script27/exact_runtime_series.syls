@@ -1,0 +1,8 @@
+def metered_charge(connection_fee, interval_rate, intervals):
+    charge = connection_fee
+    for interval in range(intervals):
+        charge += interval_rate
+    return charge
+
+intervals: i64 = _zag_str_to_i64(_zag_arg(1))
+print(metered_charge(0.25, 0.1, intervals))

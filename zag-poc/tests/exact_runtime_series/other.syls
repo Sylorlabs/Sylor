@@ -1,0 +1,17 @@
+def skips(start, step, count):
+    balance = start
+    for tick in range(count):
+        if tick == 1:
+            continue
+        balance += step
+    return balance
+
+def doubles(start, count):
+    balance = start
+    for tick in range(count):
+        balance += balance
+    return balance
+
+count: i64 = _zag_str_to_i64(_zag_arg(1))
+print(skips(0.25, 0.1, count))
+print(doubles(0.25, count))

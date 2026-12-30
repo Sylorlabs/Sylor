@@ -8,7 +8,7 @@
 @import("adecimal_script.syl")
 
 struct ADSeries {
-    loop: *Node, target: i32, step: *Node, count: i64, op: []u8,
+    loop: *Node, target: i32, step: *Node, count: i64, op: []u8, runtime_count: *Node,
 }
 struct ADPlan {
     vars: ArrayList[ExactDecimalBinding],
@@ -36,9 +36,10 @@ struct ADPlan {
     whole_inputs: bool,
     series_enabled: bool,
     series: ArrayList[ADSeries],
+    guarded_series: bool,
 }
 
-struct ADRuntime { words: bool, binary: bool }
+struct ADRuntime { words: bool, binary: bool, guarded_series: bool }
 
 fn ad27_local(p: *ADPlan, name: []u8) i32 {
     let found: i32 = exact_decimal_find(p.*.facts,name);
@@ -535,20 +536,23 @@ fn ad27_series_unit(update: *Node, counter: []u8) bool {
 // This recognizes only the private unobservable index of a specialized
 // range, with an optional capture copy and exactly one accumulator write.
 fn ad27_series_shape(p: *ADPlan, n: *Node, w: While, before: *Node) ADSeries {
-    let plan: ADSeries = ADSeries{.loop=n,.target=0-1,.step=null as *Node,.count=0,.op=""};
+    let plan: ADSeries = ADSeries{.loop=n,.target=0-1,.step=null as *Node,.count=0,.op="",
+        .runtime_count=null as *Node};
     if (!p.*.series_enabled || w.body.len < 2 || w.body.len > 3 || w.has_cap != 0) { return plan; }
     let counter: []u8 = "";
     let stop: i64 = 0 - 1;
+    let stop_node: *Node = null as *Node;
     switch (w.cond.*) {
         .bin => |g| {
             if (@strEq(g.op,"<")) {
                 counter = ad27_name(g.l);
                 stop = ad27_natural(g.r);
+                stop_node = g.r;
             }
         }
         else => {}
     }
-    if (!zs_starts(counter,"$decimal_range_") || stop < 0 ||
+    if (!zs_starts(counter,"$decimal_range_") ||
         !ad27_series_unit(w.body.data[w.body.len-1],counter)) { return plan; }
     let start: i64 = 0 - 1;
     switch (before.*) {
@@ -559,7 +563,13 @@ fn ad27_series_shape(p: *ADPlan, n: *Node, w: While, before: *Node) ADSeries {
         }
         else => {}
     }
-    if (start < 0 || stop <= start) { return plan; }
+    if (stop < 0) {
+        let name: []u8 = ad27_name(stop_node);
+        let key_len: i32 = counter.len - 6;
+        if (start != 0 || !@strEq(counter[key_len..],"cursor") || !zs_starts(name,counter[0..key_len]) ||
+            !@strEq(name[key_len..],"series_count") || !@strEq(ad27_declared(p,name),"i64")) { return plan; }
+        plan.runtime_count = stop_node;
+    } else if (start < 0 || stop <= start) { return plan; }
     if (w.body.len == 3) {
         switch (w.body.data[0].*) {
             .let_ => |l| {
@@ -581,7 +591,7 @@ fn ad27_series_shape(p: *ADPlan, n: *Node, w: While, before: *Node) ADSeries {
                     else if (@strEq(b.op,"+") && @strEq(ad27_name(b.r),target)) { plan.step = b.l; }
                     else { return plan; }
                     plan.target = index;
-                    plan.count = stop-start;
+                    if (stop >= 0) { plan.count = stop-start; }
                     plan.op = b.op;
                 }
                 else => {}
@@ -622,6 +632,26 @@ fn ad27_series_emit(p: *ADPlan, loop: *Node) *Node {
         i = i + 1;
     }
     return loop;
+}
+
+fn ad27_series_guard(p: *ADPlan, plan: ADSeries, fallback: *Node) *Node {
+    if (plan.target < 0 || plan.runtime_count == null as *Node) { return fallback; }
+    // Only a direct exact local already in scope is read here. It cannot
+    // be the per-iteration capture or a computation moved out of the loop.
+    let invariant: i32 = ad27_local(p,ad27_name(plan.step));
+    if (invariant < 0 || invariant == plan.target) { return fallback; }
+    let args: ArrayList[*Node] = make[*Node](4);
+    push[*Node](&args,mk_un("&",mk_ident(p.*.vars.data[plan.target].text)));
+    push[*Node](&args,mk_ident(p.*.vars.data[invariant].text));
+    push[*Node](&args,plan.runtime_count);
+    let subtract: []u8 = "0";
+    if (@strEq(plan.op,"-")) { subtract = "1"; }
+    push[*Node](&args,mk_int(subtract));
+    let guard: *Node = mk_call(mk_ident("__ad27_series_try"),args);
+    let ordered: ArrayList[*Node] = make[*Node](1);
+    push[*Node](&ordered,fallback);
+    p.*.guarded_series = true;
+    return mk_if(mk_un("!",guard),ordered,make[*Node](0),0);
 }
 
 fn ad27_stmt(p: *ADPlan, n: *Node, top: bool, before: *Node) *Node {
@@ -720,7 +750,9 @@ fn ad27_stmt(p: *ADPlan, n: *Node, top: bool, before: *Node) *Node {
                 // Include the exit test after the last possible update.
                 let proof_test: *Node = ad27_predicate(p,w.cond);
                 p.*.proof.*.loop = false;
-                if (plan.target >= 0 && p.*.proof.*.ok) { ad27_series_prove(p,plan,entry); }
+                if (plan.target >= 0 && plan.runtime_count == null as *Node && p.*.proof.*.ok) {
+                    ad27_series_prove(p,plan,entry);
+                }
                 return n;
             }
             if (p.*.emit && p.*.fixed && p.*.series.len != 0) {
@@ -733,7 +765,11 @@ fn ad27_stmt(p: *ADPlan, n: *Node, top: bool, before: *Node) *Node {
                 let loop: While = w;
                 loop.cond = cond;
                 loop.body = body;
-                return new(Node{.while_=loop});
+                let lowered: *Node = new(Node{.while_=loop});
+                if (!p.*.fixed && p.*.series_enabled) {
+                    return ad27_series_guard(p,ad27_series_shape(p,n,w,before),lowered);
+                }
+                return lowered;
             }
         }
         .unsafe_ => |u| {
@@ -979,7 +1015,8 @@ fn ad27_function(n: *Node, f: FnDecl, err: *i32, runtime: *ADRuntime, decls: Arr
         .shadows=false,.scale=0,.limit=limit,.valid=true,.emit=false,.barrier=false,.dynamic=false,
         .oversized=false,.changed=true,.proof=null as *ADProof,.fixed=false,.prints=false,
         .decls=decls,.ret=f.ret,.binary=false,.recipe_escape=false,.whole_inputs=false,
-        .series_enabled=series,.series=ArrayList[ADSeries]{.data=null as *ADSeries,.len=0,.cap=0}};
+        .series_enabled=series,.series=ArrayList[ADSeries]{.data=null as *ADSeries,.len=0,.cap=0},
+        .guarded_series=false};
     let w: i32 = 0;
     while (w < widens.len) {
         ad27_scope_name(&p,widens.data[w],"",0-3);
@@ -1038,11 +1075,15 @@ fn ad27_function(n: *Node, f: FnDecl, err: *i32, runtime: *ADRuntime, decls: Arr
                 result = new(Node{.fn_decl = lowered});
                 if (!p.fixed || p.prints) { runtime.*.words = true; }
                 if (p.binary) { runtime.*.binary = true; }
+                if (p.guarded_series) { runtime.*.guarded_series = true; }
                 if (archimedes_report_enabled() == 1) {
                     _zag_eprintln(_zag_str_concat("Archimedes exact_decimal_flow=", f.name));
                     if (p.fixed) { _zag_eprintln(_zag_str_concat("Archimedes exact_decimal_i64=", f.name)); }
                     if (p.fixed && p.series.len > 0) {
                         _zag_eprintln(_zag_str_concat("Archimedes exact_decimal_series=",f.name));
+                    }
+                    if (p.guarded_series) {
+                        _zag_eprintln(_zag_str_concat("Archimedes exact_decimal_series_guarded=",f.name));
                     }
                 }
             }
@@ -1085,7 +1126,7 @@ fn ad27_verified_widen(f: FnDecl) bool {
 
 // Specialize the private runtime at build time. No policy lookup or
 // extra argument reaches an application, including in wide arithmetic.
-fn ad27_runtime_source(limit: i32) []u8 {
+fn ad27_runtime_source(limit: i32, guarded_series: bool) []u8 {
     let source: []u8 = #embed("decimal_runtime.syl");
     let digits: []u8 = _zag_i64_to_str(limit as i64);
     let carry: []u8 = _zag_i64_to_str((limit+1) as i64);
@@ -1107,6 +1148,7 @@ fn ad27_runtime_source(limit: i32) []u8 {
             i = i + 1;
         }
     }
+    if (guarded_series) { zs_app(&out,#embed("decimal_series_runtime.syl")); }
     _zag_str_free(digits);
     _zag_str_free(carry);
     return out.data[0..out.len];
@@ -1118,7 +1160,7 @@ fn ad27_program(decls: ArrayList[*Node], err: *i32, limit: i32) ArrayList[*Node]
     let out: ArrayList[*Node] = make[*Node](decls.len + 16);
     let conflict: bool = false;
     let used: bool = false;
-    let runtime: ADRuntime = ADRuntime{.words=false,.binary=false};
+    let runtime: ADRuntime = ADRuntime{.words=false,.binary=false,.guarded_series=false};
     let series: bool = archimedes_math() == 1;
     let recipes: ArrayList[FnDecl] = make[FnDecl](2);
     let widens: ArrayList[[]u8] = make[[]u8](1);
@@ -1169,7 +1211,7 @@ fn ad27_program(decls: ArrayList[*Node], err: *i32, limit: i32) ArrayList[*Node]
         return decls;
     }
     if (!runtime.words) { return out; }
-    let src: []u8 = ad27_runtime_source(limit);
+    let src: []u8 = ad27_runtime_source(limit,runtime.guarded_series);
     let rt: ArrayList[*Node] = parse_program_dir(src, "");
     i = 0;
     while (i < rt.len) { push[*Node](&out, rt.data[i]); i = i + 1; }

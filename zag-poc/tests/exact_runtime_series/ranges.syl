@@ -1,0 +1,53 @@
+fn add_total(start: f64, step: f64, count: i64) f64 @inferred_decimal {
+    let balance = start;
+    for (0 .. count .. 1) |tick| { balance = balance + step; }
+    return balance;
+}
+
+fn subtract_total(start: f64, step: f64, count: i64) f64 @inferred_decimal {
+    let balance = start;
+    for (0 .. count .. 1) |tick| { balance = balance - step; }
+    return balance;
+}
+
+fn opposing(count: i64) void {
+    _zag_println(add_total(-4000000000000000000.0, 4000000000000000000.0, count));
+    _zag_println(subtract_total(4000000000000000000.0, 4000000000000000000.0, count));
+}
+
+fn full_span(count: i64) void {
+    _zag_println(add_total(-4611686018427387903.0 - 1.0, 1.0, count));
+    _zag_println(subtract_total(4611686018427387903.0, 1.0, count));
+}
+
+fn edge(count: i64) void {
+    _zag_println(add_total(4611686018427387903.0, 1.0, count));
+    _zag_println(subtract_total(-4611686018427387903.0, 1.0, count));
+}
+
+fn negative(count: i64) void {
+    _zag_println(add_total(0.25, -0.1, count));
+    _zag_println(subtract_total(-0.25, -0.1, count));
+}
+
+fn wide(count: i64) void {
+    let unchanged: bool = add_total(9e4095, 9e4095, count) == 9e4095;
+    _zag_println(unchanged);
+}
+
+fn zero(count: i64) void {
+    _zag_println(add_total(0.25, 0.0, count));
+}
+
+fn main() i32 {
+    let count: i64 = _zag_str_to_i64(_zag_arg(1));
+    let scenario: []u8 = _zag_arg(2);
+    if (@strEq(scenario, "opposing")) { opposing(count); }
+    else if (@strEq(scenario, "span")) { full_span(count); }
+    else if (@strEq(scenario, "edge")) { edge(count); }
+    else if (@strEq(scenario, "negative")) { negative(count); }
+    else if (@strEq(scenario, "wide")) { wide(count); }
+    else if (@strEq(scenario, "zero")) { zero(count); }
+    else { return 1; }
+    return 0;
+}

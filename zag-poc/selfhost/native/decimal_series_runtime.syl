@@ -1,0 +1,25 @@
+
+// Only the guarded native series emitter calls this helper. The slot and
+// step are borrowed. No path can change their ownership on refusal.
+fn __ad27_series_try(slot: *i64, step: i64, count: i64, subtract: i64) bool {
+    if (count <= 0) { return true; }
+    let word: i64 = slot.*;
+    if (((word | step) & 1) != 0) { return false; }
+    let start: i64 = word / 2;
+    let delta: i64 = step / 2;
+    if (subtract != 0) { delta = 0 - delta; }
+    if (delta == 0) { return true; }
+
+    // The distance between the two tagged coefficient endpoints is
+    // i64 max. Divide first, then the full i64 product and the tagged
+    // result are safe. Monotonicity proves all original intermediates
+    // fit as well, so no skipped addition could allocate or carry.
+    let low: i64 = 0 - 4611686018427387904;
+    let high: i64 = 4611686018427387903;
+    let room: i64 = high - start;
+    let magnitude: i64 = delta;
+    if (delta < 0) { room = start - low; magnitude = 0 - delta; }
+    if (count > room / magnitude) { return false; }
+    slot.* = (start + delta * count) * 2;
+    return true;
+}

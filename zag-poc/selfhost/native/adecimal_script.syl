@@ -650,6 +650,36 @@ fn ad27_bound_effect(s: *ADRecipes, body: ArrayList[*Node], index: i32,
     return 0 - 1;
 }
 
+// A signed stop captured in a private slot is sufficient for a zero-based
+// unit stride. Each increment reaches at most stop, even at the signed limit.
+// Keep other forms on the common range lowering.
+fn ad27_lower_runtime_series(s: *ADRecipes, key: []u8, capture: []u8,
+                              first: *Node, last: *Node, stride: *Node,
+                              body: ArrayList[*Node]) bool {
+    if (!s.*.series || body.len != 1 || ad27_natural(first) != 0 ||
+        ad27_natural(stride) != 1 || ad27_name(last).len == 0) { return false; }
+    switch (body.data[0].*) {
+        .assign => |a| {
+            switch (a.expr.*) {
+                .bin => |b| { if (!@strEq(b.op,"+") && !@strEq(b.op,"-")) { return false; } }
+                else => { return false; }
+            }
+        }
+        else => { return false; }
+    }
+    let stop_name: []u8 = _zag_str_concat(key,"series_count");
+    let cursor_name: []u8 = _zag_str_concat(key,"cursor");
+    let cursor: *Node = mk_ident(cursor_name);
+    push[*Node](&s.*.pending,parse_let_range_arg(stop_name,last));
+    push[*Node](&s.*.pending,parse_let_range_arg(cursor_name,first));
+    let loop: ArrayList[*Node] = make[*Node](3);
+    if (capture.len != 0) { push[*Node](&loop,mk_let(capture,"i64",1,1,cursor)); }
+    push[*Node](&loop,body.data[0]);
+    push[*Node](&loop,mk_assign(cursor,mk_bin("+",cursor,stride)));
+    push[*Node](&s.*.pending,mk_while(mk_bin("<",cursor,mk_ident(stop_name)),loop));
+    return true;
+}
+
 fn ad27_bound_range(s: *ADRecipes, r: CompactRange, locals: *ArrayList[ADRecipeLocal], depth: i32) bool {
     if (depth > 32 || r.body.len > 96) { return false; }
     let first: *Node = ad27_range_operand(s,r.first,locals.*,depth);
@@ -714,7 +744,9 @@ fn ad27_bound_range(s: *ADRecipes, r: CompactRange, locals: *ArrayList[ADRecipeL
         return false;
     }
     let lowered: ArrayList[*Node] = ad27_take_pending(s,pending);
-    lower_compact_range(&s.*.pending,key,capture,first,last,stride,lowered);
+    if (!ad27_lower_runtime_series(s,key,capture,first,last,stride,lowered)) {
+        lower_compact_range(&s.*.pending,key,capture,first,last,stride,lowered);
+    }
     free[*Node](&lowered);
     return true;
 }

@@ -83,3 +83,61 @@ distance calculation.
 These are restricted identities. A proof of equality says nothing
 about how long an implementation takes on a particular device. Use
 the [paired measurements](ARCHIMEDES_STUDY.md) to test that question.
+
+## Reduce an exact decimal loop with a count read at launch
+
+The [metered charge example](../examples/script27/exact_runtime_series.syls)
+takes a signed count on its command line. Try the opt-in path on Apple
+Silicon from a Sylor 2027 project.
+
+```sh
+./archimedes examples/script27/exact_runtime_series.syls --archimedes-math=on --archimedes-report -o charge
+./charge 160000000
+```
+
+The result is `16000000.25`. A report line beginning with
+`Archimedes exact_decimal_series_guarded=` means the compiler emitted
+both a checked shortcut and the ordered exact loop.
+
+Write the scaled balance as `s`, its invariant signed change as `d`
+and the runtime count as `n`. The compiler evaluates the inputs once.
+The only work in the original range is that update. If `n <= 0`,
+the body never executes. Otherwise the shortcut needs both operands
+in the small representation, whose coefficient limits are
+`L = −2⁶²` and `H = 2⁶² − 1`. For a zero change it keeps the balance.
+For a nonzero change it checks the following bound before multiplying.
+
+```text
+d > 0      n ≤ floor((H − s) / d)
+d < 0      n ≤ floor((s − L) / (−d))
+```
+
+The largest possible distance is H − L = 2⁶³ − 1. Thus the distance
+calculation, magnitude and signed product fit in 64 bits. Every prefix
+of this monotone sequence lies between the checked endpoints. No
+intermediate could require wider storage. If any condition fails,
+the ordinary exact loop still runs, including its allocation, release
+and digit-budget checks.
+
+### Measurement on Apple M5
+
+The [fixture](../tests/exact_runtime_series/command.syls) prints a marker
+when reading its count. Each process printed the marker once and the
+expected exact amount. The same integrated compiler (`8ea04f2897bf3509`)
+built both variants. The ordered executable matched the previous
+compiler's output byte for byte. For each input one warmup per side
+preceded seven alternating timed pairs. Times include process startup
+and captured output. They exclude compilation.
+
+| Signed count | Median ordered | Median guarded |
+| ---: | ---: | ---: |
+| −17 | 1.322 ms | 1.351 ms |
+| 0 | 1.279 ms | 1.269 ms |
+| 31 | 1.280 ms | 1.276 ms |
+| 1,000,001 | 11.945 ms | 1.251 ms |
+| 160,000,000 | 1,703.774 ms | 1.914 ms |
+
+These [raw measurements](../benchmarks/apple-silicon-2027/exact-runtime-series.tsv)
+compare two Sylor policies on one machine. At small counts launch
+overhead dominates. Run `ZNC="$PWD/archimedes" bash tests/run_exact_runtime_series.sh`
+for signed limits, wide arithmetic, rejected shortcuts and checked execution.

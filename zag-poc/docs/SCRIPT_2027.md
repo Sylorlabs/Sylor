@@ -202,10 +202,24 @@ fixed, positive unit-step range with one unconditional `+=` or `-=` to
 one exact update. A positive integer literal passed as the count can
 qualify. The compiler proves that the original intermediates fit scaled
 signed 64-bit arithmetic and that the replacement's scaled product and
-result also fit. Unknown counts, wide arithmetic, and loops with other
-work keep their ordinary execution. Explicit IEEE arithmetic, binary
-inference, and `@noalloc` acceptance follow the same rules as before.
+result also fit. A runtime signed count can qualify for a guarded
+`range(count)` with one unconditional update by an invariant exact
+local. Bind effectful input to a signed local before calling the helper.
+The guard uses a scaled signed 63-bit coefficient for both operands and
+checks the count against the remaining distance to the limit. Every
+skipped intermediate must fit. The ordered exact loop runs when the
+guard declines, including when the update needs wide storage. A zero or
+negative count leaves the starting balance intact. Other strides and
+loops with additional work use ordinary execution. Explicit IEEE
+arithmetic, binary inference, and `@noalloc` acceptance stay under their
+existing rules.
 [Exact repetition example](../examples/script27/exact_series.syls)
+[Metered charge from command-line input](../examples/script27/exact_runtime_series.syls)
+
+```sh
+archimedes examples/script27/exact_runtime_series.syls --archimedes-math=on -o charge
+./charge 30  # 3.25
+```
 
 A deferred expression and other positions that cannot introduce local
 bindings still require the simple single-return form. The compiler reports

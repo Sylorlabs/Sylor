@@ -74,9 +74,10 @@ fallback
 printf '1\n' >product.expected
 expect_output product.expected
 
-# A runtime count is not replaced by a guessed constant.
+# A runtime count uses a checked guard and keeps the ordered loop available.
 build runtime.syl "$opt"
 fallback
+grep -Fq 'Archimedes exact_decimal_series_guarded=' build.log
 printf '0.65\n' >runtime.expected
 expect_output runtime.expected one two three
 build control.syls "$opt"

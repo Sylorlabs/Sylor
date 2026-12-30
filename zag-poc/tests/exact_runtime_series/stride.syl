@@ -1,0 +1,12 @@
+fn total(start: f64, step: f64, count: i64, stride: i64) f64 @inferred_decimal {
+    let balance = start;
+    for (count .. 0 .. stride) |tick| { balance = balance + step; }
+    return balance;
+}
+
+fn main() i32 {
+    let count: i64 = _zag_str_to_i64(_zag_arg(1));
+    let stride: i64 = _zag_str_to_i64(_zag_arg(2));
+    _zag_println(total(0.25, 0.1, count, stride));
+    return 0;
+}
