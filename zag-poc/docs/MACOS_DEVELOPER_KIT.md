@@ -24,6 +24,17 @@ You can add `"$kit"` to your shell's `PATH` for the current session.
 passes the compiler its absolute path so it can find the standard library
 after relocation. Keep the launcher, compiler, and `std` directory together.
 
+## Launch the packaged example
+
+```sh
+"$kit/archimedes" run "$kit/examples/readings.sylor" --report
+```
+
+Run it twice to see cache behavior. The app reads four embedded sensor
+records. It prints a weighted total of 287 and a peak reading of 250.
+Move just `readings.sylor` and run the same command with its new path.
+The original project in `examples/readings` is included for inspection.
+
 ## Start a project
 
 Run these commands from a writable directory that has no existing
@@ -87,7 +98,7 @@ memory modes explain the difference between a requested budget and a
 host guarantee. These are deterministic test inputs. The replay does
 not reserve system memory or measure the display.
 
-## Prepare a source package after moving the project
+## Run one portable package after moving the project
 
 The packaged example combines compact Script, strict local modules, and
 binary assets included with `#embed`.
@@ -96,6 +107,19 @@ binary assets included with `#embed`.
 cp -R "$kit/examples/portable_script" "My source project"
 "$kit/archimedes" pack "My source project/main.syls" -o example.sylor
 mv "My source project" "Moved source project"
+"$kit/archimedes" run example.sylor --report
+"$kit/archimedes" run example.sylor --report
+"$kit/archimedes" run example.sylor --report --no-cache
+```
+
+Run packages from sources you trust. The first launch prepares a native
+executable on this Mac. Later launches can reuse the verified image.
+The report goes to standard error, and `--no-cache` skips persistent
+reuse. Forward application arguments after `--`.
+
+To keep a standalone executable for later use, prepare it explicitly.
+
+```sh
 "$kit/archimedes" prepare example.sylor -o example
 ./example
 ```

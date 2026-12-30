@@ -1,0 +1,397 @@
+// Host-native execution of a trusted, closed Sylor package.
+@import("universal.syl")
+@import("launch_process.syl")
+
+fn universal_launch_image_limit() i32 { return 67108864; }
+fn universal_launch_cache_image_limit() i32 { return 8388608; }
+
+// The frame version includes the fixed prepare options used below.
+fn universal_launch_frame() []u8 { return "SYLOR-NATIVE-LAUNCH-1\n"; }
+
+fn universal_launch_open(path: []u8, flags: i64) i64 {
+    let cpath: ArrayList[u8] = fc_cstring(path);
+    let fd: i64 = _zag_raw_syscall(2, _zag_slice_ptr(cpath.data[0..cpath.len]) as i64,
+        flags, 0, 0, 0, 0);
+    free[u8](&cpath);
+    return fd;
+}
+
+fn universal_launch_fill(fd: i64, bytes: []u8) i32 {
+    let offset: i32 = 0;
+    while (offset < bytes.len) {
+        let rc: i64 = _zag_raw_syscall(0, fd, _zag_slice_ptr(bytes[offset..]) as i64,
+            bytes.len - offset, 0, 0, 0);
+        if (rc == -4) { continue; }
+        if (rc <= 0) { return 0; }
+        offset = offset + (rc as i32);
+    }
+    return 1;
+}
+
+fn universal_launch_stat(fd: i64, bytes: []u8) i32 {
+    return (_zag_raw_syscall(5, fd, _zag_slice_ptr(bytes) as i64, 0, 0, 0, 0) == 0) as i32;
+}
+
+fn universal_launch_mode(stat: []u8, macos: i32) i64 {
+    if (macos == 1) { return fc_u16_at(stat, 4); }
+    return fc_u32_at(stat, 24);
+}
+
+fn universal_launch_size(stat: []u8, macos: i32) i64 {
+    if (macos == 1) { return fc_nonnegative_i64_at(stat, 96); }
+    return fc_nonnegative_i64_at(stat, 48);
+}
+
+fn universal_launch_owner(stat: []u8, macos: i32) i64 {
+    if (macos == 1) { return fc_u32_at(stat, 16); }
+    return fc_u32_at(stat, 28);
+}
+
+fn universal_launch_equal(a: []u8, b: []u8) bool {
+    return a.len == b.len &&
+        _zag_memcmp(_zag_slice_ptr(a), _zag_slice_ptr(b), a.len) == 0;
+}
+
+// Confirm the native executable's architecture, file kind and bounded header
+// table. The kernel performs the platform's full executable loader checks.
+fn universal_launch_native(header: []u8, size: i64, macos: i32) bool {
+    if (header.len < 64 || size < 64) { return false; }
+    if (macos == 1) {
+        let commands: i64 = fc_u32_at(header, 16);
+        let command_bytes: i64 = fc_u32_at(header, 20);
+        return fc_u32_at(header, 0) == 4277009103 && // MH_MAGIC_64
+            fc_u32_at(header, 4) == 16777228 && fc_u32_at(header, 12) == 2 &&
+            commands > 0 && command_bytes >= commands * 8 && command_bytes <= size - 32;
+    }
+
+    let program_offset: i64 = fc_nonnegative_i64_at(header, 32);
+    let program_count: i64 = fc_u16_at(header, 56);
+    return fc_u32_at(header, 0) == 1179403647 && // ELF magic
+        header[4] == 2 && header[5] == 1 && header[6] == 1 &&
+        fc_u16_at(header, 16) == 2 && fc_u16_at(header, 18) == 62 &&
+        fc_u32_at(header, 20) == 1 && fc_u16_at(header, 52) == 64 &&
+        fc_u16_at(header, 54) == 56 && program_count > 0 &&
+        program_offset >= 64 && program_offset <= size - program_count * 56;
+}
+
+// Bind the frame to the OS file identity, including size and nanosecond
+// modification/change times. Linux /proc/self/exe refers to the running
+// executable. On macOS proc_pidpath supplies the absolute compiler path.
+fn universal_launch_compiler(path: []u8, macos: i32) ArrayList[u8] {
+    let identity: ArrayList[u8] = make[u8](56);
+    let flags: i64 = 657408; // O_CLOEXEC | O_NONBLOCK | O_NOFOLLOW
+    if (macos == 0) { flags = 526336; } // Follow the kernel's /proc/self/exe link.
+    let fd: i64 = universal_launch_open(path, flags);
+    if (fd < 0) { return identity; }
+    let stat: ArrayList[u8] = make[u8](144);
+    let header: ArrayList[u8] = make[u8](64);
+    let fields: []u8 = stat.data[0..144];
+    let bytes: []u8 = header.data[0..64];
+    if (universal_launch_stat(fd, fields) == 1 &&
+        (universal_launch_mode(fields, macos) & 61440) == 32768 &&
+        universal_launch_fill(fd, bytes) == 1 &&
+        universal_launch_native(bytes, universal_launch_size(fields, macos), macos)) {
+        if (macos == 1) {
+            sc_append(&identity, fields[0..4]);   // device
+            sc_append(&identity, fields[8..16]);  // inode
+            sc_append(&identity, fields[48..80]); // mtime/ctime
+            sc_append(&identity, fields[96..104]); // length
+        } else {
+            sc_append(&identity, fields[0..16]);  // device/inode
+            sc_append(&identity, fields[88..120]); // mtime/ctime
+            sc_append(&identity, fields[48..56]); // length
+        }
+    }
+    free[u8](&header);
+    free[u8](&stat);
+    let _closed: i64 = _zag_raw_syscall(3, fd, 0, 0, 0, 0, 0);
+    return identity;
+}
+
+fn universal_launch_dir(path: []u8, uid: i64, macos: i32, policy: i32) bool {
+    let fd: i64 = universal_launch_open(path, 720896); // O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC
+    if (fd < 0) { return false; }
+    let stat: ArrayList[u8] = make[u8](144);
+    let bytes: []u8 = stat.data[0..144];
+    let valid: i32 = universal_launch_stat(fd, bytes);
+    let _closed: i64 = _zag_raw_syscall(3, fd, 0, 0, 0, 0, 0);
+    let mode: i64 = universal_launch_mode(bytes, macos);
+    let owner: i64 = universal_launch_owner(bytes, macos);
+    free[u8](&stat);
+    if (valid == 0 || (mode & 61440) != 16384) { return false; }
+    if (policy == 2) { return owner == uid && (mode & 4095) == 448; } // 0700
+    if (policy == 1) { return owner == uid && (mode & 18) == 0; } // HOME
+    if (owner != 0 && owner != uid) { return false; }
+    // Root-owned sticky parents support the usual private test/temporary homes.
+    return (mode & 18) == 0 || (owner == 0 && (mode & 512) != 0);
+}
+
+fn universal_launch_cache_path(source: []u8, uid: i64, macos: i32) []u8 {
+    let home: []u8 = _zag_getenv("HOME");
+    if (uid < 0 || home.len < 2 || home.len > 2048 || smp_valid_startup_cwd(home) == 0) {
+        return "";
+    }
+    if (!universal_launch_dir("/", uid, macos, 0)) { return ""; }
+    let at: i32 = 1;
+    while (at < home.len) {
+        if (home[at] == '/' && !universal_launch_dir(home[0..at], uid, macos, 0)) {
+            return "";
+        }
+        at = at + 1;
+    }
+    if (!universal_launch_dir(home, uid, macos, 1)) { return ""; }
+    let dir: []u8 = package_import_join(home, ".sylor-apps");
+    let _created: i32 = universal_mkdir(dir);
+    let path: []u8 = "";
+    if (universal_launch_dir(dir, uid, macos, 2)) {
+        // A slot collision is decided by exact package bytes, never by the slot.
+        path = package_import_join(dir, source[source.len - 1..]);
+    }
+    _zag_str_free(dir);
+    return path;
+}
+
+fn universal_launch_record_read(path: []u8, uid: i64, macos: i32) ForegroundBoundedRead {
+    let result: ForegroundBoundedRead = ForegroundBoundedRead{.bytes=make[u8](1), .ok=0};
+    let fd: i64 = universal_launch_open(path, 657408);
+    if (fd < 0) { return result; }
+    let stat: ArrayList[u8] = make[u8](144);
+    let bytes: []u8 = stat.data[0..144];
+    if (universal_launch_stat(fd, bytes) == 1) {
+        let mode: i64 = universal_launch_mode(bytes, macos);
+        let size: i64 = universal_launch_size(bytes, macos);
+        let links: i64 = fc_nonnegative_i64_at(bytes, 16);
+        if (macos == 1) { links = fc_u16_at(bytes, 6); }
+        if ((mode & 65535) == 33152 && links == 1 && // regular file, 0600
+            universal_launch_owner(bytes, macos) == uid && size > 0 &&
+            size <= (universal_max_package() + universal_launch_cache_image_limit() + 256) as i64) {
+            free[u8](&result.bytes);
+            result.bytes = make[u8](size as i32);
+            result.bytes.len = size as i32;
+            if (universal_launch_fill(fd, result.bytes.data[0..result.bytes.len]) == 1 &&
+                universal_launch_stat(fd, bytes) == 1 && universal_launch_size(bytes, macos) == size) {
+                result.ok = 1;
+            }
+        }
+    }
+    free[u8](&stat);
+    let _closed: i64 = _zag_raw_syscall(3, fd, 0, 0, 0, 0, 0);
+    return result;
+}
+
+fn universal_launch_record_image(frame: []u8, source: []u8, compiler: []u8,
+        target: []u8, macos: i32) []u8 {
+    let reader: UniversalReader = UniversalReader{.bytes=frame, .pos=0, .valid=1};
+    let magic: []u8 = universal_take_n(&reader, universal_launch_frame().len);
+    let format: []u8 = universal_take_field(&reader, 32);
+    let identity: []u8 = universal_take_field(&reader, 56);
+    let package: []u8 = universal_take_field(&reader, universal_max_package());
+    let image: []u8 = universal_take_field(&reader, universal_launch_cache_image_limit());
+    let check_at: i32 = reader.pos;
+    let checksum: []u8 = universal_take_field(&reader, 96);
+    if (reader.valid == 0 || reader.pos != frame.len ||
+        !@strEq(magic, universal_launch_frame()) || !@strEq(format, target) ||
+        !universal_launch_equal(identity, compiler) || !universal_launch_equal(package, source) ||
+        !universal_launch_native(image, image.len as i64, macos)) {
+        return "";
+    }
+    let calculated: []u8 = fc_fields(zagd_content_hash(frame[0..check_at]));
+    let valid: bool = @strEq(checksum, calculated);
+    _zag_str_free(calculated);
+    if (!valid) { return ""; }
+    return image;
+}
+
+// The frame capacity is allocated up front. The two potentially large fields
+// copy directly into their reserved space instead of growing byte by byte.
+fn universal_launch_append(out: *ArrayList[u8], bytes: []u8) void {
+    universal_put_u32(out, bytes.len);
+    let end: i32 = out.*.len + bytes.len;
+    _zag_memcpy(_zag_slice_ptr(out.*.data[out.*.len..end]), _zag_slice_ptr(bytes), bytes.len);
+    out.*.len = end;
+}
+
+fn universal_launch_store(path: []u8, source: []u8, compiler: []u8, target: []u8, image: []u8) void {
+    if (image.len > universal_launch_cache_image_limit()) { return; }
+    let record: ArrayList[u8] = make[u8](source.len + image.len + 256);
+    sc_append(&record, universal_launch_frame());
+    universal_put_field(&record, target);
+    universal_put_field(&record, compiler);
+    universal_launch_append(&record, source);
+    universal_launch_append(&record, image);
+    let checksum: []u8 = fc_fields(zagd_content_hash(record.data[0..record.len]));
+    universal_put_field(&record, checksum);
+    _zag_str_free(checksum);
+    let temp: []u8 = fc_temp_path(path);
+    if (universal_write_new(temp, record.data[0..record.len], 384) == 1 && fc_rename(temp, path) == 0) {
+        let _removed: i32 = fc_unlink(temp);
+    }
+    _zag_str_free(temp);
+    free[u8](&record);
+}
+
+fn universal_launch_prepare(stage: *UniversalStage, executable: []u8, target: []u8, source: []u8) i32 {
+    if (universal_stage_add(stage, "app.sylor", source) == 0) {
+        universal_report("cannot stage package snapshot", "");
+        return 0;
+    }
+    let input: []u8 = package_import_join(stage.*.root, "app.sylor");
+    let output: []u8 = package_import_join(stage.*.root, "prepared");
+    push[[]u8](&stage.*.files, output);
+    let argv: ArrayList[[]u8] = make[[]u8](6);
+    push[[]u8](&argv, "prepare");
+    push[[]u8](&argv, input);
+    push[[]u8](&argv, "-o");
+    push[[]u8](&argv, output);
+    push[[]u8](&argv, "--target");
+    push[[]u8](&argv, target);
+    let status: i32 = launch_process(executable, argv, true);
+    free[[]u8](&argv);
+    _zag_str_free(input);
+    if (status != 0) {
+        universal_report("native preparation failed", "");
+        return 0;
+    }
+    return 1;
+}
+
+fn universal_launch_exec(stage: *UniversalStage, args: ArrayList[[]u8], image: []u8) i32 {
+    let path: []u8 = package_import_join(stage.*.root, "app");
+    if (universal_write_new(path, image, 493) == 0) {
+        universal_report("cannot materialize native executable", "");
+        _zag_str_free(path);
+        return 1;
+    }
+    push[[]u8](&stage.*.files, path);
+    let rc: i32 = launch_process(path, args, false);
+    if (rc < 0) {
+        universal_report("cannot launch native executable", "");
+        return 1;
+    }
+    return rc;
+}
+
+fn universal_launch_staged(stage: *UniversalStage, source: []u8, args: ArrayList[[]u8],
+        executable: []u8, identity: []u8, uid: i64, macos: i32, cache: bool, report: bool) i32 {
+    let target: []u8 = "linux-x86_64";
+    if (macos == 1) { target = "macos-arm64"; }
+    let path: []u8 = "";
+    let mode: []u8 = "cache=disabled";
+    if (cache) {
+        mode = "cache=unavailable";
+        path = universal_launch_cache_path(source, uid, macos);
+        if (path.len > 0) {
+            let record: ForegroundBoundedRead = universal_launch_record_read(path, uid, macos);
+            let image: []u8 = "";
+            if (record.ok == 1) {
+                image = universal_launch_record_image(record.bytes.data[0..record.bytes.len],
+                    source, identity, target, macos);
+            }
+            if (image.len > 0) {
+                if (report) { universal_report("run cache=hit", target); }
+                let rc: i32 = universal_launch_exec(stage, args, image);
+                free[u8](&record.bytes);
+                _zag_str_free(path);
+                return rc;
+            }
+            free[u8](&record.bytes);
+            mode = "cache=miss";
+        }
+    }
+    if (report) {
+        let message: []u8 = _zag_str_concat("run ", mode);
+        universal_report(message, target);
+        _zag_str_free(message);
+    }
+    let result: i32 = 1;
+    if (universal_launch_prepare(stage, executable, target, source) == 1) {
+        let output: []u8 = stage.*.files.data[stage.*.files.len - 1];
+        let prepared: ForegroundBoundedRead = universal_read(output, universal_launch_image_limit());
+        let image: []u8 = prepared.bytes.data[0..prepared.bytes.len];
+        if (prepared.ok == 1 && universal_launch_native(image, image.len as i64, macos)) {
+            if (path.len > 0) {
+                let current: ArrayList[u8] = universal_launch_compiler(executable, macos);
+                if (universal_launch_equal(current.data[0..current.len], identity)) {
+                    universal_launch_store(path, source, identity, target, image);
+                }
+                free[u8](&current);
+            }
+            result = universal_launch_exec(stage, args, image);
+        } else { universal_report("prepared image is not a supported host executable", ""); }
+        free[u8](&prepared.bytes);
+    }
+    if (path.len > 0) { _zag_str_free(path); }
+    return result;
+}
+
+fn universal_launch_run(path: []u8, args: ArrayList[[]u8], cache: bool, report: bool) i32 {
+    let read: ForegroundBoundedRead = universal_read(path, universal_max_package());
+    let source: []u8 = read.bytes.data[0..read.bytes.len];
+    if (read.ok == 0) {
+        universal_report("cannot read a bounded regular package file", path);
+        free[u8](&read.bytes);
+        return 1;
+    }
+    let package: UniversalPackage = universal_decode(source);
+    let error: []u8 = package.error;
+    free[UniversalSource](&package.files);
+    free[UniversalResource](&package.resources);
+    if (error.len > 0) {
+        universal_report(error, path);
+        free[u8](&read.bytes);
+        return 1;
+    }
+
+    let macos: i32 = universal_host_macos();
+    let executable: []u8 = "/proc/self/exe";
+    if (macos == 1) { executable = _zag_current_executable_path(); }
+    let result: i32 = 1;
+    if (executable.len > 0 && executable[0] == '/') {
+        let compiler: ArrayList[u8] = universal_launch_compiler(executable, macos);
+        if (compiler.len > 0) {
+            let stage: UniversalStage = universal_stage_begin();
+            if (stage.root.len > 0) {
+                let uid: i64 = _zag_raw_syscall(107, 0, 0, 0, 0, 0, 0); // geteuid
+                result = universal_launch_staged(&stage, source, args, executable,
+                    compiler.data[0..compiler.len], uid, macos, cache, report);
+            } else { universal_report("cannot create private launch directory", ""); }
+            universal_stage_end(&stage);
+        } else {
+            universal_report("run requires native Archimedes on macOS arm64 or Linux x86-64", "");
+        }
+        free[u8](&compiler);
+    } else { universal_report("cannot resolve the running Archimedes executable", ""); }
+    if (macos == 1 && executable.len > 0) { _zag_str_free(executable); }
+    free[u8](&read.bytes);
+    return result;
+}
+
+fn universal_launch_command() i32 {
+    let count: i32 = _zag_argc();
+    let path: []u8 = "";
+    if (count >= 3) { path = _zag_arg(2); }
+    let cache: bool = true;
+    let report: bool = false;
+    let valid: bool = path.len > 0 && path[0] != '-';
+    let at: i32 = 3;
+    while (at < count && valid) {
+        let flag: []u8 = _zag_arg(at);
+        at = at + 1;
+        if (@strEq(flag, "--")) { break; }
+        if (@strEq(flag, "--no-cache") && cache) { cache = false; }
+        else if (@strEq(flag, "--report") && !report) { report = true; }
+        else { valid = false; }
+    }
+    if (!valid) {
+        universal_report("usage: archimedes run app.sylor [--no-cache] [--report] [-- args...]", "");
+        return 2;
+    }
+    let args: ArrayList[[]u8] = make[[]u8](count - at);
+    while (at < count) {
+        push[[]u8](&args, _zag_arg(at));
+        at = at + 1;
+    }
+    let rc: i32 = universal_launch_run(path, args, cache, report);
+    free[[]u8](&args);
+    return rc;
+}

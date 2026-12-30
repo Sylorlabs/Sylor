@@ -109,6 +109,7 @@ fn ac_darwin_raw_linux_num(n: i32) i32 {
     if (n == 1) { return 4; }     // write
     if (n == 3) { return 6; }     // close
     if (n == 39) { return 20; }   // x86-64 getpid -> Darwin getpid
+    if (n == 107) { return 25; }  // geteuid
     if (n == 72) { return 92; }   // x86-64 fcntl -> Darwin fcntl
     if (n == 33) { return 90; }   // dup2
     if (n == 35) { return 93; }   // nanosleep -> select timeout
@@ -2035,7 +2036,7 @@ fn ac_expr_type(n: *Node, env: *AEnv, syms: *AFnSymbols, cg: *ACg) []u8 {
                     if (@strEq(fnid.name, "_zag_malloc") || @strEq(fnid.name, "_zag_realloc") || @strEq(fnid.name, "_zag_script_context_init") || @strEq(fnid.name, "_zag_script_alloc") || @strEq(fnid.name, "_zag_process_result_abi_new") || @strEq(fnid.name, "_zag_script_process_result_abi_new")) { return "*opaque"; }
                     if (@strEq(fnid.name, "_zag_str_to_i64")) { return "i64"; }
                     if (@strEq(fnid.name, "_zag_slice_ptr")) { return "*i8"; }
-                    if (@strEq(fnid.name, "_zag_raw_syscall") || @strEq(fnid.name, "_zag_darwin_syscall") || @strEq(fnid.name, "_zag_darwin_open") || @strEq(fnid.name, "_zag_darwin_fork") || @strEq(fnid.name, "_zag_process_envp") || @strEq(fnid.name, "_zag_code_anchor") || @strEq(fnid.name, "_zag_x86_cpuid_eax") ||
+                    if (@strEq(fnid.name, "_zag_raw_syscall") || @strEq(fnid.name, "_zag_darwin_syscall") || @strEq(fnid.name, "_zag_darwin_open") || @strEq(fnid.name, "_zag_darwin_fork") || @strEq(fnid.name, "_zag_process_envp") || @strEq(fnid.name, "_zag_launch_process_envp") || @strEq(fnid.name, "_zag_code_anchor") || @strEq(fnid.name, "_zag_x86_cpuid_eax") ||
                         @strEq(fnid.name, "_zag_x86_cpuid_ebx") || @strEq(fnid.name, "_zag_x86_cpuid_ecx") ||
                         @strEq(fnid.name, "_zag_x86_cpuid_edx") || @strEq(fnid.name, "_zag_x86_xgetbv")) { return "i64"; }
                     if (@strEq(fnid.name, "__catch") || @strEq(fnid.name, "__catchc")) {
@@ -5208,8 +5209,13 @@ fn ac_lower_builtin(out: *ArrayList[AInstr], fname: []u8, c: Call, env: *AEnv, s
         push[AInstr](out, ai_push(A_X0()));
         return 1;
     }
-    if (@strEq(fname, "_zag_process_envp")) {
-        if (nargs != 0) { ac_err(cg, "arm64: _zag_process_envp expects no arguments"); return 1; }
+    if (@strEq(fname, "_zag_process_envp") || @strEq(fname, "_zag_launch_process_envp")) {
+        if (nargs != 0) { ac_err(cg, "arm64: process envp expects no arguments"); return 1; }
+        if (@strEq(fname, "_zag_launch_process_envp") && cg.*.target_os != AC_OS_MACOS()) {
+            push[AInstr](out, ai_mov_imm(A_X0(), 0));
+            push[AInstr](out, ai_push(A_X0()));
+            return 1;
+        }
         if (cg.*.object_mode == 1) {
             ac_err(cg, "arm64: _zag_process_envp is executable-startup-only and is unavailable in object mode");
             push[AInstr](out, ai_mov_imm(A_X0(), 0));

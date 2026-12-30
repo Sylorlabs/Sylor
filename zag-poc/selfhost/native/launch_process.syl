@@ -1,0 +1,204 @@
+// Internal exec for trusted native compiler and package artifacts.
+@import("../../std/list.syl")
+
+extern fn _zag_process_platform_capabilities() i64 @io;
+extern fn _zag_raw_syscall(num: i64, a1: i64, a2: i64, a3: i64, a4: i64, a5: i64, a6: i64) i64 @io;
+extern fn _zag_eprintln(message: []u8) void @io;
+extern fn _zag_exit(status: i32) void @io;
+
+// Portable definitions let older seeds compile this module. The updated
+// backends intercept the launch call. Earlier Darwin seeds can forward
+// envp using the existing daemon intrinsic; other old seeds fail closed.
+fn _zag_process_envp() i64 { return 0; }
+
+fn _zag_launch_process_envp() i64 {
+    if ((_zag_process_platform_capabilities() & 3) == 2) { return _zag_process_envp(); }
+    return 0;
+}
+
+fn launch_has_nul(text: []u8) bool {
+    let i: i32 = 0;
+    while (i < text.len) {
+        if (text[i] == 0) { return true; }
+        i = i + 1;
+    }
+    return false;
+}
+
+fn launch_copy_arg(block: @borrows_mut *i8, offset: i32, text: @borrows []u8) void {
+    unsafe {
+        let i: i32 = 0;
+        while (i < text.len) {
+            block[offset + i] = text[i] as i8;
+            i = i + 1;
+        }
+        block[offset + i] = 0;
+    }
+}
+
+fn launch_image_matches(data: @borrows []u8, platform: i64) bool {
+    if (platform == 2) {
+        // Thin little-endian Mach-O 64, CPU_TYPE_ARM64, MH_EXECUTE.
+        return data.len >= 32 &&
+            data[0] == 207 && data[1] == 250 && data[2] == 237 && data[3] == 254 &&
+            data[4] == 12 && data[5] == 0 && data[6] == 0 && data[7] == 1 &&
+            data[12] == 2 && data[13] == 0 && data[14] == 0 && data[15] == 0;
+    }
+    // ELF64, little endian, EM_X86_64, with an executable entry point.
+    if (data.len < 64 || data[0] != 127 || data[1] != 'E' || data[2] != 'L' ||
+        data[3] != 'F' || data[4] != 2 || data[5] != 1 || data[6] != 1 ||
+        (data[16] != 2 && data[16] != 3) || data[17] != 0 || data[18] != 62 || data[19] != 0) {
+        return false;
+    }
+    let i: i32 = 24;
+    while (i < 32) {
+        if (data[i] != 0) { return true; }
+        i = i + 1;
+    }
+    return false;
+}
+
+fn launch_check_image(block: @borrows *i8, path_offset: i64, platform: i64) i64 {
+    // O_CLOEXEC | O_NONBLOCK. Follow the explicitly named entry, including
+    // Linux /proc/self/exe. The caller retains authority over a stable path.
+    let fd: i64 = _zag_raw_syscall(2, (block as i64) + path_offset, 526336, 0, 0, 0, 0);
+    if (fd < 0) { return fd; }
+    let bytes: ArrayList[u8] = make[u8](144);
+    let result: i64 = _zag_raw_syscall(5, fd, bytes.data as i64, 0, 0, 0, 0);
+    if (result == 0) {
+        let mode_high: i32 = 25;
+        if (platform == 2) { mode_high = 5; }
+        if ((bytes.data[mode_high] & 240) != 128) { result = 0 - 8; }
+    }
+    if (result == 0) {
+        let count: i64 = 0;
+        while (count < 64) {
+            let got: i64 = _zag_raw_syscall(0, fd, (bytes.data as i64) + count, 64 - count, 0, 0, 0);
+            if (got == (0 - 4)) { continue; } // EINTR
+            if (got < 0) { result = got; break; }
+            if (got == 0) { break; }
+            count = count + got;
+        }
+        if (result == 0 && !launch_image_matches(bytes.data[0..count as i32], platform)) {
+            result = 0 - 8; // ENOEXEC
+        }
+    }
+    let closed: i64 = _zag_raw_syscall(3, fd, 0, 0, 0, 0, 0);
+    free[u8](&bytes);
+    if (result == 0 && closed < 0) { return closed; }
+    return result;
+}
+
+fn launch_wait(pid: i64) i32 {
+    let status: i32 = 0;
+    while (true) {
+        let waited: i64 = _zag_raw_syscall(61, pid, (&status) as i64, 0, 0, 0, 0);
+        if (waited == (0 - 4)) { continue; } // EINTR
+        if (waited != pid) {
+            _zag_eprintln("launch: could not wait for child");
+            if (waited < 0) { return waited as i32; }
+            return 0 - 5;
+        }
+        let signal: i32 = status & 127;
+        if (signal == 0) { return (status >> 8) & 255; }
+        // Tracing can expose a stopped child even without WUNTRACED.
+        if (signal != 127) { return 128 + signal; }
+    }
+    return 0 - 5;
+}
+
+fn launch_fork(block: @borrows *i8, path_offset: i64, envp: i64, diagnostics: bool) i32 {
+    let pid: i64 = _zag_raw_syscall(57, 0, 0, 0, 0, 0, 0);
+    if (pid < 0) {
+        _zag_eprintln("launch: fork failed");
+        return pid as i32;
+    }
+    if (pid == 0) {
+        if (diagnostics) {
+            let redirected: i64 = _zag_raw_syscall(33, 2, 1, 0, 0, 0, 0);
+            while (redirected == (0 - 4)) {
+                redirected = _zag_raw_syscall(33, 2, 1, 0, 0, 0, 0);
+            }
+            if (redirected < 0) {
+                _zag_eprintln("launch: could not route child stdout to stderr");
+                _zag_exit(127);
+            }
+        }
+        let _failed: i64 = _zag_raw_syscall(59, (block as i64) + path_offset, block as i64, envp, 0, 0, 0);
+        _zag_eprintln("launch: execve failed for the requested native executable");
+        _zag_exit(127);
+        return 127;
+    }
+    return launch_wait(pid);
+}
+
+fn launch_pack_arguments(block: @borrows_mut *i8, argv_bytes: i32,
+    executable: @borrows []u8, args: @borrows ArrayList[[]u8]) void {
+    launch_copy_arg(block, argv_bytes, executable);
+    let cursor: i32 = argv_bytes + executable.len + 1;
+    unsafe {
+        let argv: *i64 = block as *i64;
+        argv[0] = (block as i64) + (argv_bytes as i64);
+        let i: i32 = 0;
+        while (i < args.len) {
+            let arg: []u8 = get[[]u8](args, i);
+            argv[i + 1] = (block as i64) + (cursor as i64);
+            launch_copy_arg(block, cursor, arg);
+            cursor = cursor + arg.len + 1;
+            i = i + 1;
+        }
+        argv[args.len + 1] = 0;
+    }
+}
+
+// Args excludes argv[0]. Neither executable nor args is consumed. This
+// internal launcher takes a trusted, stable, readable absolute executable
+// path and never performs a PATH lookup or invokes a shell.
+fn launch_process(executable: []u8, args: ArrayList[[]u8], diagnostics: bool) i32 {
+    let envp: i64 = _zag_launch_process_envp();
+    if (envp == 0) {
+        _zag_eprintln("launch: supported only in native macOS ARM64 and Linux x86-64 executables");
+        return 0 - 38;
+    }
+    if (executable.len == 0 || executable[0] != '/' || launch_has_nul(executable)) {
+        _zag_eprintln("launch: executable must be an absolute path without NUL bytes");
+        return 0 - 22;
+    }
+    let argv_bytes: i64 = ((args.len as i64) + 2) * 8;
+    let bytes: i64 = argv_bytes + (executable.len as i64) + 1;
+    let i: i32 = 0;
+    while (i < args.len) {
+        let arg: []u8 = get[[]u8](args, i);
+        if (launch_has_nul(arg)) {
+            _zag_eprintln("launch: argument contains a NUL byte");
+            return 0 - 22;
+        }
+        bytes = bytes + (arg.len as i64) + 1;
+        i = i + 1;
+    }
+    if (bytes > 2147483647) {
+        _zag_eprintln("launch: arguments do not fit in the native argument buffer");
+        return 0 - 7;
+    }
+    if (diagnostics) {
+        let stderr: i64 = _zag_raw_syscall(72, 2, 1, 0, 0, 0, 0); // F_GETFD
+        if (stderr < 0) {
+            _zag_eprintln("launch: stderr is unavailable for child diagnostics");
+            return stderr as i32;
+        }
+    }
+
+    let block: *i8 = _zag_malloc(bytes as i32);
+    if (block == null as *i8) {
+        _zag_eprintln("launch: could not allocate arguments");
+        return 0 - 12;
+    }
+    launch_pack_arguments(block, argv_bytes as i32, executable, args);
+    let platform: i64 = _zag_process_platform_capabilities() & 3;
+    let checked: i64 = launch_check_image(block, argv_bytes, platform);
+    let result: i32 = checked as i32;
+    if (checked < 0) { _zag_eprintln("launch: expected a readable native executable for this host"); }
+    else { result = launch_fork(block, argv_bytes, envp, diagnostics); }
+    _zag_free(block);
+    return result;
+}

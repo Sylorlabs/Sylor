@@ -29,7 +29,7 @@ suites=(
     script27 script_init script_frontend script_cli script_allocator_policy script_lazy_arena resource_embed
     manifest_diagnostic package_resolution foreground_cache_integration
     archimedes_nearest archimedes_policy archimedes_history archimedes_settings
-    archimedes_device archimedes_adapt optimizer_demo archimedes_universal
+    archimedes_device archimedes_adapt optimizer_demo archimedes_universal launch_process universal_launch
     native_wasm hostbridge_scalar hostbridge archimedes_study macos_devkit
 )
 if [[ $# -gt 0 ]]; then

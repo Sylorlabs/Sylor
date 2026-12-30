@@ -52,6 +52,7 @@
 @import("wasm.syl")       // WASM binary emitter
 @import("acodegen.syl")   // AArch64 lean codegen (--target arm64 only)
 @import("universal.syl")
+@import("universal_launch.syl")
 
 @import("aarch64.syl")   // AArch64 instruction encoder
 
@@ -7030,6 +7031,7 @@ fn znc_print_help() void {
         znc_usage_line(command, " package lock <source.syl> [--output sylor.lock]   # create-only explicit vendor graph");
         znc_usage_line(command, " pack <source.syl> -o <app.sylor>");
         znc_usage_line(command, " prepare <app.sylor> -o <app> [--target macos-arm64|linux-x86_64]");
+        znc_usage_line(command, " run <app.sylor> [--no-cache] [--report] [-- args...]");
         znc_usage_line(command, " --emit-closure <source.syl> [--output closure.manifest]");
         znc_usage_line(command, " check <source.syl> [--strict]");
         znc_usage_line(command, " watch [--mode off|light|adaptive|deep]");
@@ -7135,6 +7137,7 @@ fn main() i32 {
     let cmd: []u8 = _zag_arg(1);
     if (@strEq(cmd, "pack")) { return universal_pack_command(); }
     if (@strEq(cmd, "prepare")) { return universal_prepare_command(); }
+    if (@strEq(cmd, "run")) { return universal_launch_command(); }
     if (@strEq(cmd, "help") || @strEq(cmd, "--help") || @strEq(cmd, "-h")) {
         znc_print_help();
         return 0;

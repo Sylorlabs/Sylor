@@ -124,6 +124,25 @@ printf '42\nportable # resourced script\n' >"$work/packed.expected"
 cmp "$work/packed.expected" "$work/packed.actual"
 printf 'Prepared and ran the same v2 package after moving its source project\n'
 
+for state in miss hit disabled; do
+    options=(--report)
+    if [[ $state == disabled ]]; then options+=(--no-cache); fi
+    offline "$kit/archimedes" run "$package" "${options[@]}" \
+        >"$work/$state.out" 2>"$work/$state.err" ||
+        { cat "$work/$state.err" >&2; exit 1; }
+    cmp "$work/packed.expected" "$work/$state.out"
+    grep -Fxq "archimedes universal: run cache=$state" "$work/$state.err" ||
+        { cat "$work/$state.err" >&2; exit 1; }
+done
+printf 'Launched a moved package cold, warm and without the cache\n'
+
+cp "$kit/examples/readings.sylor" "$work/Package receiver/sensors.sylor"
+offline "$kit/archimedes" run "$work/Package receiver/sensors.sylor" --no-cache \
+    >"$work/readings.actual"
+printf 'reading count\n4\nweighted total\n287\npeak reading\n250\n' >"$work/readings.expected"
+cmp "$work/readings.expected" "$work/readings.actual"
+printf 'Ran the standalone readings app with its original embedded records\n'
+
 device_project="$work/Device project"
 mkdir -p "$device_project/examples"
 cp -R "$kit/examples/archimedes_device" "$device_project/examples/"

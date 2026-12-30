@@ -5427,6 +5427,22 @@ fn cg_lower_native_rt(out: *ArrayList[Instr], fname: []u8, c: Call, env: *Env, s
         return 1;
     }
 
+    if (@strEq(fname, "_zag_launch_process_envp")) {
+        if (nargs != 0 || cg.*.object_mode == 1) {
+            cg_err(cg, "native: launch process envp takes no arguments and requires executable startup");
+            push[Instr](out, i_mov_imm(R_RAX(), 0));
+            push[Instr](out, i_push(R_RAX()));
+            return 1;
+        }
+        // r15 preserves the startup stack: argc, argv[], NULL, envp[].
+        push[Instr](out, i_load(R_RAX(), 15, 0));
+        push[Instr](out, i_mov_imm(R_RCX(), 8));
+        push[Instr](out, i_imul(R_RAX(), R_RCX()));
+        push[Instr](out, i_add(R_RAX(), 15));
+        push[Instr](out, i_add_imm(R_RAX(), 16));
+        push[Instr](out, i_push(R_RAX()));
+        return 1;
+    }
     // ── _zag_argc() → load argc from [r15] ───────────────────────────────────
     if (@strEq(fname, "_zag_argc")) {
         if (nargs != 0) { cg_err(cg, "native: _zag_argc expects no arguments"); push[Instr](out, i_mov_imm(R_RAX(), 0)); push[Instr](out, i_push(R_RAX())); return 1; }

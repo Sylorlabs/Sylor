@@ -1,0 +1,26 @@
+# archimedes-study-v1
+# threshold_class=public-size
+# threshold_bps=100
+# family=8 cells; 16 one-sided tests; maximum p upper=3125 ppm; timer guard=1 ms per observation
+# baseline_sha256=53f705b38c44e3cbacb94b9b81b44fc895a47af992c91c4c7f35a2f199769ea8
+# candidate_sha256=e59866927a3cf49eef20289c2c099e8303080ac8faa32dbb9ff22280b3689b2f
+# source_revision=62c5466f3546536959323d258e8ada7f63d5b5c8
+# candidate_mode=balanced
+# candidate_math=off
+# host=Apple M5
+# started_utc=2026-12-30T08:15:31Z
+# verified=embedded source, planned arguments, expected witness SHA-256, reported image consistency
+# baseline_policy=default,default,default,default,default
+# candidate_policy=balanced,off,default,default,default
+# source_status=clean
+# per-sample evidence=predeclared schedule, exit, source and process SHA-256, captured stdout and stderr
+# local compiler images=SHA-256 verified
+phase	workload	n	baseline_first	candidate_first	baseline_median_us	candidate_median_us	raw_faster	raw_slower	faster_a	faster_b	slower_a	slower_b	fast_p_upper_ppm	slow_p_upper_ppm	image_relation	evidence_gate	verdict
+build	loop_chain	20	10	10	44000	16500	20	0	10	10	0	0	1	1000000	different	eligible	faster
+runtime	loop_chain	32	16	16	514500	31000	32	0	16	16	0	0	1	1000000	different	eligible	faster
+build	buffer_reduction	20	10	10	63500	24500	20	0	10	10	0	0	1	1000000	different	eligible	faster
+runtime	buffer_reduction	32	16	16	247500	7000	32	0	16	16	0	0	1	1000000	different	eligible	faster
+build	event_dispatch	20	10	10	50000	18000	20	0	10	10	0	0	1	1000000	different	eligible	faster
+runtime	event_dispatch	32	16	16	267500	25000	32	0	16	16	0	0	1	1000000	different	eligible	faster
+build	record_scan	20	10	10	55500	22500	20	0	10	10	0	0	1	1000000	different	eligible	faster
+runtime	record_scan	32	16	16	264500	27000	32	0	16	16	0	0	1	1000000	different	eligible	faster

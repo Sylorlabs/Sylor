@@ -1,0 +1,26 @@
+# archimedes-study-v1
+# threshold_class=public-size
+# threshold_bps=100
+# family=8 cells; 16 one-sided tests; maximum p upper=3125 ppm; timer guard=1 ms per observation
+# baseline_sha256=e59866927a3cf49eef20289c2c099e8303080ac8faa32dbb9ff22280b3689b2f
+# candidate_sha256=e59866927a3cf49eef20289c2c099e8303080ac8faa32dbb9ff22280b3689b2f
+# source_revision=62c5466f3546536959323d258e8ada7f63d5b5c8
+# candidate_mode=balanced
+# candidate_math=on
+# host=Apple M5
+# started_utc=2026-12-30T08:17:02Z
+# verified=embedded source, planned arguments, expected witness SHA-256, reported image consistency
+# baseline_policy=balanced,off,default,default,default
+# candidate_policy=balanced,on,default,default,default
+# source_status=clean
+# per-sample evidence=predeclared schedule, exit, source and process SHA-256, captured stdout and stderr
+# local compiler images=SHA-256 verified
+phase	workload	n	baseline_first	candidate_first	baseline_median_us	candidate_median_us	raw_faster	raw_slower	faster_a	faster_b	slower_a	slower_b	fast_p_upper_ppm	slow_p_upper_ppm	image_relation	evidence_gate	verdict
+build	loop_chain	20	10	10	29500	35000	6	14	2	3	4	7	994092	411902	different	eligible	unresolved
+runtime	loop_chain	32	16	16	41000	9000	32	0	16	16	0	0	1	1000000	different	eligible	faster
+build	buffer_reduction	20	10	10	26000	25500	8	9	3	1	3	4	998712	942341	identical	eligible	unresolved
+runtime	buffer_reduction	32	16	16	8000	8000	14	5	2	1	0	0	1000000	1000000	identical	identical-runtime-image	unresolved
+build	event_dispatch	20	10	10	24500	24000	10	8	3	6	3	2	748278	994092	identical	eligible	unresolved
+runtime	event_dispatch	32	16	16	22000	24500	10	18	2	2	5	6	999999	974949	identical	identical-runtime-image	unresolved
+build	record_scan	20	10	10	22000	22000	9	8	3	2	0	3	994092	999799	identical	eligible	unresolved
+runtime	record_scan	32	16	16	23000	24000	13	15	4	0	3	4	999999	999733	identical	identical-runtime-image	unresolved

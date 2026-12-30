@@ -120,6 +120,17 @@ compiler_id=$(zag_sha256_file "$kit/archimedes-macos-arm64")
     printf 'Source input: first-party checkout snapshot, including local changes\n'
     printf 'File checksums: SHA256SUMS\n'
 } >"$kit/PROVENANCE.txt"
+# Include a runnable closed package and the source and data used to build it.
+copy_project "$root/tests/universal/execution" "$kit/examples/readings"
+mkdir -p "$kit/examples/readings/assets"
+printf '\123\001\004\000\005\002\011\003\372\001\000\004' >"$kit/examples/readings/assets/readings.bin"
+(
+    cd "$kit/examples/readings"
+    ulimit -t 30
+    /usr/bin/env -i PATH="$work/empty-path" "$kit/archimedes" pack src/main.syl \
+        -o "$kit/examples/readings.sylor"
+) >"$work/pack.log" 2>&1 || { cat "$work/pack.log" >&2; fail 'Could not package the readings app'; }
+
 kit_checksums() {
     (cd "$kit"; find . -type f ! -path './SHA256SUMS' -print0 |
         zag_sort_nul | xargs -0 /usr/bin/shasum -a 256)

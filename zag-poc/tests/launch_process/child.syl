@@ -1,0 +1,23 @@
+extern fn _zag_getenv(name: []u8) []u8 @io;
+extern fn _zag_raw_syscall(num: i64, a1: i64, a2: i64, a3: i64, a4: i64, a5: i64, a6: i64) i64 @io;
+
+fn main() i32 {
+    if (_zag_argc() == 1) { return 7; }
+    let mode: []u8 = _zag_arg(1);
+    if (@strEq(mode, "exit")) { return _zag_str_to_i64(_zag_arg(2)) as i32; }
+    if (@strEq(mode, "terminate")) {
+        let pid: i64 = _zag_raw_syscall(39, 0, 0, 0, 0, 0, 0);
+        let _sent: i64 = _zag_raw_syscall(62, pid, 15, 0, 0, 0, 0); // SIGTERM to self
+        return 6;
+    }
+    if (!@strEq(mode, "witness") || _zag_argc() != 6 || !@strEq(_zag_arg(0), _zag_arg(2))) { return 2; }
+    if (!@strEq(_zag_arg(3), "") || !@strEq(_zag_arg(4), "space ' \" * $() ;\nnext") ||
+        !@strEq(_zag_arg(5), "café")) { return 3; }
+    if (!@strEq(_zag_getenv("SYLOR_LAUNCH_WITNESS"), "present") ||
+        !@strEq(_zag_getenv("SYLOR_LAUNCH_ABSENT"), "") || _zag_file_exists("cwd witness") != 1) { return 4; }
+    let input: i32 = 0;
+    if (_zag_raw_syscall(0, 0, (&input) as i64, 1, 0, 0, 0) != 1 || input != 'Q' as i32) { return 5; }
+    _zag_println("stdout witness");
+    _zag_eprintln("stderr witness");
+    return 42;
+}

@@ -1,12 +1,13 @@
 # Sylor 2027 source packages
 
 Archimedes can pack a project-local Sylor program into a `.sylor` file
-and prepare that file for a supported native target. Preparation invokes
-Sylor's own compiler and publishes an executable for the caller to run.
+and run that package directly on a supported native host. Preparation
+invokes Sylor's own compiler and publishes an executable for the caller.
 
 ```sh
 archimedes pack src/main.syl -o app.sylor
 archimedes pack scripts/main.syls -o script.sylor
+archimedes run script.sylor --report -- "app argument"
 archimedes prepare script.sylor -o script
 archimedes prepare script.sylor -o script-linux --target linux-x86_64
 ```
@@ -18,6 +19,46 @@ original project before preparing it. Package bytes are deterministic
 across equivalent project locations. Script executables can include a
 private staging path in runtime diagnostics, so rebuilding a Script
 package can produce different executable bytes.
+
+The full launcher has been tested on Apple Silicon. For selected packages
+we also ran the prepared Linux ELF through Sylor's small x86-64 interpreter.
+Native Linux startup and general numeric parity still need separate tests.
+
+## First launch and reuse
+
+Run a trusted package with native Archimedes on Apple Silicon macOS or
+Linux x86-64. The first run prepares a host executable from a private
+snapshot of the package. An eligible later run reuses the prepared bytes.
+The app inherits the caller's working directory, environment and streams.
+Arguments after `--` go directly to the app, with the staged executable
+path supplied as `argv[0]`. Archimedes returns the app's exit code and sends
+preparation diagnostics to stderr.
+
+```sh
+archimedes run app.sylor
+archimedes run app.sylor --no-cache --report -- --user-option "two words"
+```
+
+`--no-cache` prepares a fresh executable without accessing the launch cache.
+`--report` prints the host target and reports a cache hit, miss, explicit
+disable, or unavailable cache. A missing or unsuitable home directory
+permits preparation without persistent reuse.
+
+The cache holds up to 16 reusable records under a user-owned, mode-0700
+`~/.sylor-apps`. Its mode-0600 files contain exact package bytes, the host
+target, the fixed preparation profile, and the compiler's native file
+identity. Archimedes checks the complete record length, checksum and native
+image before use. Compiler updates, changed packages, slot collisions and
+damaged records trigger preparation again. Only images at most 8 MiB are
+retained. Every launch materializes the checked image in a fresh private
+directory. Archimedes removes that directory on normal completion.
+
+`run` executes the package with the caller's permissions. Use it for source
+you trust. Package and cache checksums detect integrity errors.
+
+```sh
+ZNC=/path/to/archimedes bash tests/run_universal_launch.sh
+```
 
 ## Closed project inputs
 

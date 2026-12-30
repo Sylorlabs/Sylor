@@ -1,0 +1,26 @@
+# archimedes-study-v1
+# threshold_class=public-size
+# threshold_bps=100
+# family=8 cells; 16 one-sided tests; maximum p upper=3125 ppm; timer guard=1 ms per observation
+# baseline_sha256=e59866927a3cf49eef20289c2c099e8303080ac8faa32dbb9ff22280b3689b2f
+# candidate_sha256=e59866927a3cf49eef20289c2c099e8303080ac8faa32dbb9ff22280b3689b2f
+# source_revision=62c5466f3546536959323d258e8ada7f63d5b5c8
+# candidate_mode=balanced
+# candidate_math=off
+# host=Apple M5
+# started_utc=2026-12-30T08:14:54Z
+# verified=embedded source, planned arguments, expected witness SHA-256, reported image consistency
+# baseline_policy=balanced,off,default,default,default
+# candidate_policy=balanced,off,default,default,default
+# source_status=clean
+# per-sample evidence=predeclared schedule, exit, source and process SHA-256, captured stdout and stderr
+# local compiler images=SHA-256 verified
+phase	workload	n	baseline_first	candidate_first	baseline_median_us	candidate_median_us	raw_faster	raw_slower	faster_a	faster_b	slower_a	slower_b	fast_p_upper_ppm	slow_p_upper_ppm	image_relation	evidence_gate	verdict
+build	loop_chain	20	10	10	16000	16000	4	6	0	0	1	0	1000000	1000000	identical	identical-build-configuration	unresolved
+runtime	loop_chain	32	16	16	29000	29000	8	10	1	1	2	1	1000000	1000000	identical	identical-runtime-image	unresolved
+build	buffer_reduction	20	10	10	18000	18000	3	7	0	0	0	1	1000000	1000000	identical	identical-build-configuration	unresolved
+runtime	buffer_reduction	32	16	16	6000	6500	7	10	0	1	1	0	1000000	1000000	identical	identical-runtime-image	unresolved
+build	event_dispatch	20	10	10	18000	18000	3	8	1	0	1	0	1000000	1000000	identical	identical-build-configuration	unresolved
+runtime	event_dispatch	32	16	16	19000	19000	12	15	2	2	4	3	999999	999733	identical	identical-runtime-image	unresolved
+build	record_scan	20	10	10	19000	18500	7	5	0	0	1	0	1000000	1000000	identical	identical-build-configuration	unresolved
+runtime	record_scan	32	16	16	19000	19000	10	10	0	1	0	0	1000000	1000000	identical	identical-runtime-image	unresolved

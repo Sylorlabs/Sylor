@@ -1,0 +1,23 @@
+@import("selfhost/native/launch_process.syl")
+
+fn main() i32 {
+    let mode: []u8 = _zag_arg(1);
+    if (@strEq(mode, "self-child")) {
+        if (!@strEq(_zag_arg(0), "/proc/self/exe") || _zag_argc() != 2) { return 5; }
+        return 47;
+    }
+    let arguments: ArrayList[[]u8] = make[[]u8](4);
+    let i: i32 = 3;
+    while (i < _zag_argc()) {
+        push[[]u8](&arguments, _zag_arg(i));
+        i = i + 1;
+    }
+    if (@strEq(mode, "nul-argument")) { push[[]u8](&arguments, "a\0b"); }
+    let result: i32 = launch_process(_zag_arg(2), arguments, @strEq(mode, "diagnostics"));
+    free[[]u8](&arguments);
+    if (result < 0) {
+        print_i32(result);
+        return 200;
+    }
+    return result;
+}

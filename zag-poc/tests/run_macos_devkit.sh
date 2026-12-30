@@ -41,7 +41,7 @@ cp "$root/tools/package-macos-devkit.sh" "$source/tools/"
 cp "$root"/tools/devkit/{macos-launcher,macos-smoke}.sh "$source/tools/devkit/"
 cp "$root/tests/portable.sh" "$source/tests/"
 mkdir -p "$source/tests/universal"
-cp -R "$root/tests/universal/script" "$source/tests/universal/"
+cp -R "$root/tests/universal"/{script,execution} "$source/tests/universal/"
 cat "$compiler" >"$inputs/native input"
 chmod 0755 "$inputs/native input"
 
