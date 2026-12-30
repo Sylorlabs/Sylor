@@ -164,3 +164,36 @@ and 1.92 seconds before, 1.94 and 1.93 after. The final images had the
 same SHA-256 digest, `7f48b7efbe061bfc638746e21411b044ef8dc5362cf59ae7754f6458e57aed5f`.
 This measures buffer retention across repeated emissions. Whole-compiler
 peak memory also depends on the source and earlier compiler stages.
+
+## Apple Silicon instruction rewriting
+
+The forward pass consumes the current record before overwriting a slot.
+It produces at most one record per input and looks ahead only in the
+unread suffix. Three fields of the preceding original record survive
+separately. These invariants keep the write cursor at or behind the read
+cursor, so optimization needs just one instruction buffer. Register
+liveness and known-value sets each use a bit for every register. The
+encoder reserves a complete word before a four-byte append, retaining
+the byte path for a boundary crossing.
+
+A paired M5 run used the same self-host source at `1c18231`. The
+candidate was built from that tree with only these backend changes.
+Each compiler built `selfhost/native/znc.syl` for `macos-arm64` from
+the unchanged source snapshot. The search path was empty. Both used
+`--no-zagd --no-analyze --no-foreground-cache --archimedes-report`.
+The order alternated for [seven pairs](../benchmarks/apple-silicon-2027/arm64-rewrites.tsv).
+
+| Median | Earlier | Candidate |
+| --- | ---: | ---: |
+| Whole build | 5.50 s | 5.33 s |
+| Rewrites | 548 ms | 414 ms |
+| Encoding | 471 ms | 348 ms |
+| Peak resident bytes | 576,045,056 | 488,800,256 |
+| Retired instructions | 105.43 billion | 100.90 billion |
+
+The candidate finished sooner in seven of seven pairs. All 14 outputs
+matched the original compiler byte for byte. Their SHA-256 digest is
+`620f6f9f5134e7ddd4517daaeaead3fa257d514da93ea2a31194ff342d314423`.
+The candidate compiler's digest is
+`1b74de5ec4ededa46522357f3726a0c9b317502ccf1d6ec1124131c72c4e3a2f`.
+These are development measurements on a shared machine.

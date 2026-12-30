@@ -2016,16 +2016,16 @@ struct ZncMacosCodeData {
     valid: i32,
 }
 
-// The performance image defines the target. Balanced mode saves a full
-// provisional image and its encoding pass. It computes exactly the same
-// __DATA page from the measured byte count, including stubs and hot padding.
+// Measure the complete text layout, including stubs and hot padding, before
+// selecting the __DATA page. Only the reference mode materializes provisional
+// machine bytes to determine that page.
 fn znc_macos_encode(prog: ArrayList[AInstr], data_len: i32, imports: i32,
                     hot: i32, nerr: *i32) ArrayList[u8] {
     let errors: ArrayList[i32] = make[i32](1);
     let base: i64 = macho_code_vmaddr();
     let code: ArrayList[u8] = make[u8](1);
     free[u8](&code);
-    if (archimedes_level() == 2) {
+    if (archimedes_level() > 0) {
         let layout: AMacosLayout = a_macos_measure(prog, base, imports, hot);
         code = a_macos_emit(prog, layout, base, macho_data_vmaddr(layout.text_len),
                             data_len, imports, hot, &errors);

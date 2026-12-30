@@ -1,0 +1,7 @@
+def total(start, step, count):
+    balance = start
+    for day in range(count):
+        balance += step
+    return balance
+
+print(total(0.25, 0.1, 30))  # 3.25

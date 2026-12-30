@@ -7,6 +7,9 @@
 @import("adecimal_bounds.syl")
 @import("adecimal_script.syl")
 
+struct ADSeries {
+    loop: *Node, target: i32, step: *Node, count: i64, op: []u8,
+}
 struct ADPlan {
     vars: ArrayList[ExactDecimalBinding],
     locals: ArrayList[*Node],
@@ -31,6 +34,8 @@ struct ADPlan {
     binary: bool,
     recipe_escape: bool,
     whole_inputs: bool,
+    series_enabled: bool,
+    series: ArrayList[ADSeries],
 }
 
 struct ADRuntime { words: bool, binary: bool }
@@ -45,7 +50,7 @@ fn ad27_scope_name(p: *ADPlan, name: []u8, ty: []u8, slot: i32) void {
     let fact: i32 = slot;
     if (fact < 0 && ad27_signed_input(ty)) { fact = 0 - 2; }
     push[ExactDecimalBinding](&p.*.facts,ExactDecimalBinding{.name=name,.text="",.slot=fact});
-    push[ADTypeBinding](&p.*.types,ADTypeBinding{.name=name,.ty=ty});
+    push[ADTypeBinding](&p.*.types,ADTypeBinding{.name=name,.ty=ty,.series_literal=null as *Node});
 }
 
 fn ad27_declared(p: *ADPlan, name: []u8) []u8 {
@@ -511,6 +516,114 @@ fn ad27_declaration(p: *ADPlan, n: *Node) i32 {
     return 0 - 1;
 }
 
+fn ad27_series_unit(update: *Node, counter: []u8) bool {
+    switch (update.*) {
+        .assign => |a| {
+            if (!@strEq(ad27_name(a.target),counter)) { return false; }
+            switch (a.expr.*) {
+                .bin => |b| {
+                    return @strEq(b.op,"+") && @strEq(ad27_name(b.l),counter) && ad27_natural(b.r) == 1;
+                }
+                else => {}
+            }
+        }
+        else => {}
+    }
+    return false;
+}
+
+// This recognizes only the private unobservable index of a specialized
+// range, with an optional capture copy and exactly one accumulator write.
+fn ad27_series_shape(p: *ADPlan, n: *Node, w: While, before: *Node) ADSeries {
+    let plan: ADSeries = ADSeries{.loop=n,.target=0-1,.step=null as *Node,.count=0,.op=""};
+    if (!p.*.series_enabled || w.body.len < 2 || w.body.len > 3 || w.has_cap != 0) { return plan; }
+    let counter: []u8 = "";
+    let stop: i64 = 0 - 1;
+    switch (w.cond.*) {
+        .bin => |g| {
+            if (@strEq(g.op,"<")) {
+                counter = ad27_name(g.l);
+                stop = ad27_natural(g.r);
+            }
+        }
+        else => {}
+    }
+    if (!zs_starts(counter,"$decimal_range_") || stop < 0 ||
+        !ad27_series_unit(w.body.data[w.body.len-1],counter)) { return plan; }
+    let start: i64 = 0 - 1;
+    switch (before.*) {
+        .let_ => |l| {
+            if (l.has_init == 1 && l.has_dty == 1 && @strEq(l.dty,"i64") && @strEq(l.name,counter)) {
+                start = ad27_natural(l.expr);
+            }
+        }
+        else => {}
+    }
+    if (start < 0 || stop <= start) { return plan; }
+    if (w.body.len == 3) {
+        switch (w.body.data[0].*) {
+            .let_ => |l| {
+                if (l.has_init != 1 || l.has_dty != 1 || !@strEq(l.dty,"i64") ||
+                    !zs_starts(l.name,"$decimal_range_") || !@strEq(ad27_name(l.expr),counter)) { return plan; }
+            }
+            else => { return plan; }
+        }
+    }
+    switch (w.body.data[w.body.len-2].*) {
+        .assign => |a| {
+            let target: []u8 = ad27_name(a.target);
+            let index: i32 = ad27_local(p,target);
+            if (index < 0) { return plan; }
+            switch (a.expr.*) {
+                .bin => |b| {
+                    if (!@strEq(b.op,"+") && !@strEq(b.op,"-")) { return plan; }
+                    if (@strEq(ad27_name(b.l),target)) { plan.step = b.r; }
+                    else if (@strEq(b.op,"+") && @strEq(ad27_name(b.r),target)) { plan.step = b.l; }
+                    else { return plan; }
+                    plan.target = index;
+                    plan.count = stop-start;
+                    plan.op = b.op;
+                }
+                else => {}
+            }
+        }
+        else => {}
+    }
+    return plan;
+}
+
+fn ad27_series_prove(p: *ADPlan, plan: ADSeries, entry: ADSpan) void {
+    // The ordinary loop proof already checks the digit budget and every
+    // intermediate. Also certify both new operations: step*N and the
+    // final update. Failure of this extra check leaves that proof intact.
+    let q: ADProof = p.*.proof.*;
+    let step: ADSpan = ad27_span(&q,plan.step,true);
+    if (!q.ok) { return; }
+    let product: ADSpan = ADSpan{.lo=ad27_repeat(&q,step.lo,plan.count),
+        .hi=ad27_repeat(&q,step.hi,plan.count)};
+    if (@strEq(plan.op,"-")) { product = ad27_flip(product); }
+    if (!q.ok) { return; }
+    let _end: ADSpan = ad27_plus(&q,entry,product);
+    if (!q.ok) { return; }
+    if (p.*.series.cap == 0) { p.*.series = make[ADSeries](1); }
+    push[ADSeries](&p.*.series,plan);
+}
+
+fn ad27_series_emit(p: *ADPlan, loop: *Node) *Node {
+    let i: i32 = 0;
+    while (i < p.*.series.len) {
+        let plan: ADSeries = p.*.series.data[i];
+        if (plan.loop == loop) {
+            let value: *Node = mk_ident(p.*.vars.data[plan.target].text);
+            let step: *Node = ad27_value(p,plan.step);
+            let product: *Node = mk_bin("*",step,mk_int(_zag_i64_to_str(plan.count)));
+            return mk_assign(value,mk_bin(plan.op,value,product));
+        }
+        i = i + 1;
+    }
+    return loop;
+}
+
 fn ad27_stmt(p: *ADPlan, n: *Node, top: bool, before: *Node) *Node {
     switch (n.*) {
         .let_ => |l| {
@@ -599,12 +712,20 @@ fn ad27_stmt(p: *ADPlan, n: *Node, top: bool, before: *Node) *Node {
             p.*.barrier = true;
             if (p.*.proof != null as *ADProof) {
                 if (w.has_cap != 0) { p.*.proof.*.ok = false; return n; }
+                let plan: ADSeries = ad27_series_shape(p,n,w,before);
+                let entry: ADSpan = ad27_point(0);
+                if (plan.target >= 0) { entry = p.*.proof.*.values.data[plan.target]; }
                 ad27_prepare_loop(p.*.proof,before,w);
                 let proof_body: ArrayList[*Node] = ad27_block(p,w.body,false);
                 // Include the exit test after the last possible update.
                 let proof_test: *Node = ad27_predicate(p,w.cond);
                 p.*.proof.*.loop = false;
+                if (plan.target >= 0 && p.*.proof.*.ok) { ad27_series_prove(p,plan,entry); }
                 return n;
+            }
+            if (p.*.emit && p.*.fixed && p.*.series.len != 0) {
+                let replacement: *Node = ad27_series_emit(p,n);
+                if (replacement != n) { return replacement; }
             }
             let cond: *Node = ad27_predicate(p, w.cond);
             let body: ArrayList[*Node] = ad27_nested(p,w.body,w.cap,w.has_cap);
@@ -720,6 +841,7 @@ fn ad27_bounded(p: *ADPlan, body: ArrayList[*Node]) bool {
     p.*.prints = check.prints;
     p.*.facts = check.facts;
     p.*.types = check.types;
+    p.*.series = check.series;
     free[ADSpan](&q.values);
     free[ADSpan](&q.drift);
     free[i32](&q.writes);
@@ -850,13 +972,14 @@ fn ad27_collect(p: *ADPlan, body: ArrayList[*Node]) void {
 }
 
 fn ad27_function(n: *Node, f: FnDecl, err: *i32, runtime: *ADRuntime, decls: ArrayList[*Node],
-                 recipe_roots: ArrayList[*Node], widens: ArrayList[[]u8], limit: i32) *Node {
+                 recipe_roots: ArrayList[*Node], widens: ArrayList[[]u8], limit: i32, series: bool) *Node {
     if (f.body.len == 0 || f.tparams.len != 0) { return n; }
     let p: ADPlan = ADPlan{.vars=make[ExactDecimalBinding](2),.locals=make[*Node](2),.recipe_roots=recipe_roots,
         .required=make[i32](2),.facts=make[ExactDecimalBinding](8),.types=make[ADTypeBinding](8),
         .shadows=false,.scale=0,.limit=limit,.valid=true,.emit=false,.barrier=false,.dynamic=false,
         .oversized=false,.changed=true,.proof=null as *ADProof,.fixed=false,.prints=false,
-        .decls=decls,.ret=f.ret,.binary=false,.recipe_escape=false,.whole_inputs=false};
+        .decls=decls,.ret=f.ret,.binary=false,.recipe_escape=false,.whole_inputs=false,
+        .series_enabled=series,.series=ArrayList[ADSeries]{.data=null as *ADSeries,.len=0,.cap=0}};
     let w: i32 = 0;
     while (w < widens.len) {
         ad27_scope_name(&p,widens.data[w],"",0-3);
@@ -918,6 +1041,9 @@ fn ad27_function(n: *Node, f: FnDecl, err: *i32, runtime: *ADRuntime, decls: Arr
                 if (archimedes_report_enabled() == 1) {
                     _zag_eprintln(_zag_str_concat("Archimedes exact_decimal_flow=", f.name));
                     if (p.fixed) { _zag_eprintln(_zag_str_concat("Archimedes exact_decimal_i64=", f.name)); }
+                    if (p.fixed && p.series.len > 0) {
+                        _zag_eprintln(_zag_str_concat("Archimedes exact_decimal_series=",f.name));
+                    }
                 }
             }
         }
@@ -932,6 +1058,7 @@ fn ad27_function(n: *Node, f: FnDecl, err: *i32, runtime: *ADRuntime, decls: Arr
     free[i32](&p.required);
     free[ExactDecimalBinding](&p.facts);
     free[ADTypeBinding](&p.types);
+    if (p.series.cap != 0) { free[ADSeries](&p.series); }
     return result;
 }
 
@@ -992,6 +1119,7 @@ fn ad27_program(decls: ArrayList[*Node], err: *i32, limit: i32) ArrayList[*Node]
     let conflict: bool = false;
     let used: bool = false;
     let runtime: ADRuntime = ADRuntime{.words=false,.binary=false};
+    let series: bool = archimedes_math() == 1;
     let recipes: ArrayList[FnDecl] = make[FnDecl](2);
     let widens: ArrayList[[]u8] = make[[]u8](1);
     let i: i32 = 0;
@@ -1016,10 +1144,10 @@ fn ad27_program(decls: ArrayList[*Node], err: *i32, limit: i32) ArrayList[*Node]
                 if (ad27_runtime_name(f.name)) { conflict = true; }
                 let roots: ArrayList[*Node] = make[*Node](0);
                 let errors: i32 = err.*;
-                if (recipes.len != 0) { changed = ad27_expand_calls(node,f,recipes,decls,widens,&roots,err); }
+                if (recipes.len != 0) { changed = ad27_expand_calls(node,f,recipes,decls,widens,&roots,err,series); }
                 if (err.* == errors) {
                     switch (changed.*) {
-                        .fn_decl => |prepared| { changed = ad27_function(changed,prepared,err,&runtime,decls,roots,widens,limit); }
+                        .fn_decl => |prepared| { changed = ad27_function(changed,prepared,err,&runtime,decls,roots,widens,limit,series); }
                         else => {}
                     }
                 }

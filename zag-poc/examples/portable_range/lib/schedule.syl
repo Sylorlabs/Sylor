@@ -1,0 +1,13 @@
+@import("std:range") as ranges
+
+pub fn sample_minutes_total() i64 {
+    let schedule: ranges.RangeI64 = ranges.range_i64(0, 20, 5, 4);
+    let total: i64 = 0;
+    let minute: ranges.RangeNextI64 = ranges.range_next_i64(&schedule);
+    while (minute.status == ranges.range_status_item()) {
+        total = total + minute.value;
+        minute = ranges.range_next_i64(&schedule);
+    }
+    if (minute.status != ranges.range_status_exhausted()) { return -1; }
+    return total;
+}

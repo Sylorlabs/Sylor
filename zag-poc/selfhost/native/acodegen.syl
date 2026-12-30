@@ -10829,9 +10829,7 @@ fn aload_program_target_metadata(decls0: ArrayList[*Node], errout: *i32, dataout
                     _zag_eprintln(_zag_str_concat("Archimedes unreachable_bodies_removed=", _zag_i64_to_str(removed as i64)));
                 }
             }
-            let optimized: ArrayList[AInstr] = aoptimize(out);
-            free[AInstr](&out);
-            out = optimized;
+            aoptimize_in_place(&out);
         }
         phase_stamp = archimedes_phase(phase_stamp, "lower.rewrites");
         archimedes_report(cg.archimedes_level, cg.promoted_loops, lowered, out.len, cg.literal_calls);

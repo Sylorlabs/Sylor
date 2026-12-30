@@ -20,11 +20,9 @@
 @import("../../std/list.syl")
 @import("aisa.syl")
 
-// The register-state arrays are indexed by the architectural register number, so
-// they have 32 entries — not x86's 16. Numbers outside 0..31 (A_SP()'s 31, or a
-// virtual vector register >= 256 before an allocator has run) are NEVER used as
-// an index: every access goes through the range-checked helpers below, because an
-// out-of-range index here would be an out-of-bounds memory write.
+// The register sets and constant values use the architectural GPR numbers.
+// Validate a register number before shifting or indexing. Vector virtual
+// registers are outside this range.
 fn aopt_nregs() i32 { return 32; }
 
 // ── run-breaker / classification helpers ─────────────────────────────────────
@@ -91,28 +89,13 @@ fn aopt_third_reg(ins: AInstr) i32 {
     return 0 - 1;
 }
 
-// ── 32-entry register-state arrays (range-checked; out-of-range reads 0) ─────
-fn aopt_mk_i32() ArrayList[i32] {
-    let a: ArrayList[i32] = make[i32](aopt_nregs());
-    let i: i32 = 0;
-    while (i < aopt_nregs()) { push[i32](&a, 0); i = i + 1; }
-    return a;
-}
-fn aopt_mk_i64() ArrayList[i64] {
-    let a: ArrayList[i64] = make[i64](aopt_nregs());
-    let i: i32 = 0;
-    while (i < aopt_nregs()) { push[i64](&a, 0); i = i + 1; }
-    return a;
-}
-fn aopt_reset_i32(known: *ArrayList[i32]) void {
-    let i: i32 = 0;
-    while (i < aopt_nregs()) { set[i32](known, i, 0); i = i + 1; }
-}
+fn aopt_reg_bit(r: i32) i64 { return (1 as i64) << r; }
+
 // Range-checked constant-map accessors. A reserved or out-of-range register is
 // simply "not known", which is the safe answer everywhere.
-fn aopt_known_get(known: ArrayList[i32], r: i32) i32 {
+fn aopt_known_get(known: i64, r: i32) i32 {
     if (aopt_free(r) == 0) { return 0; }
-    return get[i32](known, r);
+    return ((known & aopt_reg_bit(r)) != 0) as i32;
 }
 fn aopt_val_get(cval: ArrayList[i64], r: i32) i64 {
     if (aopt_free(r) == 0) { return 0; }
@@ -120,16 +103,16 @@ fn aopt_val_get(cval: ArrayList[i64], r: i32) i64 {
 }
 
 // Forget a register: it no longer holds a known constant.
-fn aopt_forget(known: *ArrayList[i32], r: i32) void {
+fn aopt_forget(known: *i64, r: i32) void {
     if (r < 0) { return; }
     if (r >= aopt_nregs()) { return; }
-    set[i32](known, r, 0);
+    known.* = known.* & (-1 ^ aopt_reg_bit(r));
 }
 
 // Remember `r == v` as a known constant.
-fn aopt_remember(known: *ArrayList[i32], cval: *ArrayList[i64], r: i32, v: i64) void {
+fn aopt_remember(known: *i64, cval: *ArrayList[i64], r: i32, v: i64) void {
     if (aopt_free(r) == 0) { return; }
-    set[i32](known, r, 1);
+    known.* = known.* | aopt_reg_bit(r);
     set[i64](cval, r, v);
 }
 
@@ -286,7 +269,7 @@ fn aopt_prescan_matched(prog: ArrayList[AInstr], n: i32, pop_of: *ArrayList[i32]
 // through the x9/x10 scratch (AK_AND_IMM's mask, and a wide AK_CMP_IMM's
 // immediate). For transfers between banks and instructions without a
 // modeled write set we conservatively forget all integer constants.
-fn aopt_invalidate(known: *ArrayList[i32], ins: AInstr) void {
+fn aopt_invalidate(known: *i64, ins: AInstr) void {
     let k: i32 = ins.kind;
     if (k == AK_LOAD() || k == AK_LOADB() || k == AK_LOADH() || k == AK_LOADW()) {
         aopt_forget(known, ins.dst); return;
@@ -318,7 +301,7 @@ fn aopt_invalidate(known: *ArrayList[i32], ins: AInstr) void {
         aopt_forget(known, ins.dst);
         return;
     }
-    aopt_reset_i32(known);
+    known.* = 0;
 }
 
 // ── does instruction `ins` READ register r? (GPR read-set, conservative) ─────
@@ -465,9 +448,11 @@ fn aopt_src_killed_in_run(prog: ArrayList[AInstr], op: i32, src: i32, n: i32) i3
 }
 
 // ── THE FORWARD PASS: stack elimination + constant folding + immediate form ──
-fn aopt_fold_pass(prog: ArrayList[AInstr]) ArrayList[AInstr] {
+fn aopt_fold_pass(prog: ArrayList[AInstr], reuse: bool) ArrayList[AInstr] {
     let n: i32 = len[AInstr](prog);
-    let out: ArrayList[AInstr] = make[AInstr](n + 16);
+    let out: ArrayList[AInstr] = prog;
+    out.len = 0;
+    if (!reuse) { out = make[AInstr](n + 16); }
 
     // pre-computed analyses
     let pop_of: ArrayList[i32] = make[i32](n + 1);
@@ -475,11 +460,19 @@ fn aopt_fold_pass(prog: ArrayList[AInstr]) ArrayList[AInstr] {
     aopt_prescan_matched(prog, n, &pop_of);
 
     // forward register/stack state
-    let known: ArrayList[i32] = aopt_mk_i32();   // 1 ⟺ cval[r] is a known const
-    let cval:  ArrayList[i64] = aopt_mk_i64();   // the known constant
+    let known: i64 = 0;                       // bit r ⟺ cval[r] is known
+    let cval: ArrayList[i64] = make[i64](aopt_nregs());
+    let r: i32 = 0;
+    while (r < aopt_nregs()) { push[i64](&cval, 0); r = r + 1; }
     let ms_tag: ArrayList[i32] = make[i32](16);  // model stack: 1=CONST, 2=COPY, 0=KEEP
     let ms_val: ArrayList[i64] = make[i64](16);
 
+    // Every iteration emits at most one instruction. Writes cannot reach
+    // the unread suffix, but the preceding input instruction may already
+    // have been rewritten. Retain its three fields used by the copy test.
+    let prev_kind: i32 = 0;
+    let prev_dst: i32 = 0;
+    let prev_src: i32 = 0;
     let i: i32 = 0;
     while (i < n) {
         let ins: AInstr = prog.data[i];
@@ -490,7 +483,7 @@ fn aopt_fold_pass(prog: ArrayList[AInstr]) ArrayList[AInstr] {
             // the model stack (any leftover entries are KEEP pushes whose real
             // value still sits on the expression stack for a later run to pop).
             push[AInstr](&out, ins);
-            aopt_reset_i32(&known);
+            known = 0;
             aopt_clear_i32(&ms_tag);
             aopt_clear_i64(&ms_val);
 
@@ -506,15 +499,15 @@ fn aopt_fold_pass(prog: ArrayList[AInstr]) ArrayList[AInstr] {
                 push[AInstr](&out, ins);
 
             } else {
+                let q: i32 = pop_of.data[i];
+                let clean: bool = q >= 0 && aopt_gap_clean(prog, i, q) == 1;
                 // (1) CONSTANT rematerialization: r holds a known constant and
                 //     its pop is in-run over an x28-clean gap → delete, remat the
                 //     pop as `mov r, const`.
-                if (done == 0 && pop_of.data[i] >= 0 && aopt_known_get(known, r) == 1) {
-                    if (aopt_gap_clean(prog, i, pop_of.data[i]) == 1) {
-                        push[i32](&ms_tag, 1);
-                        push[i64](&ms_val, aopt_val_get(cval, r));
-                        done = 1;
-                    }
+                if (clean && aopt_known_get(known, r) == 1) {
+                    push[i32](&ms_tag, 1);
+                    push[i64](&ms_val, aopt_val_get(cval, r));
+                    done = 1;
                 }
                 // (2) REGISTER-COPY rematerialization: the push is fed by an
                 //     adjacent `mov r, R` and R survives the whole (x28-clean)
@@ -522,13 +515,11 @@ fn aopt_fold_pass(prog: ArrayList[AInstr]) ArrayList[AInstr] {
                 //     Equivalent: the pushed value WAS R's value, R is unchanged
                 //     at the pop, so reloading rY from R reproduces it. The
                 //     feeding mov then dies in DCE.
-                if (done == 0 && pop_of.data[i] >= 0 && i > 0) {
-                    let prev: AInstr = prog.data[i - 1];
-                    if (prev.kind == AK_MOV_RR() && prev.dst == r && aopt_free(prev.src) == 1 && prev.src != r) {
-                        let q: i32 = pop_of.data[i];
-                        if (aopt_gap_clean(prog, i, q) == 1 && aopt_reg_written_in(prog, i, q, prev.src) == 0) {
+                if (done == 0 && clean) {
+                    if (prev_kind == AK_MOV_RR() && prev_dst == r && aopt_free(prev_src) == 1 && prev_src != r) {
+                        if (aopt_reg_written_in(prog, i, q, prev_src) == 0) {
                             push[i32](&ms_tag, 2);
-                            push[i64](&ms_val, prev.src as i64);
+                            push[i64](&ms_val, prev_src as i64);
                             done = 1;
                         }
                     }
@@ -536,9 +527,8 @@ fn aopt_fold_pass(prog: ArrayList[AInstr]) ArrayList[AInstr] {
                 // (3) The value may be unknown at compilation, yet is still
                 // in its register at the matching pop if nothing writes it.
                 // This removes two memory operations and two X28 updates.
-                if (done == 0 && pop_of.data[i] >= 0) {
-                    let q: i32 = pop_of.data[i];
-                    if (aopt_gap_clean(prog, i, q) == 1 && aopt_reg_written_in(prog, i, q, r) == 0) {
+                if (done == 0 && clean) {
+                    if (aopt_reg_written_in(prog, i, q, r) == 0) {
                         push[i32](&ms_tag, 2);
                         push[i64](&ms_val, r as i64);
                         done = 1;
@@ -720,11 +710,13 @@ fn aopt_fold_pass(prog: ArrayList[AInstr]) ArrayList[AInstr] {
             aopt_invalidate(&known, ins);
         } } } } } } } } } }
 
+        prev_kind = k;
+        prev_dst = ins.dst;
+        prev_src = ins.src;
         i = i + 1;
     }
 
     free[i32](&pop_of);
-    free[i32](&known);
     free[i64](&cval);
     free[i32](&ms_tag);
     free[i64](&ms_val);
@@ -741,26 +733,21 @@ fn aopt_fold_pass(prog: ArrayList[AInstr]) ArrayList[AInstr] {
 // The reserved registers (x28 stack pointer, x29 frame pointer, x30 link
 // register, 31) are pinned live for the whole sweep: a `mov` targeting one is
 // never removable, whatever the surrounding analysis says.
-fn aopt_dce_live_set(live: *ArrayList[i32], r: i32) void {
+fn aopt_dce_live_set(live: *i64, r: i32) void {
     if (aopt_free(r) == 0) { return; }
-    set[i32](live, r, 1);
+    live.* = live.* | aopt_reg_bit(r);
 }
-fn aopt_dce_live_clear(live: *ArrayList[i32], r: i32) void {
+fn aopt_dce_live_clear(live: *i64, r: i32) void {
     if (aopt_free(r) == 0) { return; }
-    set[i32](live, r, 0);
+    live.* = live.* & (-1 ^ aopt_reg_bit(r));
 }
-fn aopt_dce_live_all(live: *ArrayList[i32]) void {
-    let r: i32 = 0;
-    while (r < aopt_nregs()) { set[i32](live, r, 1); r = r + 1; }
-}
-
 // Update register liveness for a KEPT, non-removable instruction (write-set
 // killed first, then read-set made live; a register both read and written stays
 // live). Unknown kinds are treated as reading every register (safe
 // over-approximation). Note the UNIFICATION: every AK_F*/AK_V* kind falls into
 // that default, so a float or vector instruction is never assumed to leave a GPR
 // alone.
-fn aopt_dce_liveness(live: *ArrayList[i32], ins: AInstr) void {
+fn aopt_dce_liveness(live: *i64, ins: AInstr) void {
     let k: i32 = ins.kind;
     let d: i32 = ins.dst;
     let s: i32 = ins.src;
@@ -847,17 +834,14 @@ fn aopt_dce_liveness(live: *ArrayList[i32], ins: AInstr) void {
     if (k == AK_DMB()) { return; }
     // Unknown, float, vector, or any kind this pass does not model: assume it
     // reads every register, so nothing before it can be considered dead.
-    aopt_dce_live_all(live);
+    live.* = -1;
 }
 
 fn aopt_dce_in_place(owned: *ArrayList[AInstr]) void {
     let prog: ArrayList[AInstr] = owned.*;
     let n: i32 = len[AInstr](prog);
     let dead: ArrayList[i32] = make[i32](32);
-    let live: ArrayList[i32] = aopt_mk_i32();
-
-    // assume every register live at end of program
-    aopt_dce_live_all(&live);
+    let live: i64 = -1;   // every register is live at the end of the program
 
     let i: i32 = n - 1;
     while (i >= 0) {
@@ -866,10 +850,10 @@ fn aopt_dce_in_place(owned: *ArrayList[AInstr]) void {
 
         if (aopt_is_breaker(k) == 1) {
             // run boundary → conservative live-out (all registers live)
-            aopt_dce_live_all(&live);
+            live = -1;
         } else { if ((k == AK_MOV_IMM() || k == AK_MOV_RR()) && aopt_free(ins.dst) == 1) {
             let d: i32 = ins.dst;
-            if (get[i32](live, d) == 0) {
+            if ((live & aopt_reg_bit(d)) == 0) {
                 push[i32](&dead, i);             // dead pure write → remove
             } else {
                 // kept: kill dst, then mark the source read
@@ -901,11 +885,16 @@ fn aopt_dce_in_place(owned: *ArrayList[AInstr]) void {
         owned.*.len = write;
     }
     free[i32](&dead);
-    free[i32](&live);
 }
 
 fn aoptimize(prog: ArrayList[AInstr]) ArrayList[AInstr] {
-    let folded: ArrayList[AInstr] = aopt_fold_pass(prog);
+    let folded: ArrayList[AInstr] = aopt_fold_pass(prog,false);
     aopt_dce_in_place(&folded);
     return folded;
+}
+
+fn aoptimize_in_place(owned: *ArrayList[AInstr]) void {
+    let folded: ArrayList[AInstr] = aopt_fold_pass(owned.*,true);
+    aopt_dce_in_place(&folded);
+    owned.*.len = folded.len;
 }

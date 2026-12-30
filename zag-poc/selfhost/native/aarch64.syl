@@ -9,6 +9,17 @@ fn a_eb(buf: *ArrayList[u8], b: i32) void {
 }
 
 fn emit_pack(buf: *ArrayList[u8], b0: i32, b1: i32, b2: i32, b3: i32) void {
+    // The layout pass reserves space for complete instruction words. Append
+    // them with one capacity check and one length update in that common case.
+    let at: i32 = buf.*.len;
+    if (buf.*.cap - at >= 4) {
+        buf.*.data[at] = b0 as u8;
+        buf.*.data[at+1] = b1 as u8;
+        buf.*.data[at+2] = b2 as u8;
+        buf.*.data[at+3] = b3 as u8;
+        buf.*.len = at+4;
+        return;
+    }
     a_eb(buf, b0);
     a_eb(buf, b1);
     a_eb(buf, b2);

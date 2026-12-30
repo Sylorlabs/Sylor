@@ -1,0 +1,16 @@
+def skip(start, step, count):
+    balance = start
+    for day in range(count):
+        if day == 1:
+            continue
+        balance += step
+    return balance
+
+def shorten(start, step, count):
+    balance = start
+    for day in range(count - 1):
+        balance += step
+    return balance
+
+print(skip(0.25, 0.1, 4))
+print(shorten(0.25, 0.1, 4))

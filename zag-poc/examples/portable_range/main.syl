@@ -1,0 +1,13 @@
+@import("lib/schedule.syl") as schedule
+@import("std:range") as ranges
+
+fn main() i32 {
+    let total: i64 = schedule.sample_minutes_total();
+    if (total < 0) { return 1; }
+    print_str("Sum of scheduled sample minutes\n");
+    print_i64(total);
+    let next: ranges.RangeNextI64 = ranges.range_item_i64(15, 0, -5, 2, 2);
+    if (next.status != ranges.range_status_limit()) { return 2; }
+    print_str("Reverse preview reached its sample budget\n");
+    return 0;
+}

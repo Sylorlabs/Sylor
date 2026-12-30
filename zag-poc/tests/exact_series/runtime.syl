@@ -1,0 +1,10 @@
+fn total(start: f64, step: f64, count: i64) f64 @inferred_decimal {
+    let balance = start;
+    for (0 .. count .. 1) |frame| { balance = balance + step; }
+    return balance;
+}
+fn main() i32 {
+    let count: i64 = _zag_argc() as i64;
+    _zag_println(total(0.25, 0.1, count));
+    return 0;
+}

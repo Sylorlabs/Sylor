@@ -1,0 +1,7 @@
+def total(start, step, count):
+    balance = start
+    for frame in range(count):
+        balance += step
+    return balance
+
+print(total(0.25, 0.1, 31))

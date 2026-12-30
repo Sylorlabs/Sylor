@@ -197,6 +197,16 @@ changing the decimal scale. Return the balance after the range. Arbitrary
 still require an explicit representation for this kind of helper.
 [Range helper example](../examples/script27/range_total.syls)
 
+With `--archimedes-math=on` on Apple Silicon, Archimedes can reduce a
+fixed, positive unit-step range with one unconditional `+=` or `-=` to
+one exact update. A positive integer literal passed as the count can
+qualify. The compiler proves that the original intermediates fit scaled
+signed 64-bit arithmetic and that the replacement's scaled product and
+result also fit. Unknown counts, wide arithmetic, and loops with other
+work keep their ordinary execution. Explicit IEEE arithmetic, binary
+inference, and `@noalloc` acceptance follow the same rules as before.
+[Exact repetition example](../examples/script27/exact_series.syls)
+
 A deferred expression and other positions that cannot introduce local
 bindings still require the simple single-return form. The compiler reports
 E2706 when effects, unsupported control flow, expansion limits, or other

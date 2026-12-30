@@ -273,6 +273,77 @@ fn universal_pack_source(package: *UniversalPackage, root: []u8, path: []u8, rem
     return 1;
 }
 
+fn universal_range_path() []u8 { return "sylor-stdlib/range.syl"; }
+struct UniversalRangeRewrite { bytes: ArrayList[u8], oversized: bool }
+
+// Canonicalize only the exact strict import literal. The receiver sees a
+// normal relative edge and applies the unchanged archive validation rules.
+fn universal_pack_rewrite_range(file: UniversalSource, remaining: i32) UniversalRangeRewrite {
+    let result: UniversalRangeRewrite = UniversalRangeRewrite{.bytes=make[u8](1), .oversized=false};
+    if (!@strEq(file.path[file.path.len - 4..], ".syl") ||
+        contains_text(file.source, "std:range") == 0) { return result; }
+    let replacement: ArrayList[u8] = make[u8](32);
+    push[u8](&replacement, '"');
+    let j: i32 = 0;
+    while (j < file.path.len) {
+        if (file.path[j] == '/') { sc_append(&replacement, "../"); }
+        j = j + 1;
+    }
+    sc_append(&replacement, universal_range_path());
+    push[u8](&replacement, '"');
+    let tokens: ArrayList[Token] = parser_lex(file.source);
+    let cursor: i32 = 0;
+    let growth: i32 = 0;
+    let i: i32 = 0;
+    while (i + 3 < tokens.len) {
+        let directive: Token = tokens.data[i];
+        let literal: Token = tokens.data[i + 2];
+        if (directive.kind == Tk.Annot && @strEq(directive.val, "@import") &&
+            tokens.data[i + 1].kind == Tk.Lp && literal.kind == Tk.Str &&
+            @strEq(literal.val, "\"std:range\"") && tokens.data[i + 3].kind == Tk.Rp) {
+            growth = growth + replacement.len - (literal.byte_end - literal.byte_start);
+            if (growth > remaining || file.source.len + growth > universal_max_source()) {
+                result.oversized = true;
+                break;
+            }
+            sc_append(&result.bytes, file.source[cursor..literal.byte_start]);
+            sc_append(&result.bytes, replacement.data[0..replacement.len]);
+            cursor = literal.byte_end;
+        }
+        i = i + 1;
+    }
+    if (cursor > 0 && !result.oversized) { sc_append(&result.bytes, file.source[cursor..]); }
+    free[Token](&tokens);
+    free[u8](&replacement);
+    return result;
+}
+
+fn universal_pack_range(package: *UniversalPackage, root: []u8, budget: *i32) bool {
+    // Only an absent project path can become the archive's library namespace.
+    // A dangling symlink is also a collision. Open does not read its contents.
+    let namespace: []u8 = package_import_join(root, "sylor-stdlib");
+    let cpath: ArrayList[u8] = fc_cstring(namespace);
+    let fd: i64 = _zag_raw_syscall(2, cpath.data as i64, 657408, 0, 0, 0, 0);
+    free[u8](&cpath); _zag_str_free(namespace);
+    if (fd >= 0) { let _closed: i64 = _zag_raw_syscall(3, fd, 0, 0, 0, 0, 0); }
+    if (fd != -2 || universal_source_index(package.*.files, universal_range_path()) >= 0) {
+        universal_report("std:range conflicts with the project's sylor-stdlib path", "");
+        return false;
+    }
+    let canonical: []u8 = #embed("../../std/range.syl");
+    if (canonical.len < 1 || canonical.len > universal_max_source() || canonical.len > budget.* ||
+        package.*.files.len + package.*.resources.len >= universal_max_files()) {
+        universal_report("std:range exceeds the package's remaining source limit", "");
+        return false;
+    }
+    let owned: ArrayList[u8] = make[u8](canonical.len);
+    sc_append(&owned, canonical);
+    push[UniversalSource](&package.*.files, UniversalSource{
+        .path=_zag_str_concat("", universal_range_path()), .source=owned.data[0..owned.len]});
+    budget.* = budget.* - canonical.len;
+    return true;
+}
+
 fn universal_pack_resource(package: *UniversalPackage, root: []u8, path: []u8,
         remaining: *i32) bool {
     if (universal_resource_index(package.*.resources, path) >= 0) { return true; }
@@ -329,8 +400,24 @@ fn universal_pack(cli: UniversalCli) i32 {
     let budget: i32 = universal_max_package() - package.files.data[0].source.len;
     let ok: i32 = 1;
     let i: i32 = 0;
+    let range_captured: bool = false;
     while (i < package.files.len && ok == 1) {
         let file: UniversalSource = package.files.data[i];
+        let rewrite: UniversalRangeRewrite = universal_pack_rewrite_range(file, budget);
+        if (rewrite.oversized) {
+            universal_report("rewritten std:range import exceeds the package source limit", file.path);
+            free[u8](&rewrite.bytes); ok = 0; break;
+        }
+        if (rewrite.bytes.len > 0) {
+            budget = budget - (rewrite.bytes.len - file.source.len);
+            if (!range_captured && !universal_pack_range(&package, root, &budget)) {
+                free[u8](&rewrite.bytes); ok = 0; break;
+            }
+            range_captured = true;
+            _zag_free(_zag_slice_ptr(file.source));
+            file.source = rewrite.bytes.data[0..rewrite.bytes.len];
+            package.files.data[i] = file;
+        } else { free[u8](&rewrite.bytes); }
         let syntax: UniversalSyntax = universal_scan(file);
         if (syntax.error.len > 0) { universal_report(syntax.error, file.path); ok = 0; }
         let j: i32 = 0;

@@ -27,6 +27,27 @@ fn ao_show(tag: []u8, fails: *i32) void {
 fn ao_shape(tag: []u8, prog: ArrayList[AInstr], want_len: i32,
             i: i32, want_kind: i32, fails: *i32) void {
     let out: ArrayList[AInstr] = aoptimize(prog);
+    let owned: ArrayList[AInstr] = make[AInstr](prog.len);
+    let j: i32 = 0;
+    while (j < prog.len) {
+        push[AInstr](&owned, prog.data[j]);
+        j = j + 1;
+    }
+    aoptimize_in_place(&owned);
+    if (owned.len != out.len) { ao_show("in-place result length", fails); }
+    else {
+        j = 0;
+        while (j < owned.len) {
+            let a: AInstr = owned.data[j];
+            let b: AInstr = out.data[j];
+            if (a.kind != b.kind || a.dst != b.dst || a.src != b.src ||
+                a.imm != b.imm || a.disp != b.disp || a.lbl != b.lbl) {
+                ao_show("in-place result instruction", fails);
+            }
+            j = j + 1;
+        }
+    }
+    free[AInstr](&owned);
     if (len[AInstr](out) != want_len) {
         ao_show(tag, fails);
         _zag_print("  length ");
@@ -66,15 +87,6 @@ fn ao_show_i(v: i32) void {
         }
         div = div / 10;
     }
-}
-
-// `make` allocates but does not zero, so a negative assertion against it would
-// read garbage. Every live-set in these tests starts zeroed.
-fn ao_live() ArrayList[i32] {
-    let l: ArrayList[i32] = make[i32](32);
-    let z: i32 = 0;
-    while (z < 32) { set[i32](&l, z, 0); z = z + 1; }
-    return l;
 }
 
 fn ai(k: i32, d: i32, s: i32, imm: i64) AInstr {
@@ -311,13 +323,13 @@ fn main() i32 {
     push[i32](&rr_kinds, AK_LSHR_RR());
     let n: i32 = 0;
     while (n < len[i32](rr_kinds)) {
-        let live: ArrayList[i32] = ao_live();
+        let live: i64 = 0;
         let kk: i32 = get[i32](rr_kinds, n);
         aopt_dce_liveness(&live, ai(kk, A_X0(), A_X1(), 0));
-        if (get[i32](live, A_X1()) != 1) {
+        if ((live & aopt_reg_bit(A_X1())) == 0) {
             ao_show("two-address op must mark its source register live", &fails);
         }
-        if (get[i32](live, A_X0()) != 1) {
+        if ((live & aopt_reg_bit(A_X0())) == 0) {
             ao_show("two-address op must mark its destination live", &fails);
         }
         n = n + 1;
@@ -331,19 +343,19 @@ fn main() i32 {
     push[i32](&imm_kinds, AK_SUB_IMM());
     let m: i32 = 0;
     while (m < len[i32](imm_kinds)) {
-        let live2: ArrayList[i32] = ao_live();
+        let live2: i64 = 0;
         let kk2: i32 = get[i32](imm_kinds, m);
         aopt_dce_liveness(&live2, ai(kk2, A_X0(), A_X1(), 0));
-        if (get[i32](live2, A_X0()) != 1) { ao_show("add-imm marks dst live", &fails); }
-        if (get[i32](live2, A_X1()) != 0) { ao_show("add-imm must NOT mark a source live", &fails); }
+        if ((live2 & aopt_reg_bit(A_X0())) == 0) { ao_show("add-imm marks dst live", &fails); }
+        if ((live2 & aopt_reg_bit(A_X1())) != 0) { ao_show("add-imm must NOT mark a source live", &fails); }
         m = m + 1;
     }
 
     // A plain mov must mark only its source, never its destination.
-    let live3: ArrayList[i32] = ao_live();
+    let live3: i64 = 0;
     aopt_dce_liveness(&live3, ai(AK_MOV_RR(), A_X0(), A_X1(), 0));
-    if (get[i32](live3, A_X1()) != 1) { ao_show("mov marks its source live", &fails); }
-    if (get[i32](live3, A_X0()) != 0) { ao_show("mov does not mark its destination live", &fails); }
+    if ((live3 & aopt_reg_bit(A_X1())) == 0) { ao_show("mov marks its source live", &fails); }
+    if ((live3 & aopt_reg_bit(A_X0())) != 0) { ao_show("mov does not mark its destination live", &fails); }
 
     _zag_print("aoptimize: checks run, fails=");
     ao_show_i(fails);

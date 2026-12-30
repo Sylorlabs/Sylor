@@ -163,15 +163,42 @@ exact bytes, including NULs and empty files, and stores shared references
 once. Preparation rejects missing and unreferenced resource records.
 Use a strict module for embeds consumed by a compact Script. Resource
 paths cannot be source files or project-control paths. Package aliases,
-explicit standard-library imports, linked libraries, foreign
-declarations, machine-control directives, and non-package project
-configuration are outside the package contract.
+linked libraries, foreign declarations, machine-control directives, and
+non-package project configuration are outside the package contract.
+Standard-library imports are limited to the capture rule below.
 
 Sources, resources, and directories use lowercase ASCII names within
 the project. The packer rejects symlinked files and project-local
 directories on capture, verifies that opened inputs are bounded regular
 files, and checks their size again after reading. Keep the project tree
 stable while packing.
+
+## Capture the standard range module
+
+An ordinary strict `.syl` module can use `@import("std:range") as ranges`.
+The packer captures the exact `std/range.syl` embedded in its compiler
+binary and rewrites the import to an archive-local path. This module has
+no further dependencies. The compiler rejects a project path named
+`sylor-stdlib` when capturing it, including a symbolic link at that path.
+Projects that omit `std:range` keep their ordinary local import behavior.
+
+Preparation uses the captured source and validates it like any other
+package module. It uses neither the receiver's installed standard library
+nor files in the receiver's working directory. The package format is
+unchanged. A compiler with capture support is required to pack the
+`std:range` spelling. Preparing the resulting archive requires only a
+compiler that supports its existing source package format.
+
+The [sampling schedule](../examples/portable_range) uses the public
+range API to sum sample times at 0, 5, 10, and 15 minutes. It also checks
+that a reverse preview stops at its two-sample budget.
+
+```sh
+compiler="$(pwd -P)/archimedes"
+cd examples/portable_range
+"$compiler" pack main.syl -o schedule.sylor
+"$compiler" run schedule.sylor --report
+```
 
 ## Borrow numeric slices in a strict module
 

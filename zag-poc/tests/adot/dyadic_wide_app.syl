@@ -1,0 +1,10 @@
+extern fn dyadic_wide_test(trap_case: i32) i32 @cabi;
+
+fn main() i32 {
+    let trap_case: i32 = 0;
+    if (@strEq(_zag_arg(1), "right")) { trap_case = 1; }
+    if (@strEq(_zag_arg(1), "negative")) { trap_case = 2; }
+    if (@strEq(_zag_arg(1), "empty-negative")) { trap_case = 3; }
+    if (@strEq(_zag_arg(1), "empty-right")) { trap_case = 4; }
+    unsafe { return dyadic_wide_test(trap_case); }
+}

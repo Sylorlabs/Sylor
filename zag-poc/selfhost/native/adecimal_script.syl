@@ -4,7 +4,7 @@
 // bindings. In other positions retain the in-order expression-only path.
 @import("../exact_decimal.syl")
 
-struct ADTypeBinding { name: []u8, ty: []u8 }
+struct ADTypeBinding { name: []u8, ty: []u8, series_literal: *Node }
 
 struct ADRecipes {
     functions: ArrayList[FnDecl],
@@ -17,6 +17,7 @@ struct ADRecipes {
     arm_depth: i32,
     loop_depth: i32,
     detail: []u8,
+    series: bool,
     serial: i32,
     budget: i32,
 }
@@ -147,7 +148,7 @@ fn ad27_recipe_bind(s: *ADRecipes, name: []u8, ty: []u8, decimal: bool) void {
     if (decimal) { slot = 0; }
     else if (ad27_signed_input(ty)) { slot = 0 - 2; }
     push[ExactDecimalBinding](&s.*.names,ExactDecimalBinding{.name=name,.text="",.slot=slot});
-    push[ADTypeBinding](&s.*.types,ADTypeBinding{.name=name,.ty=ty});
+    push[ADTypeBinding](&s.*.types,ADTypeBinding{.name=name,.ty=ty,.series_literal=null as *Node});
 }
 
 fn ad27_recipe_binary_arg(s: *ADRecipes, n: *Node) bool {
@@ -313,6 +314,12 @@ fn ad27_emit_binding(s: *ADRecipes, expr: *Node, ty: []u8, decimal: bool) *Node 
     s.*.serial = s.*.serial + 1;
     push[*Node](&s.*.pending,mk_let(name,ty,(!decimal) as i32,1,expr));
     ad27_recipe_bind(s,name,ty,decimal);
+    if (s.*.series && @strEq(ty,"i64") && parse_range_short_bound(expr) && ad27_natural(expr) > 0) {
+        // This generated binding holds a known integer literal. Mutable
+        // carriers and branch joins are initialized from names instead.
+        let i: i32 = s.*.types.len-1;
+        s.*.types.data[i].series_literal = expr;
+    }
     return mk_ident(name);
 }
 
@@ -646,7 +653,15 @@ fn ad27_bound_effect(s: *ADRecipes, body: ArrayList[*Node], index: i32,
 fn ad27_bound_range(s: *ADRecipes, r: CompactRange, locals: *ArrayList[ADRecipeLocal], depth: i32) bool {
     if (depth > 32 || r.body.len > 96) { return false; }
     let first: *Node = ad27_range_operand(s,r.first,locals.*,depth);
-    let last: *Node = ad27_range_operand(s,r.last,locals.*,depth);
+    let last: *Node = null as *Node;
+    if (s.*.series && ad27_natural(r.stride) == 1) {
+        let known: *Node = ad27_bound_lookup(locals.*,ad27_name(r.last));
+        if (known != null as *Node) {
+            let lookup: i32 = ad27_recipe_local(s,ad27_name(known));
+            if (lookup >= 0) { last = s.*.types.data[lookup].series_literal; }
+        }
+    }
+    if (last == null as *Node) { last = ad27_range_operand(s,r.last,locals.*,depth); }
     let stride: *Node = ad27_range_operand(s,r.stride,locals.*,depth);
     if (first == null as *Node || last == null as *Node || stride == null as *Node) {
         s.*.detail = "Use signed bindings, literals, or signed addition and subtraction for exact range bounds.";
@@ -1187,16 +1202,18 @@ fn ad27_expand_body(s: *ADRecipes, body: ArrayList[*Node]) ArrayList[*Node] {
 }
 
 fn ad27_expand_calls(n: *Node, f: FnDecl, recipes: ArrayList[FnDecl], decls: ArrayList[*Node],
-                     widens: ArrayList[[]u8], roots: *ArrayList[*Node], err: *i32) *Node {
+                     widens: ArrayList[[]u8], roots: *ArrayList[*Node], err: *i32,
+                     series: bool) *Node {
     if (cg_fn_has_annot(f,"@inferred_decimal") == 1) { return n; }
     let s: ADRecipes = ADRecipes{.functions=recipes,.names=make[ExactDecimalBinding](4),
         .types=make[ADTypeBinding](4),.decls=decls,.roots=roots.*,.failed="",
-        .pending=make[*Node](4),.arm_depth=0,.loop_depth=0,.detail="",.serial=0,.budget=8192};
+        .pending=make[*Node](4),.arm_depth=0,.loop_depth=0,.detail="",.series=series && cg_fn_has_annot(f,"@noalloc") == 0 &&
+            cg_fn_has_annot(f,"@realtime") == 0,.serial=0,.budget=8192};
     let w: i32 = 0;
     while (w < widens.len) {
         let name: []u8 = widens.data[w];
         push[ExactDecimalBinding](&s.names,ExactDecimalBinding{.name=name,.text="",.slot=0-3});
-        push[ADTypeBinding](&s.types,ADTypeBinding{.name=name,.ty=""});
+        push[ADTypeBinding](&s.types,ADTypeBinding{.name=name,.ty="",.series_literal=null as *Node});
         w = w + 1;
     }
     let i: i32 = 0;

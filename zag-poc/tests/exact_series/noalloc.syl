@@ -1,0 +1,10 @@
+fn total(start: f64, step: f64, count: i64) f64 @inferred_decimal {
+    let balance = start;
+    for (0 .. count .. 1) |frame| { balance = balance + step; }
+    return balance;
+}
+fn main() i32 @noalloc {
+    let balance = total(0.25, 0.1, 3);
+    if (balance != 0.55) { return 1; }
+    return 0;
+}

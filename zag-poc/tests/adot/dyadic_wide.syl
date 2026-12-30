@@ -1,0 +1,248 @@
+extern fn amap_read_fpcr() i64 @cabi;
+extern fn amap_write_fpcr(bits: i64) void @cabi;
+extern fn amap_read_fpsr() i64 @cabi;
+extern fn amap_write_fpsr(bits: i64) void @cabi;
+
+fn dot(left: @borrows []f32, right: @borrows []f32, seed: f64) f64 {
+    let i: i64 = 0;
+    let score: f64 = seed;
+    while (i < left.len) {
+        score = score + (left[i] as f64) * (right[i] as f64);
+        i = i + 1;
+    }
+    return score;
+}
+
+fn dot_from(left: @borrows []f32, right: @borrows []f32, start: i64, seed: f64) f64 {
+    let i: i64 = start;
+    let score: f64 = seed;
+    while (i < left.len) {
+        score = score + (left[i] as f64) * (right[i] as f64);
+        i = i + 1;
+    }
+    return score;
+}
+
+// Called only with valid inputs. The equality terminator avoids the tested
+// ordered-loop classifier and keeps reference FP operations in source order.
+fn scalar(left: @borrows []f32, right: @borrows []f32, start: i64, seed: f64) f64 {
+    let i: i64 = start;
+    let score: f64 = seed;
+    while (i != left.len) {
+        score = score + (left[i] as f64) * (right[i] as f64);
+        i = i + 1;
+    }
+    return score;
+}
+
+fn bits(value: f64) i64 { unsafe { return ((&value) as *i64)[0]; } }
+fn value(raw: i64) f64 { unsafe { return ((&raw) as *f64)[0]; } }
+
+fn report(v: i64) void {
+    let high: []u8 = _zag_i64_to_str((v >> 32) & 0xffffffff);
+    let low: []u8 = _zag_i64_to_str(v & 0xffffffff);
+    _zag_print(high);
+    _zag_print(" ");
+    _zag_print(low);
+    _zag_print(" ");
+    _zag_str_free(high);
+    _zag_str_free(low);
+}
+
+// Integer oracle for the repeating exact-data pattern. Divide once, after the
+// exact sum, without reading the input arrays or using a floating reduction.
+fn exact_pattern(count: i64, pattern: i32) f64 {
+    let block: i64 = 0;
+    let prefix: i64 = 0;
+    let i: i64 = 0;
+    while (i < 128) {
+        let a: i64 = ((i * 61 + 7) & 127) - 64;
+        let b: i64 = ((i * 47 + 79) & 127) - 64;
+        let product: i64 = a * b;
+        block = block + product;
+        if (i < count % 128) { prefix = prefix + product; }
+        i = i + 1;
+    }
+    let numerator: i64 = block * (count / 128) + prefix;
+    if (pattern == 0) { return numerator as f64; }
+    return (numerator as f64) / 65536.0;
+}
+
+fn compare(left: @borrows []f32, right: @borrows []f32, start: i64,
+           seed: f64, control: i64, status: i64, pattern: i32) bool {
+    unsafe {
+        let old_cr: i64 = amap_read_fpcr();
+        let old_sr: i64 = amap_read_fpsr();
+        amap_write_fpcr(control);
+        let initial_cr: i64 = amap_read_fpcr();
+        amap_write_fpsr(status);
+        let initial_sr: i64 = amap_read_fpsr();
+        let expected: f64 = scalar(left, right, start, seed);
+        let expected_sr: i64 = amap_read_fpsr();
+        let expected_cr: i64 = amap_read_fpcr();
+        amap_write_fpcr(control);
+        amap_write_fpsr(status);
+        let actual: f64 = seed;
+        if (start == 0) { actual = dot(left, right, seed); }
+        else { actual = dot_from(left, right, start, seed); }
+        let actual_sr: i64 = amap_read_fpsr();
+        let actual_cr: i64 = amap_read_fpcr();
+        amap_write_fpcr(old_cr);
+        amap_write_fpsr(old_sr);
+        report(pattern as i64); report(left.len); report(right.len); report(start);
+        report(bits(seed)); report(initial_cr); report(initial_sr);
+        report(bits(actual)); report(actual_cr); report(actual_sr);
+        _zag_print("\n");
+        if ((pattern == 0 || pattern == 1) && start == 0 && control == 0 && bits(seed) == 0) {
+            if (bits(actual) != bits(exact_pattern(left.len, pattern)) ||
+                actual_sr != initial_sr) { return false; }
+        }
+        return bits(actual) == bits(expected) && actual_sr == expected_sr &&
+               actual_cr == initial_cr && expected_cr == initial_cr &&
+               (actual_sr & initial_sr) == initial_sr;
+    }
+}
+
+fn seed_case(k: i32) f64 {
+    if (k == 0) { return 0.0; }
+    if (k == 1) { return -0.0; }
+    if (k == 2) { return 1.25; }
+    if (k == 3) { return -0.001953125; }
+    if (k == 4) { return value(0x7ff8123456789abc); }
+    if (k == 5) { return value(0x7ff0000000000123); }
+    if (k == 6) { return value(0xfff0000000000000); }
+    if (k == 7) { return value(1); }
+    return 9007199254740992.0;
+}
+
+fn control_case(k: i32) i64 {
+    if (k < 4) { return (k as i64) << 22; }
+    if (k == 4) { return 0x01000000; } // FZ
+    if (k == 5) { return 0x02000000; } // DN
+    if (k == 6) { return 0x03000000; } // FZ and DN
+    return 0x04080000;                // AHP and FZ16
+}
+
+fn fill(left: @borrows_mut *f32, right: @borrows_mut *f32, count: i64, pattern: i32) void {
+    unsafe {
+        let p: *i32 = left as *i32;
+        let q: *i32 = right as *i32;
+        let i: i64 = 0;
+        while (i < count) {
+            let a: i64 = ((i * 61 + 7) & 127) - 64;
+            let b: i64 = ((i * 47 + 79) & 127) - 64;
+            left[i] = (a as f32) / 256.0;
+            right[i] = (b as f32) / 256.0;
+            if (pattern == 0) { left[i] = a as f32; right[i] = b as f32; }
+            if (pattern == 2) {
+                p[i] = (0x3f800001 + i*643) as i32;
+                q[i] = (0x3f600003 + i*257) as i32;
+                if ((i & 3) == 1) { p[i] = p[i] ^ (0x80000000 as i32); }
+                if ((i & 3) == 2) { q[i] = 0x16812345; }
+                if ((i & 3) == 3) { q[i] = 0xfe812345 as i32; }
+            }
+            if (pattern == 3) { p[i] = 0x7fc12345; q[i] = 0x7f801234; }
+            if (pattern == 4) { p[i] = 1; q[i] = 0x80000001 as i32; }
+            if (pattern == 5) { p[i] = 0x7f800000; q[i] = (i & 1) as i32; }
+            if (pattern == 6) { p[i] = 0x80000000 as i32; q[i] = 0x3f800000; }
+            if (pattern == 7 && i == 0) { left[i] = 256.0; }
+            if (pattern == 8 && i == count-1) { right[i] = -256.0; }
+            if (pattern == 9 && i == 0) { p[i] = 0x7f7fffff; }
+            if (pattern == 10 && i == count-1) { q[i] = 0xff7fffff as i32; }
+            if (pattern == 11 && i == 0) { left[i] = 0.001953125; }
+            if (pattern == 12 && i == count-1) { right[i] = -0.001953125; }
+            if (pattern == 13) { left[i] = 127.99609375; right[i] = -127.99609375; }
+            if (pattern == 14) { left[i] = 0.0; right[i] = 1.0; }
+            i = i + 1;
+        }
+    }
+}
+
+fn length_case(j: i32) i64 {
+    if (j < 6) { return j as i64; }
+    if (j < 9) { return 63 + (j - 6) as i64; }
+    return 1023 + (j - 9) as i64;
+}
+
+fn suite(left: @borrows_mut *f32, right: @borrows_mut *f32) bool {
+    unsafe {
+        let pattern: i32 = 0;
+        while (pattern < 15) {
+            fill(left, right, 65, pattern);
+            let mode: i32 = 0;
+            while (mode < 8) {
+                let k: i32 = 0;
+                while (k < 9) {
+                    let mask: i64 = 0x0800009f; // QC, IDC, IXC, UFC, OFC, DZC, IOC
+                    if (!compare(left[0..65], right[0..65], 0, seed_case(k), control_case(mode), 0, pattern) ||
+                        !compare(left[0..65], right[0..65], 0, seed_case(k), control_case(mode), mask, pattern)) { return false; }
+                    k = k + 1;
+                }
+                mode = mode + 1;
+            }
+            pattern = pattern + 1;
+        }
+
+        // Boundaries, shifted overlaps in both directions, and a shared view.
+        fill(left, right, 1026, 1);
+        // Test exception enables only on an exact finite case. Record the
+        // hardware's readback because some implementations mask these bits.
+        if (!compare(left[0..65], right[0..65], 0, 0.0, 0x9f00, 0, 26)) { return false; }
+        let j: i32 = 0;
+        while (j < 12) {
+            let n: i64 = length_case(j);
+            let a: []f32 = left[0..n];
+            let shifted: []f32 = left[1..n+1];
+            if (!compare(a, right[0..n], 0, -0.0, 0, 0, 20) ||
+                !compare(a, a, 0, 0.0, 0, 0, 21) ||
+                !compare(a, shifted, 0, 1.25, 0, 1, 22) ||
+                !compare(shifted, a, 0, 0.0, 0, 2, 23) ||
+                !compare(a, right[0..n], n, -0.0, 0, 4, 24)) { return false; }
+            if (n > 2 && !compare(a, right[0..n], 1, -0.0, 0, 8, 25)) { return false; }
+            j = j + 1;
+        }
+
+        let n: i64 = 1048576;
+        pattern = 0;
+        while (pattern < 15) {
+            if (pattern <= 1 || pattern >= 7) {
+                fill(left, right, n, pattern);
+                if (!compare(left[0..n], right[0..n], 0, 0.0, 0, 0, pattern)) { return false; }
+            }
+            pattern = pattern + 1;
+        }
+        return true;
+    }
+}
+
+pub fn dyadic_wide_test(trap_case: i32) i32 @cabi_export {
+    unsafe {
+        if (trap_case != 0) {
+            let x: *f32 = _zag_malloc(32) as *f32;
+            let y: *f32 = _zag_malloc(20) as *f32;
+            fill(x, y, 5, 1);
+            x[5] = 0.0; x[6] = 0.0; x[7] = 0.0;
+            let score: f64 = 0.0;
+            if (trap_case == 1) { score = dot(x[0..8], y[0..5], 0.0); }
+            else if (trap_case == 2) { score = dot_from(x[0..8], y[0..5], -1, 0.0); }
+            else if (trap_case == 3) { score = dot_from(x[0..0], y[0..0], -1, -0.0); }
+            else { score = dot(x[0..8], y[0..0], -0.0); }
+            report(bits(score));
+            _zag_free(y as *i8);
+            _zag_free(x as *i8);
+            return 2;
+        }
+        let size: i64 = 1048576;
+        let raw_l: *i32 = _zag_malloc((size + 2) * 4) as *i32;
+        let raw_r: *i32 = _zag_malloc((size + 2) * 4) as *i32;
+        raw_l[0] = 0x7fc01234; raw_l[size+1] = 0x7f800000;
+        raw_r[0] = 0x7f801234; raw_r[size+1] = 0x80000001 as i32;
+        let ok: bool = suite((&raw_l[1]) as *f32, (&raw_r[1]) as *f32);
+        let canaries: bool = raw_l[0] == 0x7fc01234 && raw_l[size+1] == 0x7f800000 &&
+            raw_r[0] == 0x7f801234 && raw_r[size+1] == (0x80000001 as i32);
+        _zag_free(raw_r as *i8);
+        _zag_free(raw_l as *i8);
+        if (!ok || !canaries) { return 1; }
+        return 0;
+    }
+}

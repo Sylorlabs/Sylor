@@ -1,0 +1,8 @@
+def total(start, step):
+    balance = start
+    for frame in range(3):
+        balance -= step
+    return balance
+
+print(total(0.25, 0.1))
+print(total(-0.25, -0.1))
