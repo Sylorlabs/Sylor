@@ -1,0 +1,55 @@
+@import("../selfhost/fmt.syl")
+
+extern fn _zag_allocator_live_bytes() i64;
+
+fn main() i32 {
+    let source: []u8 = "fn sample()[]u8{return f\"{nested(7)}\";}\n";
+    let baseline: i64 = _zag_allocator_live_bytes();
+    let tokens: ArrayList[Token] = parser_lex(source);
+    let sample: bool = false;
+    let literal: bool = false;
+    let i: i32 = 0;
+    while (i < tokens.len) {
+        let token: Token = tokens.data[i];
+        if (token.kind == Tk.Ident && @strEq(token.val, "sample")) {
+            sample = _zag_slice_ptr(token.val) == _zag_slice_ptr(source[token.byte_start..token.byte_end]);
+        }
+        if (token.kind == Tk.Str) {
+            literal = @strEq(token.val, "\"{nested(7)}\"") &&
+                _zag_slice_ptr(token.val) == _zag_slice_ptr(source[token.byte_start..token.byte_end]);
+        }
+        i = i + 1;
+    }
+    free[Token](&tokens);
+    if (!sample || !literal) { return 1; }
+    if (_zag_allocator_live_bytes() != baseline) { return 2; }
+
+    let cst: ZsCst = script_syntax_cst(source);
+    let valid: i32 = script_syntax_cst_valid(cst);
+    let original_end: i32 = cst.lines.data[0].raw_end;
+    cst.lines.data[0].raw_end = original_end - 1;
+    let rejects_gap: bool = script_syntax_cst_valid(cst) == 0;
+    cst.lines.data[0].raw_end = source.len + 1;
+    let rejects_outside: bool = script_syntax_cst_valid(cst) == 0;
+    free[ZsCstToken](&cst.tokens);
+    free[ZsCstLine](&cst.lines);
+    free[ZsCstLayout](&cst.layouts);
+    free[ZsCstRecovery](&cst.recoveries);
+    if (valid == 0 || !rejects_gap || !rejects_outside) { return 3; }
+    if (_zag_allocator_live_bytes() != baseline) { return 4; }
+
+    let canonical: ArrayList[Token] = parser_lex("'A' and true or false");
+    let canonical_values: bool = @strEq(canonical.data[0].val, "65") &&
+        @strEq(canonical.data[1].val, "&&") && @strEq(canonical.data[3].val, "||");
+    _zag_str_free(canonical.data[0].val);
+    free[Token](&canonical);
+    if (!canonical_values || _zag_allocator_live_bytes() != baseline) { return 5; }
+
+    let formatted: ArrayList[u8] = fmt_program("@import(\"leaf.syl\") as leaf\n@link(\"m\")\n");
+    let exact: bool = @strEq(formatted.data[0..formatted.len],
+        "@import(\"leaf.syl\") as leaf\n@link(\"m\")\n");
+    free[u8](&formatted);
+    if (!exact) { return 6; }
+    if (_zag_allocator_live_bytes() != baseline) { return 7; }
+    return 0;
+}

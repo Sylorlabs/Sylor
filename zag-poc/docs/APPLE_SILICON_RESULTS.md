@@ -91,3 +91,23 @@ separate build using linear lookup with a per-query memo table. This test
 checks diagnostic preservation on that snapshot. The compiler project
 continues to use edition 2026 while the migration proceeds.
 See the [current platform and language support contract](SUPPORT.md).
+
+## Reusing function effect summaries
+
+Archimedes records direct calls and intrinsic effects once for each
+function during its fixed-point computation. It retains declaration order,
+recursive dependencies, indirect call handling and the existing checks on
+`@total`. The [paired measurements](../benchmarks/apple-silicon-2027/effect-summary.tsv)
+compare Sylor compiler SHA-256 prefixes `08eefe739545eac5` and
+`ae52be66bf72a291` on an Apple M5. Corresponding builds emitted
+byte-identical images.
+
+Five self-build pairs reduced median time in `front.effects` from
+241 to 122 ms and median instructions for the entire process from
+106,047,020,789 to 104,443,585,936. Median peak footprint was
+570,704,664 bytes on both. Overall medians were 5.11 and 5.01 seconds.
+The wall-time ranges overlap, so these runs establish a gain within the
+phase. Seven pairs each for the Adapt and Device examples retained the
+same application build medians of 0.18 and 0.06 seconds. See
+[the ordered slice results](AMAP.md#smoothing-and-a-complete-application)
+for execution measurements on complete applications.

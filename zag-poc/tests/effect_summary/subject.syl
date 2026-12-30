@@ -1,0 +1,15 @@
+extern fn io_leaf() i32 @io;
+extern fn opaque_foreign() i32;
+
+fn first() i32 { return second(); }
+fn second() i32 { if (false) { return first(); } return third(); }
+fn third() i32 { return io_leaf(); }
+
+fn guarded_caller(x: i32) i32 @total { return guarded(x); }
+fn guarded(x: i32) i32 @total { if (x != 0) { return 24 / x; } return 0; }
+fn unguarded(x: i32) i32 @total { return 24 / x; }
+
+fn opaque_caller() i32 { return opaque_foreign(); }
+fn indirect() i32 { return holder().callback(); }
+fn raises() !i32 { return 0; }
+fn builtin_io() void { _zag_println("hello"); }

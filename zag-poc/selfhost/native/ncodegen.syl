@@ -1017,9 +1017,9 @@ fn cg_expr_type(n: *Node, env: *Env, syms: ArrayList[FnSym], cg: *Cg) []u8 {
         .slice_ => |sl| {
             // base[lo..hi] : a sub-slice. A []u8 base (or a string literal) yields
             // []u8. A *u8 pointer base (e.g. ArrayList[u8].data) yields []u8.
-            // A word-stride numeric slice []E yields []E (same element type).
+            // A numeric or record slice []E yields []E.
             let bt: []u8 = cg_expr_type(sl.base, env, syms, cg);
-            if (cg_slice_is_word(bt) == 1) { return bt; }   // []i32, []sat_i16, etc.
+            if (cg_typed_slice(cg, bt) == 1) { return bt; }   // []i32, []sat_i16, etc.
             if (cg_type_is_slice(cg, bt) == 1) { return "[]u8"; }
             switch (sl.base.*) { .slit => |_s| { return "[]u8"; } else => { } }
             let pointer_slice: []u8 = cg_pointer_slice_type(cg, bt);
@@ -1438,7 +1438,7 @@ fn cg_lower_addr(out: *ArrayList[Instr], n: *Node, env: *Env, syms: ArrayList[Fn
                 push[Instr](out, i_push(R_RAX()));
                 return;
             }
-            cg_err(cg, "native: index-assign requires a *T pointer or []u8 slice base");
+            cg_err(cg, "native: index-assign requires a *T pointer or a supported slice base");
             push[Instr](out, i_mov_imm(R_RAX(), 0));
             push[Instr](out, i_push(R_RAX()));
         }
@@ -1757,11 +1757,11 @@ fn cg_lower_expr(out: *ArrayList[Instr], n: *Node, env: *Env, syms: ArrayList[Fn
             let tf: i32 = cg_is_float_ty(ttp);
             cg_lower_expr(out, cst.expr, env, syms, cg);   // pushes source value
             if (tf == 1 && sf == 0) {
-                // int → double
                 push[Instr](out, i_pop(R_RAX()));
-                push[Instr](out, i_fsi2sd(R_XMM0(), R_RAX()));
+                let single: bool = cg.*.v2_edition == 1 && @strEq(ttp, "f32");
+                let unsigned: bool = cg.*.v2_edition == 1 && @strEq(cg_norm_type(stp), "u64");
+                cg_integer_float(out, cg, single, unsigned);
                 push[Instr](out, i_fmovq_xg(R_RAX(), R_XMM0()));
-                if (cg.*.v2_edition == 1 && @strEq(ttp, "f32")) { cg_round_f32(out, R_RAX()); }
                 push[Instr](out, i_push(R_RAX()));
             } else if (tf == 0 && sf == 1) {
                 // double → int (truncate toward zero)
@@ -2032,7 +2032,11 @@ fn cg_lower_expr(out: *ArrayList[Instr], n: *Node, env: *Env, syms: ArrayList[Fn
                     push[Instr](out, i_imul(R_RCX(), R_RDX()));
                 }
                 push[Instr](out, i_add(R_RAX(), R_RCX()));
-                cg_emit_load_element(out, cg, stride, elem);
+                // An inline record value is its block address. Scalar loads
+                // would discard all fields after the first machine word.
+                if (cg_type_is_agg(cg, elem) == 0) {
+                    cg_emit_load_element(out, cg, stride, elem);
+                }
                 push[Instr](out, i_push(R_RAX()));
                 return;
             }
@@ -2079,13 +2083,14 @@ fn cg_lower_expr(out: *ArrayList[Instr], n: *Node, env: *Env, syms: ArrayList[Fn
 // A sub-slice of a []u8: result.ptr = base.ptr + lo, result.len = (hi else
 // base.len) - lo. We materialize the source {ptr,len} (a string literal interns
 // its bytes; a slice value loads its block), compute the new ptr/len, store them
-// in a fresh 2-word frame scratch block, and push that block's ADDRESS — exactly
-// how every other []u8 value is represented. Only []u8 bases are supported.
+// in a fresh two-word frame block. Lengths and offsets are in elements.
+// Evaluate each input once before checking or adjusting the pointer.
 fn cg_lower_slice(out: *ArrayList[Instr], sl: Slice, env: *Env, syms: ArrayList[FnSym], cg: *Cg) void {
     // 1. Get the source {ptr, len} into a fresh 2-word scratch `src`.
     let src: i32 = cg_slot_scratch_n(env, 2);
     let handled: i32 = 0;
     let element_stride: i32 = 1;
+    let bounded: bool = true;
     switch (sl.base.*) {
         .slit => |str| {
             // string literal base: ptr = DATA_VBASE()+off, len = decoded length.
@@ -2101,48 +2106,8 @@ fn cg_lower_slice(out: *ArrayList[Instr], sl: Slice, env: *Env, syms: ArrayList[
     }
     if (handled == 0) {
         let bt: []u8 = cg_expr_type(sl.base, env, syms, cg);
-        if (cg_slice_is_word(bt) == 1) {
-            // Typed numeric slice. Advance by the element stride used by
-            // indexing and preserve the length in elements.
-            cg_lower_expr(out, sl.base, env, syms, cg);        // pushes block base
-            push[Instr](out, i_pop(R_RSI()));                  // rsi = src block base
-            push[Instr](out, i_load(R_RAX(), R_RSI(), 0));     // rax = base ptr
-            push[Instr](out, i_store(R_RBP(), src + 0, R_RAX()));
-            push[Instr](out, i_load(R_RAX(), R_RSI(), 8));     // rax = base len
-            push[Instr](out, i_store(R_RBP(), src + 8, R_RAX()));
-            // lo
-            let loslot_w: i32 = cg_slot_scratch(env);
-            cg_lower_expr(out, sl.lo, env, syms, cg);
-            push[Instr](out, i_pop(R_RAX()));
-            push[Instr](out, i_store(R_RBP(), loslot_w, R_RAX()));
-            // hi
-            let hislot_w: i32 = cg_slot_scratch(env);
-            if (sl.has_hi == 1) {
-                cg_lower_expr(out, sl.hi, env, syms, cg);
-                push[Instr](out, i_pop(R_RAX()));
-            } else {
-                push[Instr](out, i_load(R_RAX(), R_RBP(), src + 8));   // hi = base len
-            }
-            push[Instr](out, i_store(R_RBP(), hislot_w, R_RAX()));
-            // Build result: ptr = base_ptr + lo * stride, len = hi - lo
-            let res_w: i32 = cg_slot_scratch_n(env, 2);
-            push[Instr](out, i_load(R_RAX(), R_RBP(), src + 0));   // base ptr
-            push[Instr](out, i_load(R_RCX(), R_RBP(), loslot_w));  // lo
-            let stride: i32 = cg_elem_stride(cg, cg_slice_elem(bt));
-            push[Instr](out, i_mov_imm(R_RDX(), stride as i64));
-            push[Instr](out, i_imul(R_RCX(), R_RDX()));
-            push[Instr](out, i_add(R_RAX(), R_RCX()));
-            push[Instr](out, i_store(R_RBP(), res_w + 0, R_RAX()));
-            push[Instr](out, i_load(R_RAX(), R_RBP(), hislot_w));   // hi
-            push[Instr](out, i_load(R_RCX(), R_RBP(), loslot_w));   // lo
-            push[Instr](out, i_sub(R_RAX(), R_RCX()));              // hi - lo = len
-            push[Instr](out, i_store(R_RBP(), res_w + 8, R_RAX()));
-            push[Instr](out, i_lea(R_RAX(), R_RBP(), res_w));
-            push[Instr](out, i_push(R_RAX()));
-            return;
-        }
         if (cg_type_is_slice(cg, bt) == 1) {
-            // []u8 base: load its {ptr,len} block into `src`.
+            element_stride = cg_elem_stride(cg, cg_slice_elem(bt));
             cg_lower_expr(out, sl.base, env, syms, cg);        // pushes block base
             push[Instr](out, i_pop(R_RSI()));                  // rsi = src block base
             push[Instr](out, i_load(R_RAX(), R_RSI(), 0));     // ptr
@@ -2150,6 +2115,7 @@ fn cg_lower_slice(out: *ArrayList[Instr], sl: Slice, env: *Env, syms: ArrayList[
             push[Instr](out, i_load(R_RAX(), R_RSI(), 8));     // len
             push[Instr](out, i_store(R_RBP(), src + 8, R_RAX()));
         } else if (cg_pointer_slice_type(cg, bt).len > 0) {
+            bounded = false;
             // Raw pointer base (e.g. ArrayList[T].data): the pointer VALUE is the
             // data ptr; there is no length word, so src.ptr = base, src.len is
             // unknown — but an open-ended `data[lo..]` is invalid without a length,
@@ -2189,7 +2155,23 @@ fn cg_lower_slice(out: *ArrayList[Instr], sl: Slice, env: *Env, syms: ArrayList[
         push[Instr](out, i_load(R_RAX(), R_RBP(), src + 8));   // hi = source len
     }
     push[Instr](out, i_store(R_RBP(), hislot, R_RAX()));
-    // 4. Build the result block: ptr = src.ptr + lo, len = hi - lo.
+    // A descriptor carries a trusted length. An explicit raw pointer does
+    // not, so its available backing extent is still the caller's contract.
+    if (bounded && cg.*.v2_edition == 1) {
+        let bad: i32 = cg_fresh(cg);
+        let ok: i32 = cg_fresh(cg);
+        push[Instr](out, i_load(R_RCX(), R_RBP(), loslot));
+        push[Instr](out, i_cmp_imm(R_RCX(), 0));
+        push[Instr](out, i_jl(bad));
+        push[Instr](out, i_cmp(R_RCX(), R_RAX()));
+        push[Instr](out, i_jg(bad));
+        push[Instr](out, i_load(R_RDX(), R_RBP(), src + 8));
+        push[Instr](out, i_cmp(R_RAX(), R_RDX()));
+        push[Instr](out, i_jle(ok));
+        push[Instr](out, i_label(bad));
+        cg_emit_panic(out, "panic: slice range out of bounds", ok, cg);
+    }
+    // 4. Build the result block: ptr = src.ptr + lo * stride, len = hi - lo.
     let res: i32 = cg_slot_scratch_n(env, 2);
     push[Instr](out, i_load(R_RAX(), R_RBP(), src + 0));   // src.ptr
     push[Instr](out, i_load(R_RCX(), R_RBP(), loslot));    // lo
@@ -2574,8 +2556,7 @@ fn cg_lower_orelse(out: *ArrayList[Instr], bb: Bin, env: *Env, syms: ArrayList[F
 
 // setcc condition code for a FLOAT comparison (ucomisd sets CF/ZF/PF like an
 // UNSIGNED compare, so float </<=/>/>= map to below/below-eq/above/above-eq).
-// NaN is unordered (sets ZF=PF=CF=1); we do not special-case it (==/!= on a NaN
-// is mildly wrong) — documented; the supported programs contain no NaNs.
+// Edition 2027 additionally handles unordered compares in cg_lower_bin_float.
 fn cg_float_cmp_cc(op: []u8) i32 {
     if (@strEq(op, "<"))  { return CC_B(); }
     if (@strEq(op, "<=")) { return CC_BE(); }
@@ -2633,6 +2614,38 @@ fn cg_normalize_compact_int(out: *ArrayList[Instr], ty: []u8) void {
 
 // Expression values transport f32 as a widened double. Addressable f32 uses
 // IEEE binary32; a register-only move preserves the bits across the conversion.
+fn cg_convert_signed(out: *ArrayList[Instr], single: bool) void {
+    if (single) { push[Instr](out, i_f32_op(K_FSI2SD(), R_XMM0(), R_RAX())); }
+    else { push[Instr](out, i_fsi2sd(R_XMM0(), R_RAX())); }
+}
+
+// Convert to the requested precision exactly once. For a u64 whose high
+// bit is set, use a signed half with a sticky low bit. At this magnitude
+// every binary32/64 midpoint is even in the half-scale units. Keeping a
+// discarded one in the low bit preserves its side of every midpoint.
+// Doubling the rounded value changes just its exponent.
+fn cg_integer_float(out: *ArrayList[Instr], cg: *Cg, single: bool, unsigned: bool) void {
+    if (unsigned) {
+        let small: i32 = cg_fresh(cg);
+        let done: i32 = cg_fresh(cg);
+        push[Instr](out, i_cmp_imm(R_RAX(), 0));
+        push[Instr](out, i_jge(small));
+        push[Instr](out, i_mov_imm(R_RCX(), 1));
+        push[Instr](out, i_mov_rr(R_RDX(), R_RAX()));
+        push[Instr](out, i_and(R_RDX(), R_RCX()));
+        push[Instr](out, i_shr_cl(R_RAX()));
+        push[Instr](out, i_or(R_RAX(), R_RDX()));
+        cg_convert_signed(out, single);
+        if (single) { push[Instr](out, i_f32_op(K_FADD(), R_XMM0(), R_XMM0())); }
+        else { push[Instr](out, i_fadd(R_XMM0(), R_XMM0())); }
+        push[Instr](out, i_jmp(done));
+        push[Instr](out, i_label(small));
+        cg_convert_signed(out, single);
+        push[Instr](out, i_label(done));
+    } else { cg_convert_signed(out, single); }
+    if (single) { push[Instr](out, i_fss2sd(R_XMM0(), R_XMM0())); }
+}
+
 fn cg_pack_f32(out: *ArrayList[Instr], reg: i32) void {
     push[Instr](out, i_fmovq_gx(R_XMM0(), reg));
     push[Instr](out, i_fsd2ss(R_XMM0(), R_XMM0()));
@@ -2752,7 +2765,7 @@ fn cg_maybe_norm_bin_result(out: *ArrayList[Instr], bb: Bin, env: *Env, syms: Ar
 // stray integer is never reinterpreted as a double bit pattern. The two operand
 // bit patterns are popped into gprs, moved into xmm0/xmm1, the SSE op runs, and
 // the result's bits are pushed back as an ordinary 8-byte stack word.
-fn cg_lower_bin_float(out: *ArrayList[Instr], bb: Bin, lf: i32, rf: i32, env: *Env, syms: ArrayList[FnSym], cg: *Cg) void {
+fn cg_lower_bin_float(out: *ArrayList[Instr], bb: Bin, lf: i32, rf: i32, single: bool, env: *Env, syms: ArrayList[FnSym], cg: *Cg) void {
     if (lf == 0 || rf == 0) {
         cg_err(cg, "native: mixed int/float arithmetic — add an explicit `as f64`/`as f32` cast");
         cg_lower_expr(out, bb.l, env, syms, cg);   // leave something on the stack
@@ -2765,18 +2778,39 @@ fn cg_lower_bin_float(out: *ArrayList[Instr], bb: Bin, lf: i32, rf: i32, env: *E
     push[Instr](out, i_fmovq_gx(R_XMM0(), R_RAX())); // xmm0 = l
     push[Instr](out, i_fmovq_gx(R_XMM1(), R_RCX())); // xmm1 = r
     if (cg_is_cmp_op(bb.op) == 1) {
-        push[Instr](out, i_fucomi(R_XMM0(), R_XMM1()));        // sets EFLAGS (l ? r)
-        push[Instr](out, i_setcc(R_RAX(), cg_float_cmp_cc(bb.op)));
+        // Unordered UCOMISD sets CF, ZF and PF. Reverse < and <= so
+        // above/above-equal reject unordered. SETcc does not alter flags.
+        let cc: i32 = cg_float_cmp_cc(bb.op);
+        if (cg.*.v2_edition == 1 && (cc == CC_B() || cc == CC_BE())) {
+            push[Instr](out, i_fucomi(R_XMM1(), R_XMM0()));
+            if (cc == CC_B()) { cc = CC_A(); } else { cc = CC_AE(); }
+        } else { push[Instr](out, i_fucomi(R_XMM0(), R_XMM1())); }
+        push[Instr](out, i_setcc(R_RAX(), cc));
+        if (cg.*.v2_edition == 1 && cc == CC_E()) {
+            push[Instr](out, i_setcc(R_RCX(), CC_NP()));
+            push[Instr](out, i_and(R_RAX(), R_RCX()));
+        }
+        if (cg.*.v2_edition == 1 && cc == CC_NE()) {
+            push[Instr](out, i_setcc(R_RCX(), CC_P()));
+            push[Instr](out, i_or(R_RAX(), R_RCX()));
+        }
         push[Instr](out, i_push(R_RAX()));
         return;
     }
-    if (@strEq(bb.op, "+")) { push[Instr](out, i_fadd(R_XMM0(), R_XMM1())); }
-    else if (@strEq(bb.op, "-")) { push[Instr](out, i_fsub(R_XMM0(), R_XMM1())); }
-    else if (@strEq(bb.op, "*")) { push[Instr](out, i_fmul(R_XMM0(), R_XMM1())); }
-    else if (@strEq(bb.op, "/")) { push[Instr](out, i_fdiv(R_XMM0(), R_XMM1())); }
-    else {
+    let kind: i32 = 0;
+    if (@strEq(bb.op, "+")) { kind = K_FADD(); }
+    else if (@strEq(bb.op, "-")) { kind = K_FSUB(); }
+    else if (@strEq(bb.op, "*")) { kind = K_FMUL(); }
+    else if (@strEq(bb.op, "/")) { kind = K_FDIV(); }
+    if (kind == 0) {
         cg_err(cg, "native: operator not supported on floats (only + - * / and comparisons)");
-    }
+    } else if (single) {
+        // Match the declared precision of the left operand, as on arm64.
+        push[Instr](out, i_fsd2ss(R_XMM0(), R_XMM0()));
+        push[Instr](out, i_fsd2ss(R_XMM1(), R_XMM1()));
+        push[Instr](out, i_f32_op(kind, R_XMM0(), R_XMM1()));
+        push[Instr](out, i_fss2sd(R_XMM0(), R_XMM0()));
+    } else { push[Instr](out, ins6(kind, R_XMM0(), R_XMM1(), 0, 0, 0 - 1)); }
     push[Instr](out, i_fmovq_xg(R_RAX(), R_XMM0()));
     push[Instr](out, i_push(R_RAX()));
 }
@@ -2896,7 +2930,8 @@ fn cg_lower_bin(out: *ArrayList[Instr], bb: Bin, env: *Env, syms: ArrayList[FnSy
     let lf: i32 = cg_is_float_ty(lty);
     let rf: i32 = cg_is_float_ty(rty);
     if (lf == 1 || rf == 1) {
-        cg_lower_bin_float(out, bb, lf, rf, env, syms, cg);
+        let single: bool = cg.*.v2_edition == 1 && @strEq(lty, "f32");
+        cg_lower_bin_float(out, bb, lf, rf, single, env, syms, cg);
         return;
     }
 
@@ -3657,8 +3692,8 @@ fn cg_emit_raw_slice_release(out:*ArrayList[Instr],cg:*Cg)void{
     cg_emit_panic(out,"zag runtime: invalid or double raw slice free",done,cg);
 }
 
-fn cg_lower_word_slice_alloc(out:*ArrayList[Instr],count:*Node,stride:i32,env:*Env,syms:ArrayList[FnSym],cg:*Cg)void{
-    let slice_slot:i32=cg_slot_scratch_n(env,2);let invalid:i32=cg_fresh(cg);let count_ok:i32=cg_fresh(cg);let zero:i32=cg_fresh(cg);let done:i32=cg_fresh(cg);
+fn cg_store_word_slice_alloc(out:*ArrayList[Instr],count:*Node,stride:i32,slice_slot:i32,env:*Env,syms:ArrayList[FnSym],cg:*Cg)void{
+    let invalid:i32=cg_fresh(cg);let count_ok:i32=cg_fresh(cg);let zero:i32=cg_fresh(cg);let done:i32=cg_fresh(cg);
     cg_lower_expr(out,count,env,syms,cg);push[Instr](out,i_pop(R_RCX()));push[Instr](out,i_store(R_RBP(),slice_slot+8,R_RCX()));
     // x86-64 CMP has no imm64 form: its immediate is sign-extended imm32.
     // Materialize the full overflow ceiling in a register instead of silently
@@ -3666,7 +3701,14 @@ fn cg_lower_word_slice_alloc(out:*ArrayList[Instr],count:*Node,stride:i32,env:*E
     push[Instr](out,i_cmp_imm(R_RCX(),0));push[Instr](out,i_jl(invalid));push[Instr](out,i_mov_imm(R_RAX(),9223372036854775807 / (stride as i64)));push[Instr](out,i_cmp(R_RCX(),R_RAX()));push[Instr](out,i_jle(count_ok));push[Instr](out,i_label(invalid));cg_emit_panic(out,"zag runtime: invalid word-slice allocation count",count_ok,cg);
     push[Instr](out,i_mov_rr(R_RDI(),R_RCX()));push[Instr](out,i_mov_imm(R_RAX(),stride as i64));push[Instr](out,i_imul(R_RDI(),R_RAX()));
     push[Instr](out,i_cmp_imm(R_RDI(),0));push[Instr](out,i_je(zero));push[Instr](out,i_push(R_RDI()));cg.*.use_al=1;push[Instr](out,i_call(cg.*.al_lbl));push[Instr](out,i_pop(R_RSI()));cg_emit_raw_slice_acquire(out,cg);if(cg.*.safety_checked==1){cg_emit_alloc_access_acquire(out,cg);}cg_emit_allocator_acquire(out,R_RSI(),cg);push[Instr](out,i_jmp(done));
-    push[Instr](out,i_label(zero));push[Instr](out,i_mov_imm(R_RAX(),0));push[Instr](out,i_label(done));push[Instr](out,i_store(R_RBP(),slice_slot,R_RAX()));push[Instr](out,i_lea(R_RAX(),R_RBP(),slice_slot));push[Instr](out,i_push(R_RAX()));
+    push[Instr](out,i_label(zero));push[Instr](out,i_mov_imm(R_RAX(),0));push[Instr](out,i_label(done));push[Instr](out,i_store(R_RBP(),slice_slot,R_RAX()));
+}
+
+fn cg_lower_word_slice_alloc(out:*ArrayList[Instr],count:*Node,stride:i32,env:*Env,syms:ArrayList[FnSym],cg:*Cg)void{
+    let slice_slot: i32 = cg_slot_scratch_n(env, 2);
+    cg_store_word_slice_alloc(out, count, stride, slice_slot, env, syms, cg);
+    push[Instr](out, i_lea(R_RAX(), R_RBP(), slice_slot));
+    push[Instr](out, i_push(R_RAX()));
 }
 
 fn cg_lower_word_slice_free(out:*ArrayList[Instr],value:*Node,env:*Env,syms:ArrayList[FnSym],cg:*Cg)void{
@@ -7236,6 +7278,15 @@ fn cg_lower_stmt(out: *ArrayList[Instr], n: *Node, env: *Env, syms: ArrayList[Fn
             }
 
             if (l.has_dty == 1 && l.has_init == 1) {
+                if (@strEq(lty, "[]f64")) {
+                    let count: *Node = cg_numeric_slice_count(lty, l.expr, cg.*.v2_edition);
+                    if (count != null) {
+                        let base: i32 = cg_slot_scratch_n(env, 2);
+                        cg_store_word_slice_alloc(out, count, cg_elem_stride(cg, "f64"), base, env, syms, cg);
+                        cg_bind_local(env, l.name, lty, base, 0);
+                        return;
+                    }
+                }
                 let ity: []u8 = cg_expr_type(l.expr, env, syms, cg);
                 if (cg_types_compatible(lty, ity, cg) == 0) {
                     cg_err(cg, "native: let initializer type mismatch");

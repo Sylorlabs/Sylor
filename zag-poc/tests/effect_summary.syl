@@ -1,0 +1,23 @@
+// Exercise the effect fixpoint independently of code generation.
+@import("../selfhost/sema.syl")
+
+fn effects_are(effects: map.StringMap[i32], name: []u8, expected: i32) bool {
+    return (map.get[i32](effects, name) orelse 0) == expected;
+}
+
+fn main() i32 {
+    let source: []u8 = #embed("effect_summary/subject.syl");
+
+    let decls: ArrayList[*Node] = parse_program(source);
+    let effects: map.StringMap[i32] = analyze(decls);
+    if (!effects_are(effects, "first", 4) || !effects_are(effects, "second", 4) ||
+        !effects_are(effects, "third", 4)) { return 1; }
+    if (!effects_are(effects, "guarded_caller", 0) ||
+        !effects_are(effects, "guarded", 0) ||
+        !effects_are(effects, "unguarded", 2)) { return 2; }
+    if (!effects_are(effects, "opaque_caller", 128) ||
+        !effects_are(effects, "indirect", 1023) ||
+        !effects_are(effects, "raises", 16) ||
+        !effects_are(effects, "builtin_io", 4)) { return 3; }
+    return 0;
+}

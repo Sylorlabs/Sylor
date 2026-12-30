@@ -1,0 +1,107 @@
+@import("std:list")
+
+struct Quality {
+    low: i64,
+    high: i64,
+}
+
+struct Reading {
+    stamp: i64,
+    quality: Quality,
+    units: i64,
+    tail: i64,
+}
+
+struct Window {
+    rows: []Reading,
+    marker: i64,
+}
+
+fn reading(n: i64) Reading {
+    return Reading{ .stamp=n, .quality=Quality{ .low=n+1, .high=n+2 },
+        .units=n+3, .tail=n+4 };
+}
+
+fn change(r: Reading) Reading {
+    return Reading{ .stamp=r.stamp+1, .quality=r.quality, .units=r.units,
+        .tail=r.tail+7 };
+}
+
+fn positive(rows: @borrows_mut []Reading) i32 {
+    if (rows.len != 4 || rows[3].tail != 404 || rows[2].quality.high != 302) { return 10; }
+    let copied: Reading = rows[1];
+    let changed: Reading = change(copied);
+    if (changed.stamp != 201 || changed.quality.low != 201 ||
+        changed.quality.high != 202 || changed.units != 203 || changed.tail != 211) { return 11; }
+
+    rows[1].tail = 919;
+    rows[1].quality.high = 818;
+    if (copied.tail != 204 || copied.quality.high != 202) { return 12; }
+    let window: Window = Window{ .rows=rows[1..3], .marker=42 };
+    if (window.marker != 42 || window.rows.len != 2 ||
+        window.rows[0].stamp != 200 || window.rows[0].quality.high != 818 ||
+        window.rows[0].tail != 919 || window.rows[1].tail != 304) { return 13; }
+
+    let empty: []Reading = rows[rows.len..rows.len];
+    let rest: []Reading = rows[2..];
+    if (empty.len != 0 || rest.len != 2 || rest[1].tail != 404) { return 14; }
+    if (rows[0].tail != 104 || rows[2].tail != 304 || rows[3].tail != 404) { return 15; }
+    return 0;
+}
+
+fn negative(rows: @borrows_mut []Reading, mode: []u8, index: i64) i32 {
+    // All invalid indices used by the gate stay inside the original
+    // four-record allocation if a missing guard allows the access.
+    let inner: []Reading = rows[1..2];
+    if (@strEq(mode, "read")) {
+        if (inner[index].tail == 0) { return 20; }
+        return 21;
+    }
+    if (@strEq(mode, "write")) {
+        inner[index].tail = 777;
+        return 22;
+    }
+
+    // Invalid ranges are observed only through their length. No element
+    // is read or written through a malformed descriptor.
+    let bounded: []Reading = rows[1..3];
+    if (@strEq(mode, "negative-lo")) {
+        let bad: []Reading = bounded[index..1];
+        if (bad.len == 0) { return 23; }
+        return 24;
+    }
+    if (@strEq(mode, "past-hi")) {
+        let bad: []Reading = bounded[0..index];
+        if (bad.len == 0) { return 25; }
+        return 26;
+    }
+    if (@strEq(mode, "reverse")) {
+        let bad: []Reading = bounded[1..index];
+        if (bad.len == 0) { return 27; }
+        return 28;
+    }
+    if (@strEq(mode, "past-open-lo")) {
+        let bad: []Reading = bounded[index..];
+        if (bad.len == 0) { return 29; }
+        return 30;
+    }
+    return 31;
+}
+
+fn main() i32 {
+    let storage: ArrayList[Reading] = make[Reading](4);
+    push[Reading](&storage, reading(100));
+    push[Reading](&storage, reading(200));
+    push[Reading](&storage, reading(300));
+    push[Reading](&storage, reading(400));
+
+    let rc: i32 = 32;
+    if (_zag_argc() == 1) {
+        rc = positive(storage.data[0..storage.len]);
+    } else if (_zag_argc() == 3) {
+        rc = negative(storage.data[0..storage.len], _zag_arg(1), _zag_str_to_i64(_zag_arg(2)));
+    }
+    free[Reading](&storage);
+    if (rc == 0) { _zag_println("record slices passed"); }
+    return rc;
+}

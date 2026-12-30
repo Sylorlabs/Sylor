@@ -64,6 +64,7 @@ printf '%s\n' 42 'level #1 = complete' >score.expected
 printf '%s\n' 42 >braces.expected
 printf '%s\n' 'exact threshold' >decimal.expected
 printf '%s\n' 42 1 >scopes.expected
+printf '%s\n' 0 2 4 6 8 >range-step.expected
 
 compile_and_check score.syls score score.expected
 invoke check score.syls >score-check.log 2>&1 || { cat score-check.log >&2; exit 1; }
@@ -86,5 +87,5 @@ reject orphan_else.syls 'orphan_else.syls:3:1' 'else or elif requires a precedin
 reject missing_binding.syls 'missing_binding.syls:3:1' 'compound assignment requires an existing binding'
 reject bad_import.syls 'bad_import.syls:1:8' 'import requires a quoted Sylor module path'
 reject chained_assignment.syls 'chained_assignment.syls:3:16' 'chained assignment is unsupported'
-reject range_step.syls 'range_step.syls:1:1' 'compact range requires a stop or start and stop'
+compile_and_check range_step.syls range-step range-step.expected
 printf '%s\n' 'Script 2027 compact and explicit forms passed'

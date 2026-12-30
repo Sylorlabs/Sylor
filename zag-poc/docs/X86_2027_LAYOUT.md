@@ -22,9 +22,29 @@ three-field record of `i32`, `u32` and `i16` still occupies 24 bytes.
 Slice descriptors retain their two-word layout. Frame slots and internal
 argument transport use words. The low four bytes of addressable `f32`
 store a binary32 bit pattern. A load widens it for expression transport,
-and an explicit conversion to `f32` rounds to binary32. This change covers
-memory and conversion boundaries. The existing x86 expression arithmetic
-continues to transport and evaluate floating-point expressions as doubles.
+and an explicit conversion to `f32` rounds to binary32. Arithmetic
+uses binary32 instructions for +, −, × and ÷ when the left operand is
+`f32`, matching ARM64. Each result widens exactly for transport.
+An intermediate can no longer preserve extra low bits until a later store.
+Explicit casts give a mixed expression the intended width.
+
+Signed integers convert directly to the requested precision. For unsigned
+64-bit values with the high bit set, the compiler converts a half-scale
+integer with the discarded bit folded into its low bit, then doubles the
+result. At that magnitude the half-scale floating-point midpoints are even.
+Folding the bit preserves which side of a midpoint the integer occupies.
+Doubling changes only the exponent.
+
+For unordered comparisons, only `!=` evaluates true. The x86 backend
+checks the parity flag for equality and inequality and reverses the
+operands for ordered less-than and less-than-or-equal comparisons.
+
+Numeric and named record slices use element counts. A record index
+identifies the entire inline record. Both native backends reject invalid
+edition-2027 subviews of a slice before advancing the pointer. The valid
+range is `0 <= lo <= hi <= source.len`, including an empty view at the
+end. An explicit raw pointer has no descriptor length, so its backing
+extent remains the caller's responsibility.
 
 Edition 2026 retains its word layout and existing packed-byte buffers.
 Treat the 2026 and 2027 in-memory numeric layouts as separate ABIs.
@@ -39,6 +59,11 @@ section or runtime import. Both modes handle a divisor of `-1` inline.
 The signed minimum divided by `-1` wraps and its remainder is zero.
 
 ## Verification
+
+Use `bash tests/run_native_precision.sh`, `bash tests/run_numeric_slice_alloc.sh`
+and `bash tests/run_record_slices.sh` with `ZNC` set to the current compiler.
+These run on the native host. The macOS precision test also checks finite
+Linux x86-64 execution through the bounded interpreter.
 
 ```sh
 ZNC=/path/to/archimedes bash tests/run_x86_2027_layout.sh

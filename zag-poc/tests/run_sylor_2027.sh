@@ -17,16 +17,16 @@ trap 'exit 130' HUP INT TERM
 "$ZNC" --version
 shasum -a 256 "$ZNC"
 suites=(
-    2027_edition archimedes_frontend prepare analyzer analyzer_locations typed_lookup param_contracts borrow_callers owner_summary_fixpoint concat_ownership
+    2027_edition archimedes_frontend prepare analyzer analyzer_locations parser_token_backing typed_lookup param_contracts borrow_callers owner_summary_fixpoint concat_ownership
     resource_contract_syntax resource_affine callback_borrow
-    v2_edition v2_edition_diagnostics v2_effect_adversarial
+    v2_edition v2_edition_diagnostics v2_effect_adversarial effect_witness
     v2_aggregate_provenance v2_try_borrow typed_authority semantics
-    decimal inferred_decimal exact_script_helpers exact_script_guards numeric_runtime_embed archimedes_decimal_flow archimedes_decimal_bounds archimedes_layout archimedes_numeric
+    decimal inferred_decimal exact_script_helpers exact_script_guards exact_whole inferred_mixed numeric_runtime_embed archimedes_decimal_flow archimedes_decimal_bounds archimedes_layout numeric_slice_alloc record_slices native_precision archimedes_numeric
     archimedes_records archimedes_text archimedes_text_oracle archimedes_defer owner_exits owned_scalar_projection x86_2027_layout x86_decimal x86_index x86_builder_memory x86_static_pie x86_capture_copy
     arm64_decl_index archimedes_modes archimedes_zero_fill
-    abyte aloop aloop_bias aloop_math acall alibcall afields adivide areach areduce adot amap
+    abyte aloop aloop_bias aloop_math acall alibcall afields adivide areach areduce adot amap amap_locals
     archimedes_outputs macos_checked_safety macos_heap_provenance macos_hot_reload
-    script27 script_init script_frontend script_cli script_allocator_policy script_lazy_arena resource_embed
+    script27 script_range script_init script_frontend script_cli script_allocator_policy script_lazy_arena resource_embed
     script_allocation_accounting script_process_boundary process_platform native_file_io native_output_publication
     manifest_diagnostic package_resolution foreground_cache_integration
     archimedes_nearest archimedes_policy archimedes_history archimedes_settings

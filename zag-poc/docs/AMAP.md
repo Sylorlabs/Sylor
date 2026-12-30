@@ -19,6 +19,28 @@ fn apply(values: @borrows_mut []f32, increments: @borrows []f32, gain: f32) void
 The [complete example](../examples/ordered_slice_map.syl) prints `5`
 when compiled in an edition-2027 project.
 
+A fixed offset on each slice stream also supports small neighboring-element
+filters. This loop smooths the interior of an audio sample block:
+
+```syl
+fn smooth(output: @borrows_mut []f32, samples: @borrows []f32, gain: f32) void {
+    let end: i64 = samples.len - 1;
+    let i: i64 = 1;
+    while (i < end) {
+        output[i] = (samples[i - 1] + samples[i] + samples[i + 1]) * gain;
+        i = i + 1;
+    }
+}
+```
+
+The [smoothing example](../examples/ordered_slice_stencil.syl) keeps the
+endpoint samples outside the update and prints `3` for its center output.
+
+The [local buffer filter](../examples/local_slice_filter.syl) allocates
+both slices inside the compute function. It initializes the samples,
+schedules a smoothing pass and a blend pass, and checks every output
+before printing the checksum. With nine input samples it prints `-441`.
+
 NEON evaluates four `f32` or two `f64` elements per full group. The gain
 is broadcast when its tree position permits. The two-input multiply/add
 and multiply/subtract examples use seven instructions per full group
@@ -31,11 +53,14 @@ The code uses separate multiply and add or subtract instructions.
 The loop has a private, uncapped induction local and a representable
 invariant end. The frame scan rejects address exposure and enclosing loops.
 The streams are either all raw `*f32` or `*f64` pointers, or all
-`[]f32` or `[]f64` parameters. Invariant locals must have the exact
-element type. A slice map uses the induction variable directly as
-every subscript. Its end can be a supported invariant integer or a
-numeric slice parameter's `.len` with an `i64` induction variable.
-Displaced slice indices, local slice constructions, mixed pointer and
+`[]f32` or `[]f64` slices. Slices can be parameters, inline locals
+allocated directly with `zalloc`, or a mixture of the two. Invariant locals must have the exact
+element type. A slice subscript uses the induction variable or that
+variable plus or minus a literal integer from 0 through 255. A map's
+end can be a supported invariant integer or a
+numeric slice's `.len` with an `i64` induction variable.
+An access with a positive offset to the very slice supplying `.len`,
+variable offsets, slice constructions that materialize a frame address, mixed pointer and
 slice streams, mixed widths, calls, pending cleanups, and other
 statement shapes keep ordinary lowering. Checked, memory-sanitized,
 debug, hot, and edition-2026 builds also keep ordinary lowering.
@@ -47,13 +72,19 @@ executed subscript can wrap, the compiler runs the original scalar loop.
 Complete groups determine the vector trip count. The ordered scalar tail
 accesses exactly the elements left over.
 
-For a nonempty slice map, the guard proves that the start is
-nonnegative and the end is at most each accessed slice's length.
-Every iteration then has `0 <= i < end <= length`, including the
-scalar tail. Each by-value parameter has a caller-copied descriptor
-with separate data and length words. The loop only writes numeric
-elements, so ordinary well-typed storage keeps those descriptors
-stable. If a bounds proof fails, execution starts the original loop
+For a nonempty slice map, the common guards prove `start + offset >= 0`
+and that `end - 1 + offset` fits in the signed induction width for each
+stream. The length tests prove `end - 1 + offset < length`. These two
+endpoints cover every intervening iteration, including the scalar tail.
+The start guard conservatively uses zero when every offset is positive.
+The dependence guard uses each stream's start address after applying its
+offset. Each by-value parameter has a caller-copied descriptor. An
+inline local keeps those same data and length words in its frame slots.
+Direct descriptor reads leave the addresses of the locals unexposed.
+The private-frame scan still rejects actual address taking and loops
+inside another loop. The loop only writes numeric elements, so ordinary
+well-typed storage keeps those descriptors stable.
+If a bounds proof fails, execution starts the original loop
 with the original induction value. Any writes before its first bounds
 panic still occur in source order. Slice loops with no full group also
 use the original loop.
@@ -94,9 +125,11 @@ ZNC=/path/to/new/archimedes BASE_ZNC=/path/to/prior/archimedes \
 
 The gate checks native instruction bodies and guarded branches, byte
 identity for refused loops, all 14,245 guarded raw buffer comparisons,
-12,288 slice alias and length comparisons, displaced index wrap, and
-policy exclusions. Shared file mappings verify completed stores before
-both source and destination bounds panics, plus the negative-start case.
+12,288 pointwise slice comparisons and 12,288 shifted slice comparisons,
+displaced index wrap, and policy exclusions. Shared file mappings verify
+the exact stores completed before source and destination bounds panics,
+including when different offsets access the same descriptor. Signed
+32-bit and 64-bit displacement overflow cases also exercise the fallback.
 The gate tests an explicitly
 specialized generic function and a separately built dylib called by an
 application. The dylib probes change FPCR with a small object emitted by
@@ -113,6 +146,17 @@ the workload. Two additional cells use regular slice parameters for
 16,381 elements and 2,048 passes in each precision. Their executable checks
 every output element against an exact integer formula and reports the
 number of validated updates. Timings include process startup, validation, and output.
+The two stencil timing cells run the three-point update over the same
+number of valid indices and passes. They verify every written element
+against an exact integer formula and check the non-updated boundaries.
+
+`tests/run_amap_locals.sh` checks both precisions of the local filter,
+including empty and short outputs, and decodes its two NEON bodies.
+It also checks bounds failures, in-place dependence, mixed parameter
+and local descriptors, address exposure, and pending cleanup. Set
+`AMAP_TIMING=1` and `BASE_ZNC` to a compiler without local-slice maps
+to time seven alternating pairs of complete filter processes. Each
+process allocates, initializes, filters, validates, and frees its buffers.
 
 On the Apple M5, the [first seven pairs](../benchmarks/apple-silicon-2027/ordered-map.tsv)
 compared the compiler at `62c5466` with that same source and the ordered
@@ -161,3 +205,30 @@ respectively. Median peak residency was unchanged for each precision
 (1,589,248 and 1,703,936 bytes). These results cover this loop and input
 size. They do not establish a general performance advantage over other
 languages.
+
+### Smoothing and a complete application
+
+The [seven-pair stencil run](../benchmarks/apple-silicon-2027/ordered-stencil.tsv)
+compares `27cda9d8681273da` and `3a819e147c2174ae` on an Apple M5.
+Across 2,048 passes over 16,381 outputs, the median f32 run fell from
+268 to 7 ms. The f64 median fell from 260 to 9 ms. The reductions in
+retired instructions were 6,458,570,367 to 109,333,659 and 5,284,005,675
+to 167,674,689 respectively. Median peak memory was unchanged in both
+precisions. The loops reuse a small block.
+
+The [local filter](../examples/local_slice_filter.syl) also measures
+allocation, initialization, filtering, blending, validation and release.
+Each launch processes 4,194,307 inputs. The checked sum is −14,680,190.
+
+| Median over seven pairs | f32 time | f64 time | f32 peak RSS | f64 peak RSS |
+| --- | ---: | ---: | ---: | ---: |
+| [Initial](../benchmarks/apple-silicon-2027/ordered-local.tsv) | 118 → 58 ms | 117 → 59 ms | 35,012,608 bytes | 68,567,040 bytes |
+| [Integrated](../benchmarks/apple-silicon-2027/ordered-local-integrated.tsv) | 118 → 58 ms | 117 → 61 ms | 35,012,608 bytes | 68,567,040 bytes |
+
+The initial comparison uses `3a819e147c2174ae` and `885e7e68848698d0`.
+The integrated comparison uses `ec1932c799d39c00` and `bafdbbdc9b632277`.
+Both compilers in each pair had the same median process peak RSS.
+The integrated run retired 2,577,827,726 → 1,149,624,299 instructions
+for f32 and 2,319,004,205 → 1,081,187,550 for f64. Use
+`AMAP_TIMING=1 BASE_ZNC=... ZNC=... bash tests/run_amap_locals.sh`
+to repeat the application comparison.

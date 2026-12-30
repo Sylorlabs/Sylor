@@ -3,6 +3,12 @@
 // There is no backend-specific type inference or dynamic value representation.
 struct ZsiSlot { ty:[]u8, label:[]u8, line:i32 }
 struct ZsiEdge { a:i32, b:i32 }
+struct ZsiNumeric {
+    left: i32, right: i32, result: i32,
+    start: i32, split: i32, end: i32, line: i32,
+}
+struct ZsiWiden { start: i32, end: i32, ty: []u8 }
+struct ZsiIEEEUse { owner: i32, slot: i32 }
 struct ZsiVar { name:[]u8, scope:i32, slot:i32 }
 struct ZsiLexicalScope { indent: i32, id: i32 }
 struct ZsiParam { name:[]u8, annotation:[]u8, slot:i32 }
@@ -16,6 +22,8 @@ struct ZsiState {
     src:[]u8, cst:ZsCst, slots:ArrayList[ZsiSlot],
     edges:ArrayList[ZsiEdge], vars:ArrayList[ZsiVar], funcs:ArrayList[ZsiFn],
     parents: ArrayList[i32], lexical: bool, decimal_uses: ArrayList[ZsiDecimalUse],
+    numeric: ArrayList[ZsiNumeric], widen: ArrayList[ZsiWiden], bridge: []u8,
+    explicit_ieee: ArrayList[ZsiIEEEUse],
 }
 fn zsi_error(line:i32,message:[]u8)void{
     _zag_eprintln(_zag_str_concat("Sylor Script inference at line ",
@@ -169,6 +177,13 @@ fn zsi_note_decimal(st: *ZsiState, scope: i32, slot: i32, callee: i32, compariso
     }
 }
 
+fn zsi_note_ieee(st: *ZsiState, scope: i32, slot: i32, ty: []u8) void {
+    if (!st.*.lexical || !zsi_ieee(ty)) { return; }
+    let owner: i32 = scope;
+    while (owner >= st.*.funcs.len) { owner = st.*.parents.data[owner-st.*.funcs.len]; }
+    if (owner >= 0) { push[ZsiIEEEUse](&st.*.explicit_ieee,ZsiIEEEUse{.owner=owner,.slot=slot}); }
+}
+
 fn zsi_expr(st:*ZsiState,scope:i32,a:i32,b:i32,depth:i32)i32{
     let line:i32=1;if(a<st.cst.tokens.len){line=st.cst.tokens.data[a].line;}
     if(depth>64){zsi_error(line,"expression nesting limit (64) exceeded");}
@@ -184,16 +199,38 @@ fn zsi_expr(st:*ZsiState,scope:i32,a:i32,b:i32,depth:i32)i32{
     if(op>=0){
         let lhs:i32=zsi_expr(st,scope,a,op,depth+1);let rhs:i32=zsi_expr(st,scope,op+1,b,depth+1);
         let word:[]u8=zsi_text(st,op);
+        let comparison: bool = @strEq(word,"==") || @strEq(word,"!=") || @strEq(word,"<") ||
+            @strEq(word,">") || @strEq(word,"<=") || @strEq(word,">=");
+        let additive: bool = @strEq(word,"+") || @strEq(word,"-");
+        if (st.*.lexical && (comparison || additive)) {
+            let result: i32 = 0 - 1;
+            if (additive) {
+                result = zsi_slot(st,"integer","additive expression",line);
+                zsi_note_decimal(st,scope,result,0 - 1,false);
+            } else {
+                zsi_note_decimal(st,scope,lhs,0 - 1,true);
+                zsi_note_decimal(st,scope,rhs,0 - 1,true);
+            }
+            push[ZsiNumeric](&st.*.numeric,ZsiNumeric{.left=lhs,.right=rhs,.result=result,
+                .start=a,.split=op,.end=b,.line=line});
+            if (additive) { return result; }
+            return zsi_slot(st,"bool","comparison",line);
+        }
         zsi_edge(st,lhs,rhs);
         if(@strEq(word,"and")||@strEq(word,"or")||@strEq(word,"&&")||@strEq(word,"||")){
             zsi_known(st,lhs,"bool",line);return lhs;
         }
-        if(@strEq(word,"==")||@strEq(word,"!=")||@strEq(word,"<")||@strEq(word,">")||@strEq(word,"<=")||@strEq(word,">=")){
-            zsi_note_decimal(st,scope,lhs,0 - 1,true);
-            return zsi_slot(st,"bool","comparison",line);
-        }
-        if (@strEq(word,"+") || @strEq(word,"-")) { zsi_note_decimal(st,scope,lhs,0 - 1,false); }
+        if (comparison) { return zsi_slot(st,"bool","comparison",line); }
         zsi_known(st,lhs,"integer",line);return lhs;
+    }
+    if (st.*.lexical && b > a+2 && zsi_is(st,b-2,"as") == 1) {
+        let ty: []u8 = zsi_text(st,b-1);
+        if (zsi_ieee(ty)) {
+            let _input: i32 = zsi_expr(st,scope,a,b-2,depth+1);
+            let slot: i32 = zsi_slot(st,ty,"explicit IEEE conversion",line);
+            zsi_note_ieee(st,scope,slot,ty);
+            return slot;
+        }
     }
     if(zsi_is(st,a,"not")==1||zsi_is(st,a,"!")==1||zsi_is(st,a,"-")==1||zsi_is(st,a,"+")==1){
         let value:i32=zsi_expr(st,scope,a+1,b,depth+1);
@@ -262,9 +299,31 @@ fn zsi_scope(st:*ZsiState,li:i32)i32{
         let f:ZsiFn=st.funcs.data[i];if(li>f.line_index&&li<f.end_index){return i;}i=i+1;
     }return -1;
 }
+fn zsi_range_capture(st: *ZsiState, scope: i32, a: i32, b: i32, line: i32) []u8 {
+    if (b - a < 8 || zsi_is(st,a,"for") == 0 || zsi_is(st,a+2,"in") == 0 ||
+        zsi_is(st,a+3,"range") == 0 || zsi_is(st,a+4,"(") == 0 ||
+        zsi_is(st,b-1,":") == 0 || zsi_close(st,a+4,b-1) != b-2) { return ""; }
+    let start: i32 = a + 5;
+    let i: i32 = start;
+    let depth: i32 = 0;
+    while (i <= b-2) {
+        let word: []u8 = zsi_text(st,i);
+        if (depth == 0 && (i == b-2 || @strEq(word,","))) {
+            if (i > start) { zsi_known(st,zsi_expr(st,scope,start,i,0),"integer",line); }
+            start = i + 1;
+        } else {
+            if (@strEq(word,"(") || @strEq(word,"[") || @strEq(word,"{")) { depth = depth + 1; }
+            if (@strEq(word,")") || @strEq(word,"]") || @strEq(word,"}")) { depth = depth - 1; }
+        }
+        i = i + 1;
+    }
+    return zsi_text(st,a+1);
+}
+
 fn zsi_constraints(st:*ZsiState)void{
     let scopes: ArrayList[ZsiLexicalScope] = make[ZsiLexicalScope](8);
     let previous_function: i32 = 0 - 2;
+    let range_capture: []u8 = "";
     let li:i32=0;while(li<st.cst.lines.len){
         let n:ZsCstLine=st.cst.lines.data[li];let a:i32=n.token_start;let b:i32=n.token_end;
         let function_scope: i32 = zsi_scope(st, li);
@@ -283,9 +342,14 @@ fn zsi_constraints(st:*ZsiState)void{
                 scope = st.*.funcs.len + st.*.parents.len;
                 push[i32](&st.*.parents, outer.id);
                 push[ZsiLexicalScope](&scopes, ZsiLexicalScope{ .indent = n.indent, .id = scope });
+                if (range_capture.len != 0) {
+                    let capture: i32 = zsi_local_var(st,scope,range_capture,n.line);
+                    zsi_known(st,capture,"integer",n.line);
+                }
             } else {
                 scope = outer.id;
             }
+            range_capture = zsi_range_capture(st,scope,a,b,n.line);
         }
         if(a<b&&zsi_is(st,b-1,";")==1){b=b-1;}
         if(a<b&&zsi_is(st,a,"def")==0&&zsi_is(st,a,"script")==0){
@@ -320,16 +384,21 @@ fn zsi_constraints(st:*ZsiState)void{
                             slot = zsi_var(st,scope,name,n.line);
                         }
                         let ann:[]u8="";
-                        if(lhs_end>start+1){ann=zsi_type(st,start+2,lhs_end);zsi_known(st,slot,ann,n.line);}
-                        let value:i32=zsi_expr(st,scope,eq+1,b,0);
-                        if(!zsi_wrapped(ann)){zsi_edge(st,slot,value);}
-                        if (compound == 1) {
-                            zsi_known(st,slot,"integer",n.line);
-                            if (zsi_is(st,eq,"+=") == 1 || zsi_is(st,eq,"-=") == 1 ||
-                                zsi_is(st,lhs_end,"+") == 1 || zsi_is(st,lhs_end,"-") == 1) {
-                                zsi_note_decimal(st,scope,slot,0 - 1,false);
-                            }
+                        if (lhs_end > start+1) {
+                            ann = zsi_type(st,start+2,lhs_end);
+                            zsi_known(st,slot,ann,n.line);
+                            zsi_note_ieee(st,scope,slot,ann);
                         }
+                        let value:i32=zsi_expr(st,scope,eq+1,b,0);
+                        let additive: bool = compound == 1 &&
+                            (zsi_is(st,eq,"+=") == 1 || zsi_is(st,eq,"-=") == 1 ||
+                             zsi_is(st,lhs_end,"+") == 1 || zsi_is(st,lhs_end,"-") == 1);
+                        if (st.*.lexical && additive) {
+                            push[ZsiNumeric](&st.*.numeric,ZsiNumeric{.left=slot,.right=value,.result=slot,
+                                .start=start,.split=eq,.end=b,.line=n.line});
+                            zsi_note_decimal(st,scope,slot,0 - 1,false);
+                        } else if (!zsi_wrapped(ann)) { zsi_edge(st,slot,value); }
+                        if (compound == 1) { zsi_known(st,slot,"integer",n.line); }
                     }else{let ignored:i32=zsi_expr(st,scope,eq+1,b,0);}
                 }else{let ignored:i32=zsi_expr(st,scope,a,b,0);}
             }
@@ -345,29 +414,208 @@ fn zsi_numeric(ty:[]u8)i32{
     return (@strEq(ty,"integer")||@strEq(ty,"i8")||@strEq(ty,"i16")||@strEq(ty,"i32")||@strEq(ty,"i64")||
         @strEq(ty,"u8")||@strEq(ty,"u16")||@strEq(ty,"u32")||@strEq(ty,"u64")||@strEq(ty,"f32")||@strEq(ty,"f64")) as i32;
 }
+fn zsi_ieee(ty: []u8) bool {
+    return @strEq(ty,"f32") || @strEq(ty,"f64");
+}
+
+fn zsi_signed(ty: []u8) bool {
+    return @strEq(ty,"i8") || @strEq(ty,"i16") || @strEq(ty,"i32") || @strEq(ty,"i64");
+}
+
+fn zsi_join(a: []u8, b: []u8, line: i32, label: []u8) []u8 {
+    if (a.len == 0 || (@strEq(a,"null") && (zsi_wrapped(b) || zs_starts(b,"*"))) ||
+        (@strEq(a,"integer") && zsi_numeric(b) == 1)) { return b; }
+    if (b.len == 0 || @strEq(a,b) || (@strEq(b,"null") && (zsi_wrapped(a) || zs_starts(a,"*"))) ||
+        (@strEq(b,"integer") && zsi_numeric(a) == 1)) { return a; }
+    zsi_error(line,_zag_str_concat("conflicting types for ",_zag_str_concat(label,
+        _zag_str_concat(": ",_zag_str_concat(a,_zag_str_concat(" versus ",b))))));
+    return a;
+}
+
+fn zsi_set(st: *ZsiState, slot: i32, ty: []u8) bool {
+    if (slot < 0 || @strEq(st.*.slots.data[slot].ty,ty)) { return false; }
+    st.*.slots.data[slot].ty = ty;
+    return true;
+}
+
+fn zsi_whole_operands(left: ZsiSlot, right: ZsiSlot) bool {
+    if (zsi_signed(left.ty)) {
+        return zsi_signed(right.ty) || (@strEq(right.ty,"integer") && @strEq(right.label,"integer literal"));
+    }
+    return zsi_signed(right.ty) && @strEq(left.ty,"integer") && @strEq(left.label,"integer literal");
+}
+
+// Preserve an integer subexpression's representation before a surrounding
+// operation can supply any floating-point context to its result.
+fn zsi_seed_whole(st: *ZsiState, n: ZsiNumeric) bool {
+    if (n.result < 0 || n.result == n.left) { return false; }
+    let left: ZsiSlot = st.*.slots.data[n.left];
+    let right: ZsiSlot = st.*.slots.data[n.right];
+    if (!zsi_whole_operands(left,right)) { return false; }
+    let ty: []u8 = zsi_join(left.ty,right.ty,n.line,"integer operands");
+    let result: []u8 = st.*.slots.data[n.result].ty;
+    if (zsi_ieee(result)) {
+        zsi_error(n.line,"an integer-only calculation needs an explicit IEEE conversion");
+    }
+    return zsi_set(st,n.result,zsi_join(result,ty,n.line,"integer result"));
+}
+
+fn zsi_numeric_step(st: *ZsiState, n: ZsiNumeric, ieee_only: bool) bool {
+    let left: []u8 = st.*.slots.data[n.left].ty;
+    let right: []u8 = st.*.slots.data[n.right].ty;
+    let result: []u8 = "";
+    if (n.result >= 0) { result = st.*.slots.data[n.result].ty; }
+
+    let ieee: []u8 = "";
+    if (zsi_ieee(left)) { ieee = left; }
+    if (zsi_ieee(right)) { ieee = zsi_join(ieee,right,n.line,"additive operands"); }
+    if (zsi_ieee(result) && (!zsi_signed(left) || !zsi_signed(right))) {
+        ieee = zsi_join(ieee,result,n.line,"additive result");
+    }
+    let changed: bool = false;
+    if (ieee.len != 0) {
+        if (n.result == n.left && zsi_signed(left)) {
+            zsi_error(n.line,"compound assignment would convert a signed integer binding to IEEE");
+        }
+        if (!zsi_signed(left)) {
+            if (zsi_set(st,n.left,zsi_join(left,ieee,n.line,"left operand"))) { changed = true; }
+        }
+        if (!zsi_signed(right)) {
+            if (zsi_set(st,n.right,zsi_join(right,ieee,n.line,"right operand"))) { changed = true; }
+        }
+        if (zsi_set(st,n.result,zsi_join(result,ieee,n.line,"additive result"))) { changed = true; }
+    } else if (!ieee_only) {
+        let ty: []u8 = zsi_join(zsi_join(left,right,n.line,"operands"),result,n.line,"additive result");
+        if (zsi_set(st,n.left,ty)) { changed = true; }
+        if (zsi_set(st,n.right,ty)) { changed = true; }
+        if (zsi_set(st,n.result,ty)) { changed = true; }
+    }
+    return changed;
+}
+
 fn zsi_solve(st:*ZsiState)void{
-    let changed:i32=1;let rounds:i32=0;
-    while(changed==1){
-        if(rounds>st.slots.len+1){zsi_error(1,"fixed point limit exceeded");}
-        changed=0;rounds=rounds+1;let i:i32=0;
-        while(i<st.edges.len){
-            let edge:ZsiEdge=st.edges.data[i];let a:ZsiSlot=st.slots.data[edge.a];let b:ZsiSlot=st.slots.data[edge.b];
-            let ty:[]u8=a.ty;
-            if(ty.len==0){ty=b.ty;}
-            else if(b.ty.len>0&&!@strEq(ty,b.ty)){
-                if(@strEq(ty,"null")&&(zsi_wrapped(b.ty)||zs_starts(b.ty,"*"))){ty=b.ty;}
-                else if(@strEq(b.ty,"null")&&(zsi_wrapped(ty)||zs_starts(ty,"*"))){}
-                else if(@strEq(ty,"integer")&&zsi_numeric(b.ty)==1){ty=b.ty;}
-                else if(!(@strEq(b.ty,"integer")&&zsi_numeric(ty)==1)){
-                    zsi_error(a.line,_zag_str_concat("conflicting types for ",_zag_str_concat(a.label,
-                        _zag_str_concat(": ",_zag_str_concat(a.ty,_zag_str_concat(" versus ",b.ty))))));
-                }
+    let changed: bool = true;
+    let rounds: i32 = 0;
+    while (changed) {
+        rounds = rounds + 1;
+        if (rounds > (st.*.slots.len+1)*3) { zsi_error(1,"fixed point limit exceeded"); }
+        changed = false;
+        let i: i32 = 0;
+        while (i < st.*.edges.len) {
+            let edge: ZsiEdge = st.*.edges.data[i];
+            let a: ZsiSlot = st.*.slots.data[edge.a];
+            let b: ZsiSlot = st.*.slots.data[edge.b];
+            let ty: []u8 = zsi_join(a.ty,b.ty,a.line,a.label);
+            if (zsi_set(st,edge.a,ty)) { changed = true; }
+            if (zsi_set(st,edge.b,ty)) { changed = true; }
+            i = i + 1;
+        }
+        if (!changed) {
+            i = 0;
+            while (i < st.*.numeric.len) {
+                if (zsi_seed_whole(st,st.*.numeric.data[i])) { changed = true; }
+                i = i + 1;
             }
-            if(!@strEq(a.ty,ty)){st.slots.data[edge.a].ty=ty;changed=1;}
-            if(!@strEq(b.ty,ty)){st.slots.data[edge.b].ty=ty;changed=1;}i=i+1;
+        }
+        // Propagate equality and floating evidence before completing the
+        // integer-only relations, so a concrete signed width stays local.
+        if (!changed) {
+            i = 0;
+            while (i < st.*.numeric.len) {
+                if (zsi_numeric_step(st,st.*.numeric.data[i],true)) { changed = true; }
+                i = i + 1;
+            }
+        }
+        if (!changed) {
+            i = 0;
+            while (i < st.*.numeric.len) {
+                if (zsi_numeric_step(st,st.*.numeric.data[i],false)) { changed = true; }
+                i = i + 1;
+            }
         }
     }
 }
+
+fn zsi_record_widen(st: *ZsiState, a: i32, b: i32, ty: []u8, line: i32) void {
+    while (a < b && zsi_is(st,a,"(") == 1 && zsi_close(st,a,b) == b-1) {
+        a = a + 1;
+        b = b - 1;
+    }
+    if (b != a+1 || !zs27_plain_name(zsi_text(st,a))) {
+        zsi_error(line,"store the signed operand in a local before mixing it with a decimal or IEEE value");
+    }
+    let t: ZsCstToken = st.*.cst.tokens.data[a];
+    push[ZsiWiden](&st.*.widen,ZsiWiden{.start=t.byte_start,.end=t.byte_end,.ty=ty});
+}
+
+fn zsi_collect_widen(st: *ZsiState) void {
+    let i: i32 = 0;
+    let whole: bool = false;
+    while (i < st.*.numeric.len) {
+        let n: ZsiNumeric = st.*.numeric.data[i];
+        let left: []u8 = st.*.slots.data[n.left].ty;
+        let right: []u8 = st.*.slots.data[n.right].ty;
+        if (zsi_signed(left) && zsi_ieee(right)) {
+            zsi_record_widen(st,n.start,n.split,right,n.line);
+            if (@strEq(right,"f64")) { whole = true; }
+        }
+        if (zsi_signed(right) && zsi_ieee(left)) {
+            zsi_record_widen(st,n.split+1,n.end,left,n.line);
+            if (@strEq(left,"f64")) { whole = true; }
+        }
+        i = i + 1;
+    }
+    if (!whole) { return; }
+    let prefix: []u8 = "__zag_script_signed_to_f64";
+    let suffix: i32 = 0;
+    i = 0;
+    while (i < st.*.cst.tokens.len) {
+        let name: []u8 = zsi_text(st,i);
+        if (zs_starts(name,prefix) && name.len-prefix.len >= suffix) { suffix = name.len-prefix.len+1; }
+        i = i + 1;
+    }
+    st.*.bridge = prefix;
+    if (suffix > 0) {
+        let name: ArrayList[u8] = make[u8](prefix.len+suffix);
+        zs_app(&name,prefix);
+        while (suffix > 0) { zs_ch(&name,'_'); suffix = suffix - 1; }
+        st.*.bridge = name.data[0..name.len];
+    }
+}
+
+fn zsi_widen_line(st: *ZsiState, line: []u8, offset: i32) []u8 {
+    let at: i32 = offset;
+    let limit: i32 = offset + line.len;
+    let out: ArrayList[u8] = make[u8](0);
+    while (at < limit) {
+        let next: i32 = limit;
+        let chosen: i32 = 0 - 1;
+        let i: i32 = 0;
+        while (i < st.*.widen.len) {
+            let w: ZsiWiden = st.*.widen.data[i];
+            if (w.start >= at && w.start < next) { next = w.start; chosen = i; }
+            i = i + 1;
+        }
+        if (chosen < 0) { break; }
+        let w: ZsiWiden = st.*.widen.data[chosen];
+        zs_app(&out,st.*.src[at..w.start]);
+        if (@strEq(w.ty,"f64")) {
+            zs_app(&out,st.*.bridge);
+            zs_ch(&out,'(');
+            zs_app(&out,st.*.src[w.start..w.end]);
+            zs_app(&out," as i64)");
+        } else {
+            zs_ch(&out,'(');
+            zs_app(&out,st.*.src[w.start..w.end]);
+            zs_app(&out," as f32)");
+        }
+        at = w.end;
+    }
+    if (out.len == 0) { free[u8](&out); return line; }
+    zs_app(&out,st.*.src[at..limit]);
+    return out.data[0..out.len];
+}
+
 fn zsi_resolved(st:*ZsiState,slot:i32)[]u8{
     let s:ZsiSlot=st.slots.data[slot];
     if(s.ty.len==0||@strEq(s.ty,"null")){zsi_error(s.line,_zag_str_concat("ambiguous type for ",_zag_str_concat(s.label,"; add an explicit annotation")));}
@@ -456,6 +704,16 @@ fn zsi_decimal_identity(st: *ZsiState, f: ZsiFn) bool {
     return seen;
 }
 
+fn zsi_explicit_component(st: *ZsiState, components: ArrayList[i32], owner: i32, root: i32) bool {
+    let i: i32 = 0;
+    while (i < st.*.explicit_ieee.len) {
+        let use: ZsiIEEEUse = st.*.explicit_ieee.data[i];
+        if (use.owner == owner && zsi_component(components,use.slot) == root) { return true; }
+        i = i + 1;
+    }
+    return false;
+}
+
 // Use the solved numeric slots that touch the inferred interface. An
 // integer counter or unrelated token in a floating helper is no evidence.
 fn zsi_mark_decimal_recipes(st: *ZsiState) void {
@@ -477,6 +735,25 @@ fn zsi_mark_decimal_recipes(st: *ZsiState) void {
         components.data[b] = a;
         i = i + 1;
     }
+    i = 0;
+    while (i < st.*.numeric.len) {
+        let n: ZsiNumeric = st.*.numeric.data[i];
+        let left: []u8 = st.*.slots.data[n.left].ty;
+        let right: []u8 = st.*.slots.data[n.right].ty;
+        if (@strEq(left,right)) {
+            components.data[zsi_component(components,n.right)] = zsi_component(components,n.left);
+        }
+        if (n.result >= 0) {
+            let result: []u8 = st.*.slots.data[n.result].ty;
+            if (@strEq(result,left)) {
+                components.data[zsi_component(components,n.left)] = zsi_component(components,n.result);
+            }
+            if (@strEq(result,right)) {
+                components.data[zsi_component(components,n.right)] = zsi_component(components,n.result);
+            }
+        }
+        i = i + 1;
+    }
     let changed: bool = true;
     while (changed) {
         changed = false;
@@ -489,8 +766,9 @@ fn zsi_mark_decimal_recipes(st: *ZsiState) void {
             let bool_result: bool = @strEq(st.*.slots.data[f.result].ty,"bool");
             let relevant: bool = (use.callee < 0 && @strEq(ty,"f64") && (!use.comparison || bool_result)) ||
                 (forwarded && (@strEq(ty,"f64") || (@strEq(ty,"bool") && bool_result)));
-            if (!f.decimal && relevant &&
-                zsi_decimal_signature(st,f,components,zsi_component(components,use.slot))) {
+            let root: i32 = zsi_component(components,use.slot);
+            if (!f.decimal && relevant && !zsi_explicit_component(st,components,use.owner,root) &&
+                zsi_decimal_signature(st,f,components,root)) {
                 st.*.funcs.data[use.owner].decimal = true;
                 changed = true;
             }
@@ -503,12 +781,16 @@ fn zsi_mark_decimal_recipes(st: *ZsiState) void {
 fn zs_infer_signatures(src:[]u8,cst:ZsCst,lexical:bool)ZsiState{
     let st:ZsiState=ZsiState{.src=src,.cst=cst,.slots=make[ZsiSlot](32),.edges=make[ZsiEdge](32),
         .vars=make[ZsiVar](16),.funcs=make[ZsiFn](8),.parents=make[i32](8),.lexical=lexical,
-        .decimal_uses=make[ZsiDecimalUse](8)};
+        .decimal_uses=make[ZsiDecimalUse](8),.numeric=make[ZsiNumeric](8),
+        .widen=make[ZsiWiden](4),.bridge="",.explicit_ieee=make[ZsiIEEEUse](4)};
     zsi_collect(&st);
     if(st.funcs.len==0){return st;}
     zsi_constraints(&st);zsi_solve(&st);
+    zsi_collect_widen(&st);
     zsi_mark_decimal_recipes(&st);
     free[ZsiDecimalUse](&st.decimal_uses);
+    free[ZsiIEEEUse](&st.explicit_ieee);
+    free[ZsiNumeric](&st.numeric);
     let i:i32=0;while(i<st.funcs.len){
         let f:ZsiFn=st.funcs.data[i];let ret:[]u8=zsi_resolved(&st,f.result);
         if(f.annotation.len==0&&!@strEq(ret,"void")&&zsi_suite_returns(&st,f.line_index+1,f.end_index,0)==0){

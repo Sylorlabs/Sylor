@@ -388,6 +388,8 @@ fn CC_L()  i32 { return 2; }
 fn CC_LE() i32 { return 3; }
 fn CC_G()  i32 { return 4; }
 fn CC_GE() i32 { return 5; }
+fn CC_P()  i32 { return 10; }  // parity set after unordered UCOMISD
+fn CC_NP() i32 { return 11; }  // parity clear after ordered UCOMISD
 fn CC_B()  i32 { return 6; }   // below          (CF=1)            — float <
 fn CC_BE() i32 { return 7; }   // below-or-equal (CF=1 or ZF=1)    — float <=
 fn CC_A()  i32 { return 8; }   // above          (CF=0 and ZF=0)   — float >
@@ -606,6 +608,10 @@ fn i_neg(dst: i32)              Instr { return ins6(30, dst, 0,   0, 0, 0 - 1); 
 // ── SSE constructors (dst/src are xmm OR gpr numbers per the K_* contract) ────
 fn i_fmovq_gx(xmm: i32, gpr: i32) Instr { return ins6(31, xmm, gpr, 0, 0, 0 - 1); }  // xmm←gpr bits
 fn i_fmovq_xg(gpr: i32, xmm: i32) Instr { return ins6(32, gpr, xmm, 0, 0, 0 - 1); }  // gpr←xmm bits
+// Arithmetic and signed integer conversion use the same register
+// effects at either width. An immediate of 32 selects the scalar single
+// form. Existing zero-immediate instructions retain scalar double.
+fn i_f32_op(k: i32, d: i32, s: i32) Instr { return ins6(k, d, s, 32, 0, 0 - 1); }
 fn i_fadd(d: i32, s: i32)         Instr { return ins6(33, d,   s,   0, 0, 0 - 1); }
 fn i_fsub(d: i32, s: i32)         Instr { return ins6(34, d,   s,   0, 0, 0 - 1); }
 fn i_fmul(d: i32, s: i32)         Instr { return ins6(35, d,   s,   0, 0, 0 - 1); }

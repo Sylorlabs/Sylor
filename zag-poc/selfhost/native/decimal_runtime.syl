@@ -80,6 +80,43 @@ fn __ad27_literal(text: []u8) i64 {
     return (p as i64) + 1;
 }
 
+// Import a whole signed value at the group's decimal scale. Extract
+// digits from its negative form so INT64_MIN never has to be negated.
+fn __ad27_integer(value: i64, scale: i64) i64 {
+    if (value == 0) { return 0; }
+    let scaled: i64 = value;
+    let i: i64 = 0;
+    while (i < scale && scaled >= 0 - 461168601842738790 && scaled <= 461168601842738790) {
+        scaled = scaled * 10;
+        i = i + 1;
+    }
+    if (i == scale && scaled >= 0 - 4611686018427387904 && scaled <= 4611686018427387903) {
+        return scaled * 2;
+    }
+    let negative: i64 = value;
+    let sign: i64 = 0 - 1;
+    if (value > 0) { negative = 0 - value; sign = 1; }
+    let remaining: i64 = negative;
+    let width: i64 = scale;
+    while (remaining != 0) {
+        remaining = remaining / 10;
+        width = width + 1;
+    }
+    if (width > 4096) { __ad27_error(); }
+    let p: *i64 = __ad27_block(width,sign);
+    let bytes: *u8 = ((p as i64) + 24) as *u8;
+    i = 0;
+    while (i < scale) { bytes[i] = 0; i = i + 1; }
+    while (negative != 0) {
+        let quotient: i64 = negative / 10;
+        bytes[i] = (quotient * 10 - negative) as u8;
+        negative = quotient;
+        i = i + 1;
+    }
+    p[2] = width;
+    return (p as i64) + 1;
+}
+
 fn __ad27_magnitude(a: *i64, b: *i64) i64 {
     if (a[2] < b[2]) { return 0 - 1; }
     if (a[2] > b[2]) { return 1; }

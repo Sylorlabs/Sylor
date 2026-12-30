@@ -4,8 +4,10 @@
 @import("ast.syl")
 @import("../std/decimal.syl")
 
-// Positive slots identify a lowered local. A negative slot shadows an outer
-// decimal with an ordinary binding. Straight-line facts use slot zero.
+// Positive slots identify a lowered local. Slot zero is a straight-line
+// decimal fact. Negative slots mask an outer decimal, with -2 recording
+// a signed integer input visible to the native exact arithmetic pass.
+// Slot -3 identifies a validated compiler-generated signed conversion.
 struct ExactDecimalBinding { name: []u8, text: []u8, slot: i32 }
 
 fn exact_decimal_reset(facts: *ArrayList[ExactDecimalBinding]) void {
@@ -17,21 +19,51 @@ fn exact_decimal_reset(facts: *ArrayList[ExactDecimalBinding]) void {
     facts.*.len = 0;
 }
 
-fn exact_decimal_find(facts: ArrayList[ExactDecimalBinding], name: []u8) i32 {
+fn exact_decimal_binding(facts: ArrayList[ExactDecimalBinding], name: []u8) i32 {
     let i: i32 = facts.len;
     while (i > 0) {
         i = i - 1;
-        if (@strEq(facts.data[i].name, name)) {
-            if (facts.data[i].slot < 0) { return 0 - 1; }
-            return i;
-        }
+        if (@strEq(facts.data[i].name, name)) { return i; }
     }
     return 0 - 1;
 }
 
-// 0 = not closed, 1 = only whole-number literals, 2 = at least one
-// decimal literal or known exact binding. Whole digits in a decimal sum
-// share its scale. Never redirect an ordinary integer sum or comparison.
+fn exact_decimal_find(facts: ArrayList[ExactDecimalBinding], name: []u8) i32 {
+    let i: i32 = exact_decimal_binding(facts,name);
+    if (i >= 0 && facts.data[i].slot >= 0) { return i; }
+    return 0 - 1;
+}
+
+fn exact_decimal_integer(facts: ArrayList[ExactDecimalBinding], name: []u8) bool {
+    let i: i32 = exact_decimal_binding(facts,name);
+    return i >= 0 && facts.data[i].slot == -2;
+}
+
+fn exact_decimal_is_widen(facts: ArrayList[ExactDecimalBinding], name: []u8) bool {
+    let i: i32 = exact_decimal_binding(facts,name);
+    return i >= 0 && facts.data[i].slot == -3;
+}
+
+fn exact_decimal_widen_arg(c: Call, facts: ArrayList[ExactDecimalBinding]) *Node {
+    if (c.args.len != 1 || c.targs.len != 0) { return null as *Node; }
+    switch (c.callee.*) {
+        .id => |id| {
+            if (id.local_signature.len != 0 || !exact_decimal_is_widen(facts,id.name)) { return null as *Node; }
+            switch (c.args.data[0].*) {
+                .cast_ => |cast| {
+                    if (@strEq(cast.target,"i64")) { return cast.expr; }
+                }
+                else => {}
+            }
+        }
+        else => {}
+    }
+    return null as *Node;
+}
+
+// 0 = not closed, 1 = whole-number literals, 2 = at least one decimal
+// literal or exact binding, 3 = a single named signed integer. An ordinary
+// integer calculation retains its own width and overflow policy.
 fn exact_decimal_kind(n: *Node, facts: ArrayList[ExactDecimalBinding], depth: i32) i32 {
     if (depth > 256) { return 0; }
     switch (n.*) {
@@ -58,12 +90,29 @@ fn exact_decimal_kind(n: *Node, facts: ArrayList[ExactDecimalBinding], depth: i3
             return kind;
         }
         .id => |id| {
-            if (exact_decimal_find(facts, id.name) >= 0) { return 2; }
+            let i: i32 = exact_decimal_binding(facts,id.name);
+            if (i >= 0) {
+                let slot: i32 = facts.data[i].slot;
+                if (slot >= 0) { return 2; }
+                if (slot == -2) { return 3; }
+            }
+            return 0;
+        }
+        .call => |c| {
+            let input: *Node = exact_decimal_widen_arg(c,facts);
+            if (input != null as *Node) {
+                switch (input.*) {
+                    .id => |id| { if (exact_decimal_integer(facts,id.name)) { return 3; } }
+                    else => {}
+                }
+            }
             return 0;
         }
         .un => |u| {
             if (!@strEq(u.op, "-")) { return 0; }
-            return exact_decimal_kind(u.e, facts, depth + 1);
+            let kind: i32 = exact_decimal_kind(u.e, facts, depth + 1);
+            if (kind == 3) { return 0; }
+            return kind;
         }
         .bin => |b| {
             if (!@strEq(b.op, "+") && !@strEq(b.op, "-")) { return 0; }
@@ -72,6 +121,7 @@ fn exact_decimal_kind(n: *Node, facts: ArrayList[ExactDecimalBinding], depth: i3
             let right: i32 = exact_decimal_kind(b.r, facts, depth + 1);
             if (right == 0) { return 0; }
             if (left == 2 || right == 2) { return 2; }
+            if (left == 3 || right == 3) { return 0; }
             return 1;
         }
         else => { return 0; }

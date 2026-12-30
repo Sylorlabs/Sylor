@@ -107,7 +107,7 @@ fn cg_scan_typeof(sc: *ScanCtx, cg: *Cg, n: *Node) []u8 {
         .cast_ => |c2| { return cg_norm_type(c2.target); }
         .slice_ => |sl| {
             let bt: []u8 = cg_scan_typeof(sc, cg, sl.base);
-            if (cg_slice_is_word(bt) == 1) { return bt; }   // []i32, []sat_i16, etc.
+            if (cg_typed_slice(cg, bt) == 1) { return bt; }   // []i32, []sat_i16, etc.
             if (cg_type_is_slice(cg, bt) == 1) { return "[]u8"; }
             switch (sl.base.*) { .slit => |_s| { return "[]u8"; } else => { } }
             let pointer_slice: []u8 = cg_pointer_slice_type(cg, bt);
@@ -117,9 +117,9 @@ fn cg_scan_typeof(sc: *ScanCtx, cg: *Cg, n: *Node) []u8 {
         .switch_ => |sw| { return cg_scan_switch_expr_type(sc, cg, sw); }
         .idx => |ix| {
             let bt: []u8 = cg_scan_typeof(sc, cg, ix.base);
-            // A word-stride numeric slice ([]i32, []sat_i16, etc.) yields its element
+            // A numeric or record slice yields its declared element
             // type; a byte slice ([]u8/[]i8) yields "u8".
-            if (cg_slice_is_word(bt) == 1) { return cg_slice_elem(bt); }
+            if (cg_typed_slice(cg, bt) == 1) { return cg_slice_elem(bt); }
             if (cg_type_is_slice(cg, bt) == 1) { return "u8"; }
             if (bt.len > 1) { if (bt[0] == '*') { return bt[1..]; } }
             return "";

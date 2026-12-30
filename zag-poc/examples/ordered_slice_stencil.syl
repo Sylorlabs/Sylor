@@ -1,0 +1,27 @@
+// Three-point smoothing. The interior is updated and the endpoints stay intact.
+fn smooth(output: @borrows_mut []f32, samples: @borrows []f32, gain: f32) void {
+    let end: i64 = samples.len - 1;
+    let i: i64 = 1;
+    while (i < end) {
+        output[i] = (samples[i - 1] + samples[i] + samples[i + 1]) * gain;
+        i = i + 1;
+    }
+}
+
+fn main() i32 {
+    let samples: []f32 = zalloc(9);
+    let output: []f32 = zalloc(9);
+    let i: i64 = 0;
+    while (i < samples.len) {
+        samples[i] = 0.0;
+        output[i] = 0.0;
+        i = i + 1;
+    }
+    samples[4] = 12.0;
+    smooth(output, samples, 0.25);
+    let center: i64 = output[4] as i64;
+    print_i64(center);
+    zfree(output);
+    zfree(samples);
+    return 0;
+}

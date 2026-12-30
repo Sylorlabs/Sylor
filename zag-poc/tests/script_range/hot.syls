@@ -1,0 +1,7 @@
+def tally() -> bool:
+    score = 0.0
+    for i in range(10):
+        score += 0.1
+    return score == 1.0
+
+print(tally())

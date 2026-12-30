@@ -224,12 +224,19 @@ services as the bridge. The historical bridge command and its pinned
 compiler and child policies are unchanged. Set `HOSTBRIDGE_LAYOUT_ZNC`
 when the layout-capable compiler is separate from the native host compiler.
 
+Pass `--precision` to test the repository's finite arithmetic fixture in
+default and checked static PIE builds. The macOS witness embeds the two
+resulting images and checks their output in both execution modes.
+
 The witness permits the register forms of MOVQ between XMM and general
-registers, signed 64-bit integer conversions to and from binary64,
-binary32/binary64 conversions, binary64 addition and subtraction, and
-ordered UCOMISD comparisons. It preserves the unmodified XMM lanes and
+registers, signed 64-bit integer conversions to binary32 and binary64,
+truncation from binary64 to signed 64-bit integers, binary32/binary64
+conversions, and addition, subtraction, multiplication and division in
+both formats. Ordered UCOMISD comparisons clear the parity flag. The
+witness preserves the unmodified XMM lanes and
 implements the x86 integer result for out-of-range finite truncation.
-The ARM64 host uses typed Sylor conversions and scalar arithmetic. The
+The ARM64 host uses native-width scalar arithmetic and converts signed
+integers directly to binary32 with a single rounding. The
 witness checks nearest-even rounding and gradual underflow before
 enabling the scalar mode.
 
@@ -237,6 +244,7 @@ The profile refuses non-finite arithmetic, comparisons and conversions,
 memory operands for the new scalar instructions, other arithmetic
 encodings, and guest floating-point environment changes. It exposes no
 floating-point status or exception state. The test also covers register
-extension, preserved upper lanes, signed zero, ordered comparison flags,
+extension, preserved upper lanes, signed zero, subnormal results,
+integer rounding around a binary32 midpoint, ordered comparison flags,
 and rejection of scalar activation on a historical compiler or after
 guest execution has started.

@@ -324,14 +324,9 @@ fn cg_slice_elem(ty: []u8) []u8 {
     return ty[2..];
 }
 
-// True if `ty` is a supported SLICE type, modeled as a 2-word builtin aggregate
-// {ptr@0, len@8} — 16 bytes — handled with the same by-pointer machinery as user
-// structs. Two element families are supported:
-//   • []u8 / []i8         — BYTE-packed data (handed verbatim to write()).
-//   • []<numeric scalar>  — sat_/fixed_/uN_iN/posit, WORD-stride data (8 B/elem),
-//                           matching the backend's uniform scalar layout. Indexing
-//                           keys on cg_slice_is_word to pick byte-load vs word-load.
-// Any other element type is unsupported and rejected at the lowering site.
+// A supported slice is a two-word {pointer, element count} descriptor.
+// The backing layout comes from cg_elem_stride, including compact scalar
+// widths and the full inline size of each named record.
 // A STANDARD-width integer element carried 8 bytes per element (word-stride): the
 // 16/32/64-bit ints. i8/u8 are BYTE-packed (handled separately). This lets []i64 /
 // []i32 / []u32 etc. be indexed with the same word-stride machinery as []sat_i16.
@@ -347,16 +342,17 @@ fn cg_is_float_elem(e: []u8) i32 {
 }
 
 fn cg_type_is_slice(cg: *Cg, ty: []u8) i32 {
-    let _u: i32 = cg.*.err;   // keep the signature uniform (cg unused otherwise)
-    if (@strEq(ty, "[]u8")) { return 1; }
-    if (@strEq(ty, "[]i8")) { return 1; }
-    let e: []u8 = cg_slice_elem(ty);
-    if (e.len == 0) { return 0; }
-    if (cg_is_posit_ty(e) == 1) { return 1; }
-    if (cg_is_satfixarb_ty(e) == 1) { return 1; }
-    if (cg_is_word_int_elem(e) == 1) { return 1; }
-    if (cg_is_float_elem(e) == 1) { return 1; }
-    return 0;
+    if (@strEq(ty, "[]u8") || @strEq(ty, "[]i8")) { return 1; }
+    return cg_typed_slice(cg, ty);
+}
+
+// Named records are stored inline. Keep unsupported element families out
+// of the byte-slice fallback and retain the type when taking a subview.
+fn cg_typed_slice(cg: *Cg, ty: []u8) i32 {
+    if (cg_slice_is_word(ty) == 1) { return 1; }
+    let elem: []u8 = cg_slice_elem(ty);
+    if (elem.len == 0 || cg_elem_is_byte(elem) == 1) { return 0; }
+    return cg_type_is_struct(cg, elem);
 }
 
 // Classify non-byte numeric slices for lowering. The storage stride itself
@@ -374,7 +370,7 @@ fn cg_slice_is_word(ty: []u8) i32 {
 }
 
 // Slice type produced by `*E[lo..hi]`. Byte pointers retain the historical
-// byte-slice result; every supported numeric pointer produces []E.
+// byte-slice result. Numeric and named record pointers produce []E.
 // Other pointer element families stay unsupported until their slice layout is
 // defined rather than being guessed here.
 fn cg_pointer_slice_type(cg: *Cg, ty: []u8) []u8 {
@@ -382,7 +378,7 @@ fn cg_pointer_slice_type(cg: *Cg, ty: []u8) []u8 {
     if (@strEq(ty, "*u8") || @strEq(ty, "*i8")) { return "[]u8"; }
     if (ty.len < 2 || ty[0] != '*') { return ""; }
     let candidate: []u8 = _zag_str_concat("[]", ty[1..]);
-    if (cg_slice_is_word(candidate) == 1 && cg_type_is_slice(cg, candidate) == 1) {
+    if (cg_typed_slice(cg, candidate) == 1) {
         return candidate;
     }
     _zag_str_free(candidate);

@@ -8,11 +8,43 @@ fn update(dst: @borrows_mut []f32, src: @borrows []f32, i: i32, n: i32, gain: f3
     }
 }
 
+fn shifted32(dst: @borrows_mut []f32, src: @borrows []f32, i: i32, n: i32, gain: f32) void {
+    while (i < n) {
+        dst[i + 2] = dst[i + 2] + src[i + 2] * gain;
+        i = i + 1;
+    }
+}
+
+fn shifted64(dst: @borrows_mut []f32, src: @borrows []f32, i: i64, n: i64, gain: f32) void {
+    while (i < n) {
+        dst[i + 2] = dst[i + 2] + src[i + 2] * gain;
+        i = i + 1;
+    }
+}
+
+fn same_slice(dst: @borrows_mut []f32, i: i32, n: i32, gain: f32) void {
+    while (i < n) {
+        dst[i] = dst[i + 2] + gain;
+        i = i + 1;
+    }
+}
+
+fn apply(dst: @borrows_mut []f32, src: @borrows []f32, start: i32, mode: []u8) void {
+    if (@strEq(mode,"shift")) { shifted32(dst,src,start,8,0.5); }
+    else if (@strEq(mode,"same")) { same_slice(dst,start,5,1.0); }
+    else if (@strEq(mode,"wrap32")) { shifted32(dst,src,2147483640,2147483647,0.5); }
+    else if (@strEq(mode,"wrap64")) {
+        shifted64(dst,src,9223372036854775800,9223372036854775807,0.5);
+    } else { update(dst,src,start,8,0.5); }
+}
+
 fn main() i32 {
-    if (_zag_argc() != 4) { return 2; }
+    if (_zag_argc() != 4 && _zag_argc() != 5) { return 2; }
     let dst_len: i64 = _zag_str_to_i64(_zag_arg(1));
     let src_len: i64 = _zag_str_to_i64(_zag_arg(2));
     let start: i32 = _zag_str_to_i64(_zag_arg(3)) as i32;
+    let mode: []u8 = "";
+    if (_zag_argc() == 5) { mode = _zag_arg(4); }
     if (dst_len < 0 || dst_len > 8 || src_len < 0 || src_len > 8) { return 3; }
     // Darwin mmap, MAP_SHARED and PROT_READ | PROT_WRITE. The harness opens
     // the zero-filled backing file on fd 3. Earlier stores survive panic.
@@ -26,7 +58,7 @@ fn main() i32 {
     }
     unsafe {
         let dst: *f32 = address as *f32;
-        update(dst[0..dst_len],src[0..src_len],start,8,0.5);
+        apply(dst[0..dst_len],src[0..src_len],start,mode);
     }
     zfree(src);
     return 5; // Harness expects the bounds panic to exit first.

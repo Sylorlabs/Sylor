@@ -1,0 +1,55 @@
+def recover(total, whole: i64):
+    interim = whole + total
+    return interim - whole
+
+def ieee(total: float, whole: i64) -> float:
+    return (whole + total) - whole
+
+def narrow(total: f32, whole: i64) -> f32:
+    return (whole + total) - whole
+
+def meets(total, whole: i64):
+    return total > whole
+
+def same(total, whole: i64):
+    return total == whole
+
+def tally(start, whole: i64):
+    total = start
+    total += whole
+    return total
+
+def ieee_conversion(whole: i64):
+    return (whole as f64) + 0.25 - (whole as f64)
+
+def ieee_local(whole: i64):
+    rate: float = 0.25
+    return whole + rate - whole
+
+def signed_value(whole: i32):
+    return whole + 1
+
+__zag_script_signed_to_f64 = 97
+huge: i64 = 9007199254740993
+print(recover(0.1 + 0.2, huge))
+rate: float = 0.1 + 0.2
+print(ieee(rate, huge))
+print(recover(rate, huge))
+single: f32 = 1
+print(narrow(single, 16777217))
+print(meets(0.17, 0))
+print(same(9007199254740992.0, huge))
+print(tally(0.3, 3))
+print(ieee_conversion(huge))
+print(ieee_local(huge))
+print(signed_value(3))
+print(__zag_script_signed_to_f64)
+shadow: i64 = 2
+for point in range(1, 4, shadow):
+    signed_point: i64 = point + 1
+    print(tally(0.3, signed_point))
+balance = 0.1 + 0.2
+for point in range(1, 4, shadow):
+    signed_point: i64 = point + 1
+    balance += signed_point
+print(balance)

@@ -6,12 +6,12 @@
 
 struct AMapTerm {
     kind: i32, l: i32, r: i32, slot: i32, offset: i32,
-    invariant: bool, rhs: bool, slice: bool,
+    invariant: bool, rhs: bool, slice: bool, indirect: bool,
 }
 struct AMap {
     s: AReduce, index: []u8, ty: []u8, dst: AMapTerm,
     terms: ArrayList[AMapTerm], leaves: i32, streams: i32,
-    low: i32, high: i32, quiet: bool, length: bool,
+    low: i32, high: i32, quiet: bool, length: bool, length_indirect: bool,
 }
 
 // Accept the exact induction slot, optionally displaced by a small integer.
@@ -50,16 +50,20 @@ fn amap_stream(p: *AMap, a: *AMapTerm, n: *Node, env: *AEnv) bool {
             let ty: []u8 = ac_slot_type(env,base);
             let elem: []u8 = "";
             let indirect: bool = ac_slot_byref(env,base) != 0;
-            if (indirect && (@strEq(ty,"[]f32") || @strEq(ty,"[]f64"))) {
+            if (@strEq(ty,"[]f32") || @strEq(ty,"[]f64")) {
                 a.*.slice = true;
+                a.*.indirect = indirect;
                 elem = ac_slice_elem(ty);
             } else if (!indirect && (@strEq(ty,"*f32") || @strEq(ty,"*f64"))) {
                 elem = ty[1..];
             } else { return false; }
             if (p.*.ty.len == 0) { p.*.ty = elem; }
             if (!@strEq(p.*.ty,elem)) { return false; }
-            if (a.*.slice) { return @strEq(areduce_name(ix.idx),p.*.index); }
-            return amap_index(p,a,ix.idx);
+            if (!amap_index(p,a,ix.idx)) { return false; }
+            // When the loop ends at this same slice's length, the final
+            // positive displacement would always fail its upper bound.
+            return !(a.*.slice && p.*.length && a.*.slot == p.*.s.limit &&
+                     a.*.offset > 0);
         }
         else => { return false; }
     }
@@ -109,11 +113,11 @@ fn amap_limit(p: *AMap, n: *Node, env: *AEnv) bool {
             if (!@strEq(f.fname,"len") || p.*.s.index_width != 8) { return false; }
             let base: []u8 = areduce_name(f.base);
             let ty: []u8 = ac_slot_type(env,base);
-            if (ac_slot_byref(env,base) != 1 ||
-                (!@strEq(ty,"[]f32") && !@strEq(ty,"[]f64"))) { return false; }
+            if (!@strEq(ty,"[]f32") && !@strEq(ty,"[]f64")) { return false; }
             p.*.s.limit = ac_slot_find(env,base);
             if (p.*.s.limit >= 0) { return false; }
             p.*.length = true;
+            p.*.length_indirect = ac_slot_byref(env,base) != 0;
             return true;
         }
         else => { return areduce_limit(&p.*.s,n,env); }
@@ -145,24 +149,37 @@ fn amap_match(p: *AMap, cond: *Node, body: ArrayList[*Node], env: *AEnv, cg: *AC
     }
 }
 
-// A slice parameter's slot points to the caller's descriptor copy. Its
-// data pointer and signed length are separate 64-bit words.
-fn amap_slice_word(out: *ArrayList[AInstr], reg: i32, slot: i32, word: i32) void {
-    push[AInstr](out,ai_load(reg,A_X29(),slot));
-    push[AInstr](out,ai_load(reg,reg,word));
+// The descriptor is inline in a local, or caller-copied and passed by address.
+// Its data pointer and signed length are separate 64-bit words.
+fn amap_slice_word(out: *ArrayList[AInstr], reg: i32, slot: i32, word: i32, indirect: bool) void {
+    if (indirect) {
+        push[AInstr](out,ai_load(reg,A_X29(),slot));
+        push[AInstr](out,ai_load(reg,reg,word));
+    } else { push[AInstr](out,ai_load(reg,A_X29(),slot+word)); }
 }
 
-fn amap_bounds(out: *ArrayList[AInstr], slot: i32, length_slot: i32, original: i32) void {
-    if (slot == length_slot) { return; }
-    amap_slice_word(out,6,slot,8);
-    push[AInstr](out,ai_cmp(12,6));
-    push[AInstr](out,ai_jg(original));
+fn amap_bounds(out: *ArrayList[AInstr], t: AMapTerm, length_slot: i32, original: i32) void {
+    if (t.slot == length_slot) { return; }
+    amap_slice_word(out,6,t.slot,8,t.indirect);
+    if (t.offset == 0) {
+        push[AInstr](out,ai_cmp(12,6));
+        push[AInstr](out,ai_jg(original));
+    } else {
+        // The common guards have proved that the last executed shifted
+        // index, end - 1 + offset, is nonnegative and representable.
+        push[AInstr](out,ai_mov_rr(7,12));
+        let delta: i64 = (t.offset as i64)-1;
+        if (delta > 0) { push[AInstr](out,ai_add_imm(7,delta)); }
+        if (delta < 0) { push[AInstr](out,ai_sub_imm(7,0-delta)); }
+        push[AInstr](out,ai_cmp(7,6));
+        push[AInstr](out,ai_jge(original));
+    }
 }
 
 fn amap_address(out: *ArrayList[AInstr], t: AMapTerm, reg: i32, size: i32) void {
     let shift: i32 = 2;
     if (size == 8) { shift = 3; }
-    if (t.slice) { amap_slice_word(out,reg,t.slot,0); }
+    if (t.slice) { amap_slice_word(out,reg,t.slot,0,t.indirect); }
     else { push[AInstr](out,ai_load(reg,A_X29(),t.slot)); }
     push[AInstr](out,ai_add_shifted(reg,11,shift));
     if (t.offset > 0) { push[AInstr](out,ai_add_imm(reg,(t.offset*size) as i64)); }
@@ -246,26 +263,34 @@ fn amap_emit(out: *ArrayList[AInstr], p: AMap, cg: *ACg) i32 {
     let done: i32 = ac_fresh(cg);
     let original: i32 = 0;
     areduce_load(out,11,A_X29(),s.index,s.index_width);
-    if (p.length) { amap_slice_word(out,12,s.limit,8); }
+    if (p.length) { amap_slice_word(out,12,s.limit,8,p.length_indirect); }
     else if (s.limit == 0) { push[AInstr](out,ai_mov_imm(12,s.literal)); }
     else { areduce_load(out,12,A_X29(),s.limit,s.limit_width); }
     push[AInstr](out,ai_cmp(11,12));
     push[AInstr](out,ai_jge(done));
     let i: i32 = 0;
     if (p.dst.slice) {
-        // For a nonempty exact-index loop, start >= 0 and end <= every
-        // length prove all bounds checks. A failed proof must execute the
-        // original loop: earlier writes may precede the first panic.
+        // Prove that every shifted stream starts at a nonnegative index
+        // and that end - 1 + offset cannot wrap at either index width.
+        // Keeping an unshifted lower bound is conservative if every offset
+        // is positive. A failed proof must still run the original loop.
         original = ac_fresh(cg);
-        push[AInstr](out,ai_cmp_imm(11,0));
+        push[AInstr](out,ai_cmp_imm(11,0-(p.low as i64)));
         push[AInstr](out,ai_jl(original));
+        if (p.high > 1) {
+            let max: i64 = 9223372036854775807;
+            if (s.index_width == 4) { max = 2147483647; }
+            push[AInstr](out,ai_cmp_imm(12,max-((p.high as i64)-1)));
+            push[AInstr](out,ai_jg(original));
+        }
         let length_slot: i32 = 0;
         if (p.length) { length_slot = s.limit; }
-        amap_bounds(out,p.dst.slot,length_slot,original);
+        amap_bounds(out,p.dst,length_slot,original);
         while (i < p.terms.len) {
             let t: AMapTerm = p.terms.data[i];
-            if (t.kind == 0 && !t.invariant && t.slot != p.dst.slot) {
-                amap_bounds(out,t.slot,length_slot,original);
+            if (t.kind == 0 && !t.invariant &&
+                (t.slot != p.dst.slot || t.offset > p.dst.offset)) {
+                amap_bounds(out,t,length_slot,original);
             }
             i = i+1;
         }

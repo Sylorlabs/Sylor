@@ -1,0 +1,183 @@
+// Distinct destination offsets exercise address calculation and shifted guards.
+fn stencil32(dst: @borrows_mut []f32, src: @borrows []f32, i: i32, end: i32, gain: f32) i32 {
+    while (i < end) {
+        dst[i + 1] = (src[i - 1] + src[i] + src[i + 1]) * gain;
+        i = i + 1;
+    }
+    return i;
+}
+
+fn stencil64(dst: @borrows_mut []f64, src: @borrows []f64, i: i64, end: i64, gain: f64) i64 {
+    while (i < end) {
+        dst[i - 1] = (src[i - 1] + src[i] + src[i + 1]) * gain;
+        i = i + 1;
+    }
+    return i;
+}
+
+fn reference32(dst: @borrows_mut []f32, src: @borrows []f32, i: i32, end: i32, gain: f32) void {
+    while (i < end) {
+        let next: f32 = (src[i - 1] + src[i] + src[i + 1]) * gain;
+        dst[i + 1] = next;
+        i = i + 1;
+    }
+}
+
+fn reference64(dst: @borrows_mut []f64, src: @borrows []f64, i: i64, end: i64, gain: f64) void {
+    while (i < end) {
+        let next: f64 = (src[i - 1] + src[i] + src[i + 1]) * gain;
+        dst[i - 1] = next;
+        i = i + 1;
+    }
+}
+
+fn compare32(got: @borrows_mut []f32, want: @borrows_mut []f32, d: i32, s: i32, start: i32, end: i32) bool {
+    let i: i32 = 0;
+    while (i < 32) {
+        let value: f32 = ((3 * i + 11) & 63) as f32;
+        got[i] = value;
+        want[i] = value;
+        i = i + 1;
+    }
+    let final: i32 = stencil32(got[d..d+end+2], got[s..s+end+1], start, end, 0.5);
+    reference32(want[d..d+end+2], want[s..s+end+1], start, end, 0.5);
+    let expected: i32 = end;
+    if (start > end) { expected = start; }
+    if (final != expected) { return false; }
+    i = 0;
+    while (i < 32) {
+        if (got[i] != want[i]) { return false; }
+        i = i + 1;
+    }
+    return true;
+}
+
+fn compare64(got: @borrows_mut []f64, want: @borrows_mut []f64, d: i64, s: i64, start: i64, end: i64) bool {
+    let i: i64 = 0;
+    while (i < 32) {
+        let value: f64 = ((3 * i + 11) & 63) as f64;
+        got[i] = value;
+        want[i] = value;
+        i = i + 1;
+    }
+    let final: i64 = stencil64(got[d..d+end+2], got[s..s+end+1], start, end, 0.5);
+    reference64(want[d..d+end+2], want[s..s+end+1], start, end, 0.5);
+    let expected: i64 = end;
+    if (start > end) { expected = start; }
+    if (final != expected) { return false; }
+    i = 0;
+    while (i < 32) {
+        if (got[i] != want[i]) { return false; }
+        i = i + 1;
+    }
+    return true;
+}
+
+fn compare_all(got32: @borrows_mut []f32, want32: @borrows_mut []f32, got64: @borrows_mut []f64, want64: @borrows_mut []f64) i32 {
+    let comparisons: i32 = 0;
+    let d: i32 = 0;
+    while (d < 8) {
+        let s: i32 = 0;
+        while (s < 8) {
+            let end: i32 = 0;
+            while (end < 16) {
+                let start: i32 = 1;
+                while (start < 7) {
+                    if (!compare32(got32,want32,d,s,start,end)) { return 4; }
+                    if (!compare64(got64,want64,d as i64,s as i64,start as i64,end as i64)) { return 5; }
+                    comparisons = comparisons + 2;
+                    start = start + 1;
+                }
+                end = end + 1;
+            }
+            s = s + 1;
+        }
+        d = d + 1;
+    }
+    print_i32(comparisons);
+    return 0;
+}
+
+fn sample_at(i: i32) i32 { return ((3 * i + 11) & 63) - 32; }
+
+fn work32(dst: @borrows_mut []f32, src: @borrows_mut []f32, n: i32, passes: i32) bool {
+    let i: i32 = 0;
+    while (i < n) {
+        dst[i] = -1.0;
+        src[i] = sample_at(i) as f32;
+        i = i + 1;
+    }
+    let end: i32 = n - 1;
+    let pass: i32 = 0;
+    while (pass < passes) {
+        if (stencil32(dst,src,1,end,0.25) != end) { return false; }
+        pass = pass + 1;
+    }
+    if (dst[0] != (-1.0 as f32) || dst[1] != (-1.0 as f32)) { return false; }
+    i = 1;
+    while (i < end) {
+        let expected: f32 = (sample_at(i-1) + sample_at(i) + sample_at(i+1)) as f32;
+        if (dst[i+1] * (4.0 as f32) != expected) { return false; }
+        i = i + 1;
+    }
+    return true;
+}
+
+fn work64(dst: @borrows_mut []f64, src: @borrows_mut []f64, n: i32, passes: i32) bool {
+    let i: i32 = 0;
+    while (i < n) {
+        dst[i] = -1.0;
+        src[i] = sample_at(i) as f64;
+        i = i + 1;
+    }
+    let end: i32 = n - 1;
+    let pass: i32 = 0;
+    while (pass < passes) {
+        if (stencil64(dst,src,1,end as i64,0.25) != (end as i64)) { return false; }
+        pass = pass + 1;
+    }
+    if (dst[n-1] != -1.0 || dst[n-2] != -1.0) { return false; }
+    i = 1;
+    while (i < end) {
+        let expected: f64 = (sample_at(i-1) + sample_at(i) + sample_at(i+1)) as f64;
+        if (dst[i-1] * 4.0 != expected) { return false; }
+        i = i + 1;
+    }
+    return true;
+}
+
+fn work(family: []u8) i32 {
+    let n: i32 = 16383;
+    let passes: i32 = 2048;
+    let ok: bool = false;
+    if (@strEq(family, "f32")) {
+        let dst: []f32 = zalloc(n);
+        let src: []f32 = zalloc(n);
+        ok = work32(dst,src,n,passes);
+        zfree(src);
+        zfree(dst);
+    } else if (@strEq(family, "f64")) {
+        let dst: []f64 = zalloc(n);
+        let src: []f64 = zalloc(n);
+        ok = work64(dst,src,n,passes);
+        zfree(src);
+        zfree(dst);
+    }
+    if (!ok) { return 7; }
+    print_i32((n-2)*passes);
+    return 0;
+}
+
+fn main() i32 {
+    if (_zag_argc() == 2) { return work(_zag_arg(1)); }
+    let got32: []f32 = zalloc(32);
+    let want32: []f32 = zalloc(32);
+    let got64: []f64 = zalloc(32);
+    let want64: []f64 = zalloc(32);
+    let result: i32 = compare_all(got32,want32,got64,want64);
+    zfree(want64);
+    zfree(got64);
+    zfree(want32);
+    zfree(got32);
+    return result;
+}

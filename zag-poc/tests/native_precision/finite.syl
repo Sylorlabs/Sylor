@@ -1,0 +1,23 @@
+// Every comparison is made before the final store can hide excess precision.
+fn arithmetic(big: f32, unit: f32, factor: f32, product: f32, ten: f32) i32 {
+    if ((big + unit) - big != (0 as f32)) { return 11; }
+    if (((0 as f32) - big - unit) + big != (0 as f32)) { return 12; }
+    if ((factor * factor) - product != (0 as f32)) { return 13; }
+    if ((unit / ten) - (0.1 as f32) != (0 as f32)) { return 14; }
+    if ((big as f64) + (unit as f64) - (big as f64) != 1.0) { return 15; }
+    return 0;
+}
+
+fn round_input(value: i64) i64 { return (value as f32) as i64; }
+fn main() i32 {
+    let a: i32 = arithmetic(16777216 as f32, 1 as f32, 4097 as f32, 16785408 as f32, 10 as f32);
+    if (a != 0) { return a; }
+    // The three consecutive integers straddle an exact binary32 midpoint.
+    // The highest integer would round down if first converted to binary64.
+    if (round_input(9007199791611903) != 9007199254740992) { return 21; }
+    if (round_input(9007199791611904) != 9007199254740992) { return 22; }
+    if (round_input(9007199791611905) != 9007200328482816) { return 23; }
+    if (round_input(-9007199791611905) != -9007200328482816) { return 24; }
+    _zag_println("single arithmetic passed");
+    return 0;
+}

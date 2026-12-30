@@ -211,10 +211,12 @@ fn universal_check_script_syntax(source: []u8, path: []u8) bool {
     let resolved: ArrayList[ResolvedResource] = make[ResolvedResource](1);
     let origins: ArrayList[NodeOrigin] = make[NodeOrigin](16);
     let origin_projection: ArrayList[ZsOriginSegment] = make[ZsOriginSegment](1);
-    let parser: Parser = Parser{.toks=tokens, .i=2, .closures=make[*Node](2),
+    let cst: ZsCst = script_syntax_cst("");
+    let parser: Parser = Parser{.toks=tokens.data[0..tokens.len], .i=2, .closures=make[*Node](2),
         .cctr=0, .fn_eff="", .consts=make[[]u8](4), .unsafe_next=0, .pipe_op=1,
         .origin=path, .base_dir="", .source=source, .resources=&resolved, .origins=&origins,
-        .origin_projection=origin_projection, .compact_source=source, .compact_cst=script_syntax_cst("")};
+        .origin_projection=origin_projection.data[0..origin_projection.len], .compact_source=source,
+        .compact_tokens=cst.tokens.data[0..cst.tokens.len]};
     let body: ArrayList[*Node] = make[*Node](16);
     let decls: ArrayList[*Node] = make[*Node](8);
     while (!at_k(&parser, Tk.Eof)) {
@@ -233,6 +235,8 @@ fn universal_check_script_syntax(source: []u8, path: []u8) bool {
     free[Token](&tokens); free[ResolvedResource](&resolved); free[NodeOrigin](&origins);
     free[ZsOriginSegment](&origin_projection); free[*Node](&body); free[*Node](&decls);
     free[*Node](&parser.closures); free[[]u8](&parser.consts);
+    free[ZsCstToken](&cst.tokens); free[ZsCstLine](&cst.lines);
+    free[ZsCstLayout](&cst.layouts); free[ZsCstRecovery](&cst.recoveries);
     return ok;
 }
 

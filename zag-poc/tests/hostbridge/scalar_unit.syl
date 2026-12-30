@@ -8,6 +8,60 @@ fn set_bytes(m: *HBMachine, bytes: []u8) void {
     m.*.code_end = m.*.pc + bytes.len;
 }
 
+fn arithmetic(m: *HBMachine, bytes: []u8, op: i32, left: i64, right: i64, expected: i64) bool {
+    let q: HBOp = HBOp{.pc=0,.next=0,.imm=0,.kind=0,.dst=0,.src=0,.width=0};
+    let a: i32 = hb_xmm(10);
+    let b: i32 = hb_xmm(0);
+    set_bytes(m, bytes);
+    hb_decode(m, &q);
+    if (q.kind != HB_SSE() || q.imm != (op as i64) || q.dst != a || q.src != b) { return false; }
+    m.*.reg[a] = left;
+    m.*.reg[a+1] = 91;
+    m.*.reg[b] = right;
+    m.*.reg[b+1] = 92;
+    hb_scalar_execute(m, &q);
+    return m.*.reg[a] == expected && m.*.reg[a+1] == 91 &&
+        m.*.reg[b] == right && m.*.reg[b+1] == 92;
+}
+
+fn check_arithmetic(m: *HBMachine) i32 {
+    // Upper destination bits and source lanes survive each legacy SSE instruction.
+    if (!arithmetic(m, "\xf3\x44\x0f\x58\xd0", HB_SSE_ADD_SINGLE(),
+                    0x123456784b800000, 0x3f800000, 0x123456784b800000)) { return 21; }
+    if (!arithmetic(m, "\xf3\x44\x0f\x5c\xd0", HB_SSE_SUB_SINGLE(),
+                    0x123456784b800000, 0xbf800000, 0x123456784b800000)) { return 22; }
+    if (!arithmetic(m, "\xf3\x44\x0f\x59\xd0", HB_SSE_MUL_SINGLE(),
+                    0x1234567880800000, 0x3f000000, 0x1234567880400000)) { return 23; }
+    if (!arithmetic(m, "\xf3\x44\x0f\x5e\xd0", HB_SSE_DIV_SINGLE(),
+                    0x123456783f800000, 0x40400000, 0x123456783eaaaaab)) { return 24; }
+    if (!arithmetic(m, "\xf3\x44\x0f\x5e\xd0", HB_SSE_DIV_SINGLE(),
+                    0x1234567880000000, 0x40400000, 0x1234567880000000)) { return 25; }
+    if (!arithmetic(m, "\xf2\x44\x0f\x59\xd0", HB_SSE_MUL_DOUBLE(),
+                    0x4008000000000000, 0x3fe0000000000000, 0x3ff8000000000000)) { return 26; }
+    if (!arithmetic(m, "\xf2\x44\x0f\x5e\xd0", HB_SSE_DIV_DOUBLE(),
+                    0x3ff0000000000000, 0x4008000000000000, 0x3fd5555555555555)) { return 27; }
+
+    // The first magnitude is a binary32 tie. One more than that tie rounds
+    // up directly but converts to the tie if first rounded to binary64.
+    let a: i32 = hb_xmm(10);
+    let q: HBOp = HBOp{.pc=0,.next=0,.imm=0,.kind=0,.dst=0,.src=0,.width=0};
+    set_bytes(m, "\xf3\x4d\x0f\x2a\xd3");
+    hb_decode(m, &q);
+    if (q.imm != HB_SSE_SINGLE_FROM_INT() as i64 || q.dst != a || q.src != 11) { return 28; }
+    m.*.reg[a] = 0x12345678ffffffff;
+    m.*.reg[a+1] = 93;
+    m.*.reg[11] = 9007199791611904;
+    hb_scalar_execute(m, &q);
+    if (m.*.reg[a] != 0x123456785a000000) { return 29; }
+    m.*.reg[11] = 9007199791611905;
+    hb_scalar_execute(m, &q);
+    if (m.*.reg[a] != 0x123456785a000001) { return 30; }
+    m.*.reg[11] = 0 - 9007199791611905;
+    hb_scalar_execute(m, &q);
+    if (m.*.reg[a] != 0x12345678da000001 || m.*.reg[a+1] != 93) { return 31; }
+    return 0;
+}
+
 fn check(m: *HBMachine) i32 {
     let q: HBOp = HBOp{.pc=0,.next=0,.imm=0,.kind=0,.dst=0,.src=0,.width=0};
     let a: i32 = hb_xmm(10);
@@ -58,7 +112,9 @@ fn check(m: *HBMachine) i32 {
     let greater: i64 = hb_scalar_compare(m, hb_double_bits(2.0), hb_double_bits(1.0));
     if (!hb_cond(m, 2, 3, lower, 0) || hb_cond(m, 12, 3, lower, 0) ||
         !hb_cond(m, 4, 3, same, 0) || hb_cond(m, 10, 3, same, 0) ||
-        !hb_cond(m, 7, 3, greater, 0) || !hb_cond(m, 11, 3, greater, 0)) { return 20; }
+        !hb_cond(m, 7, 3, greater, 0) || !hb_cond(m, 11, 3, greater, 0) ||
+        !hb_cond(m, 11, 3, lower, 0) || !hb_cond(m, 11, 3, same, 0) ||
+        hb_cond(m, 10, 3, lower, 0) || hb_cond(m, 10, 3, greater, 0)) { return 20; }
     return 0;
 }
 
@@ -69,19 +125,35 @@ fn main() i32 {
     let guest: HBMachine = hb_new(image, "", 0, 0);
     if (@strEq(mode, "compiler")) { guest.compiler = 1; }
     if (@strEq(mode, "already-ran")) { guest.instructions = 1; }
-    if (!@strEq(mode, "disabled")) { hb_enable_scalar(&guest); }
+    if (!@strEq(mode, "disabled") && !@strEq(mode, "disabled-single")) { hb_enable_scalar(&guest); }
     if (@strEq(mode, "check")) {
         let rc: i32 = check(&guest);
+        if (rc == 0) { rc = check_arithmetic(&guest); }
         hb_release(&guest);
         return rc;
     }
     if (@strEq(mode, "disabled")) { set_bytes(&guest, "\x66\x48\x0f\x6e\xc0"); }
+    else if (@strEq(mode, "disabled-single")) { set_bytes(&guest, "\xf3\x0f\x58\xc0"); }
+    else if (@strEq(mode, "memory-single")) { set_bytes(&guest, "\xf3\x0f\x58\x00"); }
+    else if (@strEq(mode, "narrow-int")) { set_bytes(&guest, "\xf3\x0f\x2a\xc0"); }
     else if (@strEq(mode, "memory")) { set_bytes(&guest, "\xf2\x0f\x58\x00"); }
-    else if (@strEq(mode, "unknown")) { set_bytes(&guest, "\xf2\x0f\x59\xc0"); }
+    else if (@strEq(mode, "unknown")) { set_bytes(&guest, "\xf2\x0f\x51\xc0"); }
     else if (@strEq(mode, "truncated")) { set_bytes(&guest, "\x66\x48\x0f\x6e"); }
     else if (@strEq(mode, "nan")) {
         let unordered: i64 = hb_scalar_compare(&guest, 0x7ff8000000000000, 0);
         return 3;
+    } else if (@strEq(mode, "single-nan")) {
+        if (arithmetic(&guest, "\xf3\x44\x0f\x58\xd0", HB_SSE_ADD_SINGLE(),
+                       0x3f800000, 0x7fc00000, 0)) { return 3; }
+        return 4;
+    } else if (@strEq(mode, "single-overflow")) {
+        if (arithmetic(&guest, "\xf3\x44\x0f\x59\xd0", HB_SSE_MUL_SINGLE(),
+                       0x7f7fffff, 0x40000000, 0)) { return 3; }
+        return 4;
+    } else if (@strEq(mode, "double-divzero")) {
+        if (arithmetic(&guest, "\xf2\x44\x0f\x5e\xd0", HB_SSE_DIV_DOUBLE(),
+                       0x3ff0000000000000, 0, 0)) { return 3; }
+        return 4;
     } else { return 2; }
     let op: HBOp = HBOp{.pc=0,.next=0,.imm=0,.kind=0,.dst=0,.src=0,.width=0};
     hb_decode(&guest, &op);

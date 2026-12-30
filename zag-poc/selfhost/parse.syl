@@ -16,7 +16,7 @@
 @import("vsa_type.syl")
 
 struct Parser {
-    toks:     ArrayList[Token],
+    toks:     []Token,            // borrowed from the caller's token list
     i:        i32,
     closures: ArrayList[*Node],   // closure literals hoisted to top-level fns
     cctr:     i32,                // unique-name counter for hoisted closures
@@ -29,18 +29,18 @@ struct Parser {
     source:   []u8,              // normalized source for structured diagnostics
     resources: *ArrayList[ResolvedResource], // shared compilation resource identity
     origins: *ArrayList[NodeOrigin], // parsed-node compact provenance across modules
-    origin_projection:ArrayList[ZsOriginSegment], // normalized bytes -> compact source
+    origin_projection:[]ZsOriginSegment, // normalized bytes -> compact source
     compact_source:[]u8,
-    compact_cst:ZsCst,
+    compact_tokens:[]ZsCstToken,
 }
 
 // ── cursor helpers ──────────────────────────────────────────────────────────
-fn cur(p: *Parser) Token { return get[Token](p.*.toks, p.*.i); }
+fn cur(p: *Parser) Token { return p.*.toks[p.*.i]; }
 fn cur_code(p: *Parser) i32 { return tk_code(cur(p).kind); }
 // tk_code is injective. Compare the actual kinds without copying a Token
 // and converting both enum values to their stable diagnostic codes.
-fn at_k(p: *Parser, k: Tk) bool { return p.*.toks.data[p.*.i].kind == k; }
-fn at_op(p: *Parser, s: []u8) bool { return at_k(p, Tk.Op) && @strEq(p.*.toks.data[p.*.i].val, s); }
+fn at_k(p: *Parser, k: Tk) bool { return p.*.toks[p.*.i].kind == k; }
+fn at_op(p: *Parser, s: []u8) bool { return at_k(p, Tk.Op) && @strEq(p.*.toks[p.*.i].val, s); }
 fn adv(p: *Parser) Token {
     let t: Token = cur(p);
     // Every parser production consumes through this helper.  Treating EOF as
@@ -156,8 +156,8 @@ fn annotated_decl_is(p: *Parser, kind: Tk) bool {
 fn dimensioned_hardware_type_ahead(p: *Parser, name: []u8) bool {
     if (!@strEq(name, "vsa_b") || !at_op(p, "<")) { return false; }
     if (p.*.i + 2 >= p.*.toks.len) { return false; }
-    let dimension: Token = p.*.toks.data[p.*.i + 1];
-    let close: Token = p.*.toks.data[p.*.i + 2];
+    let dimension: Token = p.*.toks[p.*.i + 1];
+    let close: Token = p.*.toks[p.*.i + 2];
     return tk_code(dimension.kind) == tk_code(Tk.Int) &&
         tk_code(close.kind) == tk_code(Tk.Op) && @strEq(close.val, ">");
 }
@@ -175,21 +175,21 @@ fn parser_source_line_col(p:*Parser,pos:i32)ParserOriginSpan{
     // CST tokens are sorted by compact-source offset.  The former byte scan
     // made provenance marking quadratic in the source length because every
     // parsed expression walked from byte zero to its start position.
-    let lo0:i32=0;let hi0:i32=p.*.compact_cst.tokens.len;let lo:i32=lo0;let hi:i32=hi0;
+    let lo0:i32=0;let hi0:i32=p.*.compact_tokens.len;let lo:i32=lo0;let hi:i32=hi0;
     while(lo<hi){
-        let mid:i32=lo+(hi-lo)/2;let tok:ZsCstToken=p.*.compact_cst.tokens.data[mid];
+        let mid:i32=lo+(hi-lo)/2;let tok:ZsCstToken=p.*.compact_tokens[mid];
         if(tok.byte_end<=pos){lo=mid+1;}else{hi=mid;}
     }
-    if(lo<p.*.compact_cst.tokens.len){
-        let tok:ZsCstToken=p.*.compact_cst.tokens.data[lo];
+    if(lo<p.*.compact_tokens.len){
+        let tok:ZsCstToken=p.*.compact_tokens[lo];
         if(tok.byte_start<=pos&&pos<tok.byte_end){
             return ParserOriginSpan{.start=pos,.end=pos,.line=tok.line,
                 .col=tok.col+(pos-tok.byte_start),.exact=0};
         }
         return ParserOriginSpan{.start=pos,.end=pos,.line=tok.line,.col=tok.col,.exact=0};
     }
-    if(p.*.compact_cst.tokens.len>0){
-        let tok:ZsCstToken=p.*.compact_cst.tokens.data[p.*.compact_cst.tokens.len-1];
+    if(p.*.compact_tokens.len>0){
+        let tok:ZsCstToken=p.*.compact_tokens[p.*.compact_tokens.len-1];
         return ParserOriginSpan{.start=pos,.end=pos,.line=tok.line,.col=tok.col,.exact=0};
     }
     return ParserOriginSpan{.start=pos,.end=pos,.line=1,.col=1,.exact=0};
@@ -202,11 +202,11 @@ fn parser_project_span(p:*Parser,start:i32,end:i32)ParserOriginSpan{
     // rescanning the complete projection for every AST node.
     let lo0:i32=0;let hi0:i32=p.*.origin_projection.len;let lo:i32=lo0;let hi:i32=hi0;
     while(lo<hi){
-        let mid:i32=lo+(hi-lo)/2;let seg:ZsOriginSegment=p.*.origin_projection.data[mid];
+        let mid:i32=lo+(hi-lo)/2;let seg:ZsOriginSegment=p.*.origin_projection[mid];
         if(seg.generated_end<=start){lo=mid+1;}else{hi=mid;}
     }
     let i:i32=lo;
-    while(i<p.*.origin_projection.len){let s:ZsOriginSegment=p.*.origin_projection.data[i];
+    while(i<p.*.origin_projection.len){let s:ZsOriginSegment=p.*.origin_projection[i];
         if(s.generated_start>=end){break;}
         if(s.generated_start<end&&s.generated_end>start){
             let ss:i32=s.source_start;let se:i32=s.source_end;
@@ -232,13 +232,13 @@ fn parser_project_span(p:*Parser,start:i32,end:i32)ParserOriginSpan{
 }
 
 fn parser_cst_overlaps(p:*Parser,start:i32,end:i32)i32{
-    let lo0:i32=0;let hi0:i32=p.*.compact_cst.tokens.len;let lo:i32=lo0;let hi:i32=hi0;
+    let lo0:i32=0;let hi0:i32=p.*.compact_tokens.len;let lo:i32=lo0;let hi:i32=hi0;
     while(lo<hi){
-        let mid:i32=lo+(hi-lo)/2;let tok:ZsCstToken=p.*.compact_cst.tokens.data[mid];
+        let mid:i32=lo+(hi-lo)/2;let tok:ZsCstToken=p.*.compact_tokens[mid];
         if(tok.byte_end<=start){lo=mid+1;}else{hi=mid;}
     }
-    if(lo<p.*.compact_cst.tokens.len){
-        let tok:ZsCstToken=p.*.compact_cst.tokens.data[lo];
+    if(lo<p.*.compact_tokens.len){
+        let tok:ZsCstToken=p.*.compact_tokens[lo];
         if(tok.byte_start<end&&tok.byte_end>start){return 1;}
     }
     return 0;
@@ -248,16 +248,16 @@ fn parser_mark(p:*Parser,node:*Node,start_index:i32) *Node{
     let n:i32=p.*.toks.len;if(n==0){return node;}
     let si:i32=start_index;if(si<0){si=0;}if(si>=n){si=n-1;}
     let ei:i32=p.*.i-1;if(ei<si){ei=si;}if(ei>=n){ei=n-1;}
-    let first:Token=p.*.toks.data[si];let last:Token=p.*.toks.data[ei];
+    let first:Token=p.*.toks[si];let last:Token=p.*.toks[ei];
     let end:i32=last.byte_end;if(end<first.byte_start){end=first.byte_end;}
     // A validated CST has ordered, disjoint token spans. On an identity
     // projection a token at the same start byte is the unique result of
     // both binary searches. Treat the token index only as a hint.
     let span:ParserOriginSpan=ParserOriginSpan{};
     let direct:bool=false;
-    if(p.*.origin_projection.len==1&&si<p.*.compact_cst.tokens.len&&end>first.byte_start){
-        let seg:ZsOriginSegment=p.*.origin_projection.data[0];
-        let tok:ZsCstToken=p.*.compact_cst.tokens.data[si];
+    if(p.*.origin_projection.len==1&&si<p.*.compact_tokens.len&&end>first.byte_start){
+        let seg:ZsOriginSegment=p.*.origin_projection[0];
+        let tok:ZsCstToken=p.*.compact_tokens[si];
         if(seg.exact==1&&seg.generated_start==seg.source_start&&
             first.byte_start>=seg.generated_start&&end<=seg.generated_end&&
             tok.byte_start==first.byte_start&&tok.byte_end>first.byte_start){
@@ -294,9 +294,9 @@ fn node_origin_clone(origins:*ArrayList[NodeOrigin],from:*Node,to:*Node)void{
 fn matching_bracket(p: *Parser, open: i32) i32 {
     let depth: i32 = 0;
     let k: i32 = open;
-    let n: i32 = len[Token](p.*.toks);
+    let n: i32 = p.*.toks.len;
     while (k < n) {
-        let kc: i32 = tk_code(get[Token](p.*.toks, k).kind);
+        let kc: i32 = tk_code(p.*.toks[k].kind);
         if (kc == tk_code(Tk.Lbracket)) {
             depth = depth + 1;
         } else if (kc == tk_code(Tk.Rbracket)) {
@@ -311,22 +311,22 @@ fn matching_bracket(p: *Parser, open: i32) i32 {
 // True if the token at index `idx` is '(' — used to spot `foo[T](...)`.
 fn lp_at(p: *Parser, idx: i32) bool {
     if (idx < 0) { return false; }
-    if (idx >= len[Token](p.*.toks)) { return false; }
-    return tk_code(get[Token](p.*.toks, idx).kind) == tk_code(Tk.Lp);
+    if (idx >= p.*.toks.len) { return false; }
+    return tk_code(p.*.toks[idx].kind) == tk_code(Tk.Lp);
 }
 
 // True if the token at index `idx` is '{' — used to spot `Foo[T]{...}`.
 fn lbrace_at(p: *Parser, idx: i32) bool {
     if (idx < 0) { return false; }
-    if (idx >= len[Token](p.*.toks)) { return false; }
-    return tk_code(get[Token](p.*.toks, idx).kind) == tk_code(Tk.Lbrace);
+    if (idx >= p.*.toks.len) { return false; }
+    return tk_code(p.*.toks[idx].kind) == tk_code(Tk.Lbrace);
 }
 
 // True if the token at index `idx` is '[' — used to spot `mod.Type[T]{...}`.
 fn lbracket_at(p: *Parser, idx: i32) bool {
     if (idx < 0) { return false; }
-    if (idx >= len[Token](p.*.toks)) { return false; }
-    return tk_code(get[Token](p.*.toks, idx).kind) == tk_code(Tk.Lbracket);
+    if (idx >= p.*.toks.len) { return false; }
+    return tk_code(p.*.toks[idx].kind) == tk_code(Tk.Lbracket);
 }
 
 // Parse a bracketed type-argument list `[T1,T2]` (cursor at '[').
@@ -385,8 +385,8 @@ fn parse_param_contract(p:*Parser)[]u8{
             "use @borrows, @borrows_mut, @consumes, @retained_by_return, or @owned(release_fn) before the type",p.*.source);
         _zag_exit(1);
     }
-    if(!@strEq(raw,"@owned")&&p.*.i+1<len[Token](p.*.toks)&&
-        tk_code(get[Token](p.*.toks,p.*.i+1).kind)==tk_code(Tk.Lp)){
+    if(!@strEq(raw,"@owned")&&p.*.i+1<p.*.toks.len&&
+        tk_code(p.*.toks[p.*.i+1].kind)==tk_code(Tk.Lp)){
         annotation_error(p,annot,_zag_str_concat(raw," does not accept arguments"),
             "this parameter contract is an exact edition-2027 marker",
             _zag_str_concat("write `",_zag_str_concat(raw,"` before the type")));
@@ -956,6 +956,160 @@ fn parse_block(p: *Parser) ArrayList[*Node] {
     return stmts;
 }
 
+fn parse_range_name(p: *Parser) []u8 {
+    p.*.cctr = p.*.cctr + 1;
+    let key: []u8 = _zag_str_concat("__zag_range_",_zag_str_concat(_zag_i64_to_str(p.*.cctr as i64),"_"));
+    let needed: i32 = 0;
+    let i: i32 = 0;
+    while (i < p.*.toks.len) {
+        let t: Token = p.*.toks[i];
+        if (t.kind == Tk.Ident && zs_starts(t.val,key)) {
+            let end: i32 = key.len;
+            while (end < t.val.len && t.val[end] == '_') { end = end + 1; }
+            let count: i32 = end - key.len + 1;
+            if (count > needed) { needed = count; }
+        }
+        i = i + 1;
+    }
+    while (needed > 0) {
+        key = _zag_str_concat(key,"_");
+        needed = needed - 1;
+    }
+    return key;
+}
+
+fn parse_let_range_arg(name: []u8, expr: *Node) *Node {
+    return new(Node{.let_=Let{.name=name,.dty="i64",.has_dty=1,.has_init=1,.expr=expr,
+        .eff="",.calign=0,.is_global=0,.range_arg=1}});
+}
+
+fn parse_range_short_bound(n: *Node) bool {
+    switch (n.*) {
+        .ilit => |lit| {
+            if (lit.text.len == 0 || lit.text.len > 18) { return false; }
+            let i: i32 = 0;
+            while (i < lit.text.len) {
+                if (!is_digit(lit.text[i] as i32)) { return false; }
+                i = i + 1;
+            }
+            return true;
+        }
+        .un => |u| {
+            switch (u.e.*) {
+                .ilit => |_lit| { return @strEq(u.op,"-") && parse_range_short_bound(u.e); }
+                else => {}
+            }
+        }
+        else => {}
+    }
+    return false;
+}
+
+fn parse_range_has_continue(body: ArrayList[*Node]) bool {
+    let i: i32 = 0;
+    while (i < body.len) {
+        switch (body.data[i].*) {
+            .continue_ => |_c| { return true; }
+            .if_ => |b| {
+                if (parse_range_has_continue(b.then_body) || parse_range_has_continue(b.els_body)) { return true; }
+            }
+            .unsafe_ => |b| { if (parse_range_has_continue(b.body)) { return true; } }
+            .switch_ => |b| {
+                if (parse_range_has_continue(b.els_body)) { return true; }
+                let arm: i32 = 0;
+                while (arm < b.arms.len) {
+                    if (parse_range_has_continue(b.arms.data[arm].body)) { return true; }
+                    arm = arm + 1;
+                }
+            }
+            // A continue in a nested loop is owned by that loop.
+            else => {}
+        }
+        i = i + 1;
+    }
+    return false;
+}
+
+fn parse_range_in_bounds(positive: *Node, cursor: *Node, stop: *Node) *Node {
+    return mk_bin("||",mk_bin("&&",positive,mk_bin("<",cursor,stop)),
+        mk_bin("&&",mk_un("!",positive),mk_bin(">",cursor,stop)));
+}
+
+fn parse_range_overflow(positive: *Node, cursor: *Node, step: *Node) *Node {
+    // Neither threshold can overflow in the branch where it is evaluated,
+    // including the case step == INT64_MIN, which is never negated.
+    let max: *Node = mk_int("9223372036854775807");
+    let min: *Node = mk_bin("-",mk_un("-",max),mk_int("1"));
+    return mk_bin("||",mk_bin("&&",positive,mk_bin(">",cursor,mk_bin("-",max,step))),
+        mk_bin("&&",mk_un("!",positive),mk_bin("<",cursor,mk_bin("-",min,step))));
+}
+
+fn parse_compact_range(out: *ArrayList[*Node], p: *Parser, cap: []u8,
+                       first: *Node, last: *Node, stride: *Node, body: ArrayList[*Node]) void {
+    let key: []u8 = parse_range_name(p);
+    let cursor_name: []u8 = _zag_str_concat(key,"cursor");
+    let cursor: *Node = mk_ident(cursor_name);
+    push[*Node](out,parse_let_range_arg(cursor_name,first));
+    let loop: ArrayList[*Node] = make[*Node](body.len + 2);
+    if (cap.len != 0) { push[*Node](&loop,mk_let(cap,"i64",1,1,cursor)); }
+
+    // Preserve the one-induction-variable shape of existing literal unit
+    // loops. No endpoint is re-evaluated and the counter is private.
+    let unit: bool = false;
+    switch (stride.*) { .ilit => |s| { unit = @strEq(s.text,"1"); } else => {} }
+    if (unit && parse_range_short_bound(last) && !parse_range_has_continue(body)) {
+        let i: i32 = 0;
+        while (i < body.len) { push[*Node](&loop,body.data[i]); i = i + 1; }
+        push[*Node](&loop,mk_assign(cursor,mk_bin("+",cursor,stride)));
+        push[*Node](out,mk_while(mk_bin("<",cursor,last),loop));
+        return;
+    }
+
+    let stop_name: []u8 = _zag_str_concat(key,"stop");
+    let step_name: []u8 = _zag_str_concat(key,"step");
+    let positive_name: []u8 = _zag_str_concat(key,"positive");
+    let active_name: []u8 = _zag_str_concat(key,"active");
+    let stop: *Node = mk_ident(stop_name);
+    let step: *Node = mk_ident(step_name);
+    let positive: *Node = mk_ident(positive_name);
+    let active: *Node = mk_ident(active_name);
+
+    push[*Node](out,parse_let_range_arg(stop_name,last));
+    push[*Node](out,parse_let_range_arg(step_name,stride));
+    if (!parse_range_short_bound(stride)) {
+        let bad: ArrayList[*Node] = make[*Node](2);
+        let message: ArrayList[*Node] = make[*Node](1);
+        push[*Node](&message,mk_str("range() step cannot be zero"));
+        let code: ArrayList[*Node] = make[*Node](1);
+        push[*Node](&code,mk_int("1"));
+        push[*Node](&bad,mk_estmt(mk_call(mk_ident("_zag_eprintln"),message)));
+        push[*Node](&bad,mk_estmt(mk_call(mk_ident("_zag_exit"),code)));
+        push[*Node](out,mk_if(mk_bin("==",step,mk_int("0")),bad,make[*Node](0),0));
+    }
+    push[*Node](out,mk_let(positive_name,"bool",1,1,mk_bin(">",step,mk_int("0"))));
+    push[*Node](out,mk_let(active_name,"bool",1,1,parse_range_in_bounds(positive,cursor,stop)));
+
+    // The capture already holds this iteration's value. Advancing only the
+    // private state here makes both continue and capture mutation harmless.
+    let done: ArrayList[*Node] = make[*Node](1);
+    push[*Node](&done,mk_assign(active,mk_ident("false")));
+    let advance: ArrayList[*Node] = make[*Node](2);
+    push[*Node](&advance,mk_assign(cursor,mk_bin("+",cursor,step)));
+    push[*Node](&advance,mk_assign(active,parse_range_in_bounds(positive,cursor,stop)));
+    push[*Node](&loop,mk_if(parse_range_overflow(positive,cursor,step),done,advance,1));
+    let i: i32 = 0;
+    while (i < body.len) { push[*Node](&loop,body.data[i]); i = i + 1; }
+    push[*Node](out,mk_while(active,loop));
+}
+
+fn parse_range_zero(n: *Node) bool {
+    switch (n.*) {
+        .ilit => |v| { return zs27_zero_integer(v.text); }
+        .un => |u| { return @strEq(u.op,"-") && parse_range_zero(u.e); }
+        else => { return false; }
+    }
+}
+
 // Desugar `for`:
 //   for (lo..hi) |i| { B }   →   let i:i64 = lo;  while (i < hi)  { B; i = i+1; }
 //   for (xs)     |x| { B }   →   let __fiN:i64=0; while (__fiN < xs.len) { let x = xs[__fiN]; B; __fiN=__fiN+1; }
@@ -969,10 +1123,21 @@ fn parse_for(p: *Parser, script_collection: i32) ArrayList[*Node] {
     p.*.pipe_op = old_pipe_op;
     let is_range: i32 = 0;
     let hi: *Node = first;
+    let step: *Node = null as *Node;
     if (at_k(p, Tk.DotDot)) {
         let _dd: Token = adv(p);   // ..
         hi = parse_expr(p);
         is_range = 1;
+        if (at_k(p,Tk.DotDot)) {
+            let _stride: Token = adv(p);
+            let tok: Token = cur(p);
+            step = parse_expr(p);
+            if (parse_range_zero(step)) {
+                diag_emit("E0018","range() step cannot be zero",p.*.origin,tok.line,tok.col,tok.val.len,
+                    "","Use a positive step to count up or a negative step to count down.",p.*.source);
+                _zag_exit(1);
+            }
+        }
     }
     let _cp: Token = adv(p);  // )
     // capture: optional |name|
@@ -987,7 +1152,9 @@ fn parse_for(p: *Parser, script_collection: i32) ArrayList[*Node] {
     let body: ArrayList[*Node] = parse_block(p);
     let out: ArrayList[*Node] = make[*Node](2);
 
-    if (is_range == 1) {
+    if (step != null as *Node) {
+        parse_compact_range(&out,p,cap,first,hi,step,body);
+    } else if (is_range == 1) {
         // counter name = the capture, or a synthetic one if the index is unused.
         let cvar: []u8 = cap;
         if (has_cap == 0) {
@@ -1114,7 +1281,7 @@ fn parse_stmt(p: *Parser) *Node {
             has_init = 1;
         }
         eat_semi(p);
-        return parser_mark(p,new(Node{ .let_ = Let{ .name = name, .dty = dty, .has_dty = has_dty, .has_init = has_init, .expr = e, .eff = leff, .calign = calign, .is_global = 0 } }),start);
+        return parser_mark(p,new(Node{ .let_ = Let{ .name = name, .dty = dty, .has_dty = has_dty, .has_init = has_init, .expr = e, .eff = leff, .calign = calign, .is_global = 0, .range_arg = 0 } }),start);
     }
     if (at_k(p, Tk.KwReturn)) {
         let _t: Token = adv(p);
@@ -1234,7 +1401,7 @@ fn parse_global_let(p: *Parser) *Node {
         has_init = 1;
     }
     eat_semi(p);
-    return parser_mark(p,new(Node{ .let_ = Let{ .name = name, .dty = dty, .has_dty = 1, .has_init = has_init, .expr = e, .eff = leff, .calign = 0, .is_global = 1 } }),start);
+    return parser_mark(p,new(Node{ .let_ = Let{ .name = name, .dty = dty, .has_dty = 1, .has_init = has_init, .expr = e, .eff = leff, .calign = 0, .is_global = 1, .range_arg = 0 } }),start);
 }
 
 // ── declarations ────────────────────────────────────────────────────────────
@@ -2041,7 +2208,7 @@ fn q_rewrite_stmt(n: *Node, names: ArrayList[[]u8], qual: []u8, locals: *ArrayLi
         .let_ => |l| {
             // the initializer sees the OUTER scope; the binding starts after it.
             q_rewrite_expr(l.expr, names, qual, locals);
-            n.* = Node{ .let_ = Let{ .name = l.name, .dty = q_subst_type(l.dty, names, qual), .has_dty = l.has_dty, .has_init = l.has_init, .expr = l.expr, .eff = l.eff, .calign = l.calign, .is_global = l.is_global } };
+            n.* = Node{ .let_ = Let{ .name = l.name, .dty = q_subst_type(l.dty, names, qual), .has_dty = l.has_dty, .has_init = l.has_init, .expr = l.expr, .eff = l.eff, .calign = l.calign, .is_global = l.is_global, .range_arg = l.range_arg } };
             push[[]u8](locals, l.name);
         }
         .ret => |r| { if (r.has_expr == 1) { q_rewrite_expr(r.expr, names, qual, locals); } }
@@ -2288,6 +2455,7 @@ fn qualify_decl(d: *Node, names: ArrayList[[]u8], private_names:ArrayList[[]u8],
                 }
             }
             q_rewrite_block(f.body, names, qual, &locals);
+            free[[]u8](&locals);
             q_hide_private_block(f.body,private_names,qual);
             let qname:[]u8=qpref(qual,f.name);if(is_private==1){qname=qprivate(qual,f.name);}
             return new(Node{ .fn_decl = FnDecl{
@@ -2465,6 +2633,8 @@ fn qualify_into(inner: ArrayList[*Node], qual: []u8, module: []u8, out: *ArrayLi
         }
         i = i + 1;
     }
+    free[[]u8](&private_names);
+    free[[]u8](&names);
 }
 
 // ── importing side: collapse `alias.member` → `alias__member` ─────────────────
@@ -2586,6 +2756,7 @@ fn rewrite_decls(decls: ArrayList[*Node], aliases: ArrayList[[]u8]) void {
                 let pi: i32 = 0;
                 while (pi < len[Param](f.params)) { push[[]u8](&locals, get[Param](f.params, pi).name); pi = pi + 1; }
                 rewrite_block(f.body, aliases, &locals);
+                free[[]u8](&locals);
             }
             else => { }
         }
@@ -2708,17 +2879,23 @@ fn canon_path(p: []u8) []u8 {
         }
         i = i + 1;
     }
-    let out: []u8 = "";
-    if (is_abs == 1) { out = "/"; }
+    if (segs.len == 0) {
+        free[[]u8](&segs);
+        if (is_abs == 1) { return "/"; }
+        return ".";
+    }
+    let out: ArrayList[u8] = make[u8](64);
+    if (is_abs == 1) { push[u8](&out, '/'); }
     let k: i32 = 0;
     while (k < len[[]u8](segs)) {
-        if (k > 0) { out = _zag_str_concat(out, "/"); }
-        out = _zag_str_concat(out, get[[]u8](segs, k));
+        if (k > 0) { push[u8](&out, '/'); }
+        package_closure_append_bytes(&out, segs.data[k]);
         k = k + 1;
     }
-    if (out.len == 0) { out = "."; }
     free[[]u8](&segs);
-    return out;
+    let canonical: []u8 = _zag_str_concat("", out.data[0..out.len]);
+    free[u8](&out);
+    return canonical;
 }
 
 // Read + parse the module at `path`, splicing its decls into `out`. `qual`
@@ -2818,20 +2995,24 @@ fn load_module(path0: []u8, qual: []u8, has_qual: i32, seen: *ArrayList[[]u8], o
     // A path imported under multiple aliases must still compile from one raw
     // source snapshot. Reusing the retained module bytes also makes the
     // post-load package checksum witness exact for every qualified copy.
-    let existing_module:i32=resolved_module_index(modules.*,path);
-    let src: []u8 = "";
-    if(existing_module>=0){src=get[ResolvedModule](modules.*,existing_module).source;}
-    else{
-        src = _zag_read_file(path);
-        if (src.len < 0) {
+    let existing_module: i32 = resolved_module_index(modules.*, path);
+    let module_index: i32 = existing_module;
+    if (module_index < 0) {
+        let loaded: []u8 = _zag_read_file(path);
+        if (loaded.len < 0) {
             _zag_print("zag: error: @import cannot read '");
             _zag_print(path);
             _zag_println("'");
             let _dropped: []u8 = pop[[]u8](loading);
             _zag_exit(1);
+            return;
         }
-        push[ResolvedModule](modules,ResolvedModule{.path=path,.source=src});
+        module_index = modules.*.len;
+        push[ResolvedModule](modules, ResolvedModule{.path=path,.source=loaded});
     }
+    // The table retains the snapshot. Every parse uses a view of that
+    // stored snapshot, including the first parse after insertion.
+    let src: []u8 = modules.*.data[module_index].source;
     let mod_dir: []u8 = dir_of(path);
     if (has_qual == 1) {
         // Qualified: resolve into a private list, then prefix + splice.
@@ -2839,6 +3020,7 @@ fn load_module(path0: []u8, qual: []u8, has_qual: i32, seen: *ArrayList[[]u8], o
         let imported_profile: i32 = 0;
         resolve_src(src, mod_dir, seen, &inner, aliases, loading, 0, &imported_profile,path,modules,imports,resources,origins);
         qualify_into(inner, qual, path, out,origins,(existing_module>=0) as i32);
+        free[*Node](&inner);
     } else {
         let imported_profile: i32 = 0;
         if(existing_module>=0){
@@ -2853,6 +3035,7 @@ fn load_module(path0: []u8, qual: []u8, has_qual: i32, seen: *ArrayList[[]u8], o
                 if(module_compiler_error_decl(d,path,origins.*)==0){push[*Node](out,d);}
                 ri=ri+1;
             }
+            free[*Node](&inner);
         }else{
             resolve_src(src, mod_dir, seen, out, aliases, loading, 0, &imported_profile,path,modules,imports,resources,origins);
         }
@@ -2901,11 +3084,16 @@ fn check_zag_mod_deps(mod_src: []u8, base_dir: []u8) void {
 
 // If a `sylor.mod` exists in base_dir, parse and validate its dep entries.
 fn check_zag_mod(base_dir: []u8) void {
-    let mod_path: []u8 = join_path(base_dir, "sylor.mod");
-    if (_zag_file_exists(mod_path) == 0) { return; }
+    let mod_path: []u8 = package_import_join(base_dir, "sylor.mod");
+    if (_zag_file_exists(mod_path) == 0) {
+        _zag_str_free(mod_path);
+        return;
+    }
     let mod_src: []u8 = _zag_read_file(mod_path);
-    if (mod_src.len < 0) { return; }
-    check_zag_mod_deps(mod_src, base_dir);
+    _zag_str_free(mod_path);
+    if (mod_src.len >= 0) { check_zag_mod_deps(mod_src, base_dir); }
+    // A failed read has a null backing pointer.
+    _zag_free(_zag_slice_ptr(mod_src));
 }
 
 // Bind the deliberately small script allocation convenience to this script's
@@ -3145,7 +3333,16 @@ fn resolve_src_with_context(src: []u8, base_dir: []u8, seen: *ArrayList[[]u8], o
     }
     let parse_src:[]u8=normalized.source;
     if(toks.len==0){toks=parser_lex(parse_src);}
-    let p: Parser = Parser{ .toks = toks, .i = 0, .closures = make[*Node](2), .cctr = 0, .fn_eff = "", .consts = make[[]u8](4), .unsafe_next = 0, .pipe_op = 1, .origin = current_path, .base_dir = base_dir, .source = parse_src, .resources = resources,.origins=origins,.origin_projection=normalized.origins,.compact_source=src,.compact_cst=normalized.cst };
+    let p: Parser = Parser{
+        .toks = toks.data[0..toks.len], .i = 0,
+        .closures = make[*Node](2), .cctr = 0, .fn_eff = "",
+        .consts = make[[]u8](4), .unsafe_next = 0, .pipe_op = 1,
+        .origin = current_path, .base_dir = base_dir, .source = parse_src,
+        .resources = resources, .origins = origins,
+        .origin_projection = normalized.origins.data[0..normalized.origins.len],
+        .compact_source = src,
+        .compact_tokens = normalized.cst.tokens.data[0..normalized.cst.tokens.len]
+    };
     let script_seen: i32 = 0;
     let executable_seen: i32 = 0;
     let script_body: ArrayList[*Node] = make[*Node](8);
@@ -3288,6 +3485,7 @@ fn resolve_src_with_context(src: []u8, base_dir: []u8, seen: *ArrayList[[]u8], o
                         ei = ei + 1;
                     }
                 }
+                free[*Node](&expanded);
             } else {
                 let stmt: *Node = parse_stmt(&p);
                 if (is_root == 1) { push[*Node](&script_body, stmt); }
@@ -3552,9 +3750,13 @@ fn resolve_src_with_context(src: []u8, base_dir: []u8, seen: *ArrayList[[]u8], o
             .ret = "i32", .annots = make[[]u8](1), .body = wrapper,
             .is_extern = 0, .ret_eff = "", .caps = 0, .cap_names = "",
             .cap_types = "", .line = 0, .is_pub = 0, .origin = "" } }));
+    } else {
+        free[*Node](&script_body);
     }
     // Parser-only storage. The merged AST borrows token values from source
     // bytes, and NodeOrigin stores copied spans, not token or CST pointers.
+    free[*Node](&p.closures);
+    free[[]u8](&p.consts);
     free[Token](&toks);
     free[ZsOriginSegment](&normalized.origins);
     free[ZsCstToken](&normalized.cst.tokens);
@@ -3577,6 +3779,9 @@ fn parse_compilation_unit_dir_context(src: []u8, base_dir: []u8, script_context:
     // Global alias pass: collapse every `alias.member` → `alias__member` across
     // all decls (aliases propagate through flat re-imports).
     rewrite_decls(decls, aliases);
+    free[[]u8](&aliases);
+    free[[]u8](&loading);
+    free[[]u8](&seen);
     let profile: ModuleProfile = ModuleProfile.strict;
     if (profile_code == 1) { profile = ModuleProfile.script; }
     return CompilationUnit{ .profile = profile, .decls = decls, .modules=modules, .imports=imports, .resources=resources, .origins=origins };

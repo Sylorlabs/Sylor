@@ -3,6 +3,19 @@
 # them in a native test witness. No command accepts an external guest image.
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd -P)
+fixture=tests/x86_2027_layout
+source=floats.syl
+message='x86 binary32 storage passed'
+layout_args=()
+if [[ $# == 1 && $1 == --precision ]]; then
+    fixture=tests/native_precision
+    source=finite.syl
+    message='single arithmetic passed'
+    layout_args=(--static-pie)
+elif [[ $# != 0 ]]; then
+    printf 'Usage: %s [--precision]\n' "$0" >&2
+    exit 2
+fi
 if [[ $(uname -s) != Darwin || $(uname -m) != arm64 ]]; then
     printf 'scalar Hostbridge tests require Apple Silicon macOS\n' >&2
     exit 2
@@ -39,7 +52,7 @@ ln -s "$root/selfhost" selfhost
 ln -s "$root/selfhost" tool/selfhost
 ln -s "$root/tools/hostbridge" tools/hostbridge
 cp "$root"/tests/hostbridge/{scalar_run,scalar_unit}.syl tests/hostbridge/
-cp "$root"/tests/x86_2027_layout/{floats.syl,sylor.mod} guest/
+cp "$root/$fixture/$source" "$root/$fixture/sylor.mod" guest/
 printf 'name = "hostbridge-scalar-witness"\nversion = "0"\nedition = "2026"\n' >sylor.mod
 ulimit -c 0
 
@@ -63,13 +76,13 @@ run() {
     fi
 }
 
-build "$work/tool/guest" guest/floats.syl linux-x86_64 tests/hostbridge/ordinary.elf ordinary
-build "$work/tool/guest" guest/floats.syl linux-x86_64 tests/hostbridge/checked.elf checked --safety=checked
+build "$work/tool/guest" "guest/$source" linux-x86_64 tests/hostbridge/ordinary.elf ordinary ${layout_args[@]+"${layout_args[@]}"}
+build "$work/tool/guest" "guest/$source" linux-x86_64 tests/hostbridge/checked.elf checked ${layout_args[@]+"${layout_args[@]}"} --safety=checked
 chmod a-x tests/hostbridge/{ordinary,checked}.elf
 build "$work/tool/host" tests/hostbridge/scalar_run.syl macos-arm64 scalar_run scalar_run
 build "$work/tool/host" tests/hostbridge/scalar_unit.syl macos-arm64 scalar_unit scalar_unit
 
-printf '%s\n' 'x86 binary32 storage passed' >expected
+printf '%s\n' "$message" >expected
 for profile in ordinary checked; do
     run "$profile.cached" 0 ./scalar_run "$profile"
     run "$profile.reference" 0 ./scalar_run "$profile" --reference
@@ -81,7 +94,7 @@ for profile in ordinary checked; do
 done
 
 run unit 0 ./scalar_unit check
-for mode in disabled memory unknown truncated; do
+for mode in disabled disabled-single memory memory-single narrow-int unknown truncated; do
     run "$mode" 125 ./scalar_unit "$mode"
     grep -Fq 'unsupported x86 encoding' "logs/$mode.err"
 done
@@ -91,5 +104,11 @@ for mode in compiler already-ran; do
 done
 run nonfinite 125 ./scalar_unit nan
 grep -Fq 'non-finite scalar SSE binary64' logs/nonfinite.err
+for mode in single-nan single-overflow; do
+    run "$mode" 125 ./scalar_unit "$mode"
+    grep -Fq 'non-finite scalar SSE binary32' "logs/$mode.err"
+done
+run double-divzero 125 ./scalar_unit double-divzero
+grep -Fq 'non-finite scalar SSE binary64' logs/double-divzero.err
 run arbitrary-guest 2 ./scalar_run another.elf
 printf 'scalar Hostbridge ordinary and checked float execution, register state and refusals passed\n'

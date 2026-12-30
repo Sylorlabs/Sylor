@@ -1,0 +1,31 @@
+fn escaped(n: i64) i64 {
+    let values: []f32 = zalloc(n);
+    let i: i64 = 0;
+    let index_address: *i64 = &i;
+    while (i < values.len) {
+        values[i] = values[i] + values[i];
+        i = i + 1;
+    }
+    let final: i64 = 0;
+    unsafe { final = index_address.*; }
+    zfree(values);
+    return final;
+}
+
+fn pending(n: i64) i64 {
+    let values: []f32 = zalloc(n);
+    defer zfree(values);
+    let i: i64 = 0;
+    while (i < values.len) {
+        values[i] = values[i] + values[i];
+        i = i + 1;
+    }
+    return i;
+}
+
+fn main() i32 {
+    let escaped_final: i64 = escaped(9);
+    let pending_final: i64 = pending(9);
+    print_i64(escaped_final + pending_final);
+    return 0;
+}

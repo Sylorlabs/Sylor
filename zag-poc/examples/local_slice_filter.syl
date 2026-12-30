@@ -1,0 +1,55 @@
+// Blend a three-point smoother with the original sample. Only positions
+// with both neighbors are emitted, so the output has two fewer elements.
+fn filter(n: i64) i64 {
+    let output: []f32 = zalloc(n - 2);
+    let samples: []f32 = zalloc(n);
+    let i: i64 = 0;
+    while (i < samples.len) {
+        let value: i64 = ((3 * i + 11) & 63) - 32;
+        samples[i] = value as f32;
+        i = i + 1;
+    }
+
+    let end: i64 = samples.len - 1;
+    let smooth: f32 = 0.25;
+    i = 1;
+    while (i < end) {
+        output[i - 1] = (samples[i - 1] + samples[i] + samples[i + 1]) * smooth;
+        i = i + 1;
+    }
+
+    let blend: f32 = 0.125;
+    i = 0;
+    while (i < output.len) {
+        output[i] = output[i] + samples[i + 1] * blend;
+        i = i + 1;
+    }
+
+    let checksum: i64 = 0;
+    let wrong: bool = false;
+    i = 0;
+    while (i < output.len) {
+        let a: i64 = ((3 * i + 11) & 63) - 32;
+        let b: i64 = ((3 * i + 14) & 63) - 32;
+        let c: i64 = ((3 * i + 17) & 63) - 32;
+        let expected: i64 = 2 * (a + b + c) + b;
+        let scaled: f32 = output[i] * (8.0 as f32);
+        if (scaled != (expected as f32)) { wrong = true; }
+        checksum = checksum + (scaled as i64);
+        i = i + 1;
+    }
+    zfree(samples);
+    zfree(output);
+    if (wrong) { return -9223372036854775807; }
+    return checksum;
+}
+
+fn main() i32 {
+    let n: i64 = 9;
+    if (_zag_argc() == 2) { n = _zag_str_to_i64(_zag_arg(1)); }
+    if (n < 2 || n > 8388608) { return 2; }
+    let checksum: i64 = filter(n);
+    if (checksum == -9223372036854775807) { return 3; }
+    print_i64(checksum);
+    return 0;
+}

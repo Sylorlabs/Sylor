@@ -75,6 +75,8 @@ fn mem(buf: *ArrayList[u8], reg_field: i32, base: i32, disp: i32) void {
 
 // setcc opcode (the second byte of the 0F xx form) for a CC_* code.
 fn setcc_op(cc: i32) i32 {
+    if (cc == CC_P())  { return 154; }   // setp
+    if (cc == CC_NP()) { return 155; }   // setnp
     if (cc == CC_E())  { return 148; }   // 0x94 sete
     if (cc == CC_NE()) { return 149; }   // 0x95 setne
     if (cc == CC_L())  { return 156; }   // 0x9C setl
@@ -951,15 +953,22 @@ fn encode_one_mode(buf: *ArrayList[u8], ins: Instr, labels: ArrayList[i32],
     if (k == K_FMOVQ_GX()) { sse_op(buf, 102, 1, ins.dst, ins.src, 110); return 0; }
     // movq gpr[dst], xmm[src] : 66 REX.W 0F 7E /r  (reg=xmm src, rm=gpr dst)
     if (k == K_FMOVQ_XG()) { sse_op(buf, 102, 1, ins.src, ins.dst, 126); return 0; }
-    // addsd/subsd/mulsd/divsd xmm[dst], xmm[src] : F2 0F {58,5C,59,5E} /r
-    if (k == K_FADD()) { sse_op(buf, 242, 0, ins.dst, ins.src, 88);  return 0; }  // 0x58
-    if (k == K_FSUB()) { sse_op(buf, 242, 0, ins.dst, ins.src, 92);  return 0; }  // 0x5C
-    if (k == K_FMUL()) { sse_op(buf, 242, 0, ins.dst, ins.src, 89);  return 0; }  // 0x59
-    if (k == K_FDIV()) { sse_op(buf, 242, 0, ins.dst, ins.src, 94);  return 0; }  // 0x5E
+    // Scalar arithmetic and conversion share the same operands at
+    // both widths. F3 selects binary32, F2 selects binary64.
+    if ((k >= K_FADD() && k <= K_FDIV()) || k == K_FSI2SD()) {
+        let prefix: i32 = 242;
+        if (ins.imm == 32) { prefix = 243; }
+        else if (ins.imm != 0) { return 1; }
+        if (k == K_FSI2SD()) { sse_op(buf, prefix, 1, ins.dst, ins.src, 42); return 0; }
+        let opcode: i32 = 88;
+        if (k == K_FSUB()) { opcode = 92; }
+        if (k == K_FMUL()) { opcode = 89; }
+        if (k == K_FDIV()) { opcode = 94; }
+        sse_op(buf, prefix, 0, ins.dst, ins.src, opcode);
+        return 0;
+    }
     // ucomisd xmm[dst], xmm[src] : 66 0F 2E /r
-    if (k == K_FUCOMI()) { sse_op(buf, 102, 0, ins.dst, ins.src, 46); return 0; } // 0x2E
-    // cvtsi2sd xmm[dst], gpr[src] : F2 REX.W 0F 2A /r (reg=xmm dst, rm=gpr src)
-    if (k == K_FSI2SD()) { sse_op(buf, 242, 1, ins.dst, ins.src, 42); return 0; } // 0x2A
+    if (k == K_FUCOMI()) { sse_op(buf, 102, 0, ins.dst, ins.src, 46); return 0; }
     // cvttsd2si gpr[dst], xmm[src] : F2 REX.W 0F 2C /r (reg=gpr dst, rm=xmm src)
     if (k == K_FTSD2SI()) { sse_op(buf, 242, 1, ins.dst, ins.src, 44); return 0; }// 0x2C
     // cvtsd2ss / cvtss2sd xmm[dst], xmm[src] : F2/F3 0F 5A /r

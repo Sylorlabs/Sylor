@@ -2639,6 +2639,59 @@ fn zt_script_map_assignment_in(scope_index: *DeclLookup, node:*Node,a:Assign,env
     }
     return zt_expr_known("void",0,errors);
 }
+fn zt_range_integral(ty: []u8) bool {
+    return @strEq(ty,"i8") || @strEq(ty,"i16") || @strEq(ty,"i32") || @strEq(ty,"i64") ||
+        @strEq(ty,"u8") || @strEq(ty,"u16") || @strEq(ty,"u32");
+}
+
+// Typed expressions already reject float operands, except that the legacy
+// literal classifier does not recognize an exponent without a decimal point.
+fn zt_range_exponent(n: *Node) bool {
+    switch (n.*) {
+        .ilit => |l| {
+            return !zs_starts(l.text,"0x") && !zs_starts(l.text,"0X") &&
+                (zs_find(l.text,"e") >= 0 || zs_find(l.text,"E") >= 0);
+        }
+        .un => |u| { return zt_range_exponent(u.e); }
+        .bin => |b| { return zt_range_exponent(b.l) || zt_range_exponent(b.r); }
+        else => { return false; }
+    }
+}
+
+fn zt_range_literal_fits(n: *Node, negative: bool) bool {
+    switch (n.*) {
+        .un => |u| {
+            if (@strEq(u.op,"-")) { return zt_range_literal_fits(u.e,!negative); }
+        }
+        .ilit => |lit| {
+            let i: i32 = 0;
+            let base: i64 = 10;
+            if (zs_starts(lit.text,"0x") || zs_starts(lit.text,"0X")) { i = 2; base = 16; }
+            // Accumulate toward the negative endpoint so the magnitude
+            // of INT64_MIN never has to fit in a positive signed integer.
+            let limit: i64 = -9223372036854775807;
+            if (negative) { limit = limit - 1; }
+            let value: i64 = 0;
+            while (i < lit.text.len) {
+                let c: u8 = lit.text[i];
+                let digit: i64 = 0;
+                if (c >= '0' && c <= '9') { digit = (c - '0') as i64; }
+                else if (c >= 'a' && c <= 'f') { digit = (c - 'a') as i64 + 10; }
+                else if (c >= 'A' && c <= 'F') { digit = (c - 'A') as i64 + 10; }
+                else if (c == '_') { i = i + 1; continue; }
+                else { return false; }
+                if (digit >= base || value < limit / base) { return false; }
+                value = value * base;
+                if (value < limit + digit) { return false; }
+                value = value - digit;
+                i = i + 1;
+            }
+        }
+        else => {}
+    }
+    return true;
+}
+
 fn zt_expr_body_in(scope_index: *DeclLookup, body: ArrayList[*Node], env: *ArrayList[ZTBind], decls: ArrayList[*Node],
                 fn_ret: []u8, context: []u8) i32 {
     let errors: i32 = 0;
@@ -2656,7 +2709,16 @@ fn zt_expr_body_in(scope_index: *DeclLookup, body: ArrayList[*Node], env: *Array
                 errors = errors + e.errors;
                 let ty: []u8 = l.dty;
                 if (l.has_init == 1) { errors = errors + zt_check_callback_in(scope_index, ty, l.expr, e, decls, context); }
-                if (l.has_dty == 1 && zt_compatible(l.dty, e) == 0) {
+                if (l.range_arg != 0) {
+                    if (zt_range_exponent(l.expr)) {
+                        errors = errors + zt_type_error("an integer range argument","a floating-point exponent",context);
+                    } else if (e.known == 1 && !zt_range_integral(e.ty)) {
+                        errors = errors + zt_type_error("a signed i64-compatible integer range argument",e.ty,context);
+                    } else if (!zt_range_literal_fits(l.expr,false)) {
+                        _zag_eprintln("error[E0203]: range() integer literal is outside the signed i64 range");
+                        errors = errors + 1;
+                    }
+                } else if (l.has_dty == 1 && zt_compatible(l.dty, e) == 0) {
                     errors = errors + zt_type_error(l.dty, e.ty, context);
                 }
                 if (l.has_dty == 0 && e.known == 1) { ty = e.ty; }

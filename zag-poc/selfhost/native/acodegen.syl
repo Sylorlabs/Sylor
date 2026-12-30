@@ -2031,6 +2031,10 @@ fn ac_expr_type(n: *Node, env: *AEnv, syms: *AFnSymbols, cg: *ACg) []u8 {
                         return "*u8";
                     }
                     if (@strEq(fnid.name, "_zag_malloc") || @strEq(fnid.name, "_zag_realloc")) { return "*u8"; }
+                    if (cg.*.v2_edition == 1) {
+                        if (@strEq(fnid.name, "zalloc")) { return "[]f32"; }
+                        if (@strEq(fnid.name, "zalloc_i")) { return "[]i32"; }
+                    }
                     if (@strEq(fnid.name, "_zag_i64_to_str") || @strEq(fnid.name, "_zag_u64_to_str")) { return "[]u8"; }
                     if (@strEq(fnid.name, "_zag_strcmp") || @strEq(fnid.name, "_zag_str_eq") || @strEq(fnid.name, "_zag_strlen") || @strEq(fnid.name, "_zag_str_len") || @strEq(fnid.name, "_zag_strcmp_ord") || @strEq(fnid.name, "_zag_str_index_of_byte") || @strEq(fnid.name, "_zag_memcmp")) { return "i32"; }
                     if (@strEq(fnid.name, "_zag_str_concat") || @strEq(fnid.name, "_zag_strdup") || @strEq(fnid.name, "_zag_arg") || @strEq(fnid.name, "_zag_getenv") || @strEq(fnid.name, "_zag_read_file") || @strEq(fnid.name, "_zag_current_executable_path") || @strEq(fnid.name, "_zag_script_env_get") || @strEq(fnid.name, "_zag_exec_capture") || @strEq(fnid.name, "_zag_process_result_output")) { return "[]u8"; }
@@ -2234,6 +2238,19 @@ fn ac_materialize_fat_fn(out: *ArrayList[AInstr], name: []u8, lbl: i32, env: *AE
 // ── lvalue address ───────────────────────────────────────────────────────────
 // Pushes the ADDRESS of the lvalue onto the expression stack.
 
+// A plain inline numeric slice can be inspected without forming a frame
+// address. Keep actual address-taking on the ordinary lowering path.
+fn ac_inline_float_slice_slot(n: *Node, ty: []u8, env: *AEnv, cg: *ACg) i32 {
+    if (!acall_enabled(cg) || (!@strEq(ty,"[]f32") && !@strEq(ty,"[]f64"))) { return 0; }
+    switch (n.*) {
+        .id => |id| {
+            if (ac_slot_byref(env,id.name) == 0) { return ac_slot_find(env,id.name); }
+        }
+        else => {}
+    }
+    return 0;
+}
+
 fn ac_lower_addr(out: *ArrayList[AInstr], n: *Node, env: *AEnv, syms: *AFnSymbols, cg: *ACg) void {
     switch (n.*) {
         .id => |x| {
@@ -2322,10 +2339,16 @@ fn ac_lower_addr(out: *ArrayList[AInstr], n: *Node, env: *AEnv, syms: *AFnSymbol
             if (ac_type_is_slice(bt) == 1) {
                 let elem: []u8 = ac_slice_elem(bt);
                 let stride: i32 = ac_elem_stride(cg, elem);
-                ac_lower_expr(out, ix.base, env, syms, cg);
-                push[AInstr](out, ai_pop(A_X8()));
-                push[AInstr](out, ai_load(A_X2(), A_X8(), 8));
-                push[AInstr](out, ai_load(A_X0(), A_X8(), 0));
+                let slot: i32 = ac_inline_float_slice_slot(ix.base,bt,env,cg);
+                if (slot < 0) {
+                    push[AInstr](out, ai_load(A_X2(), A_X29(), slot + 8));
+                    push[AInstr](out, ai_load(A_X0(), A_X29(), slot));
+                } else {
+                    ac_lower_expr(out, ix.base, env, syms, cg);
+                    push[AInstr](out, ai_pop(A_X8()));
+                    push[AInstr](out, ai_load(A_X2(), A_X8(), 8));
+                    push[AInstr](out, ai_load(A_X0(), A_X8(), 0));
+                }
                 push[AInstr](out, ai_push(A_X0()));
                 push[AInstr](out, ai_push(A_X2()));
                 ac_lower_expr(out, ix.idx, env, syms, cg);
@@ -2951,6 +2974,12 @@ fn ac_lower_expr(out: *ArrayList[AInstr], n: *Node, env: *AEnv, syms: *AFnSymbol
             if (@strEq(f.fname, "len") &&
                 (ac_type_is_slice(bt) == 1 ||
                  (bt.len > 1 && bt[0] == '*' && ac_type_is_slice(bt[1..]) == 1))) {
+                let slot: i32 = ac_inline_float_slice_slot(f.base,bt,env,cg);
+                if (slot < 0) {
+                    push[AInstr](out, ai_load(A_X0(), A_X29(), slot + 8));
+                    push[AInstr](out, ai_push(A_X0()));
+                    return;
+                }
                 ac_lower_expr(out, f.base, env, syms, cg);
                 push[AInstr](out, ai_pop(A_X10()));
                 push[AInstr](out, ai_load(A_X0(), A_X10(), 8));
@@ -3051,6 +3080,20 @@ fn ac_lower_expr(out: *ArrayList[AInstr], n: *Node, env: *AEnv, syms: *AFnSymbol
                 push[AInstr](out, ai_load(A_X0(), A_X10(), 0));    // data ptr
                 push[AInstr](out, ai_load(A_X1(), A_X10(), 8));    // len
                 if (sc.has_hi == 0) { push[AInstr](out, ai_mov_rr(A_X13(), A_X1())); }
+                // Keep one-past-the-end empty views legal, and check a
+                // bounded source before either pointer or length changes.
+                if (cg.*.v2_edition == 1) {
+                    let bad: i32 = ac_fresh(cg);
+                    let ok: i32 = ac_fresh(cg);
+                    push[AInstr](out, ai_cmp_imm(A_X12(), 0));
+                    push[AInstr](out, ai_jl(bad));
+                    push[AInstr](out, ai_cmp(A_X12(), A_X13()));
+                    push[AInstr](out, ai_jg(bad));
+                    push[AInstr](out, ai_cmp(A_X13(), A_X1()));
+                    push[AInstr](out, ai_jle(ok));
+                    push[AInstr](out, ai_label(bad));
+                    ac_emit_panic(out, "panic: slice range out of bounds", ok, cg);
+                }
             }
             // new ptr = ptr + lo*stride ; new len = hi - lo
             push[AInstr](out, ai_mov_imm(A_X9(), stride as i64));
@@ -4568,6 +4611,38 @@ fn ac_finish_rt_slice(out: *ArrayList[AInstr], result: i32, cg: *ACg) void {
 }
 
 // Returns 1 if `fname` was handled as a builtin (result pushed).
+// The descriptor's length is a signed element count. Check it before
+// multiplying so a wrapped byte size cannot leave an oversized live slice.
+fn ac_store_word_slice_alloc(out: *ArrayList[AInstr], count: *Node, stride: i32,
+                             slot: i32, env: *AEnv, syms: *AFnSymbols, cg: *ACg) void {
+    let zero: i32 = ac_fresh(cg);
+    let done: i32 = ac_fresh(cg);
+    ac_lower_expr(out, count, env, syms, cg);
+    push[AInstr](out, ai_pop(A_X1()));
+    if (cg.*.v2_edition == 1) {
+        let invalid: i32 = ac_fresh(cg);
+        let valid: i32 = ac_fresh(cg);
+        push[AInstr](out, ai_cmp_imm(A_X1(), 0));
+        push[AInstr](out, ai_jl(invalid));
+        push[AInstr](out, ai_cmp_imm(A_X1(), 9223372036854775807 / (stride as i64)));
+        push[AInstr](out, ai_jle(valid));
+        push[AInstr](out, ai_label(invalid));
+        ac_emit_panic(out, "zag runtime: invalid word-slice allocation count", valid, cg);
+    }
+    push[AInstr](out, ai_store(A_X29(), slot + 8, A_X1()));
+    push[AInstr](out, ai_mov_imm(A_X9(), stride as i64));
+    push[AInstr](out, ai_mul(A_X0(), A_X1(), A_X9()));
+    push[AInstr](out, ai_cmp_imm(A_X0(), 0));
+    push[AInstr](out, ai_je(zero));
+    cg.*.use_al = 1;
+    push[AInstr](out, ai_call(cg.*.al_lbl));
+    push[AInstr](out, ai_jmp(done));
+    push[AInstr](out, ai_label(zero));
+    push[AInstr](out, ai_mov_imm(A_X0(), 0));
+    push[AInstr](out, ai_label(done));
+    push[AInstr](out, ai_store(A_X29(), slot, A_X0()));
+}
+
 fn ac_lower_builtin(out: *ArrayList[AInstr], fname: []u8, c: Call, env: *AEnv, syms: *AFnSymbols, cg: *ACg) i32 {
     let nargs: i32 = len[*Node](c.args);
     // A function descriptor owns a heap allocation only when it captured a
@@ -5016,24 +5091,11 @@ fn ac_lower_builtin(out: *ArrayList[AInstr], fname: []u8, c: Call, env: *AEnv, s
     if (@strEq(fname, "zalloc") || @strEq(fname, "zalloc_i")) {
         if (nargs != 1) { ac_err(cg, "arm64: zalloc expects one length argument"); return 1; }
         let sb: i32 = ac_slot_scratch(cg, 2);
-        let zero: i32 = ac_fresh(cg);
-        let done: i32 = ac_fresh(cg);
-        ac_lower_expr(out, get[*Node](c.args, 0), env, syms, cg);
-        push[AInstr](out, ai_pop(A_X1()));             // retain len for block
-        push[AInstr](out, ai_store(A_X29(), sb + 8, A_X1()));
+        // Without a local type, existing ARM code can receive this result
+        // as either float width, for example from a return expression.
         let elem: []u8 = "f64";
         if (@strEq(fname, "zalloc_i")) { elem = "i32"; }
-        push[AInstr](out, ai_mov_imm(A_X9(), ac_elem_stride(cg, elem) as i64));
-        push[AInstr](out, ai_mul(A_X0(), A_X1(), A_X9()));
-        push[AInstr](out, ai_cmp_imm(A_X0(), 0));
-        push[AInstr](out, ai_je(zero));
-        cg.*.use_al = 1;
-        push[AInstr](out, ai_call(cg.*.al_lbl));
-        push[AInstr](out, ai_jmp(done));
-        push[AInstr](out, ai_label(zero));
-        push[AInstr](out, ai_mov_imm(A_X0(), 0));
-        push[AInstr](out, ai_label(done));
-        push[AInstr](out, ai_store(A_X29(), sb, A_X0()));
+        ac_store_word_slice_alloc(out, get[*Node](c.args, 0), ac_elem_stride(cg, elem), sb, env, syms, cg);
         ac_emit_lea(out, A_X0(), sb);
         push[AInstr](out, ai_push(A_X0()));
         return 1;
@@ -6766,6 +6828,12 @@ fn ac_lower_stmt(out: *ArrayList[AInstr], n: *Node, env: *AEnv, syms: *AFnSymbol
             let w: i32 = ac_type_words(cg, ty);
             let disp: i32 = ac_slot_scratch(cg, w);
             if (l.has_init == 1) {
+                let slice_count: *Node = cg_numeric_slice_count(ty, l.expr, cg.*.v2_edition);
+                if (slice_count != null) {
+                    ac_store_word_slice_alloc(out, slice_count, ac_elem_stride(cg, ac_slice_elem(ty)), disp, env, syms, cg);
+                    ac_bind_local(env, l.name, ty, disp, 0);
+                    return;
+                }
                 if (ac_is_optional(ty) == 1 && ac_is_null_node(l.expr) == 1) {
                     push[AInstr](out, ai_mov_imm(A_X0(), 0));
                     push[AInstr](out, ai_store(A_X29(), disp, A_X0()));

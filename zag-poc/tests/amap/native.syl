@@ -21,7 +21,25 @@ fn mode_guard(bytes: @borrows []u8, text_start: i32, loop_start: i32, loop_end: 
     return false;
 }
 
-fn inspect(bytes: @borrows []u8, active: bool, slice: bool) i32 {
+// Verify the two dependent adds, separate multiply, and back edge. Binary32
+// also normalizes each right-hand indexed leaf before its add.
+fn stencil_width(bytes: @borrows []u8, start: i32, end: i32, i: i32) i32 {
+    if (i < start + 4 || i + 44 > end || word(bytes,i-4) != 0xd2800205) { return 0; }
+    if (word(bytes,i) == 0x4cc57820 && word(bytes,i+4) == 0x4cc57841 &&
+        word(bytes,i+8) == 0x6e27dc21 && word(bytes,i+12) == 0x4e21d400 &&
+        word(bytes,i+16) == 0x4cc57862 && word(bytes,i+20) == 0x6e27dc42 &&
+        word(bytes,i+24) == 0x4e22d400 && word(bytes,i+28) == 0x6e23dc00 &&
+        word(bytes,i+32) == 0x4c857800 && word(bytes,i+36) == 0xf10005ad &&
+        word(bytes,i+40) == 0x54fffec1 && mode_guard(bytes,start,i,i+40,end,0)) { return 32; }
+    if (word(bytes,i) == 0x4cc57c20 && word(bytes,i+4) == 0x4cc57c41 &&
+        word(bytes,i+8) == 0x4e61d400 && word(bytes,i+12) == 0x4cc57c62 &&
+        word(bytes,i+16) == 0x4e62d400 && word(bytes,i+20) == 0x6e63dc00 &&
+        word(bytes,i+24) == 0x4c857c00 && word(bytes,i+28) == 0xf10005ad &&
+        word(bytes,i+32) == 0x54ffff01 && mode_guard(bytes,start,i,i+32,end,0)) { return 64; }
+    return 0;
+}
+
+fn inspect(bytes: @borrows []u8, expected32: i32, expected64: i32, slice: bool, stencil: bool, blend: bool) i32 {
     if (bytes.len < 256 || word(bytes,0) != 0xfeedfacf ||
         word(bytes,4) != 0x100000c || !@strEq(bytes[176..182],"__text")) { return 3; }
     let start: i64 = word(bytes,224);
@@ -31,17 +49,24 @@ fn inspect(bytes: @borrows []u8, active: bool, slice: bool) i32 {
     let f32x4: i32 = 0;
     let f64x2: i32 = 0;
     while ((i as i64) + 28 <= end) {
-        if (word(bytes,i+24) == 0x54ffff41 && word(bytes,i+20) == 0xf10005ad) {
+        if (stencil) {
+            let width: i32 = stencil_width(bytes,start as i32,end as i32,i);
+            if (width == 32) { f32x4 = f32x4 + 1; }
+            if (width == 64) { f64x2 = f64x2 + 1; }
+        }
+        if ((!stencil || blend) && word(bytes,i+24) == 0x54ffff41 && word(bytes,i+20) == 0xf10005ad) {
             let body32: bool = word(bytes,i) == 0x4cc57820 && word(bytes,i+4) == 0x4cc57841 &&
                 word(bytes,i+8) == 0x6e22dc21 && word(bytes,i+12) == 0x4e21d400 &&
                 word(bytes,i+16) == 0x4c857800;
+            let op64: i64 = 0x4ee1d400;
+            if (blend) { op64 = 0x4e61d400; }
             let body64: bool = word(bytes,i) == 0x4cc57c20 && word(bytes,i+4) == 0x4cc57c41 &&
-                word(bytes,i+8) == 0x6e62dc21 && word(bytes,i+12) == 0x4ee1d400 &&
+                word(bytes,i+8) == 0x6e62dc21 && word(bytes,i+12) == op64 &&
                 word(bytes,i+16) == 0x4c857c00;
             if ((body32 || body64) && (i < (start as i32) + 4 || word(bytes,i-4) != 0xd2800205)) { return 9; }
             let scalar32: i64 = 0xbc404420;
             let scalar64: i64 = 0xfc408420;
-            if (slice) {
+            if (slice || blend) {
                 scalar32 = 0;
                 scalar64 = 0;
             }
@@ -52,12 +77,11 @@ fn inspect(bytes: @borrows []u8, active: bool, slice: bool) i32 {
         }
         i = i + 4;
     }
-    if (active && (f32x4 != 1 || f64x2 != 1)) {
+    if (f32x4 != expected32 || f64x2 != expected64) {
         print_i32(f32x4);
         print_i32(f64x2);
         return 5;
     }
-    if (!active && (f32x4 != 0 || f64x2 != 0)) { return 6; }
     return 0;
 }
 
@@ -65,7 +89,17 @@ fn main() i32 {
     if (_zag_argc() != 3) { return 2; }
     let bytes: []u8 = _zag_read_file(_zag_arg(1));
     let slice: bool = @strEq(_zag_arg(2),"slice");
-    let result: i32 = inspect(bytes,@strEq(_zag_arg(2),"yes") || slice,slice);
+    let both: bool = @strEq(_zag_arg(2),"stencil");
+    let only32: bool = @strEq(_zag_arg(2),"local32");
+    let only64: bool = @strEq(_zag_arg(2),"local64");
+    let stencil: bool = both || only32 || only64;
+    let expected32: i32 = 0;
+    let expected64: i32 = 0;
+    let pointwise: bool = @strEq(_zag_arg(2),"yes") || slice;
+    if (pointwise || both) { expected32 = 1; expected64 = 1; }
+    if (only32) { expected32 = 2; }
+    if (only64) { expected64 = 2; }
+    let result: i32 = inspect(bytes,expected32,expected64,slice,stencil,only32 || only64);
     _zag_free(_zag_slice_ptr(bytes));
     return result;
 }

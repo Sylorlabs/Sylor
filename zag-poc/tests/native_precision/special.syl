@@ -1,0 +1,43 @@
+fn unordered32(a: f32, b: f32) bool {
+    return a != b && !(a == b || a < b || a <= b || a > b || a >= b);
+}
+
+fn unordered64(a: f64, b: f64) bool {
+    return a != b && !(a == b || a < b || a <= b || a > b || a >= b);
+}
+
+fn unsigned32(x: u64) i64 {
+    let v: f32 = x as f32;
+    unsafe { return (((&v) as *u32).*) as i64; }
+}
+
+fn unsigned64(x: u64) i64 {
+    let v: f64 = x as f64;
+    unsafe { return ((&v) as *i64).*; }
+}
+
+fn check(zero: f64) i32 {
+    let nan: f64 = zero / zero;
+    let n: f32 = nan as f32;
+    let z: f32 = zero as f32;
+    if (!unordered32(n,z) || !unordered32(z,n) || !unordered32(n,n)) { return 31; }
+    if (!unordered64(nan,zero) || !unordered64(zero,nan) || !unordered64(nan,nan)) { return 32; }
+    if (zero != -zero || z != -z) { return 33; }
+    if (z == -z) { return 0; }
+    return 34;
+}
+
+fn main() i32 {
+    let verdict: i32 = check(0.0);
+    if (verdict != 0) { return verdict; }
+    let maximum: u64 = (-1) as u64;
+    let high: u64 = (1 as u64) << 63;
+    if (unsigned32(maximum) != 0x5f800000 || unsigned64(maximum) != 0x43f0000000000000) { return 41; }
+    if (unsigned32(high) != 0x5f000000 || unsigned64(high) != 0x43e0000000000000) { return 42; }
+    if (unsigned32(high + 549755813888) != 0x5f000000) { return 43; }
+    if (unsigned32(high + 549755813889) != 0x5f000001) { return 44; }
+    if (unsigned64(high + 1024) != 0x43e0000000000000) { return 45; }
+    if (unsigned64(high + 1025) != 0x43e0000000000001) { return 46; }
+    _zag_println("unordered and unsigned passed");
+    return 0;
+}

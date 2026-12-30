@@ -75,7 +75,8 @@ fn hb_decode(m: *HBMachine, q: *HBOp) void {
             let rm: i32 = (modrm & 7) + hi;
             let dst: i32 = hb_xmm(reg);
             let src: i32 = hb_xmm(rm);
-            if (op == HB_XMM_FROM_GPR() || op == HB_SSE_FROM_INT()) { src = rm; }
+            if (op == HB_XMM_FROM_GPR() || op == HB_SSE_FROM_INT() ||
+                op == HB_SSE_SINGLE_FROM_INT()) { src = rm; }
             if (op == HB_GPR_FROM_XMM()) { dst = rm; src = hb_xmm(reg); }
             if (op == HB_SSE_TO_INT()) { dst = reg; }
             q.*.pc = m.*.pc; q.*.kind = HB_SSE(); q.*.next = pos;

@@ -74,4 +74,26 @@ grep -Fxq '  --> bounds_dep.syl:5:25' imported-bounds.log
 mv bounds_dep.suppressed bounds_dep.syl
 succeed suppressed.log check bounds_entry.syl --analyze-strict --analyze-deps
 if grep -q '^warning\[' suppressed.log; then cat suppressed.log >&2; exit 1; fi
+
+mkdir subdir
+for newline in lf crlf; do
+    if [[ $newline == crlf ]]; then
+        while IFS= read -r line; do printf '%s\r\n' "$line"; done \
+            <multiline_dep.syl >subdir/multiline_dep.syl
+    else
+        cp multiline_dep.syl subdir/multiline_dep.syl
+    fi
+    succeed "multiline-$newline-default.log" check multiline_entry.syl --strict --analyze-strict
+    refuse "multiline-$newline.log" check multiline_entry.syl --strict --analyze-strict --analyze-deps
+    log="multiline-$newline.log"
+    test "$(grep -c '^warning\[E0101\]' "$log")" = 1
+    test "$(grep -c '^warning\[A0101\]' "$log")" = 1
+    grep -Fxq '  --> subdir/multiline_dep.syl:10:12' "$log"
+    grep -Fxq '   = expression: total' "$log"
+    grep -Fxq '   |             + 0' "$log"
+    grep -Fxq '  --> subdir/multiline_dep.syl:5:25' "$log"
+    grep -Fxq '   = expression: data[' "$log"
+    grep -Fxq '   |             h' "$log"
+    grep -Fxq '   |         ]' "$log"
+done
 echo 'Analyzer source locations, module scoping, and inclusive slice-loop bounds passed'

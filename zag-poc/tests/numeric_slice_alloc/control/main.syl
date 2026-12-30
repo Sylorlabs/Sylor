@@ -1,0 +1,21 @@
+extern fn _zag_allocator_live_bytes() i64;
+
+fn main() i32 {
+    let before: i64 = _zag_allocator_live_bytes();
+    let expected: i64 = _zag_str_to_i64(_zag_arg(1));
+    let singles: []f32 = zalloc(3);
+    let integers: []i32 = zalloc_i(3);
+    singles[0] = 0.25;
+    singles[2] = 11.5;
+    integers[0] = -7;
+    integers[2] = 23;
+    let ok: bool = singles.len == 3 && integers.len == 3 &&
+        _zag_allocator_live_bytes() == before + expected &&
+        singles[0] == (0.25 as f32) && singles[2] == (11.5 as f32) &&
+        integers[0] == -7 && integers[2] == 23;
+    zfree_i(integers);
+    zfree(singles);
+    if (!ok || _zag_allocator_live_bytes() != before) { return 1; }
+    print_str("legacy numeric slices passed");
+    return 0;
+}

@@ -135,9 +135,14 @@ fn ad27_recipe_local(s: *ADRecipes, name: []u8) i32 {
     return 0 - 1;
 }
 
+fn ad27_signed_input(ty: []u8) bool {
+    return @strEq(ty,"i8") || @strEq(ty,"i16") || @strEq(ty,"i32") || @strEq(ty,"i64");
+}
+
 fn ad27_recipe_bind(s: *ADRecipes, name: []u8, ty: []u8, decimal: bool) void {
     let slot: i32 = 0 - 1;
     if (decimal) { slot = 0; }
+    else if (ad27_signed_input(ty)) { slot = 0 - 2; }
     push[ExactDecimalBinding](&s.*.names,ExactDecimalBinding{.name=name,.text="",.slot=slot});
     push[ADTypeBinding](&s.*.types,ADTypeBinding{.name=name,.ty=ty});
 }
@@ -157,7 +162,7 @@ fn ad27_recipe_binary_arg(s: *ADRecipes, n: *Node) bool {
         .call => |c| {
             switch (c.callee.*) {
                 .id => |id| {
-                    if (id.local_signature.len != 0) { return false; }
+                    if (id.local_signature.len != 0 || exact_decimal_is_widen(s.*.names,id.name)) { return false; }
                     let recipe: i32 = ad27_recipe_index(s,id.name);
                     if (recipe >= 0) {
                         if (c.args.len == 1 && ad27_passthrough(s.*.functions.data[recipe])) {
@@ -248,9 +253,9 @@ fn ad27_bind_value(s: *ADRecipes, value: *Node, expect: []u8) *Node {
     let ty: []u8 = ad27_recipe_type(s,value);
     let decimal: bool = kind == 2 && (expect.len == 0 || @strEq(expect,"f64"));
     let expr: *Node = value;
-    if (@strEq(expect,"f64") && integer) {
-        // Whole literals at a floating parameter or result belong to the
-        // exact group too. Integer-only computations are kept out of it.
+    if (@strEq(expect,"f64") && (integer || kind == 3)) {
+        // A whole literal or a signed integer read can enter the exact
+        // group at an inferred floating parameter or result.
         decimal = true;
         expr = mk_bin("+",value,mk_int("0.0"));
     }
@@ -377,6 +382,12 @@ fn ad27_bound_expr(s: *ADRecipes, n: *Node, locals: ArrayList[ADRecipeLocal], de
             return mk_bin(b.op,l,r);
         }
         .call => |c| {
+            let widened: *Node = exact_decimal_widen_arg(c,s.*.names);
+            if (widened != null as *Node) {
+                let value: *Node = ad27_bound_expr(s,widened,locals,depth+1);
+                if (value != null as *Node && exact_decimal_kind(value,s.*.names,0) == 3) { return value; }
+                return null as *Node;
+            }
             switch (c.callee.*) {
                 .id => |id| {
                     let idx: i32 = ad27_recipe_index(s,id.name);
@@ -766,11 +777,18 @@ fn ad27_expand_body(s: *ADRecipes, body: ArrayList[*Node]) ArrayList[*Node] {
 }
 
 fn ad27_expand_calls(n: *Node, f: FnDecl, recipes: ArrayList[FnDecl], decls: ArrayList[*Node],
-                     roots: *ArrayList[*Node], err: *i32) *Node {
+                     widens: ArrayList[[]u8], roots: *ArrayList[*Node], err: *i32) *Node {
     if (cg_fn_has_annot(f,"@inferred_decimal") == 1) { return n; }
     let s: ADRecipes = ADRecipes{.functions=recipes,.names=make[ExactDecimalBinding](4),
         .types=make[ADTypeBinding](4),.decls=decls,.roots=roots.*,.failed="",
         .pending=make[*Node](4),.serial=0,.budget=8192};
+    let w: i32 = 0;
+    while (w < widens.len) {
+        let name: []u8 = widens.data[w];
+        push[ExactDecimalBinding](&s.names,ExactDecimalBinding{.name=name,.text="",.slot=0-3});
+        push[ADTypeBinding](&s.types,ADTypeBinding{.name=name,.ty=""});
+        w = w + 1;
+    }
     let i: i32 = 0;
     while (i < f.params.len) {
         let param: Param = f.params.data[i];

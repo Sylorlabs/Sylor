@@ -651,86 +651,87 @@ fn fn_total_safe(f: FnDecl, eff: map.StringMap[i32]) i32 {
     return (bad == 0) as i32;
 }
 
-fn ret_eff(r: Return, eff: map.StringMap[i32]) i32 {
-    if (r.has_expr == 1) { return expr_eff(r.expr, eff); }
+fn ret_eff(r: Return, calls: *ArrayList[[]u8]) i32 {
+    if (r.has_expr == 1) { return expr_eff(r.expr, calls); }
     return 0;
 }
 
-fn flds_eff(fields: ArrayList[FieldInit], eff: map.StringMap[i32]) i32 {
+fn flds_eff(fields: ArrayList[FieldInit], calls: *ArrayList[[]u8]) i32 {
     let acc: i32 = 0;
     let i: i32 = 0;
     while (i < len[FieldInit](fields)) {
-        acc = bor(acc, expr_eff(get[FieldInit](fields, i).val, eff));
+        acc = bor(acc, expr_eff(get[FieldInit](fields, i).val, calls));
         i = i + 1;
     }
     return acc;
 }
 
-fn call_eff(c: Call, eff: map.StringMap[i32]) i32 {
+fn call_eff(c: Call, calls: *ArrayList[[]u8]) i32 {
     let acc: i32 = 0;
     let i: i32 = 0;
     while (i < len[*Node](c.args)) {
-        acc = bor(acc, expr_eff(get[*Node](c.args, i), eff));
+        acc = bor(acc, expr_eff(get[*Node](c.args, i), calls));
         i = i + 1;
     }
     // Preserve effects needed to evaluate an indirect callee expression
     // (`make_holder().op()`), then fail closed for its opaque function value.
-    acc = bor(acc, expr_eff(c.callee, eff));
+    acc = bor(acc, expr_eff(c.callee, calls));
     if (callee_is_direct_id(c.callee) == 0) { return bor(acc, 1023); }
     let cn: []u8 = callee_name(c.callee);
     if (@strEq(cn, "new"))    { return bor(acc, 3); }  // Alloc + Panic
     if (@strEq(cn, "delete")) { return bor(acc, 1); }  // Alloc
     let b: i32 = builtin_eff(cn);
     if (b != 0) { return bor(acc, b); }
-    return bor(acc, map.get[i32](eff, cn) orelse 0);       // transitive user-fn effects
+    push[[]u8](calls, cn);
+    return acc;
 }
 
-fn expr_eff(n: *Node, eff: map.StringMap[i32]) i32 {
+fn expr_eff(n: *Node, calls: *ArrayList[[]u8]) i32 {
     return switch (n.*) {
-        .call  => |c| call_eff(c, eff),
-        .bin   => |b| bor(bor(expr_eff(b.l, eff), expr_eff(b.r, eff)), div_eff(b)),
-        .un    => |u| expr_eff(u.e, eff),
-        .idx   => |x| bor(expr_eff(x.base, eff), expr_eff(x.idx, eff)),
-        .fld   => |f| expr_eff(f.base, eff),
-        .slit_ => |s| flds_eff(s.fields, eff),
-        .slice_ => |s| bor(bor(expr_eff(s.base, eff), expr_eff(s.lo, eff)), expr_eff(s.hi, eff)),
-        .cast_  => |c| expr_eff(c.expr, eff),
+        .call  => |c| call_eff(c, calls),
+        .bin   => |b| bor(bor(expr_eff(b.l, calls), expr_eff(b.r, calls)), div_eff(b)),
+        .un    => |u| expr_eff(u.e, calls),
+        .idx   => |x| bor(expr_eff(x.base, calls), expr_eff(x.idx, calls)),
+        .fld   => |f| expr_eff(f.base, calls),
+        .slit_ => |s| flds_eff(s.fields, calls),
+        .slice_ => |s| bor(bor(expr_eff(s.base, calls), expr_eff(s.lo, calls)), expr_eff(s.hi, calls)),
+        .cast_  => |c| expr_eff(c.expr, calls),
         else   => 0,
     };
 }
 
-fn stmt_eff(n: *Node, eff: map.StringMap[i32]) i32 {
+fn stmt_eff(n: *Node, calls: *ArrayList[[]u8]) i32 {
     return switch (n.*) {
-        .let_   => |l| expr_eff(l.expr, eff),
-        .ret    => |r| ret_eff(r, eff),
-        .if_    => |x| bor(bor(expr_eff(x.cond, eff), body_eff(x.then_body, eff)), body_eff(x.els_body, eff)),
-        .while_ => |w| bor(expr_eff(w.cond, eff), body_eff(w.body, eff)),
-        .unsafe_ => |u| bor(32, body_eff(u.body, eff)),
-        .defer_  => |d| expr_eff(d.expr, eff),
-        .assign => |a| bor(expr_eff(a.target, eff), expr_eff(a.expr, eff)),
-        .switch_ => |sw| bor(expr_eff(sw.subject, eff), switch_arms_eff(sw, eff)),
-        .estmt  => |e| expr_eff(e.expr, eff),
+        .let_   => |l| expr_eff(l.expr, calls),
+        .ret    => |r| ret_eff(r, calls),
+        .if_    => |x| bor(bor(expr_eff(x.cond, calls), body_eff(x.then_body, calls)), body_eff(x.els_body, calls)),
+        .while_ => |w| bor(expr_eff(w.cond, calls), body_eff(w.body, calls)),
+        .unsafe_ => |u| bor(32, body_eff(u.body, calls)),
+        .defer_  => |d| expr_eff(d.expr, calls),
+        .assign => |a| bor(expr_eff(a.target, calls), expr_eff(a.expr, calls)),
+        .switch_ => |sw| bor(expr_eff(sw.subject, calls), switch_arms_eff(sw, calls)),
+        .estmt  => |e| expr_eff(e.expr, calls),
         else    => 0,
     };
 }
 
 // Union of effects across all switch arm bodies (and the else body).
-fn switch_arms_eff(sw: Switch, eff: map.StringMap[i32]) i32 {
+fn switch_arms_eff(sw: Switch, calls: *ArrayList[[]u8]) i32 {
     let acc: i32 = 0;
     let i: i32 = 0;
     while (i < len[SwitchArm](sw.arms)) {
-        acc = bor(acc, body_eff(get[SwitchArm](sw.arms, i).body, eff));
+        acc = bor(acc, body_eff(get[SwitchArm](sw.arms, i).body, calls));
         i = i + 1;
     }
-    if (sw.has_els == 1) { acc = bor(acc, body_eff(sw.els_body, eff)); }
+    if (sw.has_els == 1) { acc = bor(acc, body_eff(sw.els_body, calls)); }
     return acc;
 }
 
-fn body_eff(body: ArrayList[*Node], eff: map.StringMap[i32]) i32 {
+fn body_eff(body: ArrayList[*Node], calls: *ArrayList[[]u8]) i32 {
     let acc: i32 = 0;
     let i: i32 = 0;
     while (i < len[*Node](body)) {
-        acc = bor(acc, stmt_eff(get[*Node](body, i), eff));
+        acc = bor(acc, stmt_eff(get[*Node](body, i), calls));
         i = i + 1;
     }
     return acc;
@@ -754,13 +755,6 @@ fn seed_extern(d: *Node, eff: *map.StringMap[i32]) void {
     }
 }
 
-fn recompute(d: *Node, eff: *map.StringMap[i32]) bool {
-    return switch (d.*) {
-        .fn_decl => |f| recompute_fn(f, eff),
-        else     => false,
-    };
-}
-
 fn has_annot(annots: ArrayList[[]u8], a: []u8) i32 {
     let i: i32 = 0;
     while (i < len[[]u8](annots)) {
@@ -770,22 +764,41 @@ fn has_annot(annots: ArrayList[[]u8], a: []u8) i32 {
     return 0;
 }
 
-fn recompute_fn(f: FnDecl, eff: *map.StringMap[i32]) bool {
-    if (f.is_extern == 1) { return false; }
-    let old: i32 = map.get[i32](eff.*, f.name) orelse 0;
-    // Declared effects (@alloc/@io/...) on user fns match extern semantics: OR'd
-    // into the latent mask so callers under @noalloc/@pure/@realtime see them.
-    let ne: i32 = bor(bor(declared_eff(f.annots), old), body_eff(f.body, eff.*));
-    // Functions returning !T carry the Raises effect (bit 16) as a declarative
-    // property — they can propagate an error to their caller.
-    if (is_eu_ret(f.ret) == 1) { ne = bor(ne, 16); }
+struct EffectSummary {
+    declaration: *Node,
+    name: []u8,
+    intrinsic: i32,
+    is_total: bool,
+    call_start: i32,
+    call_end: i32,
+}
+
+fn effect_summary(d: *Node, f: FnDecl, calls: *ArrayList[[]u8]) EffectSummary {
+    let start: i32 = calls.*.len;
+    let intrinsic: i32 = bor(declared_eff(f.annots), body_eff(f.body, calls));
+    if (is_eu_ret(f.ret) == 1) { intrinsic = bor(intrinsic, 16); }
+    return EffectSummary{ .declaration=d, .name=f.name, .intrinsic=intrinsic,
+        .is_total=has_annot(f.annots, "@total") == 1, .call_start=start, .call_end=calls.*.len };
+}
+
+fn recompute_effect(row: EffectSummary, calls: ArrayList[[]u8], eff: *map.StringMap[i32]) bool {
+    let old: i32 = map.get[i32](eff.*, row.name) orelse 0;
+    let ne: i32 = bor(row.intrinsic, old);
+    let i: i32 = row.call_start;
+    while (i < row.call_end && ne != 1023) {
+        ne = bor(ne, map.get[i32](eff.*, calls.data[i]) orelse 0);
+        i = i + 1;
+    }
     // If this fn is @total and the path-sensitive prover discharges all divisions,
     // clear the Panic bit now so that callers don't inherit spurious Panic.
-    if ((ne & 2) != 0 && has_annot(f.annots, "@total") == 1 && fn_total_safe(f, eff.*) == 1) {
-        ne = ne - 2;
+    if ((ne & 2) != 0 && row.is_total) {
+        switch (row.declaration.*) {
+            .fn_decl => |f| { if (fn_total_safe(f, eff.*) == 1) { ne = ne - 2; } }
+            else => {}
+        }
     }
     if (ne != old) {
-        map.put[i32](eff, f.name, ne);
+        map.put[i32](eff, row.name, ne);
         return true;
     }
     return false;
@@ -794,20 +807,33 @@ fn recompute_fn(f: FnDecl, eff: *map.StringMap[i32]) bool {
 // Compute the latent-effect mask of every function (fixpoint over the call graph).
 fn analyze(decls: ArrayList[*Node]) map.StringMap[i32] {
     let eff: map.StringMap[i32] = map.make[i32](64);
+    let summaries: ArrayList[EffectSummary] = make[EffectSummary](decls.len);
+    // Calls borrow names from the AST. Use one flat buffer and retain the
+    // original declaration order, including repeated declarations.
+    let calls: ArrayList[[]u8] = make[[]u8](256);
     let i: i32 = 0;
     while (i < len[*Node](decls)) {
-        seed_extern(get[*Node](decls, i), &eff);
+        let d: *Node = decls.data[i];
+        switch (d.*) {
+            .fn_decl => |f| {
+                if (f.is_extern == 1) { seed_extern(d, &eff); }
+                else { push[EffectSummary](&summaries, effect_summary(d, f, &calls)); }
+            }
+            else => {}
+        }
         i = i + 1;
     }
     let changed: bool = true;
     while (changed) {
         changed = false;
         let j: i32 = 0;
-        while (j < len[*Node](decls)) {
-            if (recompute(get[*Node](decls, j), &eff)) { changed = true; }
+        while (j < summaries.len) {
+            if (recompute_effect(summaries.data[j], calls, &eff)) { changed = true; }
             j = j + 1;
         }
     }
+    free[[]u8](&calls);
+    free[EffectSummary](&summaries);
     return eff;
 }
 

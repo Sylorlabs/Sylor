@@ -57,9 +57,23 @@ ordinary Sylor syntax.
 Use `def name(parameter: Type) -> Type:` for a compact function. Leave
 annotations out where Script can infer them. `for item in collection:`
 iterates an existing Script collection. `range(stop)` starts at zero and
-`range(start, stop)` takes an explicit start. Both stop before the endpoint.
-Arguments can be calls, including calls containing commas. Write an explicit
-`while` loop when the iteration needs a custom step.
+`range(start, stop)` takes an explicit start. Both count up by one.
+`range(start, stop, step)` accepts a positive or negative integer step.
+All three forms evaluate their arguments once from left to right before
+iterating, and stop before the endpoint. The arguments and loop values
+use signed 64-bit integers. A step of zero is an error, even when the loop
+would otherwise be empty.
+
+```syl
+step = -2
+for point in range(5, 0, step):
+    print(point)  # 5, 3, then 1
+```
+
+A positive step produces an empty range when the start is at or above the
+stop. A negative step produces an empty range when the start is at or below
+the stop. `continue` advances to the next value, and assigning to the loop
+binding affects only that iteration. [Example](../examples/script27/range_steps.syls)
 
 Use `import "helpers.syl" as helpers` or `import "std:decimal" as decimal` at
 the top level. Call a public function as `helpers.name(...)`. Import paths
@@ -125,6 +139,33 @@ bindings still require the simple single-return form. The compiler reports
 E2706 when control flow inside a helper, effects, expansion limits or other
 unsupported operations prevent exact lowering. Both `fmt` and
 `expand --to explicit` preserve these native arithmetic choices.
+
+An exact decimal sum, difference or comparison can read a signed integer
+binding, including a range value. The integer enters the decimal group
+without rounding through a float.
+
+```syl
+stride = 2
+balance = 0.1 + 0.2
+for points in range(1, 6, stride):
+    balance += points
+print(balance)  # 9.3
+```
+
+A compact helper can combine an inferred decimal parameter with an
+explicitly signed integer parameter.
+
+```syl
+def settle(balance, points: i64):
+    return balance + points
+
+print(settle(0.1 + 0.2, 3))  # 3.3
+```
+
+A float annotation or a source-written float cast keeps IEEE arithmetic
+at that boundary. For an integer calculation used as a mixed operand,
+store the result in a signed integer binding first. The integer
+calculation keeps its declared width and ordinary overflow behavior.
 
 See [decimal arithmetic and floating-point output](REAL_NUMBERS.md) for
 typed conversions, limits, and the `--inferred-decimal=binary` build option.

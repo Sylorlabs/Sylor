@@ -214,13 +214,34 @@ fn az_same_ident(a: *Node, b: *Node) i32 {
 }
 
 // ── warning emitter (stderr — never touches stdout or the binary) ─────────────
+fn az_warn_excerpt(excerpt: []u8) void {
+    let start: i32 = 0;
+    let lines: i32 = 0;
+    while (start < excerpt.len && lines < 6) {
+        let end: i32 = start;
+        while (end < excerpt.len && excerpt[end] != 10 && excerpt[end] != 13) {
+            end = end + 1;
+        }
+        let prefix: []u8 = "   | ";
+        if (lines == 0) { prefix = "   = expression: "; }
+        _zag_eprintln(_zag_str_concat(prefix, excerpt[start..end]));
+        lines = lines + 1;
+        start = end + 1;
+        if (end < excerpt.len && excerpt[end] == 13 &&
+            start < excerpt.len && excerpt[start] == 10) {
+            start = start + 1;
+        }
+    }
+    if (start < excerpt.len) { _zag_eprintln("   | ..."); }
+}
+
 fn az_warn_location(code: []u8, msg: []u8, file: []u8, line: i32, col: i32,
                     excerpt: []u8, note: []u8, hint: []u8) void {
     _zag_eprintln(_zag_str_concat("warning[", _zag_str_concat(code, _zag_str_concat("]: ", msg))));
     let location: []u8 = _zag_str_concat(file, _zag_str_concat(":", _zag_i64_to_str(line as i64)));
     if (col > 0) { location = _zag_str_concat(location,_zag_str_concat(":",_zag_i64_to_str(col as i64))); }
     _zag_eprintln(_zag_str_concat("  --> ",location));
-    if (excerpt.len > 0) { _zag_eprintln(_zag_str_concat("   = expression: ",excerpt)); }
+    if (excerpt.len > 0) { az_warn_excerpt(excerpt); }
     if (note.len > 0) { _zag_eprintln(_zag_str_concat("   = note: ", note)); }
     if (hint.len > 0) { _zag_eprintln(_zag_str_concat("   = hint: ", hint)); }
 }
@@ -973,10 +994,16 @@ fn az_warn_node(ctx: *AzCtx, n: *Node, code: []u8, msg: []u8, file: []u8,
         let start: i32 = origin.byte_start;
         let end: i32 = origin.byte_end;
         if (start >= 0 && end > start && end <= ctx.*.source.len) {
-            let next: i32 = start;
-            while (next < end && next - start <= 160 && ctx.*.source[next] != 10 &&
-                   ctx.*.source[next] != 13) { next = next + 1; }
-            if (next > start && next - start <= 160) { excerpt = ctx.*.source[start..next]; }
+            if (end - start <= 160) {
+                excerpt = ctx.*.source[start..end];
+            } else {
+                // Retain the first-line context for large spans without
+                // copying an unbounded expression into the diagnostic.
+                let next: i32 = start;
+                while (next - start <= 160 && ctx.*.source[next] != 10 &&
+                       ctx.*.source[next] != 13) { next = next + 1; }
+                if (next > start && next - start <= 160) { excerpt = ctx.*.source[start..next]; }
+            }
         }
     }
     az_warn_location(code,msg,file,origin.line,col,excerpt,note,hint);
@@ -1116,8 +1143,8 @@ fn azx_parse_suppression(ctx: *AzCtx, src: []u8) void {
             if (azx_comment_starts_with(src, cstart, cend, "znc:allow-file") == 1) {
                 azx_parse_codes(ctx, src, ws + 15, cend, 1, line);
             } else if (azx_comment_starts_with(src, cstart, cend, "znc:allow") == 1) {
-                // Map the comment line to the enclosing function's declaration line,
-                // since all warnings report fline (the function declaration line).
+                // Preserve function-scoped suppression independently of
+                // whether diagnostics display the expression's source span.
                 let fn_line: i32 = azx_enclosing_fn_line(ctx, line);
                 let target_line: i32 = line;
                 if (fn_line > 0) { target_line = fn_line; }

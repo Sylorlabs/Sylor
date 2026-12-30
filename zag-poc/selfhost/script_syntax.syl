@@ -183,7 +183,11 @@ fn zs_cst_for_parser(src:[]u8,reuse:*ArrayList[Token])ZsCst{
             shared=lex(src);
             reuse.*=shared;
             retained=true;
-        }else{shared=lex(zs_lex_source(src));}
+        }else{
+            let masked:ArrayList[u8]=zs_lex_mask(src);
+            shared=lex_with_spelling(masked.data[0..masked.len],src);
+            free[u8](&masked);
+        }
     }
     let shared_i:i32=0;
     let script_profile:i32=zs_script_marker(src);
@@ -290,11 +294,12 @@ fn script_syntax_cst_valid(cst:ZsCst)i32{
     // Indentation events are grammar-bearing only for Script files. Strict
     // brace-based Sylor may format continuation lines at arbitrary columns.
     if(cst.valid==0&&zs_script_marker(cst.source)==1){return 0;}
-    if(!@strEq(script_syntax_cst_reconstruct(cst),cst.source)){return 0;}
+    // Consecutive raw spans covering the full source reconstruct it exactly.
+    // Validate the spans before any code slices the source through them.
     let line_cursor:i32=0;let token_index_cursor:i32=0;let token_byte_cursor:i32=0;let li:i32=0;
     while(li<cst.lines.len){
         let line:ZsCstLine=cst.lines.data[li];
-        if(line.raw_start<line_cursor||line.raw_end<line.raw_start||
+        if(line.raw_start!=line_cursor||line.raw_end<line.raw_start||
             line.raw_end>cst.source.len||line.content_start<line.raw_start||
             line.content_end<line.content_start||line.content_end>line.raw_end||
             line.token_start!=token_index_cursor||line.token_end<line.token_start||
@@ -311,7 +316,7 @@ fn script_syntax_cst_valid(cst:ZsCst)i32{
         // span remains the lossless owner of those bytes.
         token_index_cursor=line.token_end;line_cursor=line.raw_end;li=li+1;
     }
-    if(line_cursor>cst.source.len||token_index_cursor!=cst.tokens.len){return 0;}
+    if(line_cursor!=cst.source.len||token_index_cursor!=cst.tokens.len){return 0;}
     let ti:i32=0;while(ti<cst.tokens.len){let tok:ZsCstToken=cst.tokens.data[ti];
         if(tok.byte_start<0||tok.byte_end>cst.source.len){return 0;}ti=ti+1;}
     let layout_cursor:i32=-1;let li2:i32=0;
@@ -394,6 +399,10 @@ fn zs_comment_width(s:[]u8,i:i32)i32{
 // Mask f-string interiors in every profile and # comments only in Script.
 // Preserve offsets and strict directives; the CST owns the original bytes.
 fn zs_lex_source(src:[]u8)[]u8{
+    let mask:ArrayList[u8]=zs_lex_mask(src);
+    return mask.data[0..mask.len];
+}
+fn zs_lex_mask(src:[]u8)ArrayList[u8]{
     let script_profile:i32=zs_script_marker(src);
     let out:ArrayList[u8]=make[u8](src.len);let i:i32=0;
     while(i<src.len){
@@ -412,7 +421,7 @@ fn zs_lex_source(src:[]u8)[]u8{
             }
         }else{zs_ch(&out,src[i]);i=i+1;}
     }
-    return out.data[0..out.len];
+    return out;
 }
 fn zs_comment_start(s:[]u8)i32{
     let i:i32=0;
@@ -687,6 +696,7 @@ fn zs_normalize_for_parser(src:[]u8,ctx:ZsScriptContext,reuse:*ArrayList[Token])
                 if(line_comment>0){let prefix:[]u8=line[0..line_comment];
                     let end:i32=zs_trim_end(prefix);
                     if(end>0&&prefix[end-1]==':'){line=prefix[0..end];}}
+                if (signatures.widen.len != 0) { line = zsi_widen_line(&signatures,line,node.content_start); }
                 // A same-level `else`/`elif` continues the open `if`; defer
                 // CST dedent closures until the continuation logic below.
                 let continuation_line:i32=((zs_line_keyword(src,cst,node,"else")==1||
@@ -747,22 +757,22 @@ fn zs_normalize_for_parser(src:[]u8,ctx:ZsScriptContext,reuse:*ArrayList[Token])
                         }
                         let collection: []u8 = header.collection;
                         zs_app(&out,"for (");
-                        if(zs_starts(collection,"range(")&&zs_ends(collection,")")){
+                        if (ctx.edition2027) {
+                            let collection_col: i32 = cst.tokens.data[node.token_start+3].col;
+                            if (!zs27_emit_range(&out,collection,node,cst.tokens.data[node.token_start],
+                                                 collection_col,ctx)) { zs_emit_expr(&out,collection); }
+                        } else if (zs_starts(collection,"range(") && zs_ends(collection,")")) {
                             let body_text: []u8 = collection[6..collection.len-1];
                             let range_body: []u8 = body_text[0..zs_trim_end(body_text)];
                             let comma: i32 = zs_find(range_body,",");
-                            if (ctx.edition2027) {
-                                comma = zs27_top_comma(range_body);
-                                if (range_body.len == 0 || (comma >= 0 &&
-                                    (comma == 0 || comma + 1 == range_body.len || zs27_top_comma(range_body[comma+1..]) >= 0))) {
-                                    zs27_token_error(ctx,cst.tokens.data[node.token_start],
-                                        "compact range requires a stop or start and stop",
-                                        "Use range(stop), range(start, stop), or an explicit while loop.");
-                                }
+                            if (comma < 0) { zs_app(&out,"0.."); zs_emit_expr(&out,range_body); }
+                            else {
+                                zs_emit_expr(&out,range_body[0..comma]);
+                                zs_app(&out,"..");
+                                let rs: i32 = zs_trim_start(range_body[comma+1..]);
+                                zs_emit_expr(&out,range_body[comma+1+rs..]);
                             }
-                            if(comma<0){zs_app(&out,"0..");zs_emit_expr(&out,range_body);}
-                            else{zs_emit_expr(&out,range_body[0..comma]);zs_app(&out,"..");let rs:i32=zs_trim_start(range_body[comma+1..range_body.len]);zs_emit_expr(&out,range_body[comma+1+rs..range_body.len]);}
-                        }else{zs_emit_expr(&out,collection);}
+                        } else { zs_emit_expr(&out,collection); }
                         let capture: []u8 = header.capture;
                         zs_app(&out,") |");zs_app(&out,capture);zs_app(&out,"| {\n");
                         zs_open_script_suite(&blocks,&marks,indent,scope,names,ctx.edition2027);
@@ -795,6 +805,11 @@ fn zs_normalize_for_parser(src:[]u8,ctx:ZsScriptContext,reuse:*ArrayList[Token])
         .generated_start=generated_start,.generated_end=out.len,.source_start=last_source_start,
         .source_end=last_source_end,.origin_id=last_origin,.exact=0,
     });}
+    if (signatures.bridge.len != 0) {
+        zs_app(&out,"fn ");
+        zs_app(&out,signatures.bridge);
+        zs_app(&out,"(value:i64) f64 @script_signed_widen { return value as f64; }\n");
+    }
     free[ZsNameMark](&marks);
     return ZsNormalized{.source=out.data[0..out.len],.cst=cst,.origins=origins};
 }

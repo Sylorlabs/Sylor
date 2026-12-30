@@ -27,18 +27,32 @@ fn interpolation_ahead(p:*Parser)bool{
 fn interpolation_hole(p:*Parser,start:i32,end:i32)*Node{
     let probe:i32=start;while(probe<end&&(p.*.source[probe]==' '||p.*.source[probe]=='\t'||p.*.source[probe]=='\n'||p.*.source[probe]=='\r')){probe=probe+1;}
     if(probe<end&&p.*.source[probe]=='{'){interpolation_error(p,start,"interpolation requires a string, bool, or signed integer; aggregate values must be formatted explicitly");}
-    let nested:Parser=p.*;nested.toks=parser_lex(p.*.source[start..end]);nested.i=0;
-    if(nested.toks.len<=1){interpolation_error(p,start,"empty interpolation expression");}
+    let nested: ArrayList[Token] = parser_lex(p.*.source[start..end]);
+    if(nested.len<=1){interpolation_error(p,start,"empty interpolation expression");}
     let line:i32=1;let col:i32=1;let i:i32=0;
     while(i<start){if(p.*.source[i]=='\n'){line=line+1;col=1;}else{col=col+1;}i=i+1;}
-    i=0;while(i<nested.toks.len){let t:Token=nested.toks.data[i];
+    i=0;while(i<nested.len){let t:Token=nested.data[i];
         if(t.line==1){t.col=t.col+col-1;}t.line=t.line+line-1;
         t.byte_start=t.byte_start+start;t.byte_end=t.byte_end+start;
-        nested.toks.data[i]=t;i=i+1;
+        nested.data[i]=t;i=i+1;
     }
-    let expr:*Node=parse_expr(&nested);
-    if(!at_k(&nested,Tk.Eof)){interpolation_error(p,cur(&nested).byte_start,"malformed interpolation expression or unsupported format specifier");}
-    p.*.closures=nested.closures;p.*.cctr=nested.cctr;
+    // Change only the cursor and save expression-local parser modes. Nested
+    // expressions share the source, origin tables and hoisted closures.
+    let outer_tokens: []Token = p.*.toks;
+    let outer_index: i32 = p.*.i;
+    let outer_effect: []u8 = p.*.fn_eff;
+    let outer_unsafe: i32 = p.*.unsafe_next;
+    let outer_pipe: i32 = p.*.pipe_op;
+    p.*.toks = nested.data[0..nested.len];
+    p.*.i = 0;
+    let expr: *Node = parse_expr(p);
+    if(!at_k(p,Tk.Eof)){interpolation_error(p,cur(p).byte_start,"malformed interpolation expression or unsupported format specifier");}
+    p.*.toks = outer_tokens;
+    p.*.i = outer_index;
+    p.*.fn_eff = outer_effect;
+    p.*.unsafe_next = outer_unsafe;
+    p.*.pipe_op = outer_pipe;
+    free[Token](&nested);
     return interpolation_call("__zag_script_format",mk_ident("__zag_script_context"),expr,2);
 }
 fn parse_interpolation(p:*Parser)*Node{
@@ -55,7 +69,7 @@ fn parse_interpolation(p:*Parser)*Node{
             push[u8](&literal,'"');
             builder=interpolation_call("script_interpolation_append",builder,mk_str(literal.data[0..literal.len]),2);
             pos=pos+1;
-            while(p.*.i<p.*.toks.len&&p.*.toks.data[p.*.i].byte_start<pos){p.*.i=p.*.i+1;}
+            while(p.*.i<p.*.toks.len&&p.*.toks[p.*.i].byte_start<pos){p.*.i=p.*.i+1;}
             return interpolation_call("script_interpolation_finish",builder,mk_int("0"),1);
         }else if((c=='{'||c=='}')&&pos+1<src.len&&src[pos+1]==c){
             push[u8](&literal,c);pos=pos+2;
@@ -114,9 +128,7 @@ fn parser_lex(src:[]u8)ArrayList[Token]{
                 if(c=='*'&&i<src.len&&src[i]=='/'){push[u8](&masked,src[i]);i=i+1;break;}}
         }else{push[u8](&masked,src[i]);i=i+1;}
     }
-    let toks:ArrayList[Token]=lex(masked.data[0..masked.len]);
-    i=0;while(i<toks.len){let t:Token=toks.data[i];
-        if(tk_code(t.kind)==tk_code(Tk.Str)){t.val=src[t.byte_start..t.byte_end];toks.data[i]=t;}
-        i=i+1;
-    }return toks;
+    let toks:ArrayList[Token]=lex_with_spelling(masked.data[0..masked.len],src);
+    free[u8](&masked);
+    return toks;
 }

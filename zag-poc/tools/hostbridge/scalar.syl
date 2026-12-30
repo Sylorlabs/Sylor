@@ -13,6 +13,14 @@ fn HB_SSE_ADD_DOUBLE() i32 { return 7; }
 fn HB_SSE_SUB_DOUBLE() i32 { return 8; }
 fn HB_SSE_COMPARE_DOUBLE() i32 { return 9; }
 
+fn HB_SSE_MUL_DOUBLE() i32 { return 10; }
+fn HB_SSE_DIV_DOUBLE() i32 { return 11; }
+fn HB_SSE_ADD_SINGLE() i32 { return 12; }
+fn HB_SSE_SUB_SINGLE() i32 { return 13; }
+fn HB_SSE_MUL_SINGLE() i32 { return 14; }
+fn HB_SSE_DIV_SINGLE() i32 { return 15; }
+fn HB_SSE_SINGLE_FROM_INT() i32 { return 16; }
+
 fn hb_xmm(register: i32) i32 { return 17 + register * 2; }
 
 // Map only the exact encodings emitted by Sylor's scalar x86 encoder.
@@ -28,8 +36,17 @@ fn hb_scalar_operation(prefix: i32, opcode: i32, wide: bool) i32 {
         if (!wide && opcode == 346) { return HB_SSE_TO_SINGLE(); }
         if (!wide && opcode == 344) { return HB_SSE_ADD_DOUBLE(); }
         if (!wide && opcode == 348) { return HB_SSE_SUB_DOUBLE(); }
+        if (!wide && opcode == 345) { return HB_SSE_MUL_DOUBLE(); }
+        if (!wide && opcode == 350) { return HB_SSE_DIV_DOUBLE(); }
     }
-    if (prefix == 243 && !wide && opcode == 346) { return HB_SSE_FROM_SINGLE(); }
+    if (prefix == 243) {
+        if (wide && opcode == 298) { return HB_SSE_SINGLE_FROM_INT(); }
+        if (!wide && opcode == 344) { return HB_SSE_ADD_SINGLE(); }
+        if (!wide && opcode == 345) { return HB_SSE_MUL_SINGLE(); }
+        if (!wide && opcode == 346) { return HB_SSE_FROM_SINGLE(); }
+        if (!wide && opcode == 348) { return HB_SSE_SUB_SINGLE(); }
+        if (!wide && opcode == 350) { return HB_SSE_DIV_SINGLE(); }
+    }
     return 0;
 }
 
@@ -77,6 +94,17 @@ fn hb_scalar_double(m: *HBMachine, bits: i64) f64 {
     return hb_double_from_bits(bits);
 }
 
+fn hb_scalar_single(m: *HBMachine, bits: i64) f32 {
+    hb_check_single(m, bits);
+    return hb_single_from_bits(bits as u32);
+}
+
+fn hb_scalar_store_single(m: *HBMachine, d: i32, value: f32) void {
+    let bits: i64 = hb_single_bits(value);
+    hb_check_single(m, bits);
+    m.*.reg[d] = (m.*.reg[d] & -4294967296) | bits;
+}
+
 fn hb_scalar_compare(m: *HBMachine, left: i64, right: i64) i64 {
     let a: f64 = hb_scalar_double(m, left);
     let b: f64 = hb_scalar_double(m, right);
@@ -99,6 +127,8 @@ fn hb_scalar_execute(m: *HBMachine, q: *HBOp) void {
         r[d] = input;
     } else if (op == HB_SSE_FROM_INT()) {
         r[d] = hb_double_bits(input as f64);
+    } else if (op == HB_SSE_SINGLE_FROM_INT()) {
+        hb_scalar_store_single(m, d, input as f32);
     } else if (op == HB_SSE_TO_INT()) {
         let value: f64 = hb_scalar_double(m, input);
         // With masked exceptions x86 returns its integer indefinite value.
@@ -110,19 +140,27 @@ fn hb_scalar_execute(m: *HBMachine, q: *HBOp) void {
         }
     } else if (op == HB_SSE_TO_SINGLE()) {
         let value: f64 = hb_scalar_double(m, input);
-        let bits: i64 = hb_single_bits(value as f32);
-        hb_check_single(m, bits);
-        r[d] = (r[d] & -4294967296) | bits;
+        hb_scalar_store_single(m, d, value as f32);
     } else if (op == HB_SSE_FROM_SINGLE()) {
-        hb_check_single(m, input);
-        let value: f32 = hb_single_from_bits(input as u32);
-        r[d] = hb_double_bits(value as f64);
-    } else if (op == HB_SSE_ADD_DOUBLE() || op == HB_SSE_SUB_DOUBLE()) {
+        r[d] = hb_double_bits(hb_scalar_single(m, input) as f64);
+    } else if (op >= HB_SSE_ADD_SINGLE() && op <= HB_SSE_DIV_SINGLE()) {
+        let a: f32 = hb_scalar_single(m, r[d]);
+        let b: f32 = hb_scalar_single(m, input);
+        let result: f32 = 0.0;
+        if (op == HB_SSE_ADD_SINGLE()) { result = a + b; }
+        else if (op == HB_SSE_SUB_SINGLE()) { result = a - b; }
+        else if (op == HB_SSE_MUL_SINGLE()) { result = a * b; }
+        else { result = a / b; }
+        hb_scalar_store_single(m, d, result);
+    } else if (op == HB_SSE_ADD_DOUBLE() || op == HB_SSE_SUB_DOUBLE() ||
+               op == HB_SSE_MUL_DOUBLE() || op == HB_SSE_DIV_DOUBLE()) {
         let a: f64 = hb_scalar_double(m, r[d]);
         let b: f64 = hb_scalar_double(m, input);
         let result: f64 = 0.0;
         if (op == HB_SSE_ADD_DOUBLE()) { result = a + b; }
-        else { result = a - b; }
+        else if (op == HB_SSE_SUB_DOUBLE()) { result = a - b; }
+        else if (op == HB_SSE_MUL_DOUBLE()) { result = a * b; }
+        else { result = a / b; }
         let bits: i64 = hb_double_bits(result);
         hb_check_double(m, bits);
         r[d] = bits;

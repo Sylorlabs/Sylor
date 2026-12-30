@@ -9,6 +9,27 @@
 @import("isa.syl")
 @import("../parse.syl")   // AST (Node/Param/Bin/Call/FnDecl/...) + ArrayList + @strEq + is_generic_app + index_of + split_args
 
+// A numeric slice declaration can select the allocator's element type
+// directly. This is not a conversion from another slice value.
+fn cg_numeric_slice_count(ty: []u8, n: *Node, edition: i32) *Node {
+    if (edition != 1) { return null; }
+    let allocator: []u8 = "";
+    if (@strEq(ty, "[]f32") || @strEq(ty, "[]f64")) { allocator = "zalloc"; }
+    else if (@strEq(ty, "[]i32")) { allocator = "zalloc_i"; }
+    else { return null; }
+    switch (n.*) {
+        .call => |c| {
+            if (c.args.len != 1 || c.targs.len != 0) { return null; }
+            switch (c.callee.*) {
+                .id => |id| { if (@strEq(id.name, allocator)) { return c.args.data[0]; } }
+                else => {}
+            }
+        }
+        else => {}
+    }
+    return null;
+}
+
 // True when s (past an optional sign) begins with a 0x / 0X hex prefix.
 fn cg_is_hex_text(s: []u8) i32 {
     let i: i32 = 0;

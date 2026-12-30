@@ -24,7 +24,7 @@ fn projected(src:[]u8)i32{
     let unit:CompilationUnit=parse_compilation_unit_dir(src,".");
     let cst:ZsCst=script_syntax_cst(src);
     let p:Parser=Parser{};
-    p.compact_cst=cst;
+    p.compact_tokens=cst.tokens.data[0..cst.tokens.len];
     if(unit.origins.len<3){return 1;}
     let i:i32=0;
     while(i<unit.origins.len){

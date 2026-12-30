@@ -49,5 +49,15 @@ check_path "all violated effects render allocation" tests/effect_witness/multipl
 check_path "all violated effects render IO" tests/effect_witness/multiple.syl \
     "effect path [IO]: multipleSources -> print_str() [IO]"
 
+if "$ZNC" tests/effect_summary.syl -o "$tmp/effect-summary" --no-zagd --no-analyze \
+    >"$tmp/effect-summary.log" 2>&1 && "$tmp/effect-summary"; then
+    echo "  ok    effect fixpoint preserves recursion, @total, extern and indirect calls"
+    pass=$((pass + 1))
+else
+    echo "  FAIL  effect fixpoint witness"
+    cat "$tmp/effect-summary.log"
+    fail=$((fail + 1))
+fi
+
 echo "════ effect-witness pass=$pass fail=$fail ════"
 [ "$fail" -eq 0 ]

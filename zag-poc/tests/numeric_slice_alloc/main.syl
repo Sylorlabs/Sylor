@@ -1,0 +1,85 @@
+extern fn _zag_allocator_allocation_count() i64;
+extern fn _zag_allocator_live_bytes() i64;
+
+fn next_count(calls: @borrows_mut *i32) i32 {
+    unsafe { calls.* = calls.* + 1; }
+    return 3;
+}
+
+fn exercise() bool {
+    let calls: i32 = 0;
+    let before: i64 = _zag_allocator_live_bytes();
+    let allocations: i64 = _zag_allocator_allocation_count();
+    let singles = zalloc(next_count(&calls));
+    let doubles: []f64 = zalloc(next_count(&calls));
+    let integers = zalloc_i(next_count(&calls));
+    let empty: []f64 = zalloc(0);
+    let ok: bool = calls == 3 && singles.len == 3 && doubles.len == 3 &&
+        integers.len == 3 && empty.len == 0 &&
+        _zag_allocator_live_bytes() == before + 48 &&
+        _zag_allocator_allocation_count() == allocations + 3;
+    singles[0] = -7.5;
+    singles[1] = 0.125;
+    singles[2] = 8.5;
+    doubles[0] = 1.0000000000000002;
+    doubles[1] = -3.125;
+    doubles[2] = 9007199254740992.0;
+    integers[0] = -2147483647;
+    integers[1] = 37;
+    integers[2] = -13;
+    let tail: []f64 = doubles[1..3];
+    ok = ok && singles[0] == (-7.5 as f32) && singles[1] == (0.125 as f32) &&
+        singles[2] == (8.5 as f32) && doubles[0] == 1.0000000000000002 &&
+        doubles[0] != 1.0 && tail.len == 2 && tail[0] == -3.125 &&
+        tail[1] == 9007199254740992.0 && integers[0] == -2147483647 &&
+        integers[1] == 37 && integers[2] == -13;
+    zfree(empty);
+    zfree_i(integers);
+    zfree(doubles);
+    zfree(singles);
+    return ok && _zag_allocator_live_bytes() == before;
+}
+
+fn fail_count(n: i64) i32 {
+    let values: []f64 = zalloc(n);
+    zfree(values);
+    return 7;
+}
+
+fn fail_index(i: i64) i32 {
+    let values: []f64 = zalloc(3);
+    let unused: f64 = values[i];
+    zfree(values);
+    if (unused == 0.0) { return 7; }
+    return 8;
+}
+
+fn fail_view(which: []u8, value: i64) i32 {
+    let values: []f64 = zalloc(3);
+    let used: i32 = 0;
+    if (@strEq(which, "prefix")) {
+        let view: []f64 = values[0..value];
+        used = view.len;
+    } else if (@strEq(which, "tail")) {
+        let view: []f64 = values[value..];
+        used = view.len;
+    } else {
+        let text: []u8 = "read";
+        let view: []u8 = text[2..value];
+        used = view.len;
+    }
+    zfree(values);
+    return used + 20;
+}
+
+fn main() i32 {
+    if (_zag_argc() == 3) {
+        let value: i64 = _zag_str_to_i64(_zag_arg(2));
+        if (@strEq(_zag_arg(1), "count")) { return fail_count(value); }
+        if (@strEq(_zag_arg(1), "index")) { return fail_index(value); }
+        return fail_view(_zag_arg(1), value);
+    }
+    if (!exercise()) { return 10; }
+    print_str("numeric slices passed");
+    return 0;
+}

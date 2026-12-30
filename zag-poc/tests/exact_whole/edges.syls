@@ -1,0 +1,27 @@
+upper: i64 = 9223372036854775807
+lower: i64 = -9223372036854775808
+minus: i32 = -3
+print(0.25 + upper)
+print(lower + 0.25)
+print(0.1 + minus)
+print(lower + 0.1 > lower)
+print(upper < 9223372036854775807.01)
+print(upper + 0.1 - upper)
+binary: float = 0.1 + (upper as f64)
+print(binary)
+let narrow: i8 = -5
+print(0.1 - narrow)
+let medium: i16 = -300
+print(0.1 + medium)
+count: i64 = 3
+let previous = 0.1 + count
+if True:
+    let count: f64 = 0.1 + 0.2
+    print(count)
+print(previous)
+print(0.1 - lower)
+adjusted = 0.1 + 0.2
+for point in range(1, 4, 2):
+    shift: i64 = point + 1
+    adjusted += shift
+print(adjusted)

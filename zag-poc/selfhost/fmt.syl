@@ -713,11 +713,11 @@ fn fmt_scan_file(src: []u8) FmtFile {
     if(src.len>0){push[ZsOriginSegment](&origin_projection,ZsOriginSegment{.generated_start=0,
         .generated_end=src.len,.source_start=0,.source_end=src.len,.origin_id=0,.exact=1});}
     let p: Parser = Parser{
-        .toks = toks, .i = 0,
+        .toks = toks.data[0..toks.len], .i = 0,
         .closures = make[*Node](2), .cctr = 0, .fn_eff = "", .consts = make[[]u8](4), .unsafe_next = 0,
         .pipe_op = 1, .origin = "", .base_dir = "", .source = src, .resources = &resources, .origins = &origins,
-        .origin_projection=origin_projection,.compact_source=src,
-        .compact_cst=compact_cst
+        .origin_projection=origin_projection.data[0..origin_projection.len],.compact_source=src,
+        .compact_tokens=compact_cst.tokens.data[0..compact_cst.tokens.len]
     };
     let headers: ArrayList[[]u8] = make[[]u8](8);
     let decls: ArrayList[*Node] = make[*Node](16);
@@ -734,11 +734,17 @@ fn fmt_scan_file(src: []u8) FmtFile {
             let _lp: Token = adv(&p);
             let pathtok: Token = adv(&p);
             let _rp: Token = adv(&p);
-            let hdr: []u8 = _zag_str_concat("@import(", _zag_str_concat(pathtok.val, ")"));
+            let suffix: []u8 = _zag_str_concat(pathtok.val, ")");
+            let hdr: []u8 = _zag_str_concat("@import(", suffix);
+            _zag_str_free(suffix);
             if (at_k(&p, Tk.Ident) && @strEq(cur(&p).val, "as")) {
                 let _as: Token = adv(&p);
                 let alias: []u8 = adv(&p).val;
-                hdr = _zag_str_concat(hdr, _zag_str_concat(" as ", alias));
+                let alias_suffix: []u8 = _zag_str_concat(" as ", alias);
+                let qualified: []u8 = _zag_str_concat(hdr, alias_suffix);
+                _zag_str_free(alias_suffix);
+                _zag_str_free(hdr);
+                hdr = qualified;
             }
             push[[]u8](&headers, hdr);
         } else if (at_k(&p, Tk.Annot) && @strEq(cur(&p).val, "@link")) {
@@ -747,7 +753,10 @@ fn fmt_scan_file(src: []u8) FmtFile {
             let libtok: Token = adv(&p);
             let _rp: Token = adv(&p);
             eat_semi(&p);
-            push[[]u8](&headers, _zag_str_concat("@link(", _zag_str_concat(libtok.val, ")")));
+            let suffix: []u8 = _zag_str_concat(libtok.val, ")");
+            let header: []u8 = _zag_str_concat("@link(", suffix);
+            _zag_str_free(suffix);
+            push[[]u8](&headers, header);
         } else if (at_k(&p, Tk.Annot) && @strEq(cur(&p).val, "@repr")) {
             push[*Node](&decls, parse_repr_c_struct(&p, 0));
         } else if (at_k(&p, Tk.Annot) && annotated_decl_is(&p, Tk.KwStruct)) {
@@ -790,6 +799,14 @@ fn fmt_scan_file(src: []u8) FmtFile {
             push[*Node](&decls, parse_fn(&p, 0));
         } else if (at_k(&p, Tk.KwGlobal)) {
             push[*Node](&decls, parse_global_let(&p));
+        } else if (is_script == 1 && at_k(&p,Tk.KwFor)) {
+            let expanded: ArrayList[*Node] = parse_for(&p,1);
+            let i: i32 = 0;
+            while (i < expanded.len) {
+                push[*Node](&script_body,expanded.data[i]);
+                i = i + 1;
+            }
+            free[*Node](&expanded);
         } else if (is_script == 1) {
             push[*Node](&script_body, parse_stmt(&p));
         } else {
@@ -801,6 +818,16 @@ fn fmt_scan_file(src: []u8) FmtFile {
         push[*Node](&decls, get[*Node](p.closures, ci));
         ci = ci + 1;
     }
+    free[Token](&toks);
+    free[*Node](&p.closures);
+    free[[]u8](&p.consts);
+    free[ResolvedResource](&resources);
+    free[NodeOrigin](&origins);
+    free[ZsOriginSegment](&origin_projection);
+    free[ZsCstToken](&compact_cst.tokens);
+    free[ZsCstLine](&compact_cst.lines);
+    free[ZsCstLayout](&compact_cst.layouts);
+    free[ZsCstRecovery](&compact_cst.recoveries);
     return FmtFile{ .headers = headers, .decls = decls, .script_body = script_body, .is_script = is_script };
 }
 
@@ -813,7 +840,9 @@ fn fmt_program(src: []u8) ArrayList[u8] {
     // Emit @import / @link headers, one per line.
     let hi: i32 = 0;
     while (hi < len[[]u8](ff.headers)) {
-        fmt_app(&out, get[[]u8](ff.headers, hi));
+        let header: []u8 = ff.headers.data[hi];
+        fmt_app(&out, header);
+        _zag_str_free(header);
         fmt_ch(&out, 10);  // \n
         hi = hi + 1;
     }
@@ -838,6 +867,8 @@ fn fmt_program(src: []u8) ArrayList[u8] {
         fmt_stmt(&out, get[*Node](ff.script_body, si), 0);
         si = si + 1;
     }
-
+    free[[]u8](&ff.headers);
+    free[*Node](&ff.decls);
+    free[*Node](&ff.script_body);
     return out;
 }

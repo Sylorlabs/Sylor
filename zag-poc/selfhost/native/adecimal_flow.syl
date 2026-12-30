@@ -29,6 +29,7 @@ struct ADPlan {
     ret: []u8,
     binary: bool,
     recipe_escape: bool,
+    whole_inputs: bool,
 }
 
 struct ADRuntime { words: bool, binary: bool }
@@ -40,7 +41,9 @@ fn ad27_local(p: *ADPlan, name: []u8) i32 {
 }
 
 fn ad27_scope_name(p: *ADPlan, name: []u8, ty: []u8, slot: i32) void {
-    push[ExactDecimalBinding](&p.*.facts,ExactDecimalBinding{.name=name,.text="",.slot=slot});
+    let fact: i32 = slot;
+    if (fact < 0 && ad27_signed_input(ty)) { fact = 0 - 2; }
+    push[ExactDecimalBinding](&p.*.facts,ExactDecimalBinding{.name=name,.text="",.slot=fact});
     push[ADTypeBinding](&p.*.types,ADTypeBinding{.name=name,.ty=ty});
 }
 
@@ -133,7 +136,8 @@ fn ad27_literal(p: *ADPlan, n: *Node, text: []u8) *Node {
 }
 
 // This visitor is reached only after exact_decimal_shape proves that the
-// expression consists of decimal literals, selected names and + or -.
+// expression consists of decimal literals, exact locals, signed integer
+// reads and + or -.
 fn ad27_value(p: *ADPlan, n: *Node) *Node {
     // The proof already traverses this expression with ad27_span. Do not
     // reparse literals or change the scale after closing the group.
@@ -141,12 +145,22 @@ fn ad27_value(p: *ADPlan, n: *Node) *Node {
     switch (n.*) {
         .ilit => |x| { return ad27_literal(p, n, x.text); }
         .id => |id| {
+            if (exact_decimal_integer(p.*.facts,id.name)) {
+                p.*.dynamic = true;
+                if (!p.*.emit) { return n; }
+                return ad27_two("__ad27_integer",mk_cast(n,"i64"),mk_int(_zag_i64_to_str(p.*.scale as i64)));
+            }
             let index: i32 = ad27_local(p,id.name);
             if (index < 0) { p.*.valid = false; return n; }
             if (p.*.barrier) { p.*.dynamic = true; }
             if (!p.*.emit) { return n; }
             if (p.*.fixed) { return mk_ident(p.*.vars.data[index].text); }
             return ad27_one("__ad27_keep", mk_ident(p.*.vars.data[index].text));
+        }
+        .call => |c| {
+            let input: *Node = exact_decimal_widen_arg(c,p.*.facts);
+            if (input == null as *Node) { p.*.valid = false; return n; }
+            return ad27_value(p,input);
         }
         .un => |u| {
             let v: *Node = ad27_value(p, u.e);
@@ -224,6 +238,28 @@ fn ad27_has_name(n: *Node) bool {
     }
 }
 
+fn ad27_has_decimal_name(p: *ADPlan, n: *Node) bool {
+    switch (n.*) {
+        .id => |id| { return ad27_local(p,id.name) >= 0; }
+        .un => |u| { return ad27_has_decimal_name(p,u.e); }
+        .bin => |b| { return ad27_has_decimal_name(p,b.l) || ad27_has_decimal_name(p,b.r); }
+        else => { return false; }
+    }
+}
+
+fn ad27_has_whole_input(p: *ADPlan, n: *Node) bool {
+    switch (n.*) {
+        .id => |id| { return exact_decimal_integer(p.*.facts,id.name); }
+        .call => |c| {
+            let input: *Node = exact_decimal_widen_arg(c,p.*.facts);
+            return input != null as *Node && ad27_has_whole_input(p,input);
+        }
+        .un => |u| { return ad27_has_whole_input(p,u.e); }
+        .bin => |b| { return ad27_has_whole_input(p,b.l) || ad27_has_whole_input(p,b.r); }
+        else => { return false; }
+    }
+}
+
 fn ad27_recipe_result(p: *ADPlan, n: *Node) bool {
     let i: i32 = 0;
     while (i < p.*.recipe_roots.len) {
@@ -292,7 +328,7 @@ fn ad27_binary_operator(op: []u8) bool {
 
 fn ad27_context(p: *ADPlan, n: *Node, ty: []u8) *Node {
     if (!ad27_ieee(ty)) { return ad27_predicate(p,n); }
-    if ((ad27_has_name(n) || ad27_recipe_expression(p,n)) && exact_decimal_shape(n,p.*.facts,0)) {
+    if ((ad27_has_decimal_name(p,n) || ad27_recipe_expression(p,n)) && exact_decimal_shape(n,p.*.facts,0)) {
         return ad27_round(p,n,ty);
     }
     switch (n.*) {
@@ -396,7 +432,7 @@ fn ad27_predicate(p: *ADPlan, n: *Node) *Node {
             let recipe: bool = ad27_recipe_expression(p,b.l) || ad27_recipe_expression(p,b.r);
             if (exact_decimal_predicate(b.op, 0) >= 0 &&
                 exact_decimal_pair(b.l, b.r, p.*.facts) &&
-                (recipe || ad27_has_name(b.l) || ad27_has_name(b.r))) {
+                (recipe || ad27_has_name(b.l) || ad27_has_name(b.r) || ad27_has_whole_input(p,n))) {
                 if (recipe) { p.*.dynamic = true; }
                 if (p.*.proof != null as *ADProof) {
                     let checked_left: ADSpan = ad27_span(p.*.proof,b.l,false);
@@ -715,8 +751,11 @@ fn ad27_require_expr(p: *ADPlan, n: *Node) void {
     switch (n.*) {
         .bin => |b| {
             if (ad27_additive(n) && exact_decimal_shape(n,p.*.facts,0)) {
+                if (ad27_has_whole_input(p,n)) { p.*.whole_inputs = true; }
                 ad27_mark_refs(p,n);
             } else {
+                if (exact_decimal_predicate(b.op,0) >= 0 && exact_decimal_pair(b.l,b.r,p.*.facts) &&
+                    ad27_has_whole_input(p,n)) { p.*.whole_inputs = true; }
                 ad27_require_expr(p,b.l);
                 ad27_require_expr(p,b.r);
             }
@@ -810,13 +849,18 @@ fn ad27_collect(p: *ADPlan, body: ArrayList[*Node]) void {
 }
 
 fn ad27_function(n: *Node, f: FnDecl, err: *i32, runtime: *ADRuntime, decls: ArrayList[*Node],
-                 recipe_roots: ArrayList[*Node]) *Node {
+                 recipe_roots: ArrayList[*Node], widens: ArrayList[[]u8]) *Node {
     if (f.body.len == 0 || f.tparams.len != 0) { return n; }
     let p: ADPlan = ADPlan{.vars=make[ExactDecimalBinding](2),.locals=make[*Node](2),.recipe_roots=recipe_roots,
         .required=make[i32](2),.facts=make[ExactDecimalBinding](8),.types=make[ADTypeBinding](8),
         .shadows=false,.scale=0,.valid=true,.emit=false,.barrier=false,.dynamic=false,
         .oversized=false,.changed=true,.proof=null as *ADProof,.fixed=false,.prints=false,
-        .decls=decls,.ret=f.ret,.binary=false,.recipe_escape=false};
+        .decls=decls,.ret=f.ret,.binary=false,.recipe_escape=false,.whole_inputs=false};
+    let w: i32 = 0;
+    while (w < widens.len) {
+        ad27_scope_name(&p,widens.data[w],"",0-3);
+        w = w + 1;
+    }
     let i: i32 = 0;
     while (i < f.params.len) {
         let param: Param = f.params.data[i];
@@ -827,7 +871,7 @@ fn ad27_function(n: *Node, f: FnDecl, err: *i32, runtime: *ADRuntime, decls: Arr
     ad27_collect(&p,f.body);
     let vars: ArrayList[ExactDecimalBinding] = p.vars;
     if (f.caps != 0) { p.valid = false; }
-    while (p.valid && p.changed && (vars.len > 0 || recipe_roots.len > 0)) {
+    while (p.valid && p.changed && (vars.len > 0 || recipe_roots.len > 0 || p.whole_inputs)) {
         p.changed = false;
         p.scale = 0;
         p.barrier = false;
@@ -890,6 +934,27 @@ fn ad27_function(n: *Node, f: FnDecl, err: *i32, runtime: *ADRuntime, decls: Arr
     return result;
 }
 
+// Only the compiler's ordinary, side-effect-free widening shape is
+// transparent to the exact planner. A source-written cast remains IEEE.
+fn ad27_verified_widen(f: FnDecl) bool {
+    if (cg_fn_has_annot(f,"@script_signed_widen") != 1 || f.is_extern != 0 ||
+        f.tparams.len != 0 || f.caps != 0 || f.params.len != 1 || f.body.len != 1 ||
+        !@strEq(f.ret,"f64")) { return false; }
+    let p: Param = f.params.data[0];
+    if (!@strEq(p.pty,"i64") || p.contract.len != 0 || p.eff.len != 0) { return false; }
+    switch (f.body.data[0].*) {
+        .ret => |r| {
+            if (r.has_expr == 0) { return false; }
+            switch (r.expr.*) {
+                .cast_ => |c| { return @strEq(c.target,"f64") && @strEq(ad27_name(c.expr),p.name); }
+                else => {}
+            }
+        }
+        else => {}
+    }
+    return false;
+}
+
 // Preserve the original label numbering, including all object exports.
 // Only machine lowering sees the replacement function bodies.
 fn ad27_program(decls: ArrayList[*Node], err: *i32) ArrayList[*Node] {
@@ -898,10 +963,12 @@ fn ad27_program(decls: ArrayList[*Node], err: *i32) ArrayList[*Node] {
     let used: bool = false;
     let runtime: ADRuntime = ADRuntime{.words=false,.binary=false};
     let recipes: ArrayList[FnDecl] = make[FnDecl](2);
+    let widens: ArrayList[[]u8] = make[[]u8](1);
     let i: i32 = 0;
     while (i < decls.len) {
         switch (decls.data[i].*) {
             .fn_decl => |f| {
+                if (ad27_verified_widen(f)) { push[[]u8](&widens,f.name); }
                 if (cg_fn_has_annot(f,"@inferred_decimal") == 1 || ad27_passthrough(f)) {
                     push[FnDecl](&recipes,f);
                 }
@@ -919,10 +986,10 @@ fn ad27_program(decls: ArrayList[*Node], err: *i32) ArrayList[*Node] {
                 if (ad27_runtime_name(f.name)) { conflict = true; }
                 let roots: ArrayList[*Node] = make[*Node](0);
                 let errors: i32 = err.*;
-                if (recipes.len != 0) { changed = ad27_expand_calls(node,f,recipes,decls,&roots,err); }
+                if (recipes.len != 0) { changed = ad27_expand_calls(node,f,recipes,decls,widens,&roots,err); }
                 if (err.* == errors) {
                     switch (changed.*) {
-                        .fn_decl => |prepared| { changed = ad27_function(changed,prepared,err,&runtime,decls,roots); }
+                        .fn_decl => |prepared| { changed = ad27_function(changed,prepared,err,&runtime,decls,roots,widens); }
                         else => {}
                     }
                 }
@@ -935,6 +1002,7 @@ fn ad27_program(decls: ArrayList[*Node], err: *i32) ArrayList[*Node] {
         i = i + 1;
     }
     free[FnDecl](&recipes);
+    free[[]u8](&widens);
     if (!used) { free[*Node](&out); return decls; }
     if (conflict) {
         _zag_eprintln("E2705: reserved exact arithmetic runtime name beginning with __ad27_");
