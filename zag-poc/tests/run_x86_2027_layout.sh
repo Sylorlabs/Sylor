@@ -71,7 +71,9 @@ for mode in ordinary checked; do
     for fixture_name in integers floats remainder_zero misaligned; do
         binary="$mode-$fixture_name"
         compile archimedes "$fixture_name.syl" "$binary" "${mode_flags[@]}"
-        test "$(elf_type_and_machine "$work/$binary")" = 02003e00
+        test "$(elf_type_and_machine "$work/$binary")" = 03003e00
+        compile archimedes "$fixture_name.syl" "$binary-fixed" "${mode_flags[@]}" --image-layout=fixed
+        test "$(elf_type_and_machine "$work/$binary-fixed")" = 02003e00
     done
     if ! zag_run_bounded 90 /usr/bin/env PATH="$work/empty-path" "$work/tool/archimedes" \
         view floats.syl --level native "${flags[@]}" "${mode_flags[@]}" >"$work/$mode.native" 2>&1; then
@@ -86,6 +88,7 @@ for mode in ordinary checked; do
         expect_run "$mode-integers" 0 "x86 integer storage and remainder passed" ""
         expect_run "$mode-floats" 0 "x86 binary32 storage passed" ""
         expect_run "$mode-remainder_zero" 134 "" "panic: division by zero"
+        expect_run "$mode-floats-fixed" 0 "x86 binary32 storage passed" ""
     fi
 done
 compile archimedes remainder_export.syl remainder.o --emit-obj --no-analyze

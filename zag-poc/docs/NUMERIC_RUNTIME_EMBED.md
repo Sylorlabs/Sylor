@@ -3,14 +3,13 @@
 The compiler embeds `selfhost/native/numeric_rt.syl` while building
 itself. When a program uses posits or a quire, the native backends parse
 the same prefix of the embedded bytes in the original declaration order.
-The saturating, fixed-point and residue-number paths keep their existing
-gates and source loaders.
+The saturating, fixed-point and residue-number paths select two additional
+partitions from the same embedded source.
 
-Edit the posit and quire implementation in `numeric_rt.syl`. Both sets
-of declarations precede the ASCII `numeric-runtime: sat-fixed-and-rns`
-partition line. The other numeric declarations follow it. A missing
-or repeated boundary produces a compiler diagnostic when loading the
-posit runtime.
+Edit the numeric implementations in `numeric_rt.syl`. Posit and quire
+declarations precede `numeric-runtime: sat-fixed`. Residue declarations
+follow `numeric-runtime: rns`. The compiler checks the presence, order and
+uniqueness of the boundaries.
 
 ## Bootstrap and offline use
 
@@ -32,15 +31,18 @@ concatenations with a borrowed slice of static data.
 
 ## Reproduce the comparison
 
-Use an Apple Silicon Mac and place the pre-change and rebuilt native
-compilers in local paths.
+On an Apple Silicon Mac, build a comparison compiler in a fresh directory.
+It substitutes the three previous Sylor declaration builders from local
+revision `1c7235a` and retains the current backend. Both compilers use the
+same binary32 rules and executable formats. Local Git history is required.
 
 ```sh
-BASE_ZNC=/path/to/old/archimedes ZNC=/path/to/new/archimedes \
-    bash tests/run_numeric_runtime_embed.sh
+export ZNC="$PWD/archimedes"
+bash tools/build-comparison-compiler.sh numeric-runtime /tmp/sylor-numeric-before
+BASE_ZNC=/tmp/sylor-numeric-before/archimedes bash tests/run_numeric_runtime_embed.sh
 ```
 
-The test copies just the two compiler images, builds five programs in an
+The test copies just the two compiler images, builds seven programs in an
 isolated project, compares output images byte for byte, and checks native
 stdout against expected answers. The fixtures exercise all posit widths,
 quire cancellation, ordinary non-posit arithmetic, and mixed

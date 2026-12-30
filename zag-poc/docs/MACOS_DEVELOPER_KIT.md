@@ -38,7 +38,7 @@ Move just `readings.sylor` and run the same command with its new path.
 The original project is in `examples/readings`. Frost shows exact threshold
 updates alongside explicit binary arithmetic. Its source is
 `examples/script27/frost.syls`. The generated project for starter is in
-`examples/starter`. The kit includes the expected output bytes for all four
+`examples/starter`. The kit includes expected output for all four
 packages, including both gesture policies.
 
 Use `prepare` in a writable directory to keep a signed native executable.
@@ -46,6 +46,16 @@ Use `prepare` in a writable directory to keep a signed native executable.
 ```sh
 "$kit/archimedes" prepare "$kit/examples/readings.sylor" -o readings
 ./readings
+```
+
+The record-slice source example averages the two most recent temperature
+readings through a borrowed view of an `ArrayList[Reading]`. Copy the
+project to a writable directory and build it with checked safety.
+
+```sh
+cp -R "$kit/examples/record_slices" "Recent readings"
+"$kit/archimedes" "Recent readings/main.syl" --safety=checked -o recent
+./recent
 ```
 
 ## Try the same swipe with two number settings
@@ -63,6 +73,17 @@ The default gives `0.6` and `Unlocked`. The binary override gives
 `0.5999999999999999` and `Locked`. The final run returns to the default
 and can reuse the first native program. Open `examples/script27/gesture.syls`
 to inspect the calculation. Both runs start from the same package bytes.
+
+Projects that need larger exact values can opt into the 16,384-digit
+budget. The default exact budget is 4,096 digits. The wider budget retains
+the same result for this gesture and has its own native cache identity.
+
+```sh
+"$kit/archimedes" run "$kit/examples/gesture.sylor" --inferred-decimal-digits=16384 --report
+```
+
+The same option works on direct edition-2027 source builds with exact
+inference. See [real numbers](docs/REAL_NUMBERS.md) for limits and costs.
 
 ## Start a project
 
@@ -149,6 +170,12 @@ The performance build reports `Archimedes reduction=ordered-fp`.
 The optimized loop keeps separate multiply and add operations in source
 order. See [the ordered reduction guide](docs/ADOT.md) for the proof
 domain and a separate measured workload.
+
+The `examples/slice_correlation` project contains a kernel over two
+borrowed `[]f32` slices. Its nine-sample default prints `-375` in both
+compiler modes. Copy the project and build `main.syl` with
+`--archimedes=performance --archimedes-report` to see
+`Archimedes reduction=ordered-fp`.
 
 To measure this demo, warm up both programs with 3,072 passes each, then
 repeat the following commands while alternating which runs first.

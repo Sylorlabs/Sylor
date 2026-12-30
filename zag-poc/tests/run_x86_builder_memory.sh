@@ -45,7 +45,18 @@ compare_image() {
         { cat before.log >&2; exit 1; }
     compile "$candidate" "$@" -o "$label.after" >after.log 2>&1 ||
         { cat after.log >&2; exit 1; }
-    cmp "$label.before" "$label.after"
+    local comparable="$label.after"
+    if [ "$label" = checked ]; then
+        # Preserve the pre-PIE byte comparison when using the original
+        # reference. Verify that today's ordinary 2027 path also emits PIE.
+        test "$(od -An -j16 -N2 -tu1 "$label.after" | tr -d '[:space:]')" = 30
+        if [ "$(od -An -j16 -N2 -tu1 "$label.before" | tr -d '[:space:]')" = 20 ]; then
+            comparable="$label.fixed"
+            compile "$candidate" "$@" --image-layout=fixed -o "$comparable" >fixed.log 2>&1 ||
+                { cat fixed.log >&2; exit 1; }
+        fi
+    fi
+    cmp "$label.before" "$comparable"
     printf 'Identical %s output\n' "$label"
 }
 

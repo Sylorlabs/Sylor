@@ -1,0 +1,10 @@
+def update(balance, incoming, add: bool):
+    if add:
+        return balance + incoming
+    return balance - incoming
+
+balance = 9007199254740993.25 + 0.0
+for frame in range(32):
+    add: bool = frame % 2 == 0
+    balance = update(balance, 0.5, add)
+print(balance)

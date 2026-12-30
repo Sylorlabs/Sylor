@@ -14,7 +14,7 @@ select_target() {
     variants=(default checked)
     case "$1" in
         macos-arm64|linux-arm64) ;;
-        linux-x86_64) variants+=(pie pie-checked) ;;
+        linux-x86_64) variants+=(fixed fixed-checked) ;;
         *) printf 'Unsupported record-slice target %s\n' "$1" >&2; return 2 ;;
     esac
 }
@@ -32,8 +32,8 @@ build() {
     local common=(--target "$target" --no-zagd --no-foreground-cache)
     for mode in "${variants[@]}"; do
         local flags=()
-        case "$mode" in pie|pie-checked) flags+=(--static-pie) ;; esac
-        case "$mode" in checked|pie-checked) flags+=(--safety=checked) ;; esac
+        case "$mode" in fixed|fixed-checked) flags+=(--image-layout=fixed) ;; esac
+        case "$mode" in checked|fixed-checked) flags+=(--safety=checked) ;; esac
         if ! (
             cd "$dest/project"
             /usr/bin/env -i PATH="$dest/empty-path" LC_ALL=C "$compiler" main.syl \

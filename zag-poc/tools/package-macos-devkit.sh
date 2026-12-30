@@ -93,6 +93,10 @@ for project in archimedes_adapt archimedes_device archimedes_history \
     copy_project "$root/examples/$project" "$kit/examples/$project"
 done
 copy_project "$root/tests/universal/script" "$kit/examples/portable_script"
+copy_project "$root/tools/devkit/record_slices" "$kit/examples/record_slices"
+copy_file "$root/examples/slice_correlation.syl" "$kit/examples/slice_correlation.syl"
+copy_file "$root/examples/slice_correlation.syl" "$kit/examples/slice_correlation/main.syl"
+copy_file "$root/tools/devkit/slice_correlation/sylor.mod" "$kit/examples/slice_correlation/sylor.mod"
 mkdir -p "$kit/examples/portable_script/assets"
 # The owned universal fixture uses both an empty resource and arbitrary bytes.
 printf '\000\377A\n' >"$kit/examples/portable_script/assets/witness.bin"
@@ -153,6 +157,8 @@ printf '0.5999999999999999\nLocked\n' >"$kit/examples/gesture-binary.expected"
 printf '0.58\n0.59\nunlocked\n0.6\n0.30000000000000004\n' >"$kit/examples/frost.expected"
 printf 'reading count\n4\nweighted total\n287\npeak reading\n250\n' >"$kit/examples/readings.expected"
 printf 'Locked at 59%%\nUnlocked at 60%%\n' >"$kit/examples/starter.expected"
+printf 'Latest readings\n2\nAverage Celsius\n23\nLatest minute\n10\n' >"$kit/examples/record-slices.expected"
+printf '%s\n' -375 >"$kit/examples/slice-correlation.expected"
 
 kit_checksums() {
     (cd "$kit"; find . -type f ! -path './SHA256SUMS' -print0 |

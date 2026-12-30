@@ -134,9 +134,50 @@ while within(balance, 0.2):
     balance += 0.1
 ```
 
+A pure helper can also choose an additive result at runtime. Both arms
+can return, or an early return can leave a returning fallback. The helper
+evaluates its arguments once before the condition and evaluates only the
+chosen result.
+
+```syl
+def update(balance, amount, deposit: bool):
+    if deposit:
+        return balance + amount
+    return balance - amount
+
+balance = 0.10 + 0.20
+balance = update(balance, 0.10, True)
+print(update(balance, 0.10, False))  # 0.3
+```
+
+A condition can read a boolean or compare signed integer bindings.
+Initialize any decimal thresholds or arithmetic literals before the
+conditional. The returning arms can use their own pure local
+intermediates, using inputs and existing exact bindings. This keeps an
+unchosen arm from changing the decimal scale or performing its arithmetic.
+[Example](../examples/script27/conditional_balance.syls)
+
+When both paths continue, an update to an existing binding is visible after
+the conditional. A skipped path keeps the old value. A declaration inside
+an arm stays local to that arm, even when it has the same name as an outer
+binding.
+
+```syl
+def post(balance, adjustment, reserve, debit: bool):
+    if debit:
+        balance -= adjustment
+    else:
+        balance += adjustment
+    return balance - reserve
+
+print(post(0.1 + 0.2, 0.1, 0.03, True))  # 0.17
+```
+
+[Shared adjustment example](../examples/script27/conditional_adjustment.syls)
+
 A deferred expression and other positions that cannot introduce local
 bindings still require the simple single-return form. The compiler reports
-E2706 when control flow inside a helper, effects, expansion limits or other
+E2706 when effects, unsupported control flow, expansion limits, or other
 unsupported operations prevent exact lowering. Both `fmt` and
 `expand --to explicit` preserve these native arithmetic choices.
 

@@ -1,0 +1,7 @@
+def adjust(balance, whole: i64, apply: bool):
+    if apply:
+        balance += whole
+    return balance
+
+balance = 1e-4095 + 0.0
+print(adjust(balance, 10, False) == balance)

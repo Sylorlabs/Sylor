@@ -1,0 +1,9 @@
+def update(balance, amount, deposit: bool):
+    if deposit:
+        return balance + amount
+    return balance - amount
+
+balance = 0.10 + 0.20
+balance = update(balance, 0.10, True)
+balance = update(balance, 0.10, False)
+print(balance)  # 0.3

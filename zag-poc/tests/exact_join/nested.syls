@@ -1,0 +1,38 @@
+def post(balance, adjustment, reserve, debit: bool, commit: bool):
+    carry = reserve
+    if commit:
+        if debit:
+            balance -= adjustment
+            carry += adjustment
+        else:
+            balance += adjustment
+        let balance = adjustment
+        balance -= reserve
+    return balance - carry
+
+x = 0.1 + 0.2
+print(post(x, 0.1, 0.03, True, True))
+print(post(x, 0.1, 0.03, False, True))
+print(post(x, 0.1, 0.03, True, False))
+
+def select(total, first: i64, second: i64, replace: bool):
+    selected = first
+    if replace:
+        selected = second
+    return total + selected
+
+def settle(total, amount, enabled: bool, invert: bool):
+    active = enabled
+    if invert:
+        active = not active
+    if active:
+        total += amount
+    return total
+
+print(select(x, 1, 3, True))
+print(select(x, 1, 3, False))
+print(settle(x, 0.1, True, True))
+print(settle(x, 0.1, False, True))
+
+approx: float = 0.1 + 0.2
+print(post(approx, 0.1, 0.03, True, True))

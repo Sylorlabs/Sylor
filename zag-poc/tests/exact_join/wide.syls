@@ -1,0 +1,12 @@
+def adjust(balance, amount, debit: bool):
+    if debit:
+        balance -= amount
+    else:
+        balance += amount
+    return balance
+
+balance = 9007199254740993.25 + 0.0
+for frame in range(32):
+    debit: bool = frame % 2 == 0
+    balance = adjust(balance, 0.5, debit)
+print(balance)

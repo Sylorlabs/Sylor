@@ -1,0 +1,6 @@
+def choose(balance, incoming, apply: bool):
+    if apply:
+        return balance + incoming
+    return balance
+
+print(choose(1.0, 9e4095 + 9e4095, False))

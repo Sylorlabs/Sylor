@@ -88,13 +88,28 @@ fn main() i32 {
 }
 SRC
 source_flags=(--target "$target")
-if [[ $target == linux-x86_64 ]]; then source_flags+=(--static-pie); fi
 native "$project/main.syl" "${source_flags[@]}" --no-zagd --no-foreground-cache -o "$work/strict native"
 verify_elf "$work/strict native"
 strict_rc=0
 offline "$work/strict native" || strict_rc=$?
 [[ $strict_rc == 42 ]]
 printf 'Built and ran a native executable against bundled std\n'
+
+cp -R "$kit/examples/record_slices" "$work/Recent readings"
+native "$work/Recent readings/main.syl" "${source_flags[@]}" --safety=checked \
+    --no-zagd --no-foreground-cache -o "$work/recent"
+verify_elf "$work/recent"
+offline "$work/recent" >"$work/recent.out"
+cmp "$kit/examples/record-slices.expected" "$work/recent.out"
+printf 'Built and ran the checked record-slice example\n'
+
+cp -R "$kit/examples/slice_correlation" "$work/Slice correlation"
+native "$work/Slice correlation/main.syl" "${source_flags[@]}" \
+    --no-zagd --no-foreground-cache -o "$work/correlation"
+verify_elf "$work/correlation"
+offline "$work/correlation" >"$work/correlation.out"
+cmp "$kit/examples/slice-correlation.expected" "$work/correlation.out"
+printf 'Verified ordered correlation of two borrowed binary32 slices\n'
 
 for label in gesture frost readings starter; do
     case "$label" in
@@ -116,27 +131,30 @@ cmp "$kit/examples/readings.sylor" readings.sylor
 printf 'Prepared and executed the readings package with its original embedded data\n'
 
 exercise() {
-    local package=$1 label=$2 state expected
-    shift 2
+    local package=$1 label=$2 expected=$3 state
+    shift 3
     for state in miss hit disabled; do
         flags=(--report)
         if [[ $state == disabled ]]; then flags+=(--no-cache); fi
         native run "$package.sylor" "$@" "${flags[@]}" \
             >"$work/$label.$state.out" 2>"$work/$label.$state.log" ||
             { cat "$work/$label.$state.log" >&2; return 1; }
-        cmp "$kit/examples/$label.expected" "$work/$label.$state.out"
+        cmp "$kit/examples/$expected.expected" "$work/$label.$state.out"
         grep -Fq "run cache=$state" "$work/$label.$state.log" ||
             { cat "$work/$label.$state.log" >&2; return 1; }
     done
     cmp "$kit/examples/$package.sylor" "$package.sylor"
     printf '%s cold, warm and uncached launches passed\n' "$label"
 }
-for example in gesture frost readings starter; do exercise "$example" "$example"; done
-exercise gesture gesture-binary --inferred-decimal=binary
+for example in gesture frost readings starter; do
+    exercise "$example" "$example" "$example"
+done
+exercise gesture gesture-binary gesture-binary --inferred-decimal=binary
+exercise gesture gesture-wide gesture --inferred-decimal-digits=16384
 native run gesture.sylor --inferred-decimal=exact --report >"$work/exact.out" 2>"$work/exact.log"
 cmp "$kit/examples/gesture.expected" "$work/exact.out"
 grep -Fq 'run cache=hit' "$work/exact.log"
-printf 'Exact and binary launch profiles retained separate cache entries\n'
+printf 'Exact, binary and wider exact launch profiles retained separate cache entries\n'
 
 cd "$work"
 native init --script 'Threshold Demo' >"$work/init.log"

@@ -118,6 +118,16 @@ nonvolatile memory. Racing mutation and device I/O are outside this proof.
 
 ## Verify and measure
 
+To isolate the map transformation from arithmetic and executable format
+changes, build a second compiler in a fresh directory with only the map
+selector disabled.
+
+```sh
+export ZNC="$PWD/archimedes"
+bash tools/build-comparison-compiler.sh ordered-map /tmp/sylor-map-before
+BASE_ZNC=/tmp/sylor-map-before/archimedes bash tests/run_amap.sh
+```
+
 ```sh
 ZNC=/path/to/new/archimedes BASE_ZNC=/path/to/prior/archimedes \
     bash tests/run_amap.sh

@@ -32,11 +32,27 @@ readings uses embedded sensor records, and starter shows a complete Script
 project. Run trusted packages. A package runs with your ordinary permissions.
 
 The original projects are in `examples/script27`, `examples/readings`
-and `examples/starter`. The smoke test builds all four packages from those
-sources and compares their bytes with the shipped files.
+and `examples/starter`. The smoke test
+rebuilds all four packages from their sources and compares their bytes with
+the shipped files.
+
+Exact inference has a 4,096-digit default budget. Pass
+`--inferred-decimal-digits=16384` on a direct edition-2027 build or a package
+launch to use the wider exact budget. This runs the same gesture with a
+separate native cache entry.
+
+```sh
+./archimedes run examples/gesture.sylor --inferred-decimal-digits=16384 --report
+```
+
+See [real numbers](docs/REAL_NUMBERS.md) for where the budget applies.
 
 To make an executable in an existing work directory, use the absolute
 path to the kit and prepare its package there.
+The separate `record_slices` source example averages the two most recent
+temperatures through a borrowed view of an `ArrayList[Reading]`.
+The `slice_correlation` project computes an ordered checksum from two
+borrowed binary32 slices.
 
 ```sh
 kit="$(pwd -P)"
@@ -44,20 +60,26 @@ mkdir -p "$HOME/sylor-work"
 cd "$HOME/sylor-work"
 "$kit/archimedes" prepare "$kit/examples/readings.sylor" -o readings
 ./readings
+cp -R "$kit/examples/record_slices" "Recent readings"
+"$kit/archimedes" "Recent readings/main.syl" --safety=checked -o recent
+./recent
+cp -R "$kit/examples/slice_correlation" "Slice correlation"
+"$kit/archimedes" "Slice correlation/main.syl" -o correlation
+./correlation
 "$kit/archimedes" init --script 'Threshold Demo'
 ```
 
-On Linux x86-64, `run` and `prepare` use a position-independent
-executable by default. Pass `--static-pie` when building a standalone
-file directly, for example `./archimedes main.syls --static-pie -o app`.
-This avoids relying on a fixed load address under emulation. See the
-[layout guide](docs/X86_STATIC_PIE.md) for the measured scope and flags.
+On Linux x86-64, `run`, `prepare` and eligible standalone edition-2027
+source builds use a position-independent executable by default. Pass
+`--image-layout=fixed` to select the established fixed layout or
+`--image-layout=pie` to require PIE. See the
+[layout guide](docs/X86_STATIC_PIE.md) for eligible modes and measurements.
 
 The smoke test builds against the bundled standard library, prepares an
 executable from an embedded-data package, and checks cold, cached, and fresh
-runs of every example. It verifies that the exact and binary cache entries
-remain distinct. Its compiler invocations use a clean environment and private
-temporary directory.
+runs of every example. It verifies separate cache entries for the default
+exact, binary and wider exact profiles. Its compiler invocations use a clean
+environment and private temporary directory.
 
 ## Assemble a release from a Sylor checkout
 

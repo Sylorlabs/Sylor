@@ -1,0 +1,12 @@
+fn seen(label: []u8, value: f64) f64 {
+    _zag_println(label);
+    return value;
+}
+fn choose(balance: f64, incoming: f64, apply: bool) f64 @inferred_decimal {
+    if (apply) { return balance + incoming; }
+    return balance;
+}
+fn main() i32 {
+    _zag_println(choose(seen("balance",0.1),seen("incoming",0.2),false));
+    return 0;
+}

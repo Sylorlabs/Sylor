@@ -110,7 +110,22 @@ for target in macos-arm64 linux-x86_64 arm64; do
                 exit 1
             fi
         done
-        if [[ -n "$previous" ]]; then cmp "$label.previous" "$label.embedded"; fi
+        if [[ -n "$previous" ]]; then
+            comparison="$label.embedded"
+            # The pre-embedding compiler produced ET_EXEC on Linux x86-64.
+            # Keep the byte comparison on the same layout and separately
+            # exercise the new default PIE for every numeric runtime.
+            if [[ "$target" = linux-x86_64 && "$(od -An -j16 -N2 -tu1 "$label.previous" | tr -d '[:space:]')" = 20 ]]; then
+                comparison="$label.fixed"
+                (
+                    cd "$work/project"
+                    /usr/bin/env -i PATH="$work/empty-path" "$work/drivers/embedded" "$fixture.syl" \
+                        --target "$target" --image-layout=fixed --no-zagd --no-foreground-cache --no-analyze \
+                        -o "$comparison"
+                ) >"$comparison.log" 2>&1 || { cat "$comparison.log" >&2; exit 1; }
+            fi
+            cmp "$label.previous" "$comparison"
+        fi
         case "$target" in
             macos-arm64)
                 for side in "${drivers[@]}"; do
@@ -119,7 +134,10 @@ for target in macos-arm64 linux-x86_64 arm64; do
                     diff -u "$work/$fixture.expected" "$label.$side.stdout"
                 done
                 ;;
-            linux-x86_64) file -b "$label.embedded" | grep -q '^ELF 64-bit .*x86-64' ;;
+            linux-x86_64)
+                file -b "$label.embedded" | grep -q '^ELF 64-bit .*x86-64'
+                test "$(od -An -j16 -N2 -tu1 "$label.embedded" | tr -d '[:space:]')" = 30
+                ;;
             arm64) file -b "$label.embedded" | grep -q '^ELF 64-bit .*aarch64' ;;
         esac
         printf 'Verified %s image for %s\n' "$target" "$fixture"

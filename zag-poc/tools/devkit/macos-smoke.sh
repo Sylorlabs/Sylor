@@ -67,6 +67,16 @@ offline "$work/strict native" || strict_rc=$?
 [[ "$strict_rc" == 42 ]]
 printf 'Built and ran a signed Mac executable using bundled std\n'
 
+cp -R "$kit/examples/record_slices" "$work/Recent readings"
+(
+    cd "$work/Recent readings"
+    offline "$kit/archimedes" main.syl "${flags[@]}" --safety=checked -o "$work/recent"
+)
+verify_native "$work/recent"
+offline "$work/recent" >"$work/recent.out"
+cmp "$kit/examples/record-slices.expected" "$work/recent.out"
+printf 'Built and ran the checked record-slice example\n'
+
 cp -R "$kit/examples/script27" "$work/Compact script"
 offline "$kit/archimedes" "$work/Compact script/score.syls" "${flags[@]}" -o "$work/script native"
 verify_native "$work/script native"
@@ -120,6 +130,19 @@ done
 grep -Fxq 'Archimedes reduction=ordered-fp' "$work/ordered-performance.build"
 printf 'Verified the ordered binary32 dot product in both compiler modes\n'
 
+cp -R "$kit/examples/slice_correlation" "$work/Slice correlation"
+for mode in off performance; do
+    binary="$work/correlation-$mode"
+    offline "$kit/archimedes" "$work/Slice correlation/main.syl" "${flags[@]}" \
+        --archimedes="$mode" --archimedes-report -o "$binary" >"$binary.build" 2>&1 ||
+        { cat "$binary.build" >&2; exit 1; }
+    verify_native "$binary"
+    offline "$binary" >"$binary.actual"
+    cmp "$kit/examples/slice-correlation.expected" "$binary.actual"
+done
+grep -Fxq 'Archimedes reduction=ordered-fp' "$work/correlation-performance.build"
+printf 'Verified ordered correlation of two borrowed binary32 slices\n'
+
 cp -R "$kit/examples/portable_script" "$work/Package source"
 package="$work/Package receiver/script preview.sylor"
 offline "$kit/archimedes" pack "$work/Package source/main.syls" -o "$package"
@@ -161,29 +184,32 @@ printf 'Launched a moved package cold, warm and without the cache\n'
     cmp "$kit/examples/readings.expected" "$work/readings.prepared"
 
     exercise() {
-        local package=$1 label=$2 state
-        shift 2
+        local package=$1 label=$2 expected=$3 state
+        shift 3
         for state in miss hit disabled; do
             local options=(--report)
             if [[ $state == disabled ]]; then options+=(--no-cache); fi
             offline "$kit/archimedes" run "$package.sylor" "$@" "${options[@]}" \
                 >"$work/$label.$state.out" 2>"$work/$label.$state.err" ||
                 { cat "$work/$label.$state.err" >&2; return 1; }
-            cmp "$kit/examples/$label.expected" "$work/$label.$state.out"
+            cmp "$kit/examples/$expected.expected" "$work/$label.$state.out"
             grep -Fxq "archimedes universal: run cache=$state" "$work/$label.$state.err" ||
                 { cat "$work/$label.$state.err" >&2; return 1; }
         done
         cmp "$kit/examples/$package.sylor" "$package.sylor"
         printf '%s cold, warm and uncached launches passed\n' "$label"
     }
-    for example in gesture frost readings starter; do exercise "$example" "$example"; done
-    exercise gesture gesture-binary --inferred-decimal=binary
+    for example in gesture frost readings starter; do
+        exercise "$example" "$example" "$example"
+    done
+    exercise gesture gesture-binary gesture-binary --inferred-decimal=binary
+    exercise gesture gesture-wide gesture --inferred-decimal-digits=16384
     offline "$kit/archimedes" run gesture.sylor --inferred-decimal=exact --report \
         >"$work/gesture.exact.out" 2>"$work/gesture.exact.err"
     cmp "$kit/examples/gesture.expected" "$work/gesture.exact.out"
     grep -Fxq 'archimedes universal: run cache=hit' "$work/gesture.exact.err"
 )
-printf 'Verified the 60%% threshold and separate exact and binary cache entries\n'
+printf 'Verified the 60%% threshold and separate exact, binary and wider exact cache entries\n'
 
 device_project="$work/Device project"
 mkdir -p "$device_project/examples"

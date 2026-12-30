@@ -1,0 +1,8 @@
+def transfer(balance, units: i64, direction: i64):
+    if direction > 0:
+        return balance + units
+    else:
+        return balance
+
+balance = 1e-4095 + 0.0
+print(transfer(balance, 10, 0) == balance)

@@ -198,7 +198,8 @@ for mode in ordinary checked; do
         if [ "$mode" = checked ]; then options+=(--safety=checked); fi
         kind=2
         base=4194304
-        if [ "$layout" = pie ]; then options+=(--static-pie); kind=3; base=0; fi
+        if [ "$layout" = pie ]; then options+=(--image-layout=pie); kind=3; base=0
+        else options+=(--image-layout=fixed); fi
         for fixture in simple application; do
             image="$fixture.$layout.$mode"
             if ! compile "$fixture.syl" "$image" "${options[@]}" >"$image.build.log" 2>&1; then
@@ -211,6 +212,17 @@ for mode in ordinary checked; do
                 else expect_run "$image" 0 application.expected "load bias"; fi
             fi
         done
+    done
+done
+
+for mode in ordinary checked; do
+    options=(--target linux-x86_64)
+    if [ "$mode" = checked ]; then options+=(--safety=checked); fi
+    compile application.syl "application.default.$mode" "${options[@]}"
+    compile application.syl "application.auto.$mode" "${options[@]}" --image-layout=auto
+    compile application.syl "application.alias.$mode" "${options[@]}" --static-pie
+    for spelling in default auto alias; do
+        cmp "application.pie.$mode" "application.$spelling.$mode"
     done
 done
 
@@ -233,6 +245,64 @@ reject macos-target --target macos-arm64 --static-pie
 reject linux-arm-target --target arm64 --static-pie
 for option in hot debug run emit-obj dynamic; do
     reject "$option" --target linux-x86_64 --static-pie "--$option"
+done
+reject duplicate-layout --target linux-x86_64 --image-layout=auto --image-layout=auto
+reject invalid-layout --target linux-x86_64 --image-layout=static
+reject empty-layout --target linux-x86_64 --image-layout=
+reject bare-layout --target linux-x86_64 --image-layout
+reject conflicting-layout --target linux-x86_64 --image-layout=fixed --static-pie
+reject redundant-layout --target linux-x86_64 --image-layout=pie --static-pie
+reject arm-layout --target linux-arm64 --image-layout=auto
+reject macos-layout --target macos-arm64 --image-layout=fixed
+reject object-layout --target linux-x86_64 --image-layout=auto --emit-obj
+reject pie-debug --target linux-x86_64 --image-layout=pie --debug
+reject external-pie --target linux-x86_64 --image-layout=pie -l missing
+reject receipt-pie --target linux-x86_64 --image-layout=pie --build-receipt unused
+
+for option in hot debug; do
+    compile simple.syl "simple.$option" --target linux-x86_64 "--$option"
+    test "$(od -An -j16 -N2 -tx1 "simple.$option" | tr -d '[:space:]')" = 0200
+done
+
+cat >cabicall.syl <<'SYL'
+extern fn getpid() i64 @cabi;
+fn main() i32 { unsafe { if (getpid() > 0) { return 0; } } return 1; }
+SYL
+compile cabicall.syl cabicall --target linux-x86_64 --dynamic --needed libc.so.6
+test "$(od -An -j16 -N2 -tx1 cabicall | tr -d '[:space:]')" = 0200
+
+# Cache hits are keyed by resolved layout, and shared by aliases.
+cat >cache_fixture.syl <<'SYL'
+fn cached() i32 { return 42; }
+fn main() i32 {
+    _zag_println("independent cache payload");
+    return cached();
+}
+SYL
+compile cache_fixture.syl cache-fresh-fixed --target linux-x86_64 --image-layout=fixed
+compile cache_fixture.syl cache-fresh-pie --target linux-x86_64 --image-layout=pie
+build_cached() {
+    local image=$1
+    shift
+    zag_run_bounded 60 /usr/bin/env -i PATH="$work/empty-path" LC_ALL=C \
+        "$compiler" cache_fixture.syl --target linux-x86_64 --no-zagd --cache-report \
+        "$@" -o "$image" >"$image.log" 2>&1
+}
+build_cached cache-fixed --image-layout=fixed
+grep -Fq 'cache: MISS stored machine code and data; lowering_calls=1' cache-fixed.log
+build_cached cache-fixed-hit --image-layout=fixed
+grep -Fq 'lowering_calls=0 payload_substituted=true' cache-fixed-hit.log
+build_cached cache-pie
+grep -Fq 'cache: MISS stored machine code and data; lowering_calls=1' cache-pie.log
+build_cached cache-pie-hit --static-pie
+grep -Fq 'lowering_calls=0 payload_substituted=true' cache-pie-hit.log
+build_cached cache-fixed-again --image-layout=fixed
+grep -Fq 'cache: MISS stored machine code and data; lowering_calls=1' cache-fixed-again.log
+for image in cache-fixed cache-fixed-hit cache-fixed-again; do
+    cmp cache-fresh-fixed "$image"
+done
+for image in cache-pie cache-pie-hit; do
+    cmp cache-fresh-pie "$image"
 done
 
 printf '%s\n' 'x86-64 fixed and static PIE layouts and option diagnostics passed'

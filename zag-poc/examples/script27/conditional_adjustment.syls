@@ -1,0 +1,10 @@
+def post(balance, adjustment, reserve, debit: bool):
+    if debit:
+        balance -= adjustment
+    else:
+        balance += adjustment
+    return balance - reserve
+
+balance = 0.1 + 0.2
+print(post(balance, 0.1, 0.03, True))
+print(post(balance, 0.1, 0.03, False))

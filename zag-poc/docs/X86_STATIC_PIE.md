@@ -9,15 +9,22 @@ still needed to prepare it. The resulting executable starts directly.
 ```sh
 archimedes prepare demo.sylor --target linux-x86_64 -o demo
 archimedes prepare demo.sylor --target linux-x86_64 --image-layout=fixed -o demo-fixed
-archimedes demo.syls --target linux-x86_64 --static-pie -o standalone
+archimedes demo.syls --target linux-x86_64 -o standalone
+archimedes demo.syls --target linux-x86_64 --image-layout=fixed -o standalone-fixed
 ```
 
 The package override `--image-layout=pie` has the same meaning and cache
 identity as `auto` on this target. The fixed image has an independent cache
 identity for each safety and decimal mode. Explicit `pie` and `fixed`
 apply only to Linux x86-64. A later argument after `--` belongs to the
-application. Direct source builds use the established fixed layout unless
-requested otherwise via `--static-pie`.
+application.
+
+For direct Linux x86-64 source builds, `--image-layout=auto` is the
+default. Eligible edition-2027 standalone executables use PIE, including
+checked builds. Edition-2026 builds retain the established fixed layout
+by default. Use `--image-layout=pie` or the existing alias `--static-pie`
+to require a PIE. Use `--image-layout=fixed` to keep the fixed executable
+layout. Use one spelling per build.
 
 ## What the compiler generates
 
@@ -41,10 +48,13 @@ It has exactly three load segments, no interpreter and no dynamic linker.
 
 The writer checks that segments do not overlap. The launcher checks
 the host and image profile before using a prepared image. A static PIE
-has no unresolved external calls. The standalone source path declines
-incompatible flags with `A2713`, including object output, external linking,
-debug, hot reload, build receipts and immediate `--run`. It bypasses the
-fixed-address machine-code cache. Package caching is separate.
+has no unresolved external calls. Auto retains the established output
+path for external links and C ABI imports, objects, debug, hot reload,
+build receipts and immediate `--run`. An explicit PIE request on those
+paths fails with `A2713`. Eligible direct builds use the foreground
+machine-code cache with distinct identities for fixed and PIE output.
+Checked builds inherit the existing foreground-cache bypass. Package
+caching is separate.
 
 ## Verification on Apple Silicon
 
@@ -53,8 +63,8 @@ emulation on Apple Silicon. They do not establish what caused the
 intermittent fixed-layout failures or predict a rate on native hardware.
 
 The [large decimal guard](../tests/exact_script_guards/large.syls) was
-compiled inside the guest with the same flags, adding `--static-pie`
-only for the relative build. Every successful launch produced the exact
+compiled inside the guest with the same flags on the historical compilers,
+adding `--static-pie` only for the relative build. Every successful launch produced the exact
 expected output and empty standard error.
 
 | Compiler SHA-256 prefix | Attempts per layout | Fixed launch failures | PIE launch failures |
@@ -83,3 +93,19 @@ The first two gates can cross-compile on macOS arm64 and Linux arm64.
 The first runs both output layouts on Linux x86-64. The third uses
 Linux x86-64 or the pinned, bounded [Hostbridge](HOSTBRIDGE.md)
 witness on Apple Silicon.
+
+### Compiler identity under translation
+
+The foreground cache uses a digest of the compiler image. In the translated
+Linux x86-64 guest, a direct read of `/proc/self/exe` failed while resolving
+the same procfs link returned the absolute executable path. If the direct
+read fails, Archimedes tries that path, checks the native executable header,
+and confirms the procfs path again. Failure leaves the code cache unavailable
+and compilation continues.
+
+Two 11,990,116-byte builds with distinct contents were alternated in
+one project. Each switch stored a fresh result and running either build
+through its symlink hit the same entry. The resulting sample executables
+were identical. The `decimal_digits` suite also verifies the recorded
+image byte count and a symlink cache hit. With the cache disabled, this
+lookup only needs the full image for a current advisory profile plan.
