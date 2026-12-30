@@ -26,6 +26,11 @@ fn main() i32 {
         !rejected(ai_udiv(0,1,-1)) || !rejected(ai_udiv(0,1,32))) { return 3; }
     if (!rejected(ai_cset(-1,ACC_EQ())) || !rejected(ai_cset(31,ACC_LO())) ||
         !rejected(ai_cset(0,-1)) || !rejected(ai_cset(0,14))) { return 4; }
+    if (!check_encoding(ai_ubfm_extract(0,0,63,63),0x00,0xfc,0x7f,0xd3) ||
+        !check_encoding(ai_ubfm_extract(9,3,0,11),0x69,0x2c,0x40,0xd3)) { return 5; }
+    if (!rejected(ai_ubfm_extract(31,0,0,11)) || !rejected(ai_ubfm_extract(0,31,0,11)) ||
+        !rejected(ai_ubfm_extract(0,0,11,0)) || !rejected(ai_ubfm_extract(0,0,-1,0)) ||
+        !rejected(ai_ubfm_extract(0,0,0,64))) { return 6; }
     _zag_println("arm unsigned word encoding ok");
     return 0;
 }

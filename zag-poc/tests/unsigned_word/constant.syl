@@ -1,0 +1,43 @@
+global let visits: i32;
+
+fn tracked(value: u64) u64 {
+    visits = visits + 1;
+    return value;
+}
+
+fn combinations(value: u64, other: u64) i32 {
+    let groups: u64 = value / 4096;
+    let suffix: u64 = value % 4096;
+    if (groups != 4503599627370495 || suffix != 4095) { return 1; }
+    let top: u64 = value / (0x8000000000000000 as u64);
+    let rest: u64 = value % 9223372036854775808;
+    if (top != 1 || rest != 9223372036854775807) { return 2; }
+
+    let quotient: u64 = value / 3;
+    let remainder: u64 = value % 3;
+    if (quotient != 6148914691236517205 || remainder != 0) { return 3; }
+    let changed_divisor: u64 = value / 3;
+    let other_remainder: u64 = value % 11;
+    if (changed_divisor != quotient || other_remainder != 4) { return 4; }
+    let changed_source: u64 = value / 3;
+    let next: u64 = other % 3;
+    if (changed_source != quotient || next != 2) { return 5; }
+    other = other / 3;
+    let after_overwrite: u64 = other % 3;
+    if (after_overwrite != 1) { return 6; }
+    return 0;
+}
+
+fn main() i32 {
+    let value: u64 = 0xffffffffffffffff as u64;
+    let status: i32 = combinations(value, 50);
+    if (status != 0) { return status; }
+    let position: usize = value as usize;
+    let group: usize = position / (2 as usize);
+    let bit: usize = position % 2;
+    if (group != 9223372036854775807 || bit != 1) { return 7; }
+    if (tracked(value) / 1 != value || tracked(value) % 1 != 0 ||
+        tracked(value) % 2 != 1 || visits != 3) { return 8; }
+    _zag_println("constant unsigned words ok");
+    return 0;
+}

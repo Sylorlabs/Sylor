@@ -1,0 +1,52 @@
+// Count UDIV and 64-bit non-wrapping UBFM in our own executable's __text.
+fn word(bytes: []u8, at: i32) i64 {
+    return (bytes[at] as i64) | ((bytes[at+1] as i64) << 8) |
+        ((bytes[at+2] as i64) << 16) | ((bytes[at+3] as i64) << 24);
+}
+
+fn inspect(bytes: []u8) i32 {
+    if (bytes.len < 32 || word(bytes,0) != 0xfeedfacf ||
+        word(bytes,4) != 0x100000c || word(bytes,12) != 2) { return 2; }
+    let at: i32 = 32;
+    let i: i64 = 0;
+    while (i < word(bytes,16) && at+8 <= bytes.len) {
+        let size: i64 = word(bytes,at+4);
+        if (size < 8 || size > bytes.len-at) { return 2; }
+        if (word(bytes,at) == 0x19 && size >= 152) {
+            let row: i32 = at+72;
+            while (row+80 <= (at as i64)+size) {
+                if (@strEq(bytes[row..row+6],"__text")) {
+                    let start: i64 = word(bytes,row+48);
+                    let count: i64 = word(bytes,row+40);
+                    if (word(bytes,row+44) != 0 || (count & 3) != 0 ||
+                        start+count > bytes.len) { return 2; }
+                    let divides: i32 = 0;
+                    let extracts: i32 = 0;
+                    let p: i32 = start as i32;
+                    while ((p as i64) < start+count) {
+                        let op: i64 = word(bytes,p);
+                        if ((op & 0xffe0fc00) == 0x9ac00800) { divides = divides + 1; }
+                        if ((op & 0xffc00000) == 0xd3400000 &&
+                            ((op >> 16) & 63) <= ((op >> 10) & 63)) { extracts = extracts + 1; }
+                        p = p + 4;
+                    }
+                    print_i32(divides);
+                    print_i32(extracts);
+                    return 0;
+                }
+                row = row + 80;
+            }
+        }
+        at = at+(size as i32);
+        i = i + 1;
+    }
+    return 2;
+}
+
+fn main() i32 {
+    if (_zag_argc() != 2) { return 2; }
+    let bytes: []u8 = _zag_read_file(_zag_arg(1));
+    let status: i32 = inspect(bytes);
+    _zag_free(_zag_slice_ptr(bytes));
+    return status;
+}

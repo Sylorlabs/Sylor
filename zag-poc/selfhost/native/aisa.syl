@@ -197,6 +197,7 @@ fn AK_MRS_FPSR() i32 { return 123; } // read thread-local FP status
 fn AK_MSR_FPSR() i32 { return 124; } // restore thread-local FP status
 fn AK_UDIV() i32 { return 125; } // unsigned word quotient
 fn AK_CSET() i32 { return 126; } // 64-bit 0/1 from NZCV
+fn AK_UBFM_EXTRACT() i32 { return 127; } // non-wrapping unsigned 64-bit extract
 
 // A VECTOR kind is any kind in the range above, plus the pre-existing NEON kinds
 // 49..56 and 79..80 that this file already carried.  The predicate is a range
@@ -387,6 +388,9 @@ fn ai_add_shifted(dst: i32, src: i32, shift: i32) AInstr {
 }
 fn ai_udiv(dst: i32, a: i32, b: i32) AInstr { return ains6(AK_UDIV(), dst, a, b as i64, 0, -1); }
 fn ai_cset(dst: i32, cc: i32) AInstr { return ains6(AK_CSET(), dst, 0, cc as i64, 0, -1); }
+fn ai_ubfm_extract(dst: i32, src: i32, first: i32, last: i32) AInstr {
+    return ains6(AK_UBFM_EXTRACT(),dst,src,first as i64,last,-1);
+}
 fn ai_sdiv(dst: i32, a: i32, b: i32) AInstr { return ains6(6, dst, a, b as i64, 0, 0 - 1); }
 fn ai_cmp(dst: i32, src: i32)     AInstr { return ains6(7,  dst, src, 0, 0, 0 - 1); }
 fn ai_cmp_imm(dst: i32, v: i64)   AInstr { return ains6(8,  dst, 0,   v, 0, 0 - 1); }

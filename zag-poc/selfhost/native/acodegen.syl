@@ -2887,8 +2887,11 @@ fn ac_lower_expr(out: *ArrayList[AInstr], n: *Node, env: *AEnv, syms: *AFnSymbol
             let unsigned_word: bool = cg.*.v2_edition == 1 &&
                 (ac_word_unsigned(lty_p) || (ac_word_unsigned(rty_p) && ac_word_literal(b.l)));
             // fast_calls is the per-product Darwin optimization policy.
-            if (!unsigned_word && cg.*.fast_calls && b.op.len == 1 && (b.op[0] == '/' || b.op[0] == '%') &&
-                adiv_try(out,b,lty_p,env,syms,cg)) { return; }
+            if (cg.*.fast_calls && b.op.len == 1 && (b.op[0] == '/' || b.op[0] == '%')) {
+                if (unsigned_word) {
+                    if (adiv_unsigned_try(out,b,env,syms,cg)) { return; }
+                } else if (adiv_try(out,b,lty_p,env,syms,cg)) { return; }
+            }
             ac_lower_expr(out, b.l, env, syms, cg);
             ac_lower_expr(out, b.r, env, syms, cg);
             push[AInstr](out, ai_pop(A_X1()));

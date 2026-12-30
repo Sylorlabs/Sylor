@@ -1131,6 +1131,16 @@ fn a_encode_one_mode_err(buf: *ArrayList[u8], ins: AInstr, labels: ArrayList[i32
         emit_pack(buf,a_lo3(bits),bits/256,64+(ins.imm as i32),147);
         return;
     }
+    if (k == AK_UBFM_EXTRACT()) {
+        if (ins.dst < 0 || ins.dst > 30 || ins.src < 0 || ins.src > 30 ||
+            ins.imm < 0 || ins.imm > 63 || ins.disp < ins.imm || ins.disp > 63) {
+            push[i32](errors,k);
+            return;
+        }
+        let bits: i32 = ins.disp*1024 + ins.src*32 + ins.dst;
+        emit_pack(buf,a_lo3(bits),bits/256,64+(ins.imm as i32),211);
+        return;
+    }
     if (k == AK_ADD_LSR() || k == AK_SUB_LSL()) {
         if (ins.disp < 0 || ins.disp > 63) { push[i32](errors,k); return; }
         let bits: i32 = ins.disp*1024 + ins.src*32 + ins.dst;

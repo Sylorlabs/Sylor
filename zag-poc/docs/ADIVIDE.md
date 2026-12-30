@@ -163,3 +163,51 @@ median changed from 10.239 s to 10.127 s and from 196,510,786,497 to
 196,209,583,763 retired instructions. This small timing difference is
 within observed run-to-run variation. It does not establish a general
 compiler speedup.
+
+## Unsigned constant division on Apple Silicon
+
+Edition 2027 uses the same Darwin policy for `u64` and `usize`. For a
+divisor of magnitude `2^k`, the quotient comprises bits `k..63` and the
+remainder comprises bits `0..k-1`. Both use one non-wrapping 64-bit UBFM
+instruction, including division by `2^63`. For divisor 1, the quotient is
+the original value and the remainder is zero. The numerator always
+executes once. A literal that decodes to zero uses the ordinary trap.
+Signed inputs keep the signed path.
+
+Other nonzero literals use UDIV with no redundant zero guard. Remainder
+uses `n - q*d` via MSUB. For adjacent quotient and remainder operations,
+reuse requires the exact former frame load, literal and UDIV followed
+by a store to a distinct aligned scalar slot. The frame accesses must
+encode without a scratch register. The remainder reloads the original
+slot and reuses the quotient and divisor registers. Variable divisors,
+different expressions, intervening effects and conflicting stores retain
+ordinary lowering.
+
+The first-party [unsigned word gate](../tests/run_unsigned_word.sh)
+covers endpoint and effect-order cases, encoding refusals and the
+original zero traps. The Darwin shape witness drops from six UDIVs to
+one UDIV and four UBFM extracts in balanced and performance mode.
+
+### Paired unsigned scan
+
+The [append-only sensor log scan](../tests/unsigned_word/scan.syl.in)
+accounts for 20 million records with varying payload lengths. Instantiate
+its `DIVISOR` token with `4096`, `1000` or `block_size` in an edition-2027
+project. Build identical source with each compiler and policy, then run
+both executables with `/usr/bin/time -lp`. Compare checksums before timing.
+Values below are medians of five alternating before/after pairs after a
+warm-up on Apple M5. Wall time and retired instructions include process
+startup. The [60 samples](../benchmarks/apple-silicon-2027/unsigned-division.tsv)
+use compiler `07068dd20dd32fa3` as the baseline and `154cd9300e2b244d` as
+the isolated candidate.
+
+| Divisor | Mode | Before seconds | After seconds | Before retired | After retired |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 4096 | Balanced | 0.09 | 0.07 | 1,710,477,252 | 1,410,467,283 |
+| 1000 | Balanced | 0.09 | 0.07 | 1,710,519,061 | 1,430,481,372 |
+| Runtime 1000 | Balanced | 0.09 | 0.09 | 1,750,490,295 | 1,750,546,164 |
+
+Off produced identical binaries before and after for all three scans
+and took 0.27 seconds each, with about 3.29 billion retired instructions.
+The runtime-divisor balanced binary was also byte-identical. Balanced
+text shrank from 924 to 800 bytes for 4096 and to 804 bytes for 1000.

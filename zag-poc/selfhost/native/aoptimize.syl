@@ -183,7 +183,7 @@ fn aopt_gap_kind_ok(ins: AInstr) i32 {
     // name x28 through dst, which is exactly the frame-bump we must reject.
     if (k == AK_MOV_IMM() || k == AK_ADD_IMM() || k == AK_SUB_IMM() ||
         k == AK_AND_IMM() || k == AK_NEG()    || k == AK_SXTW()   ||
-        k == AK_SXTB()   || k == AK_SXTH()    || k == AK_LSL_IMM()||
+        k == AK_SXTB()   || k == AK_SXTH()    || k == AK_LSL_IMM() || k == AK_UBFM_EXTRACT()||
         k == AK_REV64()  || k == AK_CLZ64()   || k == AK_RBIT64() ||
         k == AK_CMP_IMM()|| k == AK_DATA_ADDR()|| k == AK_LEA_LBL()||
         k == AK_MRS_CNTVCT() || k == AK_MRS_CNTFRQ()) {
@@ -275,7 +275,7 @@ fn aopt_invalidate(known: *i64, ins: AInstr) void {
         aopt_forget(known, ins.dst); return;
     }
     if (k == AK_SXTW() || k == AK_SXTB() || k == AK_SXTH() || k == AK_REV64() ||
-        k == AK_CLZ64() || k == AK_RBIT64() || k == AK_LSL_IMM()) {
+        k == AK_CLZ64() || k == AK_RBIT64() || k == AK_LSL_IMM() || k == AK_UBFM_EXTRACT()) {
         aopt_forget(known, ins.dst); return;
     }
     if (k == AK_LDAR() || k == AK_LDAXR() || k == AK_MRS_CNTVCT() || k == AK_MRS_CNTFRQ()) {
@@ -334,7 +334,7 @@ fn aopt_reads_reg(ins: AInstr, r: i32) i32 {
     }
     if (k == AK_STLR()) { if (d == r) { return 1; } if (s == r) { return 1; } return 0; }
     if (k == AK_SXTW() || k == AK_SXTB() || k == AK_SXTH() || k == AK_REV64() ||
-        k == AK_CLZ64() || k == AK_RBIT64() || k == AK_LSL_IMM()) {
+        k == AK_CLZ64() || k == AK_RBIT64() || k == AK_LSL_IMM() || k == AK_UBFM_EXTRACT()) {
         if (s == r) { return 1; } return 0;
     }
     if (k == AK_SCVTF() || k == AK_FCVTZS()) { if (s == r) { return 1; } return 0; }
@@ -350,7 +350,7 @@ fn aopt_writes_reg(ins: AInstr, r: i32) i32 {
     if (k == AK_MOV_IMM() || k == AK_MOV_RR() || k == AK_POP() ||
         k == AK_LOAD() || k == AK_LOADB() || k == AK_LOADH() || k == AK_LOADW() ||
         k == AK_SXTW() || k == AK_SXTB() || k == AK_SXTH() || k == AK_REV64() ||
-        k == AK_CLZ64() || k == AK_RBIT64() || k == AK_LSL_IMM() ||
+        k == AK_CLZ64() || k == AK_RBIT64() || k == AK_LSL_IMM() || k == AK_UBFM_EXTRACT() ||
         k == AK_LDAR() || k == AK_LDAXR() || k == AK_MRS_CNTVCT() ||
         k == AK_MRS_CNTFRQ() || k == AK_LEA_LBL() || k == AK_DATA_ADDR()) {
         if (ins.dst == r) { return 1; } return 0;
@@ -384,7 +384,7 @@ fn aopt_reg_written(ins: AInstr, R: i32) i32 {
         k == AK_ADD_IMM() || k == AK_SUB_IMM() || k == AK_POP()  || k == AK_LOAD() ||
         k == AK_LOADB() || k == AK_LOADH() || k == AK_LOADW() || k == AK_NEG()  ||
         k == AK_SXTW() || k == AK_SXTB() || k == AK_SXTH() || k == AK_REV64() ||
-        k == AK_CLZ64() || k == AK_RBIT64() || k == AK_LSL_IMM() || k == AK_LEA_LBL() ||
+        k == AK_CLZ64() || k == AK_RBIT64() || k == AK_LSL_IMM() || k == AK_UBFM_EXTRACT() || k == AK_LEA_LBL() ||
         k == AK_DATA_ADDR() || k == AK_LDAR() || k == AK_LDAXR() || k == AK_MRS_CNTVCT() ||
         k == AK_MRS_CNTFRQ()) {
         if (ins.dst == R) { return 1; }
@@ -810,7 +810,7 @@ fn aopt_dce_liveness(live: *i64, ins: AInstr) void {
     }
     // one-source pure GPR ops
     if (k == AK_SXTW() || k == AK_SXTB() || k == AK_SXTH() || k == AK_REV64() ||
-        k == AK_CLZ64() || k == AK_RBIT64() || k == AK_LSL_IMM() ||
+        k == AK_CLZ64() || k == AK_RBIT64() || k == AK_LSL_IMM() || k == AK_UBFM_EXTRACT() ||
         k == AK_LEA_LBL() || k == AK_DATA_ADDR() || k == AK_MRS_CNTVCT() ||
         k == AK_MRS_CNTFRQ()) {
         aopt_dce_live_clear(live, d);

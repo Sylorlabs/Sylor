@@ -35,23 +35,27 @@ build arm tests/unsigned_word/arm_encoder.syl ${extra[@]+"${extra[@]}"}
 offline "$work/x86"
 offline "$work/arm"
 if [[ $host = linux-arm64 ]]; then build arm-caller tests/unsigned_word/arm_caller.syl; fi
+if [[ $host = macos-arm64 ]]; then build word-shape tests/unsigned_word/word_shape.syl; fi
 
-cp tests/unsigned_word/{pairs,words,zero,library,client}.syl "$work/"
+cp tests/unsigned_word/{pairs,words,constant,zero,library,client}.syl "$work/"
+if [[ $host = macos-arm64 ]]; then cp tests/unsigned_word/shape_fixture.syl "$work/"; fi
 cd "$work"
 printf 'name = "words"\nedition = "2027"\n' >sylor.mod
 printf '4457 word pairs passed\n' >pairs.expected
 printf 'unsigned words ok\n' >words.expected
+printf 'constant unsigned words ok\n' >constant.expected
 printf 'panic: division by zero\n' >zero.expected
 modes=(default checked)
-if [[ $host = macos-arm64 ]]; then modes+=(off performance); fi
+if [[ $host = macos-arm64 ]]; then modes+=(off balanced performance sanitized); fi
 for mode in "${modes[@]}"; do
     opts=()
     case "$mode" in
         default) ;;
         checked) opts+=(--safety=checked) ;;
+        sanitized) opts+=(--sanitize=memory) ;;
         *) opts+=("--archimedes=$mode") ;;
     esac
-    for src in words pairs zero; do
+    for src in words pairs constant zero; do
         build "$mode.$src" "$src.syl" ${opts[@]+"${opts[@]}"}
         if [[ $src != zero ]]; then
             offline "$work/$mode.$src" >"$mode.$src.out" 2>"$mode.$src.err" ||
@@ -59,7 +63,7 @@ for mode in "${modes[@]}"; do
             cmp "$src.expected" "$mode.$src.out"
             test ! -s "$mode.$src.err"
         else
-            for op in quotient remainder; do
+            for op in quotient remainder literal-quotient literal-remainder; do
                 rc=0
                 offline "$work/$mode.zero" "$op" >"$op.out" 2>"$op.err" || rc=$?
                 [[ $rc = 134 && ! -s "$op.out" ]]
@@ -67,8 +71,29 @@ for mode in "${modes[@]}"; do
             done
         fi
     done
-    echo "$host $mode passed 4457 unsigned pairs, evaluation order, signed controls and both zero traps"
+    echo "$host $mode passed 4457 unsigned pairs, unsigned constants, evaluation order, signed controls and zero traps"
 done
+
+if [[ $host = macos-arm64 ]]; then
+    for mode in off balanced performance checked sanitized debug hot; do
+        opts=()
+        case "$mode" in
+            off|balanced|performance) opts+=("--archimedes=$mode") ;;
+            checked) opts+=(--safety=checked) ;;
+            sanitized) opts+=(--sanitize=memory) ;;
+            *) opts+=("--$mode") ;;
+        esac
+        build "shape.$mode" shape_fixture.syl "${opts[@]}"
+        offline "$work/shape.$mode"
+        offline "$work/word-shape" "$work/shape.$mode" >shape.actual
+        if [[ $mode == balanced || $mode == performance ]]; then
+            printf '1\n4\n' | cmp - shape.actual
+        else
+            test "$(head -1 shape.actual)" -ge 6
+        fi
+    done
+    printf 'Darwin native shape confirmed four extracts and one shared quotient\n'
+fi
 
 check_library() {
     local binary=$1

@@ -1,0 +1,20 @@
+// Account growing byte offsets in an append-only sensor log. Each record
+// includes a header plus a rotating payload length.
+fn scan(records: i64, block_size: u64) u64 {
+    let offset: u64 = 0x8000000012345678 as u64;
+    let checksum: u64 = 0;
+    let i: i64 = 0;
+    while (i < records) {
+        let block: u64 = offset / DIVISOR;
+        let byte_in_block: u64 = offset % DIVISOR;
+        checksum = checksum + (block & 8191) + byte_in_block;
+        offset = offset + 40 + ((i & 127) as u64);
+        i = i + 1;
+    }
+    return checksum;
+}
+fn main() i32 {
+    let checksum: u64 = scan(20000000, 1000);
+    print_i64(checksum as i64);
+    return 0;
+}
