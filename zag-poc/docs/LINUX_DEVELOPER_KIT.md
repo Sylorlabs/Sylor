@@ -2,7 +2,7 @@
 
 Choose the archive for your host. Use `linux-x86_64` on x86-64 and
 `linux-arm64` on AArch64. The kit includes the first-party Archimedes compiler,
-its source library, and six self-contained `.sylor` packages. It needs a Linux
+its source library, and seven self-contained `.sylor` packages. It needs a Linux
 host and ordinary shell utilities. Native builds use the bundled compiler
 offline, without a system C toolchain.
 
@@ -26,6 +26,7 @@ Run the bundled apps with this compiler.
 ./archimedes run examples/starter.sylor
 ./archimedes run examples/correlation.sylor --report
 ./archimedes run examples/label.sylor --report
+./archimedes run examples/meter.sylor -- 1250
 ```
 
 Gesture opens the gate at 60% with exact arithmetic. The explicit binary
@@ -37,8 +38,9 @@ a local cache. Run trusted packages. A package runs with your ordinary
 permissions.
 
 The original projects are in `examples/script27`, `examples/readings`,
-`examples/starter`, `examples/portable_correlation` and `examples/portable_utf8`. The smoke test
-rebuilds all six packages from their sources and compares their bytes with
+`examples/starter`, `examples/portable_correlation`, `examples/portable_utf8`,
+and `examples/portable_meter`. The smoke test rebuilds all seven packages
+from their sources and compares their bytes with
 the shipped files.
 
 Exact inference has a 4,096-digit default budget. Pass
@@ -64,6 +66,23 @@ and the kit compiler executable.
 
 The `slice_correlation` project computes an ordered checksum from two
 borrowed binary32 slices.
+
+The meter estimates a fixed charge of $0.15 plus $0.32 per kWh. One tick
+is one watt-hour. A 1,250-tick reading gives `0.55` USD. Ordinary runs
+accept up to 1,000,000 ticks. The application's `--bulk` option accepts
+up to 10 trillion ticks. Large readings use exact integer billing
+units and finish quickly with default settings. The trillion-tick
+example gives `320000000.15032` USD. Use `-- --help` for usage.
+
+```sh
+./archimedes run examples/meter.sylor -- --bulk 1000000000001
+./archimedes run examples/meter.sylor --archimedes-math=on --report -- 1000000
+```
+
+The second command demonstrates the guarded exact-decimal addition for a
+runtime count. Running it with default settings also gives `320.15` USD.
+With `--inferred-decimal=binary` the ordinary loop can round its result.
+Large readings still use exact integer billing units.
 
 ```sh
 kit="$(pwd -P)"
@@ -91,7 +110,7 @@ source builds use a position-independent executable by default. Pass
 The smoke test builds against the bundled standard library, prepares an
 executable from an embedded-data package, and checks cold, cached, and fresh
 runs of every example. It verifies separate cache entries for the default
-exact, binary and wider exact profiles. Its compiler invocations use a clean
+exact, binary, wider exact and meter math profiles. Its compiler invocations use a clean
 environment and private temporary directory.
 
 ## Assemble a release from a Sylor checkout
@@ -110,7 +129,7 @@ bash tools/package-linux-devkit.sh linux-x86_64 \
 
 The compiler input must come from the supplied source snapshot. The
 packager verifies the input digest and ELF target and independently records
-the bundled source inventory. It rebuilds all six portable packages from
+the bundled source inventory. It rebuilds all seven portable packages from
 first-party sources. Repeated runs using the same inputs and host archive
 tools produce identical archives. The generated archive checksum is for
 distribution integrity. For a cross-assembled archive, run

@@ -111,7 +111,7 @@ offline "$work/correlation" >"$work/correlation.out"
 cmp "$kit/examples/slice-correlation.expected" "$work/correlation.out"
 printf 'Verified ordered correlation of two borrowed binary32 slices\n'
 
-for label in gesture frost readings starter correlation label; do
+for label in gesture frost readings starter correlation label meter; do
     format=2
     case "$label" in
         gesture|frost) project=script27; entry="$label.syls" ;;
@@ -119,12 +119,13 @@ for label in gesture frost readings starter correlation label; do
         starter) project=starter; entry=main.syls ;;
         correlation) project=portable_correlation; entry=main.syls ;;
         label) project=portable_utf8; entry=main.syl; format=1 ;;
+        meter) project=portable_meter; entry=main.syls ;;
     esac
     (cd "$kit/examples/$project"; native pack "$entry" -o "$work/rebuilt-$label.sylor")
     cmp "$kit/examples/$label.sylor" "$work/rebuilt-$label.sylor"
     printf 'SYLOR-SOURCE-%s\n' "$format" | cmp - <(head -c 15 "$work/rebuilt-$label.sylor")
 done
-printf 'Reproduced all six packages from their bundled source files\n'
+printf 'Reproduced all seven packages from their bundled source files\n'
 cp "$kit/examples/"*.sylor "$work/Package receiver/"
 cd "$work/Package receiver"
 native prepare readings.sylor -o "Prepared readings"
@@ -177,7 +178,9 @@ for example in gesture frost readings starter correlation label; do
     cmp "$kit/examples/$example.expected" "$work/$example.revisit.out"
     grep -Fxq 'archimedes universal: run cache=hit' "$work/$example.revisit.log"
 done
-printf 'All six applications reused their prepared images after switching\n'
+printf 'Revisited gesture, frost, readings, starter, correlation and label from the cache\n'
+TMPDIR="$work" /bin/bash "$kit/meter-smoke.sh" "$kit/archimedes" "$PWD/meter.sylor" \
+    "$kit/examples/meter.expected" "$kit/examples/meter-bulk.expected"
 (
     ulimit -t 60
     /usr/bin/env -i PATH="$work/empty path" TMPDIR="$work" "$kit/archimedes" \

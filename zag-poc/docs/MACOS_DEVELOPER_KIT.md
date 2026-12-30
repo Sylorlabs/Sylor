@@ -32,6 +32,7 @@ after relocation. Keep the launcher, compiler, and `std` directory together.
 "$kit/archimedes" run "$kit/examples/starter.sylor"
 "$kit/archimedes" run "$kit/examples/correlation.sylor" --report
 "$kit/archimedes" run "$kit/examples/label.sylor" --report
+"$kit/archimedes" run "$kit/examples/meter.sylor" -- 1250
 ```
 
 Run it twice to see cache behavior. The app reads four embedded sensor
@@ -40,7 +41,7 @@ Move just `readings.sylor` and run the same command with its new path.
 The original project is in `examples/readings`. Frost shows exact threshold
 updates alongside explicit binary arithmetic. Its source is
 `examples/script27/frost.syls`. The generated project for starter is in
-`examples/starter`. The kit includes expected output for all six
+`examples/starter`. The kit includes expected output for all seven
 packages, including both gesture policies.
 
 The destination label example reports 13 Unicode scalars in `Málaga • 東京 🌍`
@@ -48,6 +49,24 @@ and rejects truncated UTF-8. Its strict source project is
 `examples/portable_utf8`. The package carries the captured `std:utf8` and
 `std:range` modules, so the receiver can launch it with just the package
 and the kit compiler executable.
+
+The meter in `examples/portable_meter` estimates a charge at $0.32 per
+kWh plus a $0.15 starting charge. Each tick is one watt-hour. A 1,250-tick
+reading gives `0.55` USD. Ordinary runs accept up to 1,000,000 ticks.
+The application's `--bulk` option accepts up to 10 trillion ticks. Large
+readings use exact integer billing units and finish quickly with the
+default settings. The trillion-tick example gives `320000000.15032` USD.
+Use `-- --help` for usage.
+
+```sh
+"$kit/archimedes" run "$kit/examples/meter.sylor" -- --bulk 1000000000001
+"$kit/archimedes" run "$kit/examples/meter.sylor" --archimedes-math=on --report -- 1000000
+```
+
+The second command demonstrates the guarded exact-decimal addition for a
+runtime count. Running it with default settings also gives `320.15` USD.
+With `--inferred-decimal=binary` the ordinary loop can round its result.
+Large readings still use exact integer billing units.
 
 Correlation prints `Nine-sample correlation` and `-375`. Its source
 project is `examples/portable_correlation`. To run it without retaining a

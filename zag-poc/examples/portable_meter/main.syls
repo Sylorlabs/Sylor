@@ -1,0 +1,87 @@
+def read_digit(symbol: []u8) -> i64:
+    digits = "0123456789"
+    for candidate in range(10):
+        if @strEq(symbol, (digits)[candidate..candidate + 1]):
+            return candidate
+    return -1
+
+def read_ticks(text: []u8) -> i64:
+    if text.len == 0 or text.len > 14:
+        return -1
+    count: i64 = 0
+    for at in range(text.len):
+        digit: i64 = read_digit((text)[at..at + 1])
+        if digit < 0:
+            return -1
+        count = count * 10 + digit
+    return count
+
+def estimate(start_charge, rate_per_tick, ticks):
+    charge = start_charge
+    for tick in range(ticks):
+        charge += rate_per_tick
+    return charge
+
+def print_digit(digit: i64) -> void:
+    digits = "0123456789"
+    print_str((digits)[digit..digit + 1])
+
+def print_bulk_charge(ticks: i64) -> void:
+    # Each unit is one hundred-thousandth of a dollar. At the input limit
+    # the total is 320,000,000,015,000 units, which fits a signed i64.
+    units: i64 = 15000 + 32 * ticks
+    dollars: i64 = units / 100000
+    fractional: i64 = units % 100000
+    place: i64 = 1
+    while dollars / place >= 10:
+        place = place * 10
+    while place > 0:
+        print_digit((dollars / place) % 10)
+        place = place / 10
+    if fractional != 0:
+        print_str(".")
+        place = 10000
+        while fractional != 0:
+            next: i64 = fractional / place
+            print_digit(next)
+            fractional = fractional % place
+            place = place / 10
+    print_str("\n")
+
+if args_len() == 1 or @strEq(arg(1), "--help") or @strEq(arg(1), "-h"):
+    print("Fixed-rate meter estimate: $0.15 to start and $0.32 per kWh.")
+    print("One tick is one watt-hour.")
+    print("Usage: archimedes run meter.sylor -- TICKS")
+    print("Standard range: 0 to 1,000,000 whole ticks.")
+    print("Bulk range: 0 to 10,000,000,000,000 whole ticks.")
+    print("Usage: archimedes run meter.sylor -- --bulk TICKS")
+    print("Example: archimedes run meter.sylor -- --bulk 1000000000001")
+    return 0
+
+position = 1
+standard_limit: i64 = 1000000
+limit: i64 = standard_limit
+if @strEq(arg(1), "--bulk"):
+    position = 2
+    limit = 10000000000000
+
+if args_len() != position + 1:
+    print("Enter one tick count. Use --help for usage.")
+    return 2
+
+ticks: i64 = read_ticks(arg(position))
+if ticks < 0:
+    print("Ticks must be a nonnegative whole number.")
+    return 2
+if ticks > limit:
+    if position == 1:
+        print("Standard use allows up to 1,000,000 ticks. See --help for bulk use.")
+    else:
+        print("Bulk use allows up to 10,000,000,000,000 ticks.")
+    return 2
+
+print("Estimated charge (USD)")
+if ticks <= standard_limit:
+    print(estimate(0.15, 0.00032, ticks))
+else:
+    print_bulk_charge(ticks)

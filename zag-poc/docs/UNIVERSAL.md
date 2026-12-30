@@ -127,6 +127,26 @@ archimedes run app.sylor --inferred-decimal=binary --safety=checked -- --archime
 
 The last `--archimedes=off` is an application argument.
 
+The [fixed-rate meter](../examples/portable_meter) reads a whole watt-hour
+count and uses exact decimal addition for its ordinary readings. A
+1,250-tick reading gives `0.55` USD. Larger readings use integer billing
+units so even the 1,000,000,000,001-tick example returns
+`320000000.15032` USD quickly with the default settings. The ordinary
+loop can round under `--inferred-decimal=binary`. The larger readings
+remain exact under that setting.
+
+```sh
+compiler="$(pwd -P)/archimedes"
+cd examples/portable_meter
+"$compiler" pack main.syls -o meter.sylor
+"$compiler" run meter.sylor -- 1250
+"$compiler" run meter.sylor -- --bulk 1000000000001
+"$compiler" run meter.sylor --archimedes-math=on --report -- 1000000
+```
+
+The final command demonstrates guarded exact addition with a runtime
+count. It gives `320.15` USD with or without math opt-in.
+
 Selecting a larger budget lets inferred exact values grow when needed.
 The default and explicit `4096` share a cached image. The `16384` and
 `binary` settings each use separate images. A digit budget with binary

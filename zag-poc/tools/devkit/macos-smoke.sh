@@ -157,6 +157,12 @@ cp -R "$kit/examples/portable_utf8" "$work/Portable UTF-8"
     offline "$kit/archimedes" pack main.syl -o "$work/rebuilt-label.sylor"
 )
 cmp "$kit/examples/label.sylor" "$work/rebuilt-label.sylor"
+cp -R "$kit/examples/portable_meter" "$work/Portable meter"
+(
+    cd "$work/Portable meter"
+    offline "$kit/archimedes" pack main.syls -o "$work/rebuilt-meter.sylor"
+)
+cmp "$kit/examples/meter.sylor" "$work/rebuilt-meter.sylor"
 mv "$work/Portable UTF-8" "$work/Moved label source"
 
 cp -R "$kit/examples/portable_script" "$work/Package source"
@@ -191,7 +197,7 @@ printf 'Launched a moved package cold, warm and without the cache\n'
 
 (
     cd "$work/Package receiver"
-    for example in gesture frost readings starter correlation label; do
+    for example in gesture frost readings starter correlation label meter; do
         cp "$kit/examples/$example.sylor" .
         format=2
         if [[ $example == label ]]; then format=1; fi
@@ -244,7 +250,9 @@ printf 'Launched a moved package cold, warm and without the cache\n'
         cmp "$kit/examples/$example.expected" "$work/$example.revisit.out"
         grep -Fxq 'archimedes universal: run cache=hit' "$work/$example.revisit.log"
     done
-    printf 'All six applications reused their prepared images after switching\n'
+    printf 'Revisited gesture, frost, readings, starter, correlation and label from the cache\n'
+    TMPDIR="$work" /bin/bash "$kit/meter-smoke.sh" "$kit/archimedes" "$PWD/meter.sylor" \
+        "$kit/examples/meter.expected" "$kit/examples/meter-bulk.expected"
     (
         ulimit -t 60
         /usr/bin/env -i PATH="$work/empty-path" TMPDIR="$work" "$kit/archimedes" \

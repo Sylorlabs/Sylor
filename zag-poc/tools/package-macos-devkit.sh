@@ -96,6 +96,7 @@ copy_project "$root/tests/universal/script" "$kit/examples/portable_script"
 copy_project "$root/tools/devkit/record_slices" "$kit/examples/record_slices"
 copy_project "$root/examples/portable_correlation" "$kit/examples/portable_correlation"
 copy_project "$root/examples/portable_utf8" "$kit/examples/portable_utf8"
+copy_project "$root/examples/portable_meter" "$kit/examples/portable_meter"
 copy_file "$root/examples/slice_correlation.syl" "$kit/examples/slice_correlation.syl"
 copy_file "$root/examples/slice_correlation.syl" "$kit/examples/slice_correlation/main.syl"
 copy_file "$root/tools/devkit/slice_correlation/sylor.mod" "$kit/examples/slice_correlation/sylor.mod"
@@ -110,6 +111,7 @@ cat "$compiler" >"$kit/archimedes-macos-arm64"
 cmp -s "$compiler" "$kit/archimedes-macos-arm64" || fail 'The compiler changed while staging'
 copy_file "$root/tools/devkit/macos-launcher.sh" "$kit/archimedes"
 copy_file "$root/tools/devkit/macos-smoke.sh" "$kit/smoke-test.sh"
+copy_file "$root/tools/devkit/meter-smoke.sh" "$kit/meter-smoke.sh"
 chmod 0755 "$kit"/{archimedes-macos-arm64,archimedes,smoke-test.sh}
 file -b "$kit/archimedes-macos-arm64" | grep -q '^Mach-O 64-bit executable arm64' ||
     fail 'The supplied compiler must be a Mach-O arm64 executable'
@@ -156,6 +158,7 @@ pack script27 frost.syls frost
 pack starter main.syls starter
 pack portable_correlation main.syls correlation
 pack portable_utf8 main.syl label 1
+pack portable_meter main.syls meter
 printf '0.6\nUnlocked\n' >"$kit/examples/gesture.expected"
 printf '0.5999999999999999\nLocked\n' >"$kit/examples/gesture-binary.expected"
 printf '0.58\n0.59\nunlocked\n0.6\n0.30000000000000004\n' >"$kit/examples/frost.expected"
@@ -166,6 +169,8 @@ printf '%s\n' -375 >"$kit/examples/slice-correlation.expected"
 printf '%s\n' 'Nine-sample correlation' -375 >"$kit/examples/correlation.expected"
 printf '%s\n' 'Destination label: Málaga • 東京 🌍' 'Unicode scalars: 13' \
     'First three non-ASCII scalars, sum: 34932' 'Truncated UTF-8 rejected' >"$kit/examples/label.expected"
+copy_file "$root/examples/portable_meter/sample.expected" "$kit/examples/meter.expected"
+copy_file "$root/examples/portable_meter/bulk.expected" "$kit/examples/meter-bulk.expected"
 
 kit_checksums() {
     (cd "$kit"; find . -type f ! -path './SHA256SUMS' -print0 |

@@ -108,6 +108,7 @@ for guide in REAL_NUMBERS SCRIPT_2027 UNIVERSAL X86_STATIC_PIE; do
     copy_file "$root/docs/$guide.md" "$kit/docs/$guide.md"
 done
 copy_file "$root/tools/devkit/linux-smoke.sh" "$kit/smoke-test.sh"
+copy_file "$root/tools/devkit/meter-smoke.sh" "$kit/meter-smoke.sh"
 chmod 0755 "$kit/smoke-test.sh"
 
 native() {
@@ -159,6 +160,12 @@ for asset in sylor.mod main.syl lib/preview.syl; do
     copy_file "$label_project/$asset" "$kit/examples/portable_utf8/$asset"
 done
 pack "$label_project" main.syl label 1
+meter_project="$work/projects/meter"
+for asset in sylor.mod main.syls; do
+    copy_file "$root/examples/portable_meter/$asset" "$meter_project/$asset"
+    copy_file "$meter_project/$asset" "$kit/examples/portable_meter/$asset"
+done
+pack "$meter_project" main.syls meter
 for asset in sylor.mod main.syl; do
     copy_file "$root/tools/devkit/record_slices/$asset" "$kit/examples/record_slices/$asset"
 done
@@ -184,6 +191,8 @@ printf '%s\n' -375 >"$kit/examples/slice-correlation.expected"
 printf '%s\n' 'Nine-sample correlation' -375 >"$kit/examples/correlation.expected"
 printf '%s\n' 'Destination label: Málaga • 東京 🌍' 'Unicode scalars: 13' \
     'First three non-ASCII scalars, sum: 34932' 'Truncated UTF-8 rejected' >"$kit/examples/label.expected"
+copy_file "$root/examples/portable_meter/sample.expected" "$kit/examples/meter.expected"
+copy_file "$root/examples/portable_meter/bulk.expected" "$kit/examples/meter-bulk.expected"
 
 {
     printf 'Format: Sylor Linux developer kit 1\n'
