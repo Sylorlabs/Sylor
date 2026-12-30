@@ -26,11 +26,11 @@ suites=(
     arm64_decl_index aarch64_layout_memo source_origins vector_lifetimes archimedes_modes archimedes_zero_fill macho_debug_writer
     abyte aloop aloop_bias aloop_math acall alibcall afields adivide areach areduce adot adot_slices adot_int_slices adot_dyadic amap amap_locals
     archimedes_outputs macos_checked_safety macos_heap_provenance macos_hot_reload
-    script27 script_range script_init script_frontend script_cli script_allocator_policy script_lazy_arena resource_embed
+    script27 script_range script_range_sum archimedes_range_sum script_init script_frontend script_cli script_allocator_policy script_lazy_arena resource_embed
     script_allocation_accounting script_process_boundary process_platform native_file_io native_output_publication
     manifest_diagnostic package_resolution foreground_cache_integration
     archimedes_nearest archimedes_policy archimedes_history archimedes_settings
-    archimedes_device archimedes_adapt optimizer_demo archimedes_universal launch_process universal_launch universal_options universal_slices universal_profiles universal_std_range universal_std_utf8
+    archimedes_device archimedes_adapt optimizer_demo archimedes_universal launch_process universal_launch universal_options universal_slices universal_profiles universal_math universal_std_range universal_std_utf8
     native_wasm hostbridge_scalar hostbridge archimedes_study archimedes_contest macos_devkit
 )
 if [[ $# -gt 0 ]]; then

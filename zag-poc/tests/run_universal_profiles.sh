@@ -3,7 +3,7 @@
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd -P)
 . "$root/tests/portable.sh"
-platform=$(zag_native_platform)
+platform=${SYLOR_TEST_TARGET:-$(zag_native_platform)}
 compiler=${ZNC:-$(zag_native_compiler "$root")}
 case "$compiler" in /*) ;; *) compiler="$PWD/$compiler" ;; esac
 work=$(mktemp -d "${TMPDIR:-/tmp}/sylor-profiles.XXXXXX")
@@ -23,8 +23,8 @@ printf 'print(0.1 + 0.2)\n' >main.syls
 tool pack main.syls -o program.sylor >pack.log 2>&1
 case "$platform" in
     macos-arm64) modes=(balanced balanced-math performance performance-math off) ;;
-    linux-x86_64) modes=(auto fixed) ;;
-    linux-arm64) modes=(auto) ;;
+    linux-x86_64) modes=(auto auto-math fixed fixed-math) ;;
+    linux-arm64) modes=(auto auto-math) ;;
     *) exit 77 ;;
 esac
 expect_run() {
@@ -46,7 +46,9 @@ for state in miss hit; do
                 expected=0.3
                 case "$mode" in
                     performance|off) opts+=("--archimedes=$mode") ;;
-                    *-math) opts+=("--archimedes=${mode%-math}" --archimedes-math=on) ;;
+                    balanced-math|performance-math) opts+=("--archimedes=${mode%-math}" --archimedes-math=on) ;;
+                    auto-math) opts+=(--archimedes-math=on) ;;
+                    fixed-math) opts+=(--image-layout=fixed --archimedes-math=on) ;;
                     fixed) opts+=(--image-layout=fixed) ;;
                 esac
                 case "$number" in

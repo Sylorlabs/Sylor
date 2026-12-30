@@ -29,6 +29,7 @@
 @import("native_platform.syl")
 @import("archimedes_options.syl")
 @import("aloop.syl")
+@import("asum_range.syl")
 @import("aoptimize.syl")
 @import("areach.syl")
 @import("process_wait_arm64.syl")
@@ -246,6 +247,7 @@ struct ACg {
     err: i32,
     target_os: i32,    // 0 = Linux ELF, 1 = macOS Mach-O
     archimedes_level: i32,
+    sum_ranges: bool,
     promoted_loops: i32,
     fast_calls: bool,
     literal_calls: i32,
@@ -7563,6 +7565,10 @@ fn ac_lower_block(out: *ArrayList[AInstr], body: ArrayList[*Node], env: *AEnv, s
     let i: i32 = 0;
     if (cg.*.decimal_digits == 0 || body.len == 0) {
         while (i < body.len) {
+            if (cg.*.sum_ranges) {
+                let replaced: i32 = asum_range_lower(out,body,i,env,syms,cg);
+                if (replaced > 0) { i = i + replaced; continue; }
+            }
             ac_lower_stmt(out, body.data[i], env, syms, cg);
             i = i + 1;
         }
@@ -7571,6 +7577,15 @@ fn ac_lower_block(out: *ArrayList[AInstr], body: ArrayList[*Node], env: *AEnv, s
     }
     let facts: ArrayList[ExactDecimalBinding] = make[ExactDecimalBinding](2);
     while (i < body.len) {
+        if (cg.*.sum_ranges) {
+            let replaced: i32 = asum_range_lower(out,body,i,env,syms,cg);
+            if (replaced > 0) {
+                // The ordinary compact range invalidates linear decimal facts.
+                exact_decimal_reset(&facts);
+                i = i + replaced;
+                continue;
+            }
+        }
         let original: *Node = body.data[i];
         let error: []u8 = "";
         let prepared: *Node = native_decimal_stmt(original,&facts,cg.*.decimal_digits,&error);
@@ -10823,6 +10838,7 @@ fn aload_program_target_metadata(decls0: ArrayList[*Node], errout: *i32, dataout
         .err = top_err,
         .target_os = target_os,
         .archimedes_level = archimedes_level(),
+        .sum_ranges = v2_edition == 1 && target_os == AC_OS_MACOS() && archimedes_math() == 1,
         .promoted_loops = 0,
         .fast_calls = false,
         .literal_calls = 0,

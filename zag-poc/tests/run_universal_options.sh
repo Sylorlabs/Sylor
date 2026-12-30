@@ -86,7 +86,7 @@ launch binary-again hit binary --inferred-decimal=binary
 if [ "$platform" = macos-arm64 ]; then
     launch explicit-defaults hit exact --archimedes-math=off --inferred-decimal=exact --archimedes=balanced
 else
-    launch explicit-defaults hit exact --inferred-decimal=exact
+    launch explicit-defaults hit exact --inferred-decimal=exact --archimedes-math=off
 fi
 launch fresh-binary disabled binary --inferred-decimal=binary --no-cache
 launch checked miss exact --safety=checked
@@ -221,7 +221,7 @@ reject math-conflicting 1 'choose one --archimedes-math=' \
     prepare app.sylor -o rejected --archimedes-math=off --archimedes-math=on
 reject target-unsupported 1 'prepare supports macos-arm64, linux-x86_64 and linux-arm64' \
     prepare app.sylor -o rejected --target wasm --inferred-decimal=exact
-reject linux-mode-unsupported 1 '--archimedes and --archimedes-math require macos-arm64' \
+reject linux-mode-unsupported 1 '--archimedes requires macos-arm64' \
     prepare app.sylor -o rejected --target linux-x86_64 --archimedes=balanced
 reject run-target 2 'usage: archimedes run' run app.sylor --target wasm
 reject ambient-compilation-flag 2 'usage: archimedes run' run app.sylor --sanitize=memory
@@ -269,7 +269,7 @@ if [ "$platform" = macos-arm64 ]; then
         --inferred-decimal=binary --safety=checked
     test "$(od -An -tx1 -j18 -N2 app-linux | xargs)" = '3e 00'
 else
-    reject host-mode-unsupported 2 '--archimedes and --archimedes-math require macos-arm64' \
+    reject host-mode-unsupported 2 '--archimedes requires macos-arm64' \
         run app.sylor --archimedes=balanced
 fi
 test ! -e rejected

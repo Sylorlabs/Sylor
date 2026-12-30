@@ -108,7 +108,8 @@ fn universal_launch_native(header: []u8, size: i64, platform: i32) bool {
 fn universal_launch_prepared(image: []u8, platform: i32, policy_id: i32) bool {
     if (!universal_launch_native(image, image.len as i64, platform)) { return false; }
     if (platform != native_platform_linux_x86_64()) { return true; }
-    if (policy_id >= 24) { return fc_u16_at(image, 16) == 2; }
+    // On Linux x86 only, profile groups 3 and 4 both select fixed images.
+    if (policy_id / 6 >= 3) { return fc_u16_at(image, 16) == 2; }
     return fc_u16_at(image, 16) == 3;
 }
 

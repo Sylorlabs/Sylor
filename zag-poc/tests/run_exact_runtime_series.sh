@@ -2,10 +2,11 @@
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd -P)
 . "$root/tests/portable.sh"
-if [[ $(zag_native_platform) != macos-arm64 ]]; then
-    echo 'Explicit Archimedes math policy execution requires Apple Silicon' >&2
-    exit 2
-fi
+target=${SYLOR_TEST_TARGET:-$(zag_native_platform)}
+case "$target" in
+    macos-arm64|linux-arm64|linux-x86_64) ;;
+    *) echo 'Native exact-series target required' >&2; exit 2 ;;
+esac
 compiler=${ZNC:-$(zag_native_compiler "$root")}
 case "$compiler" in /*) ;; *) compiler="$PWD/$compiler" ;; esac
 work=$(mktemp -d "${TMPDIR:-/tmp}/exact-runtime-series.XXXXXX")
@@ -21,7 +22,7 @@ opt=--archimedes-math=on
 
 invoke() {
     /usr/bin/env -i PATH="$work/empty" TMPDIR="$work" "$compiler" "$@" \
-        --target macos-arm64 --no-zagd --no-foreground-cache --no-analyze
+        --target "$target" --no-zagd --no-foreground-cache --no-analyze
 }
 build() {
     invoke "$@" --archimedes-report >build.log 2>&1 || { cat build.log >&2; return 1; }

@@ -1,0 +1,136 @@
+// Archimedes closed-form positive unit progression with an unchanged loop
+// for inputs outside the proved integer domain.
+
+fn asum_range_name(n: *Node) []u8 {
+    switch (n.*) {
+        .id => |x| { return x.name; }
+        else => { return ""; }
+    }
+}
+
+fn asum_range_literal(n: *Node, text: []u8) bool {
+    switch (n.*) {
+        .ilit => |x| { return @strEq(x.text,text); }
+        else => { return false; }
+    }
+}
+
+fn asum_range_seed(body: ArrayList[*Node], index: i32, r: *CompactRange,
+                   env: *AEnv) i32 {
+    if (index == 0 || r.*.body.len != 1 || r.*.capture.len == 0 ||
+        !asum_range_literal(r.*.first,"0") || !asum_range_literal(r.*.stride,"1")) { return 0; }
+
+    let seed: []u8 = "";
+    switch (body.data[index-1].*) {
+        .let_ => |l| {
+            // Only a newly introduced stack slot can be witnessed. The bound
+            // below is a read, so nothing can expose this slot before the loop.
+            if (l.has_init != 0 && l.is_global == 0 && l.range_arg == 0) { seed = l.name; }
+        }
+        else => {}
+    }
+    if (seed.len == 0 || @strEq(seed,r.*.capture) ||
+        !@strEq(ac_slot_type(env,seed),"i64") || ac_slot_byref(env,seed) != 0) { return 0; }
+    switch (r.*.body.data[0].*) {
+        .assign => |a| {
+            if (!@strEq(asum_range_name(a.target),seed)) { return 0; }
+            switch (a.expr.*) {
+                .bin => |b| {
+                    if (@strEq(b.op,"+") && @strEq(asum_range_name(b.l),seed) &&
+                        @strEq(asum_range_name(b.r),r.*.capture)) { return ac_slot_find(env,seed); }
+                }
+                else => {}
+            }
+        }
+        else => {}
+    }
+    return 0;
+}
+
+fn asum_range_bound(n: *Node, env: *AEnv) bool {
+    switch (n.*) {
+        .id => |x| {
+            return @strEq(ac_slot_type(env,x.name),"i64") && ac_slot_byref(env,x.name) == 0;
+        }
+        .ilit => |x| {
+            // Keep the original unit loop for cheap literal trip counts.
+            return ac_is_int_text(x.text) == 1 && ac_parse_i64(x.text) > 8;
+        }
+        else => { return false; }
+    }
+}
+
+fn asum_range_builtin_integer(cg: *ACg) bool {
+    let i: i32 = ac_first_decl(cg,"__op_i64",0);
+    while (i >= 0) {
+        switch (cg.*.decls.data[i].*) {
+            .fn_decl => |f| { if (@strEq(f.name,"__op_i64")) { return false; } }
+            else => {}
+        }
+        i = ac_next_decl(cg,i);
+    }
+    return true;
+}
+
+fn asum_range_fallback(out: *ArrayList[AInstr], r: *CompactRange, id: i32,
+                       env: *AEnv, syms: *AFnSymbols, cg: *ACg) void {
+    let mark: i32 = ac_scope_mark(env);
+    let key: []u8 = _zag_str_concat("$guarded_range_",_zag_i64_to_str(id as i64));
+    let stop: []u8 = _zag_str_concat(key,"_count");
+    let disp: i32 = ac_slot_alloc_br(env,cg,stop,"i64",1,0);
+    // X0 still holds the one original evaluation of the bound. Spill it only
+    // when entering the slow path, and use the standard compact-range lowerer.
+    push[AInstr](out,ai_store(A_X29(),disp,A_X0()));
+    let loop: ArrayList[*Node] = make[*Node](6);
+    lower_compact_range(&loop,key,r.*.capture,r.*.first,mk_ident(stop),r.*.stride,r.*.body);
+    let i: i32 = 0;
+    while (i < loop.len) {
+        ac_lower_stmt(out,loop.data[i],env,syms,cg);
+        i = i + 1;
+    }
+    free[*Node](&loop);
+    ac_scope_end(env,mark);
+}
+
+// Return the number of original statements replaced, or zero.
+fn asum_range_lower(out: *ArrayList[AInstr], body: ArrayList[*Node], index: i32,
+                    env: *AEnv, syms: *AFnSymbols, cg: *ACg) i32 {
+    let r: *CompactRange = compact_range_at(body,index);
+    if (r == null as *CompactRange || !asum_range_bound(r.*.last,env)) { return 0; }
+    let seed: i32 = asum_range_seed(body,index,r,env);
+    if (seed == 0 || !asum_range_builtin_integer(cg)) { return 0; }
+
+    let done: i32 = ac_fresh(cg);
+    let fallback: i32 = ac_fresh(cg);
+    ac_lower_expr(out,r.*.last,env,syms,cg);
+    push[AInstr](out,ai_pop(A_X0()));
+    push[AInstr](out,ai_cmp_imm(A_X0(),1));
+    push[AInstr](out,ai_jle(done));
+    push[AInstr](out,ai_mov_imm(A_X9(),4294967296));
+    push[AInstr](out,ai_cmp(A_X0(),A_X9()));
+    push[AInstr](out,ai_jg(fallback));
+
+    // T = floor(n/2) * ((n-1)|1) equals n*(n-1)/2 without overflowing,
+    // for 2 <= n <= 2^32. The increments are all nonnegative, so proving
+    // the final seed+T fits also proves that every intermediate update fits.
+    push[AInstr](out,ai_asr_imm(A_X9(),A_X0(),1));
+    push[AInstr](out,ai_mov_rr(A_X10(),A_X0()));
+    push[AInstr](out,ai_sub_imm(A_X10(),1));
+    push[AInstr](out,ai_mov_imm(A_X11(),1));
+    push[AInstr](out,ai_or(A_X10(),A_X11()));
+    push[AInstr](out,ai_mul(A_X9(),A_X9(),A_X10()));
+    push[AInstr](out,ai_load(A_X11(),A_X29(),seed));
+    push[AInstr](out,ai_mov_imm(A_X10(),9223372036854775807));
+    push[AInstr](out,ai_sub(A_X10(),A_X9()));
+    push[AInstr](out,ai_cmp(A_X11(),A_X10()));
+    push[AInstr](out,ai_jg(fallback));
+    push[AInstr](out,ai_add(A_X11(),A_X9()));
+    push[AInstr](out,ai_store(A_X29(),seed,A_X11()));
+    push[AInstr](out,ai_jmp(done));
+
+    push[AInstr](out,ai_label(fallback));
+    asum_range_fallback(out,r,fallback,env,syms,cg);
+    push[AInstr](out,ai_label(done));
+    if (archimedes_report_enabled() == 1) { _zag_eprintln("Archimedes reduction=guarded-i64-range-sum"); }
+    return r.*.lowered.len;
+}

@@ -75,6 +75,39 @@ stop. A negative step produces an empty range when the start is at or below
 the stop. `continue` advances to the next value, and assigning to the loop
 binding affects only that iteration. [Example](../examples/script27/range_steps.syls)
 
+`sum(range(...))` uses the same half-open bounds, argument defaults and
+evaluation order on macOS ARM64, Linux ARM64, and Linux x86-64.
+When both names are unbound in scope, the compiler computes
+the exact signed 64-bit total in constant time and space. It returns zero for
+an empty range, reports a zero step even for an empty range, and reports a total
+outside the signed 64-bit interval. Arithmetic is independent of the inferred
+decimal setting. User functions and local bindings named `sum` or `range`
+retain ordinary call behavior.
+
+```syl
+interval_minutes = 5
+stop_minute = 60
+print(sum(range(0, stop_minute, interval_minutes)))  # 330
+```
+
+[Run or pack the snapshot schedule](../examples/script27/range_sum.syls).
+
+On macOS ARM64, `--archimedes=balanced --archimedes-math=on` can also
+optimize a simple loop over a zero-based, unit-step range. Put the fresh
+`i64` accumulator declaration immediately before the loop.
+
+```syl
+total: i64 = 17
+for point in range(count):
+    total += point
+```
+
+The fast path computes the triangular total when it can prove that every
+addition fits in signed 64 bits. Otherwise the original loop runs with its
+normal arithmetic behavior. The optimization requires a simple bound read
+or a literal and a loop body consisting of the single update. Use
+`--archimedes-report` to see when the compiler emits the guarded path.
+
 Use `import "helpers.syl" as helpers` or `import "std:decimal" as decimal` at
 the top level. Call a public function as `helpers.name(...)`. Import paths
 go through the ordinary Sylor module resolver. The example's imported module
@@ -197,10 +230,10 @@ changing the decimal scale. Return the balance after the range. Arbitrary
 still require an explicit representation for this kind of helper.
 [Range helper example](../examples/script27/range_total.syls)
 
-With `--archimedes-math=on` on Apple Silicon, Archimedes can reduce a
-fixed, positive unit-step range with one unconditional `+=` or `-=` to
-one exact update. A positive integer literal passed as the count can
-qualify. The compiler proves that the original intermediates fit scaled
+With `--archimedes-math=on` on Apple Silicon macOS, Linux ARM64, or Linux
+x86-64, Archimedes can reduce a fixed, positive unit-step range with one
+unconditional `+=` or `-=` to one exact update. A positive integer literal
+passed as the count can qualify. The compiler proves that the original intermediates fit scaled
 signed 64-bit arithmetic and that the replacement's scaled product and
 result also fit. A runtime signed count can qualify for a guarded
 `range(count)` with one unconditional update by an invariant exact
@@ -220,6 +253,10 @@ existing rules.
 archimedes examples/script27/exact_runtime_series.syls --archimedes-math=on -o charge
 ./charge 30  # 3.25
 ```
+
+Use `--archimedes-report` on any of those targets to see which functions
+received `exact_decimal_series` or `exact_decimal_series_guarded` lowering.
+The same math option works with [portable prepare and run](UNIVERSAL.md).
 
 A deferred expression and other positions that cannot introduce local
 bindings still require the simple single-return form. The compiler reports

@@ -1,0 +1,168 @@
+@import("ast.syl")
+@import("lex.syl")
+
+fn script_range_sum_possible(tokens: []Token) bool {
+    let i: i32 = 0;
+    while (i < tokens.len) {
+        if (tokens[i].kind == Tk.Ident && @strEq(tokens[i].val,"sum")) { return true; }
+        i = i + 1;
+    }
+    return false;
+}
+
+fn script_range_sum_target() []u8 { return "__zag_script_sum_range_i64"; }
+fn script_range_sum_origin() []u8 { return "<compiler:range-sum>"; }
+fn script_range_sum_runtime_source() []u8 { return #embed("script_range_sum_runtime.syl"); }
+
+fn script_range_sum_reserved(name: []u8) bool {
+    let sum_prefix: []u8 = "__zag_script_sum_range";
+    let range_prefix: []u8 = "__zag_script_range_";
+    return (name.len >= sum_prefix.len && @strEq(name[0..sum_prefix.len],sum_prefix)) ||
+        (name.len >= range_prefix.len && @strEq(name[0..range_prefix.len],range_prefix));
+}
+
+fn script_range_sum_shadow(name: []u8) bool {
+    return @strEq(name,"sum") || @strEq(name,"range");
+}
+
+fn script_range_sum_direct(n: *Node, name: []u8) bool {
+    switch (n.*) {
+        .id => |x| { return @strEq(x.name,name); }
+        else => { return false; }
+    }
+}
+
+fn script_range_sum_global_shadow(decls: ArrayList[*Node]) bool {
+    let i: i32 = 0;
+    while (i < decls.len) {
+        switch (decls.data[i].*) {
+            .fn_decl => |f| { if (script_range_sum_shadow(f.name)) { return true; } }
+            .let_ => |l| { if (script_range_sum_shadow(l.name)) { return true; } }
+            else => {}
+        }
+        i = i + 1;
+    }
+    return false;
+}
+
+fn script_range_sum_rewrite(n: *Node, c: Call) bool {
+    if (c.targs.len != 0 || c.args.len != 1 || !script_range_sum_direct(c.callee,"sum")) {
+        return false;
+    }
+    switch (c.args.data[0].*) {
+        .call => |interval| {
+            if (interval.targs.len != 0 || !script_range_sum_direct(interval.callee,"range")) {
+                return false;
+            }
+            if (interval.args.len < 1 || interval.args.len > 3) {
+                _zag_eprintln("sum(range(...)): range expects one to three signed integer arguments");
+                _zag_exit(1);
+                return false;
+            }
+            let args: ArrayList[*Node] = make[*Node](3);
+            if (interval.args.len == 1) { push[*Node](&args,mk_int("0")); }
+            let i: i32 = 0;
+            while (i < interval.args.len) {
+                push[*Node](&args,interval.args.data[i]);
+                i = i + 1;
+            }
+            if (args.len < 3) { push[*Node](&args,mk_int("1")); }
+            // Only synthesize side-effect-free defaults. Keep the original
+            // argument nodes in source order and preserve the outer call site.
+            n.* = mk_call(mk_ident(script_range_sum_target()),args).*;
+            return true;
+        }
+        else => { return false; }
+    }
+}
+
+fn script_range_sum_bind_expr(n: *Node, used: *bool) void {
+    switch (n.*) {
+        .call => |c| {
+            script_range_sum_bind_expr(c.callee,used);
+            let i: i32 = 0;
+            while (i < c.args.len) {
+                script_range_sum_bind_expr(c.args.data[i],used);
+                i = i + 1;
+            }
+            if (script_range_sum_rewrite(n,c)) { used.* = true; }
+        }
+        .bin => |x| { script_range_sum_bind_expr(x.l,used); script_range_sum_bind_expr(x.r,used); }
+        .un => |x| { script_range_sum_bind_expr(x.e,used); }
+        .fld => |x| { script_range_sum_bind_expr(x.base,used); }
+        .idx => |x| { script_range_sum_bind_expr(x.base,used); script_range_sum_bind_expr(x.idx,used); }
+        .cast_ => |x| { script_range_sum_bind_expr(x.expr,used); }
+        .slice_ => |x| {
+            script_range_sum_bind_expr(x.base,used);
+            script_range_sum_bind_expr(x.lo,used);
+            if (x.has_hi != 0) { script_range_sum_bind_expr(x.hi,used); }
+        }
+        .slit_ => |x| {
+            let i: i32 = 0;
+            while (i < x.fields.len) {
+                script_range_sum_bind_expr(x.fields.data[i].val,used);
+                i = i + 1;
+            }
+        }
+        .switch_ => |x| {
+            script_range_sum_bind_expr(x.subject,used);
+            let i: i32 = 0;
+            while (i < x.arms.len) {
+                let arm: SwitchArm = x.arms.data[i];
+                if (!script_range_sum_shadow(arm.cap)) { script_range_sum_bind_body(arm.body,used); }
+                i = i + 1;
+            }
+            script_range_sum_bind_body(x.els_body,used);
+        }
+        else => {}
+    }
+}
+
+fn script_range_sum_bind_body(body: ArrayList[*Node], used: *bool) void {
+    let i: i32 = 0;
+    while (i < body.len) {
+        let n: *Node = body.data[i];
+        switch (n.*) {
+            .let_ => |x| {
+                if (x.has_init != 0) { script_range_sum_bind_expr(x.expr,used); }
+                // A local takes effect only after its initializer and for
+                // the remainder of its scope.
+                if (script_range_sum_shadow(x.name)) { return; }
+            }
+            .ret => |x| { if (x.has_expr != 0) { script_range_sum_bind_expr(x.expr,used); } }
+            .assign => |x| { script_range_sum_bind_expr(x.target,used); script_range_sum_bind_expr(x.expr,used); }
+            .estmt => |x| { script_range_sum_bind_expr(x.expr,used); }
+            .defer_ => |x| { script_range_sum_bind_expr(x.expr,used); }
+            .if_ => |x| {
+                script_range_sum_bind_expr(x.cond,used);
+                if (!script_range_sum_shadow(x.cap)) { script_range_sum_bind_body(x.then_body,used); }
+                script_range_sum_bind_body(x.els_body,used);
+            }
+            .while_ => |x| {
+                script_range_sum_bind_expr(x.cond,used);
+                if (!script_range_sum_shadow(x.cap)) { script_range_sum_bind_body(x.body,used); }
+            }
+            .unsafe_ => |x| { script_range_sum_bind_body(x.body,used); }
+            else => { script_range_sum_bind_expr(n,used); }
+        }
+        i = i + 1;
+    }
+}
+
+fn script_range_sum_bind_function(f: FnDecl, used: *bool) void {
+    let capture: i32 = 0;
+    while (capture < f.cap_names.len) {
+        let end: i32 = capture;
+        while (end < f.cap_names.len && f.cap_names[end] != ',') { end = end + 1; }
+        let first: i32 = capture;
+        if (f.cap_names[first] == '*') { first = first + 1; }
+        if (script_range_sum_shadow(f.cap_names[first..end])) { return; }
+        capture = end + 1;
+    }
+    let i: i32 = 0;
+    while (i < f.params.len) {
+        if (script_range_sum_shadow(f.params.data[i].name)) { return; }
+        i = i + 1;
+    }
+    script_range_sum_bind_body(f.body,used);
+}

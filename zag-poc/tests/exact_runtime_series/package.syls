@@ -1,0 +1,15 @@
+def total(start, step, count):
+    balance = start
+    for tick in range(count):
+        balance += step
+    return balance
+
+count: i64 = args_len() - 1
+if @strEq(arg(1), "bulk"):
+    count = count * 1000000000000
+
+if @strEq(arg(1), "wide"):
+    count = count - 1
+    print(total(9e4093, 9e4093, count) == 9e4093)
+else:
+    print(total(0.25, 0.1, count))

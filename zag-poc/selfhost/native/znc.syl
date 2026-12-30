@@ -3227,6 +3227,15 @@ fn znc_x86_64_target_name(name: []u8) bool {
         @strEq(name, "x86-64") || @strEq(name, "linux-x86_64");
 }
 
+fn znc_native_math_target() bool {
+    // These routes precede the native builders even when a second target
+    // option names a supported native backend.
+    if (gpu_target().len > 0 || gfx1010_target() == 1 || compat_target().len > 0 ||
+        wasm_target() == 1) { return false; }
+    if (macos_arm64_target() == 1 || arm64_target() == 1) { return true; }
+    return i686_target() == 0 && znc_x86_64_target_name(znc_requested_target());
+}
+
 // Unknown targets must not receive the host ELF or ABI. i686 aliases
 // are accepted here for callers that validate before their dedicated driver.
 fn validate_x86_target_flag() i32 {
@@ -4550,9 +4559,12 @@ fn znc_harden_prepare(path:[]u8,source_snapshot:[]u8)ZHardenPrepared {
     let late_declarations:[]u8=znc_harden_late_declarations(src,body_start,
         &late_found,&late_invalid,&late_imports);
     if(late_imports.len>0){auto_imports=_zag_str_concat(auto_imports,late_imports);}
-    let has_auto:i32=0;let auto_i:i32=0;
-    while(auto_i<unit.decls.len){switch(unit.decls.data[auto_i].*){.fn_decl=>|f|{if(@strEq(f.origin,"<script-auto-generated>")){has_auto=1;}}else=>{}}auto_i=auto_i+1;}
-    if(has_auto==1){
+    let has_auto:i32=0;let has_range_sum:bool=false;let auto_i:i32=0;
+    while(auto_i<unit.decls.len){switch(unit.decls.data[auto_i].*){.fn_decl=>|f|{
+        if(@strEq(f.origin,"<script-auto-generated>")){has_auto=1;}
+        if(@strEq(f.origin,script_range_sum_origin())){has_range_sum=true;}
+    }else=>{}}auto_i=auto_i+1;}
+    if(has_auto==1||has_range_sum){
         let rendered_decls:ArrayList[u8]=make[u8](1024);auto_i=0;
         while(auto_i<unit.decls.len){let decl:*Node=unit.decls.data[auto_i];let origin:NodeOrigin=node_origin_find(unit.origins,decl);let include:i32=(@strEq(origin.module,"<root>")&&origin.byte_end>origin.byte_start) as i32;
             switch(decl.*){.fn_decl=>|f|{if(@strEq(f.origin,"<script-auto-generated>")){include=1;}if(v2_starts_with(f.name,"__zag_compiler_")==1){include=0;}}else=>{}}
@@ -4562,6 +4574,7 @@ fn znc_harden_prepare(path:[]u8,source_snapshot:[]u8)ZHardenPrepared {
     }else if(late_found==1){
         declarations=_zag_str_concat(declarations,late_declarations);
     }
+    if(has_range_sum){declarations=_zag_str_concat(declarations,script_range_sum_runtime_source());}
     let late_declaration:i32=late_invalid;
     let unresolved_prelude:i32=0;let root_try:i32=0;znc_harden_root_facts(unit.decls,&unresolved_prelude,&root_try);
     if(znc_harden_root_extra_prelude(unit.decls)==1){unresolved_prelude=1;}
@@ -6972,9 +6985,11 @@ fn znc_macos_hot_layout(imports: ArrayList[[]u8], v2_edition: i32,
 // same code+data layout as the --hot build, stage the new `.text` bytes in
 // `.zag_hotpatch` for the running process to memcpy over its live code.
 fn znc_x86_hot_layout() []u8 {
-    if (inferred_decimal_selection() == 2) { return "linux-x86_64-2027-v1:decimal-binary"; }
-    if (inferred_decimal_digits_selection() == 2) { return "linux-x86_64-2027-v1:decimal-exact;decimal-digits=16384"; }
-    return "linux-x86_64-2027-v1:decimal-exact";
+    let layout: []u8 = "linux-x86_64-2027-v1:decimal-exact";
+    if (inferred_decimal_selection() == 2) { layout = "linux-x86_64-2027-v1:decimal-binary"; }
+    else if (inferred_decimal_digits_selection() == 2) { layout = "linux-x86_64-2027-v1:decimal-exact;decimal-digits=16384"; }
+    if (archimedes_math() == 1) { return _zag_str_concat(layout,";math=on"); }
+    return layout;
 }
 
 fn znc_hot_patch(path: []u8) i32 {
@@ -7181,7 +7196,8 @@ fn znc_print_help() void {
         znc_usage_line(command, " prepare <app.sylor> -o <app> [--target macos-arm64|linux-x86_64|linux-arm64] [compiler options]");
         znc_usage_line(command, " run <app.sylor> [--no-cache] [--report] [compiler options] [-- args...]");
         _zag_println("         Package compiler options for prepare and run");
-        _zag_println("         --archimedes=off|performance|balanced --archimedes-math=off|on (macos-arm64)");
+        _zag_println("         --archimedes=off|performance|balanced (macos-arm64)");
+        _zag_println("         --archimedes-math=off|on (all native package targets)");
         _zag_println("         --inferred-decimal=exact|binary --safety=checked (all native package targets)");
         _zag_println("         --inferred-decimal-digits=4096|16384 (exact arithmetic only)");
         _zag_println("         --image-layout=auto|pie|fixed (Linux x86-64 defaults to static PIE)");
@@ -7206,13 +7222,15 @@ fn znc_print_help() void {
         _zag_println("    --profile-report    report profile metadata hit/miss and authority");
         _zag_println("    --archimedes=off|performance|balanced  Apple Silicon optimization (default balanced)");
         _zag_println("    --archimedes-math=off|on  allow verified algorithm changes (default off)");
+        _zag_println("        Linux ARM64 and x86-64 support exact decimal series. Apple Silicon also supports eligible loop and reduction rewrites.");
         _zag_println("    --inferred-decimal=exact|binary  choose 2027 inferred arithmetic (default exact on native targets)");
         _zag_println("    --inferred-decimal-digits=4096|16384  exact storage budget for native edition 2027");
         _zag_println("    --archimedes-data=auto|full  use zero-fill for empty pages or store all bytes");
         _zag_println("    --archimedes-reachability=auto|keep  retain only reachable bodies or keep them all");
         _zag_println("    --archimedes-library-loops=auto|plain  choose register promotion around imported calls");
         _zag_println("    --archimedes-recurrence=auto|plain  select register encoding for same-step loops");
-        _zag_println("    --archimedes-report  show compilation timings, loop and IR counts during fresh Apple Silicon lowering");
+        _zag_println("    --archimedes-report  show native compilation timings and exact decimal rewrites");
+        _zag_println("        Apple Silicon also reports loop and IR counts during fresh lowering.");
         _zag_println("    --no-foreground-cache force fresh backend lowering (recovery/testing)");
         _zag_println("    --cache-report      report validated hit/miss, lowering count, and substitution");
         _zag_println("    --foreground-transform const-i32-add-v1  explicitly opt into the checked i32-add rule");
@@ -7436,8 +7454,12 @@ fn main() i32 {
         znc_eprintln(" A2714: --inferred-decimal-digits requires macos-arm64, linux-x86_64 or linux-arm64");
         return 1;
     }
-    if ((policy > 0 || math > 0 || representation > 0 || reach > 0 || libraries > 0 || data_policy > 0 || archimedes_report_enabled() == 1) && macos_arm64_target() == 0) {
+    if ((policy > 0 || representation > 0 || reach > 0 || libraries > 0 || data_policy > 0) && macos_arm64_target() == 0) {
         znc_eprintln(" A2702: explicit Archimedes modes currently require --target macos-arm64");
+        return 1;
+    }
+    if ((math > 0 || archimedes_report_enabled() == 1) && !znc_native_math_target()) {
+        znc_eprintln(" A2702: --archimedes-math and --archimedes-report require macos-arm64, linux-x86_64 or linux-arm64");
         return 1;
     }
     if (decimal > 0 && macos_arm64_target() == 0 && arm64_target() == 0 &&

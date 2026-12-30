@@ -41,6 +41,11 @@ reject A2701 --archimedes=bogus
 reject A2701 --archimedes
 reject A2701 --archimedes=off --archimedes=balanced
 reject A2702 --target wasm --archimedes=balanced
+reject A2702 --target wasm --archimedes-math=on
+reject A2702 --target wasm --archimedes-report
+reject A2702 --target wasm --target=linux-arm64 --archimedes-math=on
+reject A2702 --target linux-i686 --archimedes-math=off
+reject A2702 --target linux-arm64 --archimedes=balanced
 reject A2704 --archimedes-math=maybe
 reject A2704 --archimedes=off --archimedes-math=on
 reject A2704 --archimedes-math=off --archimedes-math=on

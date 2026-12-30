@@ -2330,6 +2330,27 @@ fn zt_expr_type_in(scope_index: *DeclLookup, n: *Node, env: ArrayList[ZTBind], d
         .call => |c| {
             let errors: i32 = 0;
             let name: []u8 = zt_resolve_callee(c.callee, env);
+            if (@strEq(name,script_range_sum_target()) && zt_range_sum_witness(scope_index,decls,name)) {
+                if (!zt_native_io_target()) {
+                    return zt_expr_unknown(zt_machine_error("sum(range(...)) requires a supported 64-bit native target",context));
+                }
+                if (c.targs.len != 0 || c.args.len != 3) {
+                    return zt_expr_unknown(zt_machine_error("sum(range(...)) requires signed i64-compatible arguments",context));
+                }
+                let i: i32 = 0;
+                while (i < c.args.len) {
+                    let argument: *Node = c.args.data[i];
+                    let value: ZTExpr = zt_expr_type_in(scope_index,argument,env,decls,context);
+                    errors = errors + value.errors;
+                    if (value.known == 0 || !zt_range_integral(value.ty) || zt_range_exponent(argument)) {
+                        errors = errors + zt_type_error("a signed i64-compatible sum(range(...)) argument",value.ty,context);
+                    } else if (!zt_range_literal_fits(argument,false)) {
+                        errors = errors + zt_machine_error("sum(range(...)) integer literal is outside signed i64",context);
+                    }
+                    i = i + 1;
+                }
+                return zt_expr_known("i64",0,errors);
+            }
             if(@strEq(name,"__zag_script_map_literal")){
                 if(c.args.len<1||c.args.len%2!=1||c.args.len>129){return zt_expr_unknown(zt_machine_error("map literal requires at most 64 key/value pairs",context));}
                 let ctx:ZTExpr=zt_expr_type_in(scope_index, c.args.data[0],env,decls,context);
@@ -2642,6 +2663,20 @@ fn zt_script_map_assignment_in(scope_index: *DeclLookup, node:*Node,a:Assign,env
     }
     return zt_expr_known("void",0,errors);
 }
+fn zt_range_sum_witness(scope_index: *DeclLookup, decls: ArrayList[*Node], name: []u8) bool {
+    let i: i32 = decl_lookup_first(scope_index,name);
+    while (i < decls.len) {
+        switch (decls.data[i].*) {
+            .fn_decl => |f| {
+                if (@strEq(f.name,name)) { return @strEq(f.origin,script_range_sum_origin()); }
+            }
+            else => {}
+        }
+        i = decl_lookup_next(scope_index,i);
+    }
+    return false;
+}
+
 fn zt_range_integral(ty: []u8) bool {
     return @strEq(ty,"i8") || @strEq(ty,"i16") || @strEq(ty,"i32") || @strEq(ty,"i64") ||
         @strEq(ty,"u8") || @strEq(ty,"u16") || @strEq(ty,"u32");

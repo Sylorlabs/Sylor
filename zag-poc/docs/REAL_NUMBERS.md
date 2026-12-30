@@ -94,7 +94,8 @@ that may allocate also produces a compile-time E2705 under `@noalloc` or
 `@realtime`.
 Decimal printing still uses allocating storage even with proven arithmetic.
 The independent front-end restrictions on real-time loops remain in effect.
-On Apple Silicon, use `--archimedes-report` to find `exact_decimal_i64` functions. Run
+On Apple Silicon macOS, Linux ARM64, and Linux x86-64, use
+`--archimedes-report` to find `exact_decimal_i64` functions. Run
 `bash tests/run_archimedes_decimal_bounds.sh` to check the proof and fallback.
 
 ### Exact storage budget

@@ -104,20 +104,23 @@ contents stay the same.
 | --- | --- | --- |
 | `--image-layout=auto\|pie\|fixed` | `auto` | `auto` on every native target, explicit layouts on Linux x86-64 |
 | `--archimedes=off\|performance\|balanced` | `balanced` | macOS arm64 |
-| `--archimedes-math=off\|on` | `off` | macOS arm64 |
+| `--archimedes-math=off\|on` | `off` | macOS arm64, Linux x86-64 and Linux ARM64 |
 | `--inferred-decimal=exact\|binary` | `exact` | macOS arm64, Linux x86-64 and Linux ARM64 |
 | `--inferred-decimal-digits=4096\|16384` | `4096` | All three native targets with exact arithmetic |
 | `--safety=checked` | Standard native access mode | macOS arm64, Linux x86-64 and Linux ARM64 |
 
-Math optimization requires performance or balanced mode. Archimedes rejects
-invalid values, repeated options, unsupported target combinations and math
-optimization with `--archimedes=off`. Native optimization mode and inferred
-decimal arithmetic are independent settings. See the [numeric guide](REAL_NUMBERS.md)
+The Linux math opt-in enables proven exact decimal series. On Apple Silicon
+it also permits eligible loop and reduction rewrites in performance or
+balanced mode. Each native target caches math-on separately from the
+default or explicit math-off profile. Archimedes rejects invalid values,
+repeated options, unsupported target combinations and math optimization
+with `--archimedes=off`. See the [numeric guide](REAL_NUMBERS.md)
 for exact and binary arithmetic and the [target support contract](SUPPORT.md)
 for checked access.
 
 ```sh
-archimedes prepare app.sylor -o app --target macos-arm64 --archimedes-math=on
+archimedes prepare app.sylor -o app --target linux-arm64 --archimedes-math=on
+archimedes run app.sylor --archimedes-math=on --report
 archimedes run app.sylor --inferred-decimal-digits=16384 --report
 archimedes run app.sylor --inferred-decimal=binary --safety=checked -- --archimedes=off
 ```
@@ -142,7 +145,9 @@ entry and all reachable explicit local `.syl` imports, including
 qualified imports and parent-relative imports within the project.
 Only the entry can be a `.syls` file. A compact entry can use functions,
 bindings, conditions, ranges, and strict local modules. It uses the
-compiler-owned console and Script execution support. Automatic
+compiler-owned console and Script execution support. Compact additive
+helpers can use compiler-inferred exact signatures. Package source still
+uses ordinary `def` syntax for those helpers. Automatic
 standard-library loads, filesystem and environment helpers, subprocess
 helpers, maps, and interpolated expressions are outside this Script
 profile. Some automatic loads are triggered by source text in the

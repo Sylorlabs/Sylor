@@ -114,6 +114,17 @@ fn universal_script_normalize(file: UniversalSource, result: *UniversalSyntax) v
     let normalized: ZsNormalized = script_syntax_normalize_with_context(active, context);
     result.*.source = normalized.source;
     result.*.owns_source = _zag_slice_ptr(normalized.source) != _zag_slice_ptr(file.source);
+    // This marker may come from compact signature inference, never from
+    // an annotation supplied by a package. Check the original token spans
+    // before admitting the marker in the normalized form.
+    let i: i32 = 0;
+    while (i < normalized.cst.tokens.len && result.*.error.len == 0) {
+        let token: ZsCstToken = normalized.cst.tokens.data[i];
+        if (@strEq(zs_cst_token_text(normalized.cst.source,token),"@inferred_decimal")) {
+            result.*.error = "portable Script exact helpers require compiler-inferred signatures";
+        }
+        i = i + 1;
+    }
     if (prefix != 0 && _zag_slice_ptr(normalized.source) != _zag_slice_ptr(active)) {
         _zag_str_free(active);
     }
@@ -139,6 +150,7 @@ fn universal_scan(file: UniversalSource) UniversalSyntax {
             return result;
         }
         universal_script_normalize(file, &result);
+        if (result.error.len > 0) { return result; }
         if (result.source.len > universal_max_source()) {
             result.error = "expanded compact Script exceeds the module size limit";
             return result;
@@ -183,7 +195,8 @@ fn universal_scan(file: UniversalSource) UniversalSyntax {
         }
         let library_borrow: bool = utf8_annotations && t.kind == Tk.Annot &&
             (@strEq(t.val, "@borrows") || @strEq(t.val, "@borrows_mut"));
-        if (universal_portable_token(t, tokens.data[i + 1], script) == 0 && !library_borrow &&
+        let inferred_decimal: bool = script && t.kind == Tk.Annot && @strEq(t.val,"@inferred_decimal");
+        if (universal_portable_token(t, tokens.data[i + 1], script) == 0 && !library_borrow && !inferred_decimal &&
             !(strict_parameters && depth == 1 && universal_portable_slice_borrow(tokens, i))) {
             result.error = "package uses an unsupported Script, resource, foreign, or machine-dependent construct";
             break;

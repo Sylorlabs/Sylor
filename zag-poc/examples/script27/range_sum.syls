@@ -1,0 +1,5 @@
+# Sensor snapshots at minutes 0, 5, ..., 55.
+interval_minutes = 5
+stop_minute = 60
+print("Total of snapshot timestamps in minutes")
+print(sum(range(0, stop_minute, interval_minutes)))

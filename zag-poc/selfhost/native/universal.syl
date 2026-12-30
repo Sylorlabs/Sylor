@@ -44,8 +44,8 @@ fn universal_policy(target: []u8) UniversalPolicy {
     else if (layout > 1 && !@strEq(target, "linux-x86_64")) {
         policy.error = "explicit --image-layout=pie|fixed requires linux-x86_64";
     }
-    else if (!@strEq(target, "macos-arm64") && (mode > 0 || math > 0)) {
-        policy.error = "--archimedes and --archimedes-math require macos-arm64";
+    else if (!@strEq(target, "macos-arm64") && mode > 0) {
+        policy.error = "--archimedes requires macos-arm64";
     } else if (mode == 1 && math == 2) {
         policy.error = "--archimedes-math=on requires performance or balanced mode";
     }
@@ -66,11 +66,11 @@ fn universal_policy_forward(argv: *ArrayList[[]u8], policy: UniversalPolicy) voi
 fn universal_policy_id(policy: UniversalPolicy) i32 {
     // Each target has at most five choices of optimization policy.
     // macOS allows balanced/performance with or without math, plus off.
-    // Linux x86 can reuse the off group for fixed images because no Linux
-    // target admits a Mac optimization override. The target is in the frame.
+    // Linux x86 reuses groups 3 and 4 for fixed images with and without
+    // math. The frame binds the target, and Linux accepts no Mac mode.
     // Each group needs three arithmetic choices and two safety choices.
     let group: i32 = (2 - policy.level) * 2 + policy.math;
-    if (policy.fixed) { group = 4; }
+    if (policy.fixed) { group = 4 - policy.math; }
     let arithmetic: i32 = policy.binary;
     if (policy.wide) { arithmetic = 2; }
     return group * 6 + arithmetic * 2 + policy.checked;
