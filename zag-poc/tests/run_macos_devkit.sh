@@ -35,8 +35,8 @@ for notice in NOTICE NOTICE.txt; do
 done
 cp "$root/sylor.mod" "$source/sylor.mod"
 cp -R "$root"/{std,selfhost} "$source/"
-cp -R "$root"/examples/{archimedes_adapt,archimedes_device,archimedes_history,archimedes_settings,nearest,optimizer_demo,script27} "$source/examples/"
-cp "$root"/docs/{ARCHIMEDES_ADAPT,ARCHIMEDES_DEVICE,ARCHIMEDES_HISTORY,ARCHIMEDES_POLICY,ARCHIMEDES_SETTINGS,MACOS_DEVELOPER_KIT,NEAREST,OPTIMIZER_DEMO,REAL_NUMBERS,SCRIPT_2027,UNIVERSAL}.md "$source/docs/"
+cp -R "$root"/examples/{archimedes_adapt,archimedes_device,archimedes_history,archimedes_settings,nearest,optimizer_demo,ordered_f32,script27} "$source/examples/"
+cp "$root"/docs/{ADOT,ARCHIMEDES_ADAPT,ARCHIMEDES_DEVICE,ARCHIMEDES_HISTORY,ARCHIMEDES_POLICY,ARCHIMEDES_SETTINGS,MACOS_DEVELOPER_KIT,NEAREST,OPTIMIZER_DEMO,REAL_NUMBERS,SCRIPT_2027,UNIVERSAL}.md "$source/docs/"
 cp "$root/tools/package-macos-devkit.sh" "$source/tools/"
 cp "$root"/tools/devkit/{macos-launcher,macos-smoke}.sh "$source/tools/devkit/"
 cp "$root/tests/portable.sh" "$source/tests/"

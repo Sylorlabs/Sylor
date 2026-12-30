@@ -1,0 +1,186 @@
+@import("contest_score.syl")
+
+struct ContestVerdict {
+    workload: i32, admissible: ArrayList[i32], winners: ArrayList[i32],
+    controls: bool,
+}
+
+fn contest_print_int(prefix: []u8, value: i64) void {
+    let text: []u8 = _zag_i64_to_str(value);
+    _zag_print(prefix);
+    _zag_print(text);
+    _zag_str_free(text);
+}
+
+fn contest_complete(plan: ContestPlan) bool {
+    let complete: bool = true;
+    let i: i32 = 0;
+    while (i < plan.groups.len) {
+        let group: ContestGroup = plan.groups.data[i];
+        if (group.sylor.len == 0 || group.c == 0 || group.cpp == 0) {
+            _zag_print("missing-roster\t"); _zag_print(study_workload(i / 4));
+            _zag_print("\t"); _zag_print(contest_cell(i % 4));
+            contest_print_int("\tsylor=", group.sylor.len as i64);
+            contest_print_int("\tc=", group.c as i64);
+            contest_print_int("\tcpp=", group.cpp as i64);
+            _zag_println("");
+            complete = false;
+        }
+        i = i + 1;
+    }
+    return complete;
+}
+
+fn contest_report_metric(plan: ContestPlan, pair: ContestPairing, phase: i32, result: i32,
+    metric: ContestMetric, tails: ArrayList[i64]) void {
+    _zag_print(contest_segment_name(pair.segment));
+    _zag_print("\t"); _zag_print(study_workload(pair.group / 4));
+    _zag_print("\t"); _zag_print(contest_cell(pair.group % 4));
+    _zag_print("\t"); _zag_print(plan.entries.data[pair.sylor].id);
+    _zag_print("\t"); _zag_print(plan.entries.data[pair.rival].id);
+    _zag_print("\t"); _zag_print(contest_metric_name(phase));
+    _zag_print("\t"); _zag_print(contest_decision_text(result));
+    let direction: i32 = 0;
+    while (direction < 5) {
+        contest_print_int("\t", contest_upper(metric.counts, direction, tails));
+        direction = direction + 1;
+    }
+    _zag_print("\t");
+    direction = 0;
+    while (direction < 5) {
+        if ((metric.no_session_majority & (1 << direction)) == 0) { _zag_print("y"); }
+        else { _zag_print("n"); }
+        direction = direction + 1;
+    }
+    _zag_println("");
+}
+
+fn contest_verdict(plan: ContestPlan, pairs: ArrayList[ContestPairing]) ContestVerdict {
+    let tails_build: ArrayList[i64] = study_tails(plan.sessions * plan.build_pairs);
+    let tails_run: ArrayList[i64] = study_tails(plan.sessions * plan.run_pairs);
+    let family: i64 = (pairs.len as i64) * 2 * 5;
+    let threshold: i64 = 50000 / family;
+    contest_require(threshold > 0, "preregistered family exceeds the probability representation");
+    contest_print_int("# family_tests=", family);
+    contest_print_int(" guarded_p_max_ppm=", threshold);
+    _zag_println("");
+    _zag_println("segment\tworkload\tcell\tsylor\trival\tmetric\tdecision\tp_win_1pct_ppm\tp_gain_ppm\tp_loss_ppm\tp_equiv_low_ppm\tp_equiv_high_ppm\tsession_order_majorities");
+    let accepts: ArrayList[i32] = make[i32](plan.entries.len);
+    let wins: ArrayList[i32] = make[i32](plan.entries.len);
+    let admissible: ArrayList[i32] = make[i32](16);
+    let winners: ArrayList[i32] = make[i32](16);
+    let i: i32 = 0;
+    while (i < plan.entries.len) { push[i32](&accepts, 0); push[i32](&wins, 0); i = i + 1; }
+
+    let controls: bool = true;
+    i = 0;
+    while (i < pairs.len) {
+        let pair: ContestPairing = pairs.data[i];
+        let control: bool = pair.segment != 1;
+        let build: i32 = contest_decision(pair.build, tails_build, threshold, control, contest_same_identity(plan, pair, 0));
+        let run: i32 = contest_decision(pair.run, tails_run, threshold, control, contest_same_identity(plan, pair, 1));
+        contest_report_metric(plan, pair, 0, build, pair.build, tails_build);
+        contest_report_metric(plan, pair, 1, run, pair.run, tails_run);
+        if (control) {
+            if (build != 8 || run != 8) { controls = false; }
+        } else {
+            if (build <= 3 && run <= 3) { accepts.data[pair.sylor] = accepts.data[pair.sylor] + 1; }
+            if (build == 1 && run == 1) { wins.data[pair.sylor] = wins.data[pair.sylor] + 1; }
+        }
+        i = i + 1;
+    }
+    i = 0;
+    while (i < plan.groups.len) {
+        let group: ContestGroup = plan.groups.data[i];
+        let good: i32 = -1;
+        let won: i32 = -1;
+        let s: i32 = 0;
+        while (s < group.sylor.len) {
+            let contender: i32 = group.sylor.data[s];
+            if (good < 0 && accepts.data[contender] == group.rivals.len) { good = contender; }
+            if (won < 0 && wins.data[contender] == group.rivals.len) { won = contender; }
+            s = s + 1;
+        }
+        push[i32](&admissible, good);
+        push[i32](&winners, won);
+        i = i + 1;
+    }
+    let all_admissible: bool = true;
+    let workload: i32 = -1;
+    i = 0;
+    while (i < 16) {
+        if (admissible.data[i] < 0) { all_admissible = false; }
+        if (i % 4 == 0 && workload < 0 && winners.data[i] >= 0 && winners.data[i+1] >= 0 &&
+            winners.data[i+2] >= 0 && winners.data[i+3] >= 0) { workload = i / 4; }
+        i = i + 1;
+    }
+    if (!all_admissible || !controls) { workload = -1; }
+    free[i64](&tails_build);
+    free[i64](&tails_run);
+    free[i32](&accepts);
+    free[i32](&wins);
+    return ContestVerdict{.workload=workload,.admissible=admissible,.winners=winners,.controls=controls};
+}
+
+fn contest_report(plan: ContestPlan, verdict: ContestVerdict) void {
+    _zag_println("coverage\tworkload\tcell\tadmissible_sylor\twinning_sylor");
+    let i: i32 = 0;
+    while (i < 16) {
+        _zag_print("cell\t"); _zag_print(study_workload(i / 4));
+        _zag_print("\t"); _zag_print(contest_cell(i % 4));
+        let acceptable: i32 = verdict.admissible.data[i];
+        let winner: i32 = verdict.winners.data[i];
+        if (acceptable >= 0) { _zag_print("\t"); _zag_print(plan.entries.data[acceptable].id); }
+        else { _zag_print("\tblocked"); }
+        if (winner >= 0) { _zag_print("\t"); _zag_println(plan.entries.data[winner].id); }
+        else { _zag_println("\tno_joint_win"); }
+        i = i + 1;
+    }
+    if (!verdict.controls) { _zag_println("blocker\tfailed or unresolved same-identity control"); }
+    if (verdict.workload < 0) { _zag_println("blocker\tno shared qualifying workload with no losses or unresolved required cells"); }
+    if (plan.fixture) {
+        _zag_println("verdict\tnonqualifying_fixture");
+        if (verdict.workload >= 0) { _zag_print("fixture_would_qualify\t"); _zag_println(study_workload(verdict.workload)); }
+    } else if (verdict.workload >= 0) {
+        _zag_print("verdict\teligible_on_recorded_host\t"); _zag_println(study_workload(verdict.workload));
+    } else {
+        _zag_println("verdict\tnot_qualified");
+    }
+}
+
+fn main() i32 {
+    let count: i32 = _zag_argc();
+    if (count == 1) {
+        _zag_println("verdict\tno_public_evidence");
+        _zag_println("blocker\tmissing preregistered 4-workload × 4-cell roster with C and C++ contenders");
+        _zag_println("blocker\tmissing balanced preparation/execution trials, controls and pinned independent review");
+        _zag_println("usage: archimedes-contest PLAN PLAN_SHA256 TRIALS REVIEW REVIEW_SHA256 [--fixture]");
+        return 1;
+    }
+    let fixture: bool = count == 7 && @strEq(_zag_arg(6), "--fixture");
+    contest_require(count == 6 || fixture, "usage: archimedes-contest PLAN PLAN_SHA256 TRIALS REVIEW REVIEW_SHA256 [--fixture]");
+    let plan_body: []u8 = study_read(_zag_arg(1), 262144);
+    let plan_digest: []u8 = contest_sha(_zag_arg(2));
+    contest_require(study_hash_matches(plan_body, plan_digest), "plan differs from pinned preregistration");
+    let plan: ContestPlan = contest_plan(plan_body, fixture);
+    if (!contest_complete(plan)) {
+        _zag_println("verdict\tincomplete_roster");
+        return 1;
+    }
+    let pairs: ArrayList[ContestPairing] = contest_pairings(plan);
+    let receipts: i64 = (pairs.len as i64) * (plan.sessions as i64) *
+        ((plan.build_pairs + plan.run_pairs) as i64) * 2;
+    contest_require(receipts <= 60000, "preregistered plan exceeds the 60,000-trial format limit");
+    let trials: []u8 = study_read(_zag_arg(3), 50331648);
+    let review: []u8 = study_read(_zag_arg(4), 262144);
+    contest_require(study_hash_matches(review, contest_sha(_zag_arg(5))), "review differs from pinned independent record");
+    let approved: ContestReview = contest_review(review, plan, plan_digest, trials);
+    contest_trials(trials, plan, approved, &pairs);
+    _zag_print("# archimedes-contest-v1 host="); _zag_print(plan.host);
+    _zag_print(" reviewer="); _zag_print(approved.reviewer);
+    _zag_print(" capture_archive_sha256="); _zag_println(approved.raw_archive);
+    let verdict: ContestVerdict = contest_verdict(plan, pairs);
+    contest_report(plan, verdict);
+    if (!fixture && verdict.workload >= 0) { return 0; }
+    return 1;
+}

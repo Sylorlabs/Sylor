@@ -21,7 +21,8 @@ The starter prints `Locked at 59%` and `Unlocked at 60%`. A Script can use
 inferred bindings, functions, loops and local imports. Annotations let you
 request a specific representation. For example, `distance: float = 0.1`
 selects binary floating point. The compiler can keep supported inferred
-decimal expressions and bounded local updates exact on Apple Silicon.
+decimal expressions and bounded local updates exact on Apple Silicon,
+Linux ARM64 and Linux x86-64.
 
 Use `archimedes init` in an empty directory for a strict `.syl` project with
 an explicit entry point. A compact `.syls` entry can import strict modules
@@ -51,9 +52,13 @@ archimedes run frost.sylor --report
 A first run prepares a native executable. Eligible later runs reuse a
 checked image from a private cache. Use `--no-cache` for a fresh build,
 `--` to pass application arguments, and `prepare` if you need to keep the
-host executable. Run packages from sources you trust. The full launch and
-cache workflow has been verified on Apple Silicon. The cross-target checks
-cover selected Linux x86-64 executables in the first-party interpreter.
+host executable. Run packages from sources you trust.
+
+The same four example files have run on Apple Silicon macOS, Linux ARM64
+and Linux x86-64. In each case a local copy of Archimedes generated the
+machine code. For these closed examples the receiver needed no copy of the
+original project or a third-party compiler. Linux x86-64 was exercised
+under emulation. The comparison checks results and cache behavior.
 
 The compiler also offers measured optimization routes and opt-in exact
 integer transformations within their documented scope. Applications can
@@ -65,6 +70,9 @@ implementation that respects their constraints.
 - [Runtime selection policy](ARCHIMEDES_POLICY.md)
 - [Apple Silicon build and runtime results](APPLE_SILICON_RESULTS.md)
 - [Apple Silicon developer kit](MACOS_DEVELOPER_KIT.md)
+- [Linux developer kits](LINUX_DEVELOPER_KIT.md)
+- [Native diagnostics and bounds analysis](ANALYZER.md)
+- [C and C++ comparison criteria](ARCHIMEDES_STUDY.md#public-c-and-c-comparison)
 
 ## Current support
 

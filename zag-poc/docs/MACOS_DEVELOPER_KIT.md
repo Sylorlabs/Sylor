@@ -24,16 +24,29 @@ You can add `"$kit"` to your shell's `PATH` for the current session.
 passes the compiler its absolute path so it can find the standard library
 after relocation. Keep the launcher, compiler, and `std` directory together.
 
-## Launch the packaged example
+## Launch the portable examples
 
 ```sh
 "$kit/archimedes" run "$kit/examples/readings.sylor" --report
+"$kit/archimedes" run "$kit/examples/frost.sylor"
+"$kit/archimedes" run "$kit/examples/starter.sylor"
 ```
 
 Run it twice to see cache behavior. The app reads four embedded sensor
 records. It prints a weighted total of 287 and a peak reading of 250.
 Move just `readings.sylor` and run the same command with its new path.
-The original project in `examples/readings` is included for inspection.
+The original project is in `examples/readings`. Frost shows exact threshold
+updates alongside explicit binary arithmetic. Its source is
+`examples/script27/frost.syls`. The generated project for starter is in
+`examples/starter`. The kit includes the expected output bytes for all four
+packages, including both gesture policies.
+
+Use `prepare` in a writable directory to keep a signed native executable.
+
+```sh
+"$kit/archimedes" prepare "$kit/examples/readings.sylor" -o readings
+./readings
+```
 
 ## Try the same swipe with two number settings
 
@@ -113,6 +126,44 @@ policy switches before frame 3 and rolls back before frame 6. The two
 memory modes explain the difference between a requested budget and a
 host guarantee. These are deterministic test inputs. The replay does
 not reserve system memory or measure the display.
+
+## Try an ordered binary32 reduction
+
+Copy the example into a writable work directory and build both policies
+with the same compiler.
+
+```sh
+cp -R "$kit/examples/ordered_f32" "Ordered float"
+for mode in off performance; do
+  "$kit/archimedes" "Ordered float/main.syl" --target macos-arm64 \
+    --no-zagd --no-foreground-cache --archimedes="$mode" \
+    --archimedes-report -o "ordered-$mode"
+  "./ordered-$mode" 2
+done
+```
+
+Both print `32762` quarter units. The first three products exercise
+cancellation: adding 1 to 2²⁴ rounds to 2²⁴ before subtraction in binary32.
+The remaining 16,381 products contribute one quarter each per pass.
+The performance build reports `Archimedes reduction=ordered-fp`.
+The optimized loop keeps separate multiply and add operations in source
+order. See [the ordered reduction guide](docs/ADOT.md) for the proof
+domain and a separate measured workload.
+
+To measure this demo, warm up both programs with 3,072 passes each, then
+repeat the following commands while alternating which runs first.
+
+```sh
+/usr/bin/time -lp ./ordered-off 3072
+/usr/bin/time -lp ./ordered-performance 3072
+```
+
+Each run should print `50322432`. Compare medians of elapsed time,
+retired instructions and maximum resident set size when available.
+The timed process includes startup, allocation, initialization, all
+passes and output. This repeatedly uses the same buffers and measures a
+local workload. The smoke test checks output and the compiler report
+without timing requirements.
 
 ## Run one portable package after moving the project
 

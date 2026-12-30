@@ -1,0 +1,237 @@
+@import("contest_input.syl")
+
+// Five one-sided tests per phase. Opposite effects use the same rival
+// denominator, including both bounds of the equivalence interval.
+struct ContestDirections { win: i32, gain: i32, loss: i32, low: i32, high: i32 }
+struct ContestCounts { left_first: ContestDirections, right_first: ContestDirections }
+
+fn contest_count(counts: ContestDirections, direction: i32) i32 {
+    return switch (direction) {
+        0 => counts.win, 1 => counts.gain, 2 => counts.loss,
+        3 => counts.low, else => counts.high,
+    };
+}
+
+fn contest_accumulate(target: *ContestDirections, counts: ContestDirections) void {
+    target.*.win = target.*.win + counts.win;
+    target.*.gain = target.*.gain + counts.gain;
+    target.*.loss = target.*.loss + counts.loss;
+    target.*.low = target.*.low + counts.low;
+    target.*.high = target.*.high + counts.high;
+}
+struct ContestMetric {
+    counts: ContestCounts, no_session_majority: i32,
+}
+struct ContestPairing {
+    group: i32, sylor: i32, rival: i32, segment: i32,
+    build: ContestMetric, run: ContestMetric,
+}
+struct ContestTimeline { previous_end: i64 }
+
+fn contest_metric_name(phase: i32) []u8 {
+    if (phase == 0) { return "preparation"; }
+    return "execution";
+}
+
+fn contest_segment_name(segment: i32) []u8 {
+    if (segment == 0) { return "control_before"; }
+    if (segment == 1) { return "comparison"; }
+    return "control_after";
+}
+
+fn contest_pairings(plan: ContestPlan) ArrayList[ContestPairing] {
+    let pairs: ArrayList[ContestPairing] = make[ContestPairing](96);
+    let stage: i32 = 0;
+    while (stage < 3) {
+        let g: i32 = 0;
+        while (g < plan.groups.len) {
+            let group: ContestGroup = plan.groups.data[g];
+            if (stage == 1) {
+                let s: i32 = 0;
+                while (s < group.sylor.len) {
+                    let r: i32 = 0;
+                    while (r < group.rivals.len) {
+                        push[ContestPairing](&pairs, ContestPairing{.group=g,.sylor=group.sylor.data[s],
+                            .rival=group.rivals.data[r],.segment=stage});
+                        r = r + 1;
+                    }
+                    s = s + 1;
+                }
+            } else {
+                let control: i32 = group.sylor.data[0];
+                push[ContestPairing](&pairs, ContestPairing{.group=g,.sylor=control,
+                    .rival=control,.segment=stage});
+            }
+            g = g + 1;
+        }
+        stage = stage + 1;
+    }
+    return pairs;
+}
+
+fn contest_receipt(text: *ContestText, session: i32, pairing: i32, phase: i32,
+    pair: i32, position: i32, entry_id: i32, plan: ContestPlan,
+    timeline: *ContestTimeline) i64 {
+    let line: ContestLine = contest_line(text);
+    let entry: ContestEntry = plan.entries.data[entry_id];
+    let work: ContestWork = plan.work.data[entry.group / 4];
+    contest_require(@strEq(contest_field(&line, false), "trial") &&
+        study_uint(contest_field(&line, false), 8) == (session as i64) &&
+        study_uint(contest_field(&line, false), 4095) == (pairing as i64) &&
+        @strEq(contest_field(&line, false), contest_metric_name(phase)) &&
+        study_uint(contest_field(&line, false), 255) == (pair as i64) &&
+        study_uint(contest_field(&line, false), 1) == (position as i64) &&
+        @strEq(contest_field(&line, false), entry.id),
+        "missing, duplicate, out-of-order or unplanned trial");
+    let start: i64 = contest_number(contest_field(&line, false), 0, 100000000000000000, "invalid trial start");
+    let end: i64 = contest_number(contest_field(&line, false), 1, 100000000000000000, "invalid trial end");
+    let budget: i64 = plan.build_budget;
+    let argv: []u8 = entry.build_argv;
+    if (phase == 1) { budget = plan.run_budget; argv = entry.run_argv; }
+    contest_require(start >= timeline.*.previous_end && end > start && end - start <= budget,
+        "overlapping trial, invalid clock interval or preregistered deadline exceeded");
+    timeline.*.previous_end = end;
+    contest_require(@strEq(contest_field(&line, false), "0"), "preparation or execution failed");
+    contest_require(@strEq(contest_field(&line, false), plan.host) &&
+        @strEq(contest_field(&line, false), plan.environment), "host or environment identity changed");
+    contest_require(@strEq(contest_field(&line, false), work.input) &&
+        @strEq(contest_field(&line, false), entry.compiler) &&
+        @strEq(contest_field(&line, false), entry.source) &&
+        @strEq(contest_field(&line, false), argv) &&
+        @strEq(contest_field(&line, false), entry.image),
+        "trial input, compiler, source, flags, or artifact differs from preregistration");
+    let stdout: []u8 = contest_sha(contest_field(&line, false));
+    let stderr: []u8 = contest_sha(contest_field(&line, true));
+    if (phase == 1) {
+        contest_require(@strEq(stdout, work.witness) && @strEq(stderr, contest_empty_sha()),
+            "execution output differs from the independent workload witness");
+    }
+    return end - start;
+}
+
+fn contest_observe(counts: *ContestCounts, left: i64, right: i64, tick: i64,
+    left_first: bool) void {
+    let low_left: i64 = left - tick;
+    let high_left: i64 = left + tick;
+    let low_right: i64 = right - tick;
+    let high_right: i64 = right + tick;
+    let target: *ContestDirections = &counts.*.left_first;
+    if (!left_first) { target = &counts.*.right_first; }
+    if (low_right > 0 && high_left * 100 <= low_right * 99) { target.*.win = target.*.win + 1; }
+    if (low_right > 0 && high_left < low_right) { target.*.gain = target.*.gain + 1; }
+    if (low_left > 0 && low_left > high_right) { target.*.loss = target.*.loss + 1; }
+    if (low_left > 0 && low_left * 100 > high_right * 99) { target.*.low = target.*.low + 1; }
+    if (low_right > 0 && high_left * 100 < low_right * 101) { target.*.high = target.*.high + 1; }
+}
+
+fn contest_session_metric(text: *ContestText, plan: ContestPlan, session: i32,
+    pairing: i32, match: ContestPairing, phase: i32, timeline: *ContestTimeline,
+    total: *ContestMetric) void {
+    let pairs: i32 = plan.build_pairs;
+    if (phase == 1) { pairs = plan.run_pairs; }
+    let counts: ContestCounts = ContestCounts{};
+    let pair: i32 = 0;
+    while (pair < pairs) {
+        let left_first: bool = (pair + session + pairing + phase) % 2 == 0;
+        let first: i32 = match.sylor;
+        let second: i32 = match.rival;
+        if (!left_first) { first = match.rival; second = match.sylor; }
+        let a: i64 = contest_receipt(text, session, pairing, phase, pair, 0, first, plan, timeline);
+        let b: i64 = contest_receipt(text, session, pairing, phase, pair, 1, second, plan, timeline);
+        if (left_first) { contest_observe(&counts, a, b, plan.tick, true); }
+        else { contest_observe(&counts, b, a, plan.tick, false); }
+        pair = pair + 1;
+    }
+    let i: i32 = 0;
+    while (i < 5) {
+        let left: i32 = contest_count(counts.left_first, i);
+        let right: i32 = contest_count(counts.right_first, i);
+        if (left * 4 <= pairs || right * 4 <= pairs) {
+            total.*.no_session_majority = total.*.no_session_majority | (1 << i);
+        }
+        i = i + 1;
+    }
+    contest_accumulate(&total.*.counts.left_first, counts.left_first);
+    contest_accumulate(&total.*.counts.right_first, counts.right_first);
+}
+
+fn contest_trials(body: []u8, plan: ContestPlan, review: ContestReview,
+    planned: *ArrayList[ContestPairing]) void {
+    let text: ContestText = contest_text(body);
+    contest_require(@strEq(contest_line(&text).body, "archimedes-contest-trials-v1"), "missing preregistered trial log");
+    let previous: []u8 = plan.registered;
+    let session: i32 = 0;
+    while (session < plan.sessions) {
+        let row: ContestLine = contest_line(&text);
+        contest_require(@strEq(contest_field(&row, false), "session") &&
+            study_uint(contest_field(&row, false), 8) == (session as i64), "missing or duplicate control/measurement session");
+        let start: []u8 = contest_time(contest_field(&row, false));
+        let end: []u8 = contest_time(contest_field(&row, true));
+        contest_require(contest_before(previous, start) && contest_before(start, end) &&
+            contest_before(end, review.reviewed), "preregistration, session and review dates overlap or are out of order");
+        previous = end;
+        let timeline: ContestTimeline = ContestTimeline{};
+        let i: i32 = 0;
+        while (i < planned.*.len) {
+            let match: ContestPairing = planned.*.data[i];
+            contest_session_metric(&text, plan, session, i, match, 0, &timeline, &match.build);
+            contest_session_metric(&text, plan, session, i, match, 1, &timeline, &match.run);
+            planned.*.data[i] = match;
+            i = i + 1;
+        }
+        session = session + 1;
+    }
+    contest_end(text, "unexpected extra trial, contender or control record");
+}
+
+fn contest_upper(counts: ContestCounts, direction: i32, tails: ArrayList[i64]) i64 {
+    return tails.data[contest_count(counts.left_first, direction) + contest_count(counts.right_first, direction)];
+}
+
+fn contest_credible(result: ContestMetric, direction: i32, tails: ArrayList[i64], threshold: i64) bool {
+    return (result.no_session_majority & (1 << direction)) == 0 &&
+        contest_upper(result.counts, direction, tails) <= threshold;
+}
+
+// Numeric decisions keep record classification separate from formatting:
+// 1 win, 2 tie, 3 tie with small gain, 4 loss, 5 unresolved, 6 unresolved
+// small gain, 7 same-identity drift, 8 accepted control, 9 failed control.
+fn contest_decision(metric: ContestMetric, tails: ArrayList[i64], threshold: i64,
+    control: bool, same_identity: bool) i32 {
+    let large_win: bool = contest_credible(metric, 0, tails, threshold);
+    let gain: bool = contest_credible(metric, 1, tails, threshold);
+    // Do not clear a statistically reliable slowdown because the direction
+    // is concentrated in one session or order. Those gates protect claims
+    // of gain or equivalence, and disagreement cannot rescue the candidate.
+    let loss: bool = contest_upper(metric.counts, 2, tails) <= threshold;
+    let inside: bool = contest_credible(metric, 3, tails, threshold) &&
+        contest_credible(metric, 4, tails, threshold);
+    if (control) {
+        if (inside && contest_upper(metric.counts, 1, tails) > threshold && !loss) { return 8; }
+        return 9;
+    }
+    if (same_identity && (gain || loss || large_win)) { return 7; }
+    if (loss) { return 4; }
+    if (large_win) { return 1; }
+    if (inside) {
+        if (gain) { return 3; }
+        return 2;
+    }
+    if (gain) { return 6; }
+    return 5;
+}
+
+fn contest_decision_text(result: i32) []u8 {
+    return switch (result) {
+        1 => "win_at_least_1pct", 2 => "equivalent", 3 => "equivalent_with_small_gain",
+        4 => "confirmed_slowdown", 5 => "unresolved", 6 => "small_gain_unresolved",
+        7 => "identical_identity_drift", 8 => "control_equivalent", else => "control_unresolved_or_drift",
+    };
+}
+
+fn contest_same_identity(plan: ContestPlan, pair: ContestPairing, phase: i32) bool {
+    let a: ContestEntry = plan.entries.data[pair.sylor];
+    let b: ContestEntry = plan.entries.data[pair.rival];
+    if (phase == 1) { return @strEq(a.image, b.image) && @strEq(a.run_argv, b.run_argv); }
+    return @strEq(a.compiler, b.compiler) && @strEq(a.source, b.source) && @strEq(a.build_argv, b.build_argv);
+}

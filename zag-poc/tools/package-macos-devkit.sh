@@ -26,7 +26,14 @@ trap 'rm -rf "$work"' EXIT
 trap 'exit 130' HUP INT TERM
 name=Sylor-2027-macos-arm64
 kit="$work/$name"
-mkdir -p "$kit/docs" "$work/empty-path"
+mkdir -p "$kit/docs" "$work/empty-path" "$work/home" "$work/projects"
+
+native() {
+    (
+        ulimit -t 60
+        /usr/bin/env -i PATH="$work/empty-path" HOME="$work/home" TMPDIR="$work" "$kit/archimedes" "$@"
+    )
+}
 
 copy_file() {
     local src=$1 dest=$2
@@ -77,12 +84,12 @@ for notice in NOTICE NOTICE.txt; do
     fi
 done
 copy_file "$root/docs/MACOS_DEVELOPER_KIT.md" "$kit/README.md"
-for guide in ARCHIMEDES_ADAPT ARCHIMEDES_DEVICE ARCHIMEDES_HISTORY ARCHIMEDES_POLICY \
+for guide in ADOT ARCHIMEDES_ADAPT ARCHIMEDES_DEVICE ARCHIMEDES_HISTORY ARCHIMEDES_POLICY \
     ARCHIMEDES_SETTINGS NEAREST OPTIMIZER_DEMO REAL_NUMBERS SCRIPT_2027 UNIVERSAL; do
     copy_file "$root/docs/$guide.md" "$kit/docs/$guide.md"
 done
 for project in archimedes_adapt archimedes_device archimedes_history \
-    archimedes_settings nearest optimizer_demo script27; do
+    archimedes_settings nearest optimizer_demo ordered_f32 script27; do
     copy_project "$root/examples/$project" "$kit/examples/$project"
 done
 copy_project "$root/tests/universal/script" "$kit/examples/portable_script"
@@ -124,19 +131,28 @@ compiler_id=$(zag_sha256_file "$kit/archimedes-macos-arm64")
 copy_project "$root/tests/universal/execution" "$kit/examples/readings"
 mkdir -p "$kit/examples/readings/assets"
 printf '\123\001\004\000\005\002\011\003\372\001\000\004' >"$kit/examples/readings/assets/readings.bin"
-(
-    cd "$kit/examples/readings"
-    ulimit -t 30
-    /usr/bin/env -i PATH="$work/empty-path" "$kit/archimedes" pack src/main.syl \
-        -o "$kit/examples/readings.sylor"
-) >"$work/pack.log" 2>&1 || { cat "$work/pack.log" >&2; fail 'Could not package the readings app'; }
+(cd "$work/projects"; native init --script 'Threshold Demo') >"$work/init.log" 2>&1 ||
+    { cat "$work/init.log" >&2; fail 'Could not create the starter project'; }
+copy_project "$work/projects/Threshold Demo" "$kit/examples/starter"
 
-(
-    cd "$kit/examples/script27"
-    ulimit -t 30
-    /usr/bin/env -i PATH="$work/empty-path" "$kit/archimedes" pack gesture.syls \
-        -o "$kit/examples/gesture.sylor"
-) >"$work/gesture.log" 2>&1 || { cat "$work/gesture.log" >&2; fail 'Could not package the gesture demo'; }
+pack() {
+    local project=$1 entry=$2 label=$3
+    cp -R "$kit/examples/$project" "$work/projects/$label"
+    (cd "$work/projects/$label"; native pack "$entry" -o "$kit/examples/$label.sylor") \
+        >"$work/$label.log" 2>&1 || { cat "$work/$label.log" >&2; fail "Could not pack $label"; }
+    cmp -s <(printf 'SYLOR-SOURCE-2\n') <(head -c 15 "$kit/examples/$label.sylor") ||
+        fail "Unexpected package format for $label"
+    chmod 0644 "$kit/examples/$label.sylor"
+}
+pack readings src/main.syl readings
+pack script27 gesture.syls gesture
+pack script27 frost.syls frost
+pack starter main.syls starter
+printf '0.6\nUnlocked\n' >"$kit/examples/gesture.expected"
+printf '0.5999999999999999\nLocked\n' >"$kit/examples/gesture-binary.expected"
+printf '0.58\n0.59\nunlocked\n0.6\n0.30000000000000004\n' >"$kit/examples/frost.expected"
+printf 'reading count\n4\nweighted total\n287\npeak reading\n250\n' >"$kit/examples/readings.expected"
+printf 'Locked at 59%%\nUnlocked at 60%%\n' >"$kit/examples/starter.expected"
 
 kit_checksums() {
     (cd "$kit"; find . -type f ! -path './SHA256SUMS' -print0 |

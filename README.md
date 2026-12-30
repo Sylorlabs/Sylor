@@ -5,10 +5,11 @@ ownership and direct native code generation. Archimedes is the self-hosted
 compiler. It builds native Apple Silicon programs offline using the first-party
 toolchain. Existing `znc` commands remain available.
 
-## Start with Sylor 2027 on Apple Silicon
+## Start with Sylor 2027
 
 [Install Archimedes](zag-poc/INSTALL.md#apple-silicon-macos) or unpack the
-[Mac developer kit](zag-poc/docs/MACOS_DEVELOPER_KIT.md). Put `archimedes` on
+developer kit for [Apple Silicon macOS](zag-poc/docs/MACOS_DEVELOPER_KIT.md)
+or [Linux ARM64 and x86-64](zag-poc/docs/LINUX_DEVELOPER_KIT.md). Put `archimedes` on
 your path or call the kit launcher by its full path. Run these commands
 from a writable directory.
 

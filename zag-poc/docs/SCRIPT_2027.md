@@ -68,7 +68,8 @@ uses strict Sylor with braces. [Example module](../examples/script27/bonus.syl)
 
 ## Inferred decimal arithmetic
 
-On Apple Silicon in edition 2027, `total = 0.1 + 0.2` gives an exact
+In edition 2027 on macOS ARM64, Linux ARM64 and Linux x86-64,
+`total = 0.1 + 0.2` gives an exact
 decimal result. `total: float = 0.1 + 0.2` explicitly uses binary64.
 A dynamic accumulator can stay exact across an update and comparison.
 

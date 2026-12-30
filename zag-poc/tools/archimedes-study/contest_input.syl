@@ -1,0 +1,275 @@
+@import("score.syl")
+
+struct ContestText { body: []u8, cursor: StudyCursor }
+struct ContestLine { body: []u8, at: i32 }
+struct ContestWork { input: []u8, specification: []u8, work: []u8, witness: []u8 }
+struct ContestEntry {
+    id: []u8, group: i32, language: i32, compiler: []u8, source: []u8,
+    build_argv: []u8, run_argv: []u8, image: []u8, algorithm: []u8, work: []u8,
+    audit: []u8, tuning_runs: i64, tuning_ns: i64,
+}
+struct ContestGroup {
+    sylor: ArrayList[i32], rivals: ArrayList[i32], c: i32, cpp: i32,
+    tuning_runs: ArrayList[i64], tuning_ns: ArrayList[i64],
+}
+struct ContestPlan {
+    fixture: bool, registered: []u8, organizer: []u8, collector: []u8,
+    host: []u8, environment: []u8, tick: i64, sessions: i32,
+    build_pairs: i32, run_pairs: i32, build_budget: i64, run_budget: i64,
+    equal_runs: i64, equal_ns: i64, work: ArrayList[ContestWork],
+    entries: ArrayList[ContestEntry], groups: ArrayList[ContestGroup],
+}
+struct ContestReview { reviewer: []u8, reviewed: []u8, raw_archive: []u8 }
+
+fn contest_fail(message: []u8) void {
+    _zag_eprintln(_zag_str_concat("archimedes-contest: blocked: ", message));
+    _zag_exit(2);
+}
+
+fn contest_require(condition: bool, message: []u8) void {
+    if (!condition) { contest_fail(message); }
+}
+
+fn contest_text(body: []u8) ContestText {
+    return ContestText{.body=body, .cursor=StudyCursor{}};
+}
+
+fn contest_line(text: *ContestText) ContestLine {
+    return ContestLine{.body=study_line(text.*.body, &text.*.cursor), .at=0};
+}
+
+fn contest_field(line: *ContestLine, last: bool) []u8 {
+    return study_field(line.*.body, &line.*.at, last);
+}
+
+fn contest_key(text: *ContestText, name: []u8) []u8 {
+    let line: ContestLine = contest_line(text);
+    contest_require(@strEq(contest_field(&line, false), name), _zag_str_concat("missing or misplaced field ", name));
+    return contest_field(&line, true);
+}
+
+fn contest_end(text: ContestText, message: []u8) void {
+    contest_require(text.cursor.at == text.body.len, message);
+}
+
+fn contest_number(value: []u8, min: i64, max: i64, message: []u8) i64 {
+    let number: i64 = study_uint(value, max);
+    contest_require(number >= min, message);
+    return number;
+}
+
+fn contest_sha(value: []u8) []u8 {
+    contest_require(study_hex(value, 64), "invalid SHA-256 identity");
+    return value;
+}
+
+fn contest_id(value: []u8) []u8 {
+    contest_require(value.len > 0 && value.len <= 64, "invalid record identifier length");
+    let i: i32 = 0;
+    while (i < value.len) {
+        let c: u8 = value[i];
+        contest_require((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') ||
+            c == '_' || c == '-', "invalid record identifier");
+        i = i + 1;
+    }
+    return value;
+}
+
+fn contest_time(value: []u8) []u8 {
+    contest_require(study_timestamp(value), "expected a UTC timestamp");
+    return value;
+}
+
+fn contest_before(a: []u8, b: []u8) bool {
+    return _zag_strcmp_ord(a, b) < 0;
+}
+
+fn contest_cell(index: i32) []u8 {
+    return switch (index) {
+        0 => "equivalent_equal", 1 => "equivalent_unrestricted",
+        2 => "fastest_equal", else => "fastest_unrestricted",
+    };
+}
+
+fn contest_group(work: []u8, cell: []u8) i32 {
+    let i: i32 = 0;
+    while (i < 4) {
+        if (@strEq(study_workload(i), work)) {
+            let j: i32 = 0;
+            while (j < 4) {
+                if (@strEq(contest_cell(j), cell)) { return i * 4 + j; }
+                j = j + 1;
+            }
+        }
+        i = i + 1;
+    }
+    contest_fail("unknown workload or comparison cell");
+    return -1;
+}
+
+fn contest_language(value: []u8) i32 {
+    if (@strEq(value, "sylor")) { return 0; }
+    if (@strEq(value, "c")) { return 1; }
+    if (@strEq(value, "cpp")) { return 2; }
+    contest_fail("language must be sylor, c or cpp");
+    return -1;
+}
+
+fn contest_empty_sha() []u8 { return "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"; }
+
+// The input and witness are the same workload used by the existing study.
+// The independent review additionally binds algorithm and work records.
+fn contest_read_work(text: *ContestText, index: i32) ContestWork {
+    let line: ContestLine = contest_line(text);
+    contest_require(@strEq(contest_field(&line, false), "workload") &&
+        @strEq(contest_field(&line, false), study_workload(index)), "missing or misplaced required workload");
+    let input: []u8 = contest_sha(contest_field(&line, false));
+    if (index == 3) {
+        contest_require(study_record_input_matches(input), "record_scan input differs from the fixed benchmark input");
+    } else {
+        contest_require(@strEq(input, contest_empty_sha()), "compute-only workload must have the canonical empty input");
+    }
+    let spec: []u8 = contest_sha(contest_field(&line, false));
+    let work: []u8 = contest_sha(contest_field(&line, false));
+    let witness: []u8 = contest_sha(contest_field(&line, true));
+    contest_require(study_hash_matches(study_witness(index), witness), "workload witness differs from the independent benchmark result");
+    return ContestWork{.input=input,.specification=spec,.work=work,.witness=witness};
+}
+
+fn contest_read_entry(text: *ContestText) ContestEntry {
+    let line: ContestLine = contest_line(text);
+    contest_require(@strEq(contest_field(&line, false), "entry"), "missing or misplaced contender");
+    let row: ContestEntry = ContestEntry{};
+    row.id = contest_id(contest_field(&line, false));
+    let work: []u8 = contest_field(&line, false);
+    let cell: []u8 = contest_field(&line, false);
+    row.group = contest_group(work, cell);
+    row.language = contest_language(contest_field(&line, false));
+    row.compiler = contest_sha(contest_field(&line, false));
+    row.source = contest_sha(contest_field(&line, false));
+    row.build_argv = contest_sha(contest_field(&line, false));
+    row.run_argv = contest_sha(contest_field(&line, false));
+    row.image = contest_sha(contest_field(&line, false));
+    row.algorithm = contest_sha(contest_field(&line, false));
+    row.work = contest_sha(contest_field(&line, false));
+    row.audit = contest_sha(contest_field(&line, false));
+    row.tuning_runs = contest_number(contest_field(&line, false), 1, 1000000, "invalid tuning run count");
+    row.tuning_ns = contest_number(contest_field(&line, true), 1, 1000000000000000, "invalid tuning time");
+    return row;
+}
+
+fn contest_register(plan: *ContestPlan, entry: ContestEntry) void {
+    let entries: ArrayList[ContestEntry] = plan.*.entries;
+    let i: i32 = 0;
+    while (i < entries.len) {
+        let old: ContestEntry = entries.data[i];
+        contest_require(!@strEq(old.id, entry.id), "duplicate contender identifier");
+        if (old.group / 4 == entry.group / 4 && @strEq(old.compiler, entry.compiler) &&
+            @strEq(old.source, entry.source) && @strEq(old.build_argv, entry.build_argv)) {
+            contest_require(@strEq(old.image, entry.image) &&
+                (old.group != entry.group || !@strEq(old.run_argv, entry.run_argv)),
+                "duplicate or conflicting contender build identity");
+        }
+        i = i + 1;
+    }
+    let group: ContestGroup = plan.*.groups.data[entry.group];
+    let work: ContestWork = plan.*.work.data[entry.group / 4];
+    if (entry.group % 4 < 2) {
+        contest_require(@strEq(entry.work, work.work), "equivalent-work contender uses a different work contract");
+    }
+    let lang: i32 = entry.language;
+    group.tuning_runs.data[lang] = group.tuning_runs.data[lang] + entry.tuning_runs;
+    group.tuning_ns.data[lang] = group.tuning_ns.data[lang] + entry.tuning_ns;
+    if ((entry.group % 2) == 0) {
+        contest_require(group.tuning_runs.data[lang] <= plan.*.equal_runs &&
+            group.tuning_ns.data[lang] <= plan.*.equal_ns, "equal-tuning budget exceeded by a language in a cell");
+    }
+    if (lang == 0) { push[i32](&group.sylor, entries.len); }
+    else {
+        push[i32](&group.rivals, entries.len);
+        if (lang == 1) { group.c = group.c + 1; }
+        else { group.cpp = group.cpp + 1; }
+    }
+    plan.*.groups.data[entry.group] = group;
+    push[ContestEntry](&plan.*.entries, entry);
+}
+
+fn contest_plan(body: []u8, fixtures: bool) ContestPlan {
+    let text: ContestText = contest_text(body);
+    contest_require(@strEq(contest_line(&text).body, "archimedes-contest-plan-v1"),
+        "expected a preregistered public comparison plan; existing paired-study archives do not cover this milestone");
+    let plan: ContestPlan = ContestPlan{};
+    let mode: []u8 = contest_key(&text, "mode");
+    contest_require(@strEq(mode, "public") || @strEq(mode, "fixture"), "unknown plan mode");
+    plan.fixture = @strEq(mode, "fixture");
+    contest_require(plan.fixture == fixtures, "fixture and public evidence are separate");
+    plan.registered = contest_time(contest_key(&text, "registered_utc"));
+    plan.organizer = contest_id(contest_key(&text, "organizer"));
+    plan.collector = contest_id(contest_key(&text, "collector"));
+    plan.host = contest_sha(contest_key(&text, "host"));
+    plan.environment = contest_sha(contest_key(&text, "environment"));
+    plan.tick = contest_number(contest_key(&text, "timer_guard_ns"), 1, 1000000000, "invalid timer guard");
+    plan.sessions = contest_number(contest_key(&text, "sessions"), 2, 8, "need two to eight independently repeated sessions") as i32;
+    plan.build_pairs = contest_number(contest_key(&text, "preparation_pairs_per_session"), 8, 128, "invalid preparation sample budget") as i32;
+    plan.run_pairs = contest_number(contest_key(&text, "execution_pairs_per_session"), 8, 128, "invalid execution sample budget") as i32;
+    contest_require(plan.build_pairs % 2 == 0 && plan.run_pairs % 2 == 0 &&
+        plan.sessions * plan.build_pairs >= 16 && plan.sessions * plan.build_pairs <= 256 &&
+        plan.sessions * plan.run_pairs >= 16 && plan.sessions * plan.run_pairs <= 256,
+        "sample budgets must be even per session and at most 256 pairs overall per metric");
+    plan.build_budget = contest_number(contest_key(&text, "preparation_budget_ns"), 1, 86400000000000, "invalid preparation deadline");
+    plan.run_budget = contest_number(contest_key(&text, "execution_budget_ns"), 1, 86400000000000, "invalid execution deadline");
+    plan.equal_runs = contest_number(contest_key(&text, "equal_tuning_runs"), 1, 1000000, "invalid equal tuning trial budget");
+    plan.equal_ns = contest_number(contest_key(&text, "equal_tuning_budget_ns"), 1, 1000000000000000, "invalid equal tuning time budget");
+    let entries: i32 = contest_number(contest_key(&text, "entries"), 0, 128, "invalid contender roster size") as i32;
+    plan.work = make[ContestWork](4);
+    plan.entries = make[ContestEntry](entries + 1);
+    plan.groups = make[ContestGroup](16);
+    let i: i32 = 0;
+    while (i < 4) {
+        push[ContestWork](&plan.work, contest_read_work(&text, i));
+        i = i + 1;
+    }
+    i = 0;
+    while (i < 16) {
+        let group: ContestGroup = ContestGroup{.sylor=make[i32](2),.rivals=make[i32](4),
+            .tuning_runs=make[i64](3),.tuning_ns=make[i64](3)};
+        let language: i32 = 0;
+        while (language < 3) {
+            push[i64](&group.tuning_runs, 0);
+            push[i64](&group.tuning_ns, 0);
+            language = language + 1;
+        }
+        push[ContestGroup](&plan.groups, group);
+        i = i + 1;
+    }
+    i = 0;
+    while (i < entries) {
+        contest_register(&plan, contest_read_entry(&text));
+        i = i + 1;
+    }
+    contest_end(text, "unexpected extra contender or plan record");
+    return plan;
+}
+
+fn contest_review(body: []u8, plan: ContestPlan, plan_digest: []u8, trials: []u8) ContestReview {
+    let text: ContestText = contest_text(body);
+    contest_require(@strEq(contest_line(&text).body, "archimedes-contest-review-v1"), "missing independent evidence review");
+    contest_require(@strEq(contest_key(&text, "plan_sha256"), plan_digest), "review binds a different preregistration");
+    contest_require(study_hash_matches(trials, contest_key(&text, "trials_sha256")), "review binds different or incomplete trial records");
+    let reviewer: []u8 = contest_id(contest_key(&text, "reviewer"));
+    contest_require(!@strEq(reviewer, plan.organizer) && !@strEq(reviewer, plan.collector), "reviewer must be independent of the organizer and collector");
+    let reviewed: []u8 = contest_time(contest_key(&text, "reviewed_utc"));
+    let archive: []u8 = contest_sha(contest_key(&text, "capture_archive_sha256"));
+    contest_require(@strEq(contest_key(&text, "scope"), "complete-correct-comparable"), "review has not attested complete correct comparable evidence");
+    let i: i32 = 0;
+    while (i < plan.entries.len) {
+        let row: ContestLine = contest_line(&text);
+        let entry: ContestEntry = plan.entries.data[i];
+        contest_require(@strEq(contest_field(&row, false), "verified") &&
+            @strEq(contest_field(&row, false), entry.id) &&
+            @strEq(contest_field(&row, true), entry.audit), "missing, conflicting or reordered contender audit record");
+        i = i + 1;
+    }
+    contest_end(text, "unexpected additional evidence review");
+    return ContestReview{.reviewer=reviewer,.reviewed=reviewed,.raw_archive=archive};
+}

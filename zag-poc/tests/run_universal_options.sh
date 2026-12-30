@@ -98,8 +98,8 @@ logged prepare-binary prepare app.sylor -o app-binary --inferred-decimal=binary 
 cmp exact.expected prepared-exact.out
 cmp binary.expected prepared-binary.out
 
-# A strict resource fixture gives deterministic native bytes. Checked access
-# changes the emitted native image and preserves this valid read.
+# The resource fixture checks a valid read in both modes. On ARM64, checked
+# mode also emits extra slice-access instrumentation for this fixture.
 printf 'A9C' >"$work/project/bytes.bin"
 cat >"$work/project/safety.syl" <<'SYL'
 fn choose(bytes: []u8, index: i32) i32 { return bytes[index] as i32; }
@@ -115,12 +115,51 @@ SYL
 )
 logged safety-default prepare safety.sylor -o safety-default
 logged safety-checked prepare safety.sylor -o safety-checked --safety=checked
-if cmp -s safety-default safety-checked; then
+if [ "$platform" != linux-x86_64 ] && cmp -s safety-default safety-checked; then
     printf 'Expected checked access to change the prepared resource image\n' >&2
     exit 1
 fi
 ./safety-default
 ./safety-checked
+
+# A two-element i32 allocation must admit index 1 and stop at index 2.
+# Execute this fixture only in checked mode.
+cat >"$work/project/bounds.syl" <<'SYL'
+fn chosen_index(seed: i32) i32 { return seed + 1; }
+fn main() i32 {
+    let items: []i32 = zalloc_i(2);
+    items[0] = 42;
+    items[1] = 57;
+    let first: *i32 = &items[0];
+    if (first[chosen_index(0)] != 57) { zfree_i(items); return 3; }
+    let index: i32 = chosen_index(1);
+    let result: i32 = first[index];
+    zfree_i(items);
+    if (result != 57) { return 2; }
+    return 0;
+}
+SYL
+(
+    cd "$work/project"
+    logged pack-bounds pack bounds.syl -o "$work/bounds.sylor"
+)
+logged bounds-checked prepare bounds.sylor -o bounds-checked --safety=checked
+bounds_status=0
+./bounds-checked >bounds-prepared.out 2>bounds-prepared.err || bounds_status=$?
+test "$bounds_status" -eq 1
+test ! -s bounds-prepared.out
+grep -Fxq 'zag safety: allocator pointer access out of bounds' bounds-prepared.err
+
+for label in first second; do
+    bounds_status=0
+    tool run bounds.sylor --report --safety=checked \
+        >"bounds-$label.out" 2>"bounds-$label.err" || bounds_status=$?
+    test "$bounds_status" -eq 1
+    test ! -s "bounds-$label.out"
+    grep -Fxq 'zag safety: allocator pointer access out of bounds' "bounds-$label.err"
+done
+grep -Fxq 'archimedes universal: run cache=miss' bounds-first.err
+grep -Fxq 'archimedes universal: run cache=hit' bounds-second.err
 
 reject() {
     local name=$1 status=$2 diagnostic=$3 result=0

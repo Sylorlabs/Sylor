@@ -27,7 +27,7 @@ cd "$work"
 offline() {
     (
         ulimit -t 60
-        /usr/bin/env -i PATH="$work/empty-path" HOME="$work/empty-home" "$@"
+        /usr/bin/env -i PATH="$work/empty-path" HOME="$work/empty-home" TMPDIR="$work" "$@"
     )
 }
 
@@ -78,8 +78,7 @@ printf 'Ran compact edition-2027 Script\n'
 offline "$kit/archimedes" "$work/Compact script/frost.syls" "${flags[@]}" -o "$work/frost native"
 verify_native "$work/frost native"
 offline "$work/frost native" >"$work/frost.actual"
-printf '0.58\n0.59\nunlocked\n0.6\n0.30000000000000004\n' >"$work/frost.expected"
-cmp "$work/frost.expected" "$work/frost.actual"
+cmp "$kit/examples/frost.expected" "$work/frost.actual"
 printf 'Verified exact threshold and explicit floating-point output\n'
 
 # Start as a new author in a work directory separate from the kit.
@@ -89,9 +88,10 @@ offline "$kit/archimedes" init --script 'Threshold Demo' >"$work/init.out"
     offline "$kit/archimedes" main.syls "${flags[@]}" -o threshold
     verify_native ./threshold
     offline ./threshold >"$work/starter.actual"
+    offline "$kit/archimedes" pack main.syls -o "$work/repacked-starter.sylor"
 )
-printf '%s\n' 'Locked at 59%' 'Unlocked at 60%' >"$work/starter.expected"
-cmp "$work/starter.expected" "$work/starter.actual"
+cmp "$kit/examples/starter.expected" "$work/starter.actual"
+cmp "$kit/examples/starter.sylor" "$work/repacked-starter.sylor"
 printf 'Created and ran a new exact-decimal Script project\n'
 
 cp -R "$kit/examples/optimizer_demo" "$work/Optimizer demo"
@@ -105,6 +105,20 @@ for mode in smooth fps memory host-guarantee; do
 done
 grep -Fxq 'Roll back to reference before frame 6' "$work/fps.log"
 printf 'Preserved input and unlock across four optimizer policies and rollback\n'
+
+cp -R "$kit/examples/ordered_f32" "$work/Ordered float"
+printf '32762\n' >"$work/ordered-f32.expected"
+for mode in off performance; do
+    binary="$work/ordered-$mode"
+    offline "$kit/archimedes" "$work/Ordered float/main.syl" "${flags[@]}" \
+        --archimedes="$mode" --archimedes-report -o "$binary" >"$binary.build" 2>&1 ||
+        { cat "$binary.build" >&2; exit 1; }
+    verify_native "$binary"
+    offline "$binary" 2 >"$binary.actual"
+    cmp "$work/ordered-f32.expected" "$binary.actual"
+done
+grep -Fxq 'Archimedes reduction=ordered-fp' "$work/ordered-performance.build"
+printf 'Verified the ordered binary32 dot product in both compiler modes\n'
 
 cp -R "$kit/examples/portable_script" "$work/Package source"
 package="$work/Package receiver/script preview.sylor"
@@ -136,30 +150,39 @@ for state in miss hit disabled; do
 done
 printf 'Launched a moved package cold, warm and without the cache\n'
 
-cp "$kit/examples/readings.sylor" "$work/Package receiver/sensors.sylor"
-offline "$kit/archimedes" run "$work/Package receiver/sensors.sylor" --no-cache \
-    >"$work/readings.actual"
-printf 'reading count\n4\nweighted total\n287\npeak reading\n250\n' >"$work/readings.expected"
-cmp "$work/readings.expected" "$work/readings.actual"
-printf 'Ran the standalone readings app with its original embedded records\n'
+(
+    cd "$work/Package receiver"
+    for example in gesture frost readings starter; do
+        cp "$kit/examples/$example.sylor" .
+    done
+    offline "$kit/archimedes" prepare readings.sylor -o 'Prepared readings'
+    verify_native './Prepared readings'
+    offline './Prepared readings' >"$work/readings.prepared"
+    cmp "$kit/examples/readings.expected" "$work/readings.prepared"
 
-# Two policies for identical package bytes must retain distinct native images.
-cp "$kit/examples/gesture.sylor" "$work/Package receiver/gesture.sylor"
-gesture() {
-    local label=$1 cache=$2 expected=$3
-    shift 3
-    offline "$kit/archimedes" run "$work/Package receiver/gesture.sylor" --report "$@" \
-        >"$work/$label.stdout" 2>"$work/$label.stderr"
-    grep -Fq "run cache=$cache" "$work/$label.stderr"
-    cmp "$work/gesture-$expected.expected" "$work/$label.stdout"
-}
-printf '0.6\nUnlocked\n' >"$work/gesture-exact.expected"
-printf '0.5999999999999999\nLocked\n' >"$work/gesture-binary.expected"
-gesture exact-first miss exact
-gesture binary-first miss binary --inferred-decimal=binary
-gesture exact-return hit exact --inferred-decimal=exact
-gesture binary-return hit binary --inferred-decimal=binary
-cmp "$kit/examples/gesture.sylor" "$work/Package receiver/gesture.sylor"
+    exercise() {
+        local package=$1 label=$2 state
+        shift 2
+        for state in miss hit disabled; do
+            local options=(--report)
+            if [[ $state == disabled ]]; then options+=(--no-cache); fi
+            offline "$kit/archimedes" run "$package.sylor" "$@" "${options[@]}" \
+                >"$work/$label.$state.out" 2>"$work/$label.$state.err" ||
+                { cat "$work/$label.$state.err" >&2; return 1; }
+            cmp "$kit/examples/$label.expected" "$work/$label.$state.out"
+            grep -Fxq "archimedes universal: run cache=$state" "$work/$label.$state.err" ||
+                { cat "$work/$label.$state.err" >&2; return 1; }
+        done
+        cmp "$kit/examples/$package.sylor" "$package.sylor"
+        printf '%s cold, warm and uncached launches passed\n' "$label"
+    }
+    for example in gesture frost readings starter; do exercise "$example" "$example"; done
+    exercise gesture gesture-binary --inferred-decimal=binary
+    offline "$kit/archimedes" run gesture.sylor --inferred-decimal=exact --report \
+        >"$work/gesture.exact.out" 2>"$work/gesture.exact.err"
+    cmp "$kit/examples/gesture.expected" "$work/gesture.exact.out"
+    grep -Fxq 'archimedes universal: run cache=hit' "$work/gesture.exact.err"
+)
 printf 'Verified the 60%% threshold and separate exact and binary cache entries\n'
 
 device_project="$work/Device project"

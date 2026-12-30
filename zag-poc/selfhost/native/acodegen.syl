@@ -4982,10 +4982,8 @@ fn ac_lower_builtin(out: *ArrayList[AInstr], fname: []u8, c: Call, env: *AEnv, s
         push[AInstr](out, ai_push(A_X0()));
         return 1;
     }
-    // Typed numeric slices use the same word-stride representation as the
-    // x86 backend: every element occupies one eight-byte runtime word, while
-    // the value itself is the ordinary {ptr,len} slice block.  zalloc_i is the
-    // explicit []i32 spelling; zalloc is used by the other numeric families.
+    // The slice descriptor stores an element count. Allocate the same number
+    // of bytes per element that indexing uses, including legacy layouts.
     if (@strEq(fname, "zalloc") || @strEq(fname, "zalloc_i")) {
         if (nargs != 1) { ac_err(cg, "arm64: zalloc expects one length argument"); return 1; }
         let sb: i32 = ac_slot_scratch(cg, 2);
@@ -4994,7 +4992,9 @@ fn ac_lower_builtin(out: *ArrayList[AInstr], fname: []u8, c: Call, env: *AEnv, s
         ac_lower_expr(out, get[*Node](c.args, 0), env, syms, cg);
         push[AInstr](out, ai_pop(A_X1()));             // retain len for block
         push[AInstr](out, ai_store(A_X29(), sb + 8, A_X1()));
-        push[AInstr](out, ai_mov_imm(A_X9(), 8));
+        let elem: []u8 = "f64";
+        if (@strEq(fname, "zalloc_i")) { elem = "i32"; }
+        push[AInstr](out, ai_mov_imm(A_X9(), ac_elem_stride(cg, elem) as i64));
         push[AInstr](out, ai_mul(A_X0(), A_X1(), A_X9()));
         push[AInstr](out, ai_cmp_imm(A_X0(), 0));
         push[AInstr](out, ai_je(zero));

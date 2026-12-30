@@ -21,10 +21,13 @@ across equivalent project locations. Script executables can include a
 private staging path in runtime diagnostics, so rebuilding a Script
 package can produce different executable bytes.
 
-The launch gate has been exercised on Apple Silicon and Linux ARM64. The
-readings example and both frost examples run on these hosts with the same
-console output. The macOS gate also runs the prepared Linux x86-64 ELF
-through Sylor's bounded interpreter.
+The same four examples ran on Apple Silicon macOS, Linux ARM64 in a virtual
+machine and Linux x86-64 under emulation. Each host used its own Archimedes
+executable and an empty search path. All 16 outputs per host matched across
+fresh, cached and cache-disabled runs, including the binary override for
+the gesture and a return to exact arithmetic. These checks measure behavior.
+The macOS gate separately exercises prepared Linux x86-64 code through
+Sylor's bounded interpreter.
 
 ## First launch and reuse
 
