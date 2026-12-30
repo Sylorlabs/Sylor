@@ -1,0 +1,25 @@
+@import("parse.syl")
+fn snapshot(nodes:ArrayList[*Node])void{
+    switch(nodes.data[0].*){
+      .fn_decl=>|f|{_zag_println(f.name);switch(f.body.data[0].*){
+        .ret=>|r|{switch(r.expr.*){
+          .slit=>|s|{_zag_println(s.text);}
+          else=>{_zag_exit(3);}
+        }}
+        else=>{_zag_exit(4);}
+      }}
+      else=>{_zag_exit(5);}
+    }
+}
+fn main()i32{
+    if(_zag_argc()!=3){return 2;}
+    let lit:[]u8="fn alpha()[]u8{return \"xy\";}";
+    let buf:ArrayList[u8]=make[u8](lit.len);let i:i32=0;
+    while(i<lit.len){push[u8](&buf,lit[i]);i=i+1;}
+    let old:ArrayList[*Node]=parse_program(buf.data[0..buf.len]);
+    buf.data[3]='z';i=0;
+    while(i+1<buf.len){if(buf.data[i]=='x'&&buf.data[i+1]=='y'){buf.data[i]='z';break;}i=i+1;}
+    snapshot(old);
+    let next:ArrayList[*Node]=parse_program(buf.data[0..buf.len]);
+    snapshot(next);snapshot(old);return 0;
+}

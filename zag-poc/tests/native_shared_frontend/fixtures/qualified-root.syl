@@ -1,0 +1,9 @@
+@import("qualified-leaf.syl") as left
+@import("qualified-leaf.syl") as right
+
+fn main()i32 {
+    let a:i64=left.n(4);
+    let b:i64=right.n(9);
+    if (a + b == 19) { return 42; }
+    return 1;
+}

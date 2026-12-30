@@ -1,0 +1,1810 @@
+{
+  "parser": {
+    "status": 0,
+    "stdout_sha256": "72832d2de18b3d18fbb24aeddc07f1c8ca8b855d0cff6fafc0b18d7843af1391",
+    "stdout_bytes": 13453442,
+    "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "source_sha256": "c0c52e19b7b5ce6104e861d558ae6a25010bb70a31ea2657f1c62c8c1114d95b",
+    "receipts": [
+      [
+        1,
+        920,
+        1024,
+        920,
+        1024
+      ],
+      [
+        1,
+        40828,
+        65536,
+        40828,
+        65536
+      ],
+      [
+        1,
+        2219,
+        4096,
+        2219,
+        4096
+      ],
+      [
+        1,
+        542,
+        1024,
+        542,
+        1024
+      ],
+      [
+        1,
+        490,
+        512,
+        490,
+        512
+      ],
+      [
+        1,
+        2943,
+        4096,
+        2943,
+        4096
+      ],
+      [
+        1,
+        823,
+        1024,
+        823,
+        1024
+      ],
+      [
+        1,
+        9747,
+        16384,
+        9747,
+        16384
+      ],
+      [
+        1,
+        6248,
+        8192,
+        6248,
+        8192
+      ],
+      [
+        1,
+        2231,
+        4096,
+        2231,
+        4096
+      ],
+      [
+        1,
+        1127,
+        2048,
+        1127,
+        2048
+      ],
+      [
+        1,
+        1045,
+        2048,
+        1045,
+        2048
+      ],
+      [
+        1,
+        11889,
+        16384,
+        11889,
+        16384
+      ],
+      [
+        1,
+        487,
+        512,
+        487,
+        512
+      ]
+    ],
+    "admitted": 14,
+    "actual_handoff_records": 81539,
+    "avoided_final_capacity_bytes": 7110656,
+    "token_records": 81539,
+    "resolve_invocations": 14,
+    "independent_origin_oracle": {
+      "trace_sha256": "e8e1d67b74044fdb1eba9e64bd38ffd8fc8f50933ee97965a9d8819c11ceb112",
+      "counts": [
+        443,
+        14,
+        17,
+        0,
+        37143
+      ],
+      "direct": 37143,
+      "clones": 0,
+      "rewritten_kind": 0,
+      "rewritten_root_spans": [],
+      "exact_coordinates": 37143,
+      "kinds": {
+        "assign": 966,
+        "bin": 3469,
+        "break_": 14,
+        "call": 3750,
+        "cast_": 69,
+        "continue_": 14,
+        "enum_": 3,
+        "estmt": 1085,
+        "fld": 3577,
+        "fn_decl": 373,
+        "id": 13886,
+        "idx": 453,
+        "if_": 1298,
+        "ilit": 3382,
+        "let_": 1367,
+        "ret": 780,
+        "slice_": 161,
+        "slit": 1316,
+        "slit_": 182,
+        "struct_": 66,
+        "switch_": 62,
+        "un": 555,
+        "union_": 1,
+        "while_": 314
+      },
+      "module_prefix_byte_steps": 3587303,
+      "once_per_distinct_marked_module_prefix_bytes": 1272,
+      "timed_stdout": "UNIT|443|14|17|0|37143|7900089956641253459|9068132340057786568|1516139824520483574\n",
+      "module_inputs_sha256": {
+        "/workspace/scratch/db82943c40f0/zag-recovery/sylor-main-validation/zag-poc/selfhost/parse_test.syl": "c0c52e19b7b5ce6104e861d558ae6a25010bb70a31ea2657f1c62c8c1114d95b",
+        "/workspace/scratch/db82943c40f0/zag-recovery/sylor-main-validation/zag-poc/selfhost/parse.syl": "25d2dab0bdeb18129939468292d6f3b70b93aaf0327355be79f461e1630afdf8",
+        "/workspace/scratch/db82943c40f0/zag-recovery/sylor-main-validation/zag-poc/selfhost/ast.syl": "9038416f9aa743192404056ccfddb9077f7030bd6a79e709be80c018657be4a7",
+        "/workspace/scratch/db82943c40f0/zag-recovery/sylor-main-validation/zag-poc/std/list.syl": "002fb4dbf7bf302668ded758adac25c88dfca98b24b61f059e5a3cd9bf470608",
+        "/workspace/scratch/db82943c40f0/zag-recovery/sylor-main-validation/zag-poc/std/rt.syl": "c177d853c704b820b2301354425d64477f2d2b004eece1bee99c79ffd8bb90ec",
+        "/workspace/scratch/db82943c40f0/zag-recovery/sylor-main-validation/zag-poc/selfhost/lex.syl": "526fb7c31186be0a1d967890fe59c9084708076192e33d7e16d15a189b486cd1",
+        "/workspace/scratch/db82943c40f0/zag-recovery/sylor-main-validation/zag-poc/selfhost/diag.syl": "1f6133c6f39fd8180e6307ceb7b844eafd95258821955b99897b484064863c51",
+        "/workspace/scratch/db82943c40f0/zag-recovery/sylor-main-validation/zag-poc/selfhost/script_syntax.syl": "ff7b59e1adc18ec2443c5c6e18590641a74282e2530244590362503aa0fa3198",
+        "/workspace/scratch/db82943c40f0/zag-recovery/sylor-main-validation/zag-poc/selfhost/script_inference.syl": "2fa54461f36be003833371c9a1c651b8a76d7fc48e5d3c6ea9ee554af020cbf6",
+        "/workspace/scratch/db82943c40f0/zag-recovery/sylor-main-validation/zag-poc/selfhost/script_interpolation_parse.syl": "73b6a4952580e8a2c436cf3fbe4ad53ecbb12dd21d846d77da9d288fa05fae99",
+        "/workspace/scratch/db82943c40f0/zag-recovery/sylor-main-validation/zag-poc/selfhost/script_map_parse.syl": "a2463f8ea3dbf15ebabc69b3dcf2a51b27f2ecf93cdbb36467dddbb0ffadb57f",
+        "/workspace/scratch/db82943c40f0/zag-recovery/sylor-main-validation/zag-poc/selfhost/script_json_parse.syl": "bff2c009cfde0444c45424dbf1bfef77020c8d727cc1427158e7be7dd43a19ee",
+        "/workspace/scratch/db82943c40f0/zag-recovery/sylor-main-validation/zag-poc/selfhost/package_resolve.syl": "6fbae70787f3f4d01121e006bb242e5cf1e4c8fe4dd29fc4cb8eca62386dea0a",
+        "/workspace/scratch/db82943c40f0/zag-recovery/sylor-main-validation/zag-poc/selfhost/vsa_type.syl": "ff7dfa2028a9327dc7e7b3adaf455ff6cda2333eeadc601a1c4de6322110d1ed"
+      },
+      "resource_inputs_sha256": {},
+      "imports": [
+        [
+          "<root>",
+          "/workspace/scratch/db82943c40f0/zag-recovery/sylor-main-validation/zag-poc/selfhost/parse.syl",
+          "parse.syl"
+        ],
+        [
+          "/workspace/scratch/db82943c40f0/zag-recovery/sylor-main-validation/zag-poc/selfhost/parse.syl",
+          "/workspace/scratch/db82943c40f0/zag-recovery/sylor-main-validation/zag-poc/selfhost/ast.syl",
+          "ast.syl"
+        ],
+        [
+          "/workspace/scratch/db82943c40f0/zag-recovery/sylor-main-validation/zag-poc/selfhost/ast.syl",
+          "/workspace/scratch/db82943c40f0/zag-recovery/sylor-main-validation/zag-poc/std/list.syl",
+          "../std/list.syl"
+        ],
+        [
+          "/workspace/scratch/db82943c40f0/zag-recovery/sylor-main-validation/zag-poc/std/list.syl",
+          "/workspace/scratch/db82943c40f0/zag-recovery/sylor-main-validation/zag-poc/std/rt.syl",
+          "rt.syl"
+        ],
+        [
+          "/workspace/scratch/db82943c40f0/zag-recovery/sylor-main-validation/zag-poc/selfhost/parse.syl",
+          "/workspace/scratch/db82943c40f0/zag-recovery/sylor-main-validation/zag-poc/selfhost/lex.syl",
+          "lex.syl"
+        ],
+        [
+          "/workspace/scratch/db82943c40f0/zag-recovery/sylor-main-validation/zag-poc/selfhost/lex.syl",
+          "/workspace/scratch/db82943c40f0/zag-recovery/sylor-main-validation/zag-poc/std/list.syl",
+          "../std/list.syl"
+        ],
+        [
+          "/workspace/scratch/db82943c40f0/zag-recovery/sylor-main-validation/zag-poc/selfhost/parse.syl",
+          "/workspace/scratch/db82943c40f0/zag-recovery/sylor-main-validation/zag-poc/selfhost/diag.syl",
+          "diag.syl"
+        ],
+        [
+          "/workspace/scratch/db82943c40f0/zag-recovery/sylor-main-validation/zag-poc/selfhost/parse.syl",
+          "/workspace/scratch/db82943c40f0/zag-recovery/sylor-main-validation/zag-poc/selfhost/script_syntax.syl",
+          "script_syntax.syl"
+        ],
+        [
+          "/workspace/scratch/db82943c40f0/zag-recovery/sylor-main-validation/zag-poc/selfhost/script_syntax.syl",
+          "/workspace/scratch/db82943c40f0/zag-recovery/sylor-main-validation/zag-poc/std/list.syl",
+          "../std/list.syl"
+        ],
+        [
+          "/workspace/scratch/db82943c40f0/zag-recovery/sylor-main-validation/zag-poc/selfhost/script_syntax.syl",
+          "/workspace/scratch/db82943c40f0/zag-recovery/sylor-main-validation/zag-poc/selfhost/lex.syl",
+          "lex.syl"
+        ],
+        [
+          "/workspace/scratch/db82943c40f0/zag-recovery/sylor-main-validation/zag-poc/selfhost/script_syntax.syl",
+          "/workspace/scratch/db82943c40f0/zag-recovery/sylor-main-validation/zag-poc/selfhost/script_inference.syl",
+          "script_inference.syl"
+        ],
+        [
+          "/workspace/scratch/db82943c40f0/zag-recovery/sylor-main-validation/zag-poc/selfhost/parse.syl",
+          "/workspace/scratch/db82943c40f0/zag-recovery/sylor-main-validation/zag-poc/selfhost/script_interpolation_parse.syl",
+          "script_interpolation_parse.syl"
+        ],
+        [
+          "/workspace/scratch/db82943c40f0/zag-recovery/sylor-main-validation/zag-poc/selfhost/parse.syl",
+          "/workspace/scratch/db82943c40f0/zag-recovery/sylor-main-validation/zag-poc/selfhost/script_map_parse.syl",
+          "script_map_parse.syl"
+        ],
+        [
+          "/workspace/scratch/db82943c40f0/zag-recovery/sylor-main-validation/zag-poc/selfhost/parse.syl",
+          "/workspace/scratch/db82943c40f0/zag-recovery/sylor-main-validation/zag-poc/selfhost/script_json_parse.syl",
+          "script_json_parse.syl"
+        ],
+        [
+          "/workspace/scratch/db82943c40f0/zag-recovery/sylor-main-validation/zag-poc/selfhost/parse.syl",
+          "/workspace/scratch/db82943c40f0/zag-recovery/sylor-main-validation/zag-poc/selfhost/package_resolve.syl",
+          "package_resolve.syl"
+        ],
+        [
+          "/workspace/scratch/db82943c40f0/zag-recovery/sylor-main-validation/zag-poc/selfhost/package_resolve.syl",
+          "/workspace/scratch/db82943c40f0/zag-recovery/sylor-main-validation/zag-poc/std/list.syl",
+          "../std/list.syl"
+        ],
+        [
+          "/workspace/scratch/db82943c40f0/zag-recovery/sylor-main-validation/zag-poc/selfhost/parse.syl",
+          "/workspace/scratch/db82943c40f0/zag-recovery/sylor-main-validation/zag-poc/selfhost/vsa_type.syl",
+          "vsa_type.syl"
+        ]
+      ]
+    }
+  },
+  "encoder": {
+    "status": 0,
+    "stdout_sha256": "329c4d9090d947b60d0cfbac1c9bedc048d00141c7d90db2647921bf7c04a003",
+    "stdout_bytes": 4572855,
+    "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "source_sha256": "11bbf453338b4ca4a955d2b5ba83beab491d061b618e8d19d79d48e38c6b8855",
+    "receipts": [
+      [
+        1,
+        1222,
+        2048,
+        1222,
+        2048
+      ],
+      [
+        1,
+        16646,
+        32768,
+        16646,
+        32768
+      ],
+      [
+        1,
+        6389,
+        8192,
+        6389,
+        8192
+      ],
+      [
+        1,
+        542,
+        1024,
+        542,
+        1024
+      ],
+      [
+        1,
+        490,
+        512,
+        490,
+        512
+      ],
+      [
+        1,
+        3044,
+        4096,
+        3044,
+        4096
+      ]
+    ],
+    "admitted": 6,
+    "actual_handoff_records": 28333,
+    "avoided_final_capacity_bytes": 2723840,
+    "token_records": 28333,
+    "resolve_invocations": 6,
+    "independent_origin_oracle": {
+      "trace_sha256": "cb7b50efaf84bede5ab91847fd21fe4095f04b4315347ffbb895ab3f62b25b1d",
+      "counts": [
+        525,
+        6,
+        5,
+        0,
+        12174
+      ],
+      "direct": 12174,
+      "clones": 0,
+      "rewritten_kind": 0,
+      "rewritten_root_spans": [],
+      "exact_coordinates": 12174,
+      "kinds": {
+        "assign": 91,
+        "bin": 1352,
+        "call": 1368,
+        "cast_": 68,
+        "estmt": 344,
+        "fld": 428,
+        "fn_decl": 519,
+        "id": 4100,
+        "idx": 25,
+        "if_": 470,
+        "ilit": 2193,
+        "let_": 252,
+        "ret": 754,
+        "slice_": 8,
+        "slit": 99,
+        "slit_": 5,
+        "struct_": 6,
+        "un": 71,
+        "while_": 21
+      },
+      "module_prefix_byte_steps": 1170733,
+      "once_per_distinct_marked_module_prefix_bytes": 482,
+      "timed_stdout": "UNIT|525|6|5|0|12174|7900089956641253459|7974496530759053640|5619157745118514722\n",
+      "module_inputs_sha256": {
+        "/workspace/scratch/db82943c40f0/zag-recovery/sylor-main-validation/zag-poc/tests/aarch64_memory_offset_encoder.syl": "11bbf453338b4ca4a955d2b5ba83beab491d061b618e8d19d79d48e38c6b8855",
+        "/workspace/scratch/db82943c40f0/zag-recovery/sylor-main-validation/zag-poc/selfhost/native/aarch64.syl": "f5d6537574cc483e6a5592276bebef2fa5f77999dd1d36190ace7e2a216cba6c",
+        "/workspace/scratch/db82943c40f0/zag-recovery/sylor-main-validation/zag-poc/selfhost/native/aisa.syl": "0896b1a6bbcf64d1d21cc4a3121bf2654626d36ed34be7ebf053cfdbf49fecc8",
+        "/workspace/scratch/db82943c40f0/zag-recovery/sylor-main-validation/zag-poc/std/list.syl": "002fb4dbf7bf302668ded758adac25c88dfca98b24b61f059e5a3cd9bf470608",
+        "/workspace/scratch/db82943c40f0/zag-recovery/sylor-main-validation/zag-poc/std/rt.syl": "c177d853c704b820b2301354425d64477f2d2b004eece1bee99c79ffd8bb90ec",
+        "/workspace/scratch/db82943c40f0/zag-recovery/sylor-main-validation/zag-poc/selfhost/vector_contract.syl": "6b03765c5ac57dae047c72afad2624eed5e37574f91910311ee5cd67f45b7555"
+      },
+      "resource_inputs_sha256": {},
+      "imports": [
+        [
+          "<root>",
+          "/workspace/scratch/db82943c40f0/zag-recovery/sylor-main-validation/zag-poc/selfhost/native/aarch64.syl",
+          "../selfhost/native/aarch64.syl"
+        ],
+        [
+          "/workspace/scratch/db82943c40f0/zag-recovery/sylor-main-validation/zag-poc/selfhost/native/aarch64.syl",
+          "/workspace/scratch/db82943c40f0/zag-recovery/sylor-main-validation/zag-poc/selfhost/native/aisa.syl",
+          "aisa.syl"
+        ],
+        [
+          "/workspace/scratch/db82943c40f0/zag-recovery/sylor-main-validation/zag-poc/selfhost/native/aisa.syl",
+          "/workspace/scratch/db82943c40f0/zag-recovery/sylor-main-validation/zag-poc/std/list.syl",
+          "../../std/list.syl"
+        ],
+        [
+          "/workspace/scratch/db82943c40f0/zag-recovery/sylor-main-validation/zag-poc/std/list.syl",
+          "/workspace/scratch/db82943c40f0/zag-recovery/sylor-main-validation/zag-poc/std/rt.syl",
+          "rt.syl"
+        ],
+        [
+          "/workspace/scratch/db82943c40f0/zag-recovery/sylor-main-validation/zag-poc/selfhost/native/aisa.syl",
+          "/workspace/scratch/db82943c40f0/zag-recovery/sylor-main-validation/zag-poc/selfhost/vector_contract.syl",
+          "../vector_contract.syl"
+        ]
+      ]
+    }
+  },
+  "x86": {
+    "status": 0,
+    "stdout_sha256": "cf7ed4844a8476f41a16a4191eafa844cef4a2ac7babee8c18e0290c03023e25",
+    "stdout_bytes": 4483255,
+    "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "source_sha256": "877210b8ae5224219213a958620c98283957d4b59b73d872cd4292ebd1e77c43",
+    "receipts": [
+      [
+        1,
+        1064,
+        2048,
+        1064,
+        2048
+      ],
+      [
+        1,
+        14108,
+        16384,
+        14108,
+        16384
+      ],
+      [
+        1,
+        8530,
+        16384,
+        8530,
+        16384
+      ],
+      [
+        1,
+        542,
+        1024,
+        542,
+        1024
+      ],
+      [
+        1,
+        490,
+        512,
+        490,
+        512
+      ],
+      [
+        1,
+        3044,
+        4096,
+        3044,
+        4096
+      ]
+    ],
+    "admitted": 6,
+    "actual_handoff_records": 27778,
+    "avoided_final_capacity_bytes": 2265088,
+    "token_records": 27778,
+    "resolve_invocations": 6,
+    "independent_origin_oracle": {
+      "trace_sha256": "11f147bb8a378e70fef88e85b6d8bb8ca0f36283124185b465520216d6bd4ca2",
+      "counts": [
+        585,
+        6,
+        6,
+        0,
+        12083
+      ],
+      "direct": 12083,
+      "clones": 0,
+      "rewritten_kind": 0,
+      "rewritten_root_spans": [],
+      "exact_coordinates": 12083,
+      "kinds": {
+        "assign": 45,
+        "bin": 935,
+        "call": 1483,
+        "cast_": 91,
+        "estmt": 447,
+        "fld": 286,
+        "fn_decl": 581,
+        "id": 4066,
+        "idx": 11,
+        "if_": 450,
+        "ilit": 2477,
+        "let_": 98,
+        "ret": 918,
+        "slice_": 9,
+        "slit": 103,
+        "slit_": 5,
+        "struct_": 4,
+        "un": 65,
+        "while_": 9
+      },
+      "module_prefix_byte_steps": 1135096,
+      "once_per_distinct_marked_module_prefix_bytes": 477,
+      "timed_stdout": "UNIT|585|6|6|0|12083|7900089956641253459|5862598102731239374|7001471197458938498\n",
+      "module_inputs_sha256": {
+        "/workspace/scratch/db82943c40f0/zag-recovery/sylor-main-validation/zag-poc/selfhost/native/x86_test.syl": "877210b8ae5224219213a958620c98283957d4b59b73d872cd4292ebd1e77c43",
+        "/workspace/scratch/db82943c40f0/zag-recovery/sylor-main-validation/zag-poc/selfhost/native/x86.syl": "0e886e6bd43232f6379c980e3d6cd6c9efe9b212ff805adb09129d5e9e93add7",
+        "/workspace/scratch/db82943c40f0/zag-recovery/sylor-main-validation/zag-poc/selfhost/native/isa.syl": "8a29fea7539d0266343c0126b280c5c170f2d20c0ea1cab21f85f65e964610b7",
+        "/workspace/scratch/db82943c40f0/zag-recovery/sylor-main-validation/zag-poc/std/list.syl": "002fb4dbf7bf302668ded758adac25c88dfca98b24b61f059e5a3cd9bf470608",
+        "/workspace/scratch/db82943c40f0/zag-recovery/sylor-main-validation/zag-poc/std/rt.syl": "c177d853c704b820b2301354425d64477f2d2b004eece1bee99c79ffd8bb90ec",
+        "/workspace/scratch/db82943c40f0/zag-recovery/sylor-main-validation/zag-poc/selfhost/vector_contract.syl": "6b03765c5ac57dae047c72afad2624eed5e37574f91910311ee5cd67f45b7555"
+      },
+      "resource_inputs_sha256": {},
+      "imports": [
+        [
+          "<root>",
+          "/workspace/scratch/db82943c40f0/zag-recovery/sylor-main-validation/zag-poc/selfhost/native/x86.syl",
+          "x86.syl"
+        ],
+        [
+          "/workspace/scratch/db82943c40f0/zag-recovery/sylor-main-validation/zag-poc/selfhost/native/x86.syl",
+          "/workspace/scratch/db82943c40f0/zag-recovery/sylor-main-validation/zag-poc/selfhost/native/isa.syl",
+          "isa.syl"
+        ],
+        [
+          "/workspace/scratch/db82943c40f0/zag-recovery/sylor-main-validation/zag-poc/selfhost/native/isa.syl",
+          "/workspace/scratch/db82943c40f0/zag-recovery/sylor-main-validation/zag-poc/std/list.syl",
+          "../../std/list.syl"
+        ],
+        [
+          "/workspace/scratch/db82943c40f0/zag-recovery/sylor-main-validation/zag-poc/std/list.syl",
+          "/workspace/scratch/db82943c40f0/zag-recovery/sylor-main-validation/zag-poc/std/rt.syl",
+          "rt.syl"
+        ],
+        [
+          "/workspace/scratch/db82943c40f0/zag-recovery/sylor-main-validation/zag-poc/selfhost/native/isa.syl",
+          "/workspace/scratch/db82943c40f0/zag-recovery/sylor-main-validation/zag-poc/selfhost/vector_contract.syl",
+          "../vector_contract.syl"
+        ],
+        [
+          "/workspace/scratch/db82943c40f0/zag-recovery/sylor-main-validation/zag-poc/selfhost/native/x86.syl",
+          "/workspace/scratch/db82943c40f0/zag-recovery/sylor-main-validation/zag-poc/selfhost/vector_contract.syl",
+          "../vector_contract.syl"
+        ]
+      ]
+    }
+  },
+  "optimizer": {
+    "status": 0,
+    "stdout_sha256": "7083f11a092caf9f715ba30e9badfdf0a91cf72cd3c33a17496c97b7639c34fc",
+    "stdout_bytes": 3430287,
+    "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "source_sha256": "539b97f526494418c8582285631d3eff2d31312041eb8984797492ea35ca5ba7",
+    "receipts": [
+      [
+        1,
+        3390,
+        4096,
+        3390,
+        4096
+      ],
+      [
+        1,
+        6389,
+        8192,
+        6389,
+        8192
+      ],
+      [
+        1,
+        542,
+        1024,
+        542,
+        1024
+      ],
+      [
+        1,
+        490,
+        512,
+        490,
+        512
+      ],
+      [
+        1,
+        3044,
+        4096,
+        3044,
+        4096
+      ],
+      [
+        1,
+        7497,
+        8192,
+        7497,
+        8192
+      ]
+    ],
+    "admitted": 6,
+    "actual_handoff_records": 21352,
+    "avoided_final_capacity_bytes": 1462272,
+    "token_records": 21352,
+    "resolve_invocations": 6,
+    "independent_origin_oracle": {
+      "trace_sha256": "07e94868a43038e5b6a450ba7f0305bea97ab3e78176423b650e3567e68e0bf1",
+      "counts": [
+        436,
+        6,
+        7,
+        0,
+        9481
+      ],
+      "direct": 9481,
+      "clones": 0,
+      "rewritten_kind": 0,
+      "rewritten_root_spans": [],
+      "exact_coordinates": 9481,
+      "kinds": {
+        "assign": 64,
+        "bin": 1054,
+        "call": 1327,
+        "cast_": 34,
+        "estmt": 253,
+        "fld": 159,
+        "fn_decl": 432,
+        "id": 3094,
+        "idx": 11,
+        "if_": 397,
+        "ilit": 1449,
+        "let_": 159,
+        "ret": 673,
+        "slice_": 8,
+        "slit": 147,
+        "slit_": 3,
+        "struct_": 4,
+        "un": 188,
+        "while_": 25
+      },
+      "module_prefix_byte_steps": 809549,
+      "once_per_distinct_marked_module_prefix_bytes": 484,
+      "timed_stdout": "UNIT|436|6|7|0|9481|7900089956641253459|5057127952253470947|2582005317529476693\n",
+      "module_inputs_sha256": {
+        "/workspace/scratch/db82943c40f0/zag-recovery/sylor-main-validation/zag-poc/selfhost/native/aoptimize_test.syl": "539b97f526494418c8582285631d3eff2d31312041eb8984797492ea35ca5ba7",
+        "/workspace/scratch/db82943c40f0/zag-recovery/sylor-main-validation/zag-poc/selfhost/native/aisa.syl": "0896b1a6bbcf64d1d21cc4a3121bf2654626d36ed34be7ebf053cfdbf49fecc8",
+        "/workspace/scratch/db82943c40f0/zag-recovery/sylor-main-validation/zag-poc/std/list.syl": "002fb4dbf7bf302668ded758adac25c88dfca98b24b61f059e5a3cd9bf470608",
+        "/workspace/scratch/db82943c40f0/zag-recovery/sylor-main-validation/zag-poc/std/rt.syl": "c177d853c704b820b2301354425d64477f2d2b004eece1bee99c79ffd8bb90ec",
+        "/workspace/scratch/db82943c40f0/zag-recovery/sylor-main-validation/zag-poc/selfhost/vector_contract.syl": "6b03765c5ac57dae047c72afad2624eed5e37574f91910311ee5cd67f45b7555",
+        "/workspace/scratch/db82943c40f0/zag-recovery/sylor-main-validation/zag-poc/selfhost/native/aoptimize.syl": "1c23f1ac25284b3f4eacf3cc7e248dd4bbeec31c1142e094b1563c69485096a8"
+      },
+      "resource_inputs_sha256": {},
+      "imports": [
+        [
+          "<root>",
+          "/workspace/scratch/db82943c40f0/zag-recovery/sylor-main-validation/zag-poc/selfhost/native/aisa.syl",
+          "aisa.syl"
+        ],
+        [
+          "/workspace/scratch/db82943c40f0/zag-recovery/sylor-main-validation/zag-poc/selfhost/native/aisa.syl",
+          "/workspace/scratch/db82943c40f0/zag-recovery/sylor-main-validation/zag-poc/std/list.syl",
+          "../../std/list.syl"
+        ],
+        [
+          "/workspace/scratch/db82943c40f0/zag-recovery/sylor-main-validation/zag-poc/std/list.syl",
+          "/workspace/scratch/db82943c40f0/zag-recovery/sylor-main-validation/zag-poc/std/rt.syl",
+          "rt.syl"
+        ],
+        [
+          "/workspace/scratch/db82943c40f0/zag-recovery/sylor-main-validation/zag-poc/selfhost/native/aisa.syl",
+          "/workspace/scratch/db82943c40f0/zag-recovery/sylor-main-validation/zag-poc/selfhost/vector_contract.syl",
+          "../vector_contract.syl"
+        ],
+        [
+          "<root>",
+          "/workspace/scratch/db82943c40f0/zag-recovery/sylor-main-validation/zag-poc/selfhost/native/aoptimize.syl",
+          "aoptimize.syl"
+        ],
+        [
+          "/workspace/scratch/db82943c40f0/zag-recovery/sylor-main-validation/zag-poc/selfhost/native/aoptimize.syl",
+          "/workspace/scratch/db82943c40f0/zag-recovery/sylor-main-validation/zag-poc/std/list.syl",
+          "../../std/list.syl"
+        ],
+        [
+          "/workspace/scratch/db82943c40f0/zag-recovery/sylor-main-validation/zag-poc/selfhost/native/aoptimize.syl",
+          "/workspace/scratch/db82943c40f0/zag-recovery/sylor-main-validation/zag-poc/selfhost/native/aisa.syl",
+          "aisa.syl"
+        ]
+      ]
+    }
+  },
+  "aliases.syl": {
+    "status": 0,
+    "stdout_sha256": "d7c55a24808415093a16e3e540dc7f74c3ca53f3849f64d09f1a1b4e20fedd34",
+    "stdout_bytes": 6074,
+    "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "source_sha256": "73ed74be7f34d202a53402fc099540edee0eba76c39a3835e0f86ac9c9b778e5",
+    "receipts": [
+      [
+        1,
+        33,
+        128,
+        33,
+        128
+      ],
+      [
+        1,
+        11,
+        128,
+        11,
+        128
+      ],
+      [
+        1,
+        11,
+        128,
+        11,
+        128
+      ]
+    ],
+    "admitted": 3,
+    "actual_handoff_records": 55,
+    "avoided_final_capacity_bytes": 21504,
+    "token_records": 55,
+    "resolve_invocations": 3
+  },
+  "bad0.syl": {
+    "status": 1,
+    "stdout_sha256": "3b86dc5725f770c3baf37a25cc241d79ada78cd9e2aea97de7c5852a2f9601df",
+    "stdout_bytes": 1057,
+    "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "source_sha256": "07859c4fd1b192eeec065b39441f3172887d5022e31b46fbff71880869f5f161",
+    "receipts": [
+      [
+        0,
+        14,
+        128,
+        14,
+        128
+      ]
+    ],
+    "admitted": 0,
+    "actual_handoff_records": 0,
+    "avoided_final_capacity_bytes": 0
+  },
+  "bad1.syl": {
+    "status": 1,
+    "stdout_sha256": "96b6881be0ac89c0e27b58d5afb3cb1039544ce22ebf4416b1e2e5e0cd493b7c",
+    "stdout_bytes": 1062,
+    "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "source_sha256": "d5a0726345ed97e0f7ca2ea8e2238e444eca316b4a36bb2a089f93d3c5464fd0",
+    "receipts": [
+      [
+        0,
+        14,
+        128,
+        14,
+        128
+      ]
+    ],
+    "admitted": 0,
+    "actual_handoff_records": 0,
+    "avoided_final_capacity_bytes": 0
+  },
+  "bad2.syl": {
+    "status": 1,
+    "stdout_sha256": "c7314554396f0f63aeba8c1dc77c66a2675c2a649ccceba1a4035cfcec3ab71f",
+    "stdout_bytes": 1066,
+    "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "source_sha256": "328acff9ac52d0b11e6c78deea075c20c630faa3f829f70dbee6c7d51f48edbc",
+    "receipts": [
+      [
+        0,
+        14,
+        128,
+        14,
+        128
+      ]
+    ],
+    "admitted": 0,
+    "actual_handoff_records": 0,
+    "avoided_final_capacity_bytes": 0
+  },
+  "bad3.syl": {
+    "status": 1,
+    "stdout_sha256": "672ae1fa793df2e7bdf6f4b07049a185a0b6fc02cf3fc568698e6606cbff85f7",
+    "stdout_bytes": 1120,
+    "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "source_sha256": "d7fcb9036648f62a404c5c2ee45afb69feacde7e0ccd1617f2fcbeb52969e654",
+    "receipts": [
+      [
+        0,
+        14,
+        128,
+        14,
+        128
+      ]
+    ],
+    "admitted": 0,
+    "actual_handoff_records": 0,
+    "avoided_final_capacity_bytes": 0
+  },
+  "bad4.syl": {
+    "status": 1,
+    "stdout_sha256": "9139a7a068790393e93c58dce8dd8fe97dcae2bf6e6813e33f071d57d3a6fde2",
+    "stdout_bytes": 1136,
+    "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "source_sha256": "4cab0f68094a1f6f0cda5d95c4111226b89ac77e962413dae3a60af828f59a8c",
+    "receipts": [
+      [
+        0,
+        14,
+        128,
+        14,
+        128
+      ]
+    ],
+    "admitted": 0,
+    "actual_handoff_records": 0,
+    "avoided_final_capacity_bytes": 0
+  },
+  "bad5.syl": {
+    "status": 1,
+    "stdout_sha256": "4fda09623783a82ca212192c1688f43182a41ae623051cbee1b41f685ea20992",
+    "stdout_bytes": 1064,
+    "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "source_sha256": "499a51f637a575ce642ef512b09b78ac91f21d38a4f221fbe24f875e0bc91da0",
+    "receipts": [
+      [
+        0,
+        14,
+        128,
+        14,
+        128
+      ]
+    ],
+    "admitted": 0,
+    "actual_handoff_records": 0,
+    "avoided_final_capacity_bytes": 0
+  },
+  "bad6.syl": {
+    "status": 1,
+    "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "stdout_bytes": 0,
+    "stderr_sha256": "bd4185134c7e171810b68bd563599e8234fc1ac909754f335a0f9eace9d3353c",
+    "source_sha256": "bdea2a423afe617caf36b0d51b0bd197ec48dcea35e093f9c288470b860ab5d5",
+    "receipts": [],
+    "admitted": 0,
+    "actual_handoff_records": 0,
+    "avoided_final_capacity_bytes": 0
+  },
+  "bad7.syl": {
+    "status": 1,
+    "stdout_sha256": "38c2b61bdf37ea9a90f5708cfb1a705ddfaa447ffd2c0c2dfaf4196d99818cd7",
+    "stdout_bytes": 1093,
+    "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "source_sha256": "49d1e166611f0d3d47d68acfa95a0163bcba85d7ec020f152d80ffc124c25bc9",
+    "receipts": [
+      [
+        0,
+        14,
+        128,
+        14,
+        128
+      ]
+    ],
+    "admitted": 0,
+    "actual_handoff_records": 0,
+    "avoided_final_capacity_bytes": 0
+  },
+  "bad8.syl": {
+    "status": 1,
+    "stdout_sha256": "7c1f5876bf3c40a5f9b124dbbc3c81e31216745c93803cd190ea2e410a248500",
+    "stdout_bytes": 1102,
+    "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "source_sha256": "00df9042b7b7a537465079b5b80284dc75274fee81d236dfce30734284b26889",
+    "receipts": [
+      [
+        0,
+        14,
+        128,
+        14,
+        128
+      ]
+    ],
+    "admitted": 0,
+    "actual_handoff_records": 0,
+    "avoided_final_capacity_bytes": 0
+  },
+  "block-unclosed.syl": {
+    "status": 1,
+    "stdout_sha256": "0b4aea0dce66bc45f801c0db5a96a1458608238f5ec33fcaf2ea4e458612de4d",
+    "stdout_bytes": 1136,
+    "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "source_sha256": "326660497e1a78e2bd167592032df42eb6c021b8d41d139949746b38ce3900f8",
+    "receipts": [
+      [
+        0,
+        15,
+        128,
+        15,
+        128
+      ]
+    ],
+    "admitted": 0,
+    "actual_handoff_records": 0,
+    "avoided_final_capacity_bytes": 0
+  },
+  "braced-script-hash.syl": {
+    "status": 1,
+    "stdout_sha256": "941b68a9d0deb2764e275ea6f4b9d1d02374f15693cc1aba11b4ecc76467729c",
+    "stdout_bytes": 1089,
+    "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "source_sha256": "54bbaf10f80b2558ccc919b7e8e1ac3b62c0caa64ba228a126e50e7d57c06039",
+    "receipts": [
+      [
+        0,
+        13,
+        128,
+        16,
+        128
+      ]
+    ],
+    "admitted": 0,
+    "actual_handoff_records": 0,
+    "avoided_final_capacity_bytes": 0
+  },
+  "char.syl": {
+    "status": 0,
+    "stdout_sha256": "1aa4d7b9f794b171bff55070318bc2bea0aef8d47aefcf89a056404b69a13f35",
+    "stdout_bytes": 2341,
+    "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "source_sha256": "2f7f8c24072afc2184e8c908f56a37687ef0b08e220cb2c10fdbffb3679e67a3",
+    "receipts": [
+      [
+        1,
+        27,
+        128,
+        27,
+        128
+      ]
+    ],
+    "admitted": 1,
+    "actual_handoff_records": 27,
+    "avoided_final_capacity_bytes": 7168,
+    "token_records": 27,
+    "resolve_invocations": 1
+  },
+  "comment-only.syl": {
+    "status": 0,
+    "stdout_sha256": "b254033d58dd299e659d30210c7f832a088ef0f79c440cbf4e5914842562f307",
+    "stdout_bytes": 130,
+    "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "source_sha256": "147f1ab4322c0f3d9b234d10f737886593b4e44a9ac28f142b9cdc8935872783",
+    "receipts": [
+      [
+        1,
+        1,
+        128,
+        1,
+        128
+      ]
+    ],
+    "admitted": 1,
+    "actual_handoff_records": 1,
+    "avoided_final_capacity_bytes": 7168,
+    "token_records": 1,
+    "resolve_invocations": 1
+  },
+  "compact-script.syl": {
+    "status": 0,
+    "stdout_sha256": "a9be0c7db9f17cf9fe7ad9001a90837b426f1871b1320fdc44706146162b40bf",
+    "stdout_bytes": 3470,
+    "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "source_sha256": "7be83782df9c7502aca5e05a12bfc783935090b28af7441edffe6ffa5b7dae03",
+    "receipts": [
+      [
+        0,
+        5,
+        128,
+        6,
+        128
+      ]
+    ],
+    "admitted": 0,
+    "actual_handoff_records": 0,
+    "avoided_final_capacity_bytes": 0,
+    "token_records": 6,
+    "resolve_invocations": 1
+  },
+  "crlf.syl": {
+    "status": 0,
+    "stdout_sha256": "d8adc85550d5bead8148dc5aff686e0c1142b9a0bcc7a9ce4f2518b18ffefc83",
+    "stdout_bytes": 1744,
+    "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "source_sha256": "1cfe425dcd4ecf283bee35c992cbc49386ff8888406a1d03ed5901d980c88d49",
+    "receipts": [
+      [
+        1,
+        20,
+        128,
+        20,
+        128
+      ]
+    ],
+    "admitted": 1,
+    "actual_handoff_records": 20,
+    "avoided_final_capacity_bytes": 7168,
+    "token_records": 20,
+    "resolve_invocations": 1
+  },
+  "empty.syl": {
+    "status": 0,
+    "stdout_sha256": "cf436e4ba8ff179de5d08f2226aa532553b317f1a506c57cead3f3727e7a4538",
+    "stdout_bytes": 69,
+    "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "source_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "receipts": [
+      [
+        1,
+        1,
+        128,
+        1,
+        128
+      ]
+    ],
+    "admitted": 1,
+    "actual_handoff_records": 1,
+    "avoided_final_capacity_bytes": 7168,
+    "token_records": 1,
+    "resolve_invocations": 1
+  },
+  "f-at-zero.syl": {
+    "status": 1,
+    "stdout_sha256": "17a10f3670501a4c695aadaec11776a8c847fe6d383c3dd69c20ed03b800175d",
+    "stdout_bytes": 456,
+    "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "source_sha256": "a1f1201fa9849c753df6176b3ce58ae2c87caf82b9639a2ade422220fbc6696f",
+    "receipts": [
+      [
+        0,
+        3,
+        128,
+        3,
+        128
+      ]
+    ],
+    "admitted": 0,
+    "actual_handoff_records": 0,
+    "avoided_final_capacity_bytes": 0
+  },
+  "identifier-suffix.syl": {
+    "status": 0,
+    "stdout_sha256": "cde5f186933d0f0e9da5c65a63a568a7d27f3a925bd4b9f0cde6ff3cd0f7930b",
+    "stdout_bytes": 1601,
+    "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "source_sha256": "04c7c745d0fa5a06aa45ffd0fccc806996851577197c14a30644481a947a2fe5",
+    "receipts": [
+      [
+        1,
+        20,
+        128,
+        20,
+        128
+      ]
+    ],
+    "admitted": 1,
+    "actual_handoff_records": 20,
+    "avoided_final_capacity_bytes": 7168,
+    "token_records": 20,
+    "resolve_invocations": 1
+  },
+  "invalid-utf8.syl": {
+    "status": 1,
+    "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "stdout_bytes": 0,
+    "stderr_sha256": "01a3fa18e3d844a034c432958052f7ab91c5d0e89596c544576558ddff9a7920",
+    "source_sha256": "9d05697c5c5ab53bf2d1cd3ecbcf69750857e5f5e7bebdcb06343d468954de88",
+    "receipts": [],
+    "admitted": 0,
+    "actual_handoff_records": 0,
+    "avoided_final_capacity_bytes": 0
+  },
+  "lib.syl": {
+    "status": 0,
+    "stdout_sha256": "db12f51974f855e78430266167b1355c4d0b75b902378763cf6ce2e8c859a0e2",
+    "stdout_bytes": 1018,
+    "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "source_sha256": "17b0ac77235b443e2526a054be228125b22b438903269fa47949c5cfebc1060c",
+    "receipts": [
+      [
+        1,
+        11,
+        128,
+        11,
+        128
+      ]
+    ],
+    "admitted": 1,
+    "actual_handoff_records": 11,
+    "avoided_final_capacity_bytes": 7168,
+    "token_records": 11,
+    "resolve_invocations": 1
+  },
+  "literal-suffix.syl": {
+    "status": 0,
+    "stdout_sha256": "81789cf38324f5cb17b75f6bf700cdb181c8944a1b718bf152cfe29457525779",
+    "stdout_bytes": 1611,
+    "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "source_sha256": "cfc7ca15a55127849169ad9556bae2bf6752b9b527fa4269c547f5b354a29bc8",
+    "receipts": [
+      [
+        1,
+        20,
+        128,
+        20,
+        128
+      ]
+    ],
+    "admitted": 1,
+    "actual_handoff_records": 20,
+    "avoided_final_capacity_bytes": 7168,
+    "token_records": 20,
+    "resolve_invocations": 1
+  },
+  "lookalikes.syl": {
+    "status": 1,
+    "stdout_sha256": "593d25068b8fd7700e6230a4e48a6b16a7cc71136535acb8e5cfbbeedac74f80",
+    "stdout_bytes": 1725,
+    "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "source_sha256": "a9d986c72d5bc1956eaf1f9dd1dfade863e612d8e71bd6004098818fd741b022",
+    "receipts": [
+      [
+        0,
+        26,
+        128,
+        26,
+        128
+      ]
+    ],
+    "admitted": 0,
+    "actual_handoff_records": 0,
+    "avoided_final_capacity_bytes": 0
+  },
+  "many-depth.syl": {
+    "status": 0,
+    "stdout_sha256": "80ab6ac9dad21440fd6926e2f589fd46f5470f09cb0cbddc10a1fffca0fbfcf3",
+    "stdout_bytes": 1818,
+    "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "source_sha256": "61826a335d61bbdea839e0007620fa3bf64f1fb7ddaea2937f85d156343bb7be",
+    "receipts": [
+      [
+        0,
+        14,
+        128,
+        14,
+        128
+      ]
+    ],
+    "admitted": 0,
+    "actual_handoff_records": 0,
+    "avoided_final_capacity_bytes": 0,
+    "token_records": 14,
+    "resolve_invocations": 1
+  },
+  "many-holes.syl": {
+    "status": 1,
+    "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "stdout_bytes": 0,
+    "stderr_sha256": "2d4e93b485358a4bcf273abd01fffcf1ebd09d749c63e410d0fa557b2cb97d1e",
+    "source_sha256": "f1d549a1048047ea8a1c9ee85ef2ee478e2752bc8e550fdbd0fd44b42c33e0ac",
+    "receipts": [],
+    "admitted": 0,
+    "actual_handoff_records": 0,
+    "avoided_final_capacity_bytes": 0
+  },
+  "multi.syl": {
+    "status": 0,
+    "stdout_sha256": "2379a126b2d822b6191d787c34d688e16da81c349a0abf2697dcc5609506c3b3",
+    "stdout_bytes": 3545,
+    "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "source_sha256": "acc8ed68bf340cf0a49848328f6969ba6b49eefce22003d2d2e0a7ad1d9bb843",
+    "receipts": [
+      [
+        0,
+        21,
+        128,
+        21,
+        128
+      ]
+    ],
+    "admitted": 0,
+    "actual_handoff_records": 0,
+    "avoided_final_capacity_bytes": 0,
+    "token_records": 21,
+    "resolve_invocations": 1
+  },
+  "multiline-string.syl": {
+    "status": 0,
+    "stdout_sha256": "844c14d2ddc9f2541a4774569945343129631bc558b832f45d06ec606145f977",
+    "stdout_bytes": 1491,
+    "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "source_sha256": "bfa618112ccad8ef0cb908ca9339e5da734a225ac14dd7e22f4a34b9ffaaee61",
+    "receipts": [
+      [
+        1,
+        20,
+        128,
+        20,
+        128
+      ]
+    ],
+    "admitted": 1,
+    "actual_handoff_records": 20,
+    "avoided_final_capacity_bytes": 7168,
+    "token_records": 20,
+    "resolve_invocations": 1
+  },
+  "nested.syl": {
+    "status": 0,
+    "stdout_sha256": "ea6d61a2e99a9f2f96b0e5a22e807645922000173c9d8187be43f81d7edd22ce",
+    "stdout_bytes": 3822,
+    "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "source_sha256": "72784d75c8a86d1480363237575760a1369586f628cb92e90e2e428fef61b4ff",
+    "receipts": [
+      [
+        0,
+        18,
+        128,
+        18,
+        128
+      ]
+    ],
+    "admitted": 0,
+    "actual_handoff_records": 0,
+    "avoided_final_capacity_bytes": 0,
+    "token_records": 18,
+    "resolve_invocations": 1
+  },
+  "newline.syl": {
+    "status": 0,
+    "stdout_sha256": "b10507fac91fe0af2becce2780102b5fc7789ca1828c37ad5051e9165cb4b48b",
+    "stdout_bytes": 2344,
+    "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "source_sha256": "d0c50f333cd9d4bd65d505d987a0522c6822caa06bd29b6885279bb413648d39",
+    "receipts": [
+      [
+        0,
+        18,
+        128,
+        18,
+        128
+      ]
+    ],
+    "admitted": 0,
+    "actual_handoff_records": 0,
+    "avoided_final_capacity_bytes": 0,
+    "token_records": 18,
+    "resolve_invocations": 1
+  },
+  "no-final-lf.syl": {
+    "status": 0,
+    "stdout_sha256": "440b1b8e1ce5ed23fdae62c48aa6675e899f4540da21be4d8fa3a0e650787b25",
+    "stdout_bytes": 957,
+    "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "source_sha256": "5b5ea1b1b27298f080a50b304ac4e87768fee510e8f5274e5b15a9d1b44a7a7d",
+    "receipts": [
+      [
+        1,
+        11,
+        128,
+        11,
+        128
+      ]
+    ],
+    "admitted": 1,
+    "actual_handoff_records": 11,
+    "avoided_final_capacity_bytes": 7168,
+    "token_records": 11,
+    "resolve_invocations": 1
+  },
+  "nul.syl": {
+    "status": 1,
+    "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "stdout_bytes": 0,
+    "stderr_sha256": "01a3fa18e3d844a034c432958052f7ab91c5d0e89596c544576558ddff9a7920",
+    "source_sha256": "fd851e097ab645a564348b9c4c08b980279f31f5ed6aa07006d0e4650ae6a787",
+    "receipts": [],
+    "admitted": 0,
+    "actual_handoff_records": 0,
+    "avoided_final_capacity_bytes": 0
+  },
+  "ordinary.syl": {
+    "status": 0,
+    "stdout_sha256": "fb4f16c7962a4a840d24c424ec67902e981e233323b3c431eb292fabde13d814",
+    "stdout_bytes": 3576,
+    "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "source_sha256": "9b4356365c0583506b3a524e90d64485e356097bbd4c710040090d605755a14e",
+    "receipts": [
+      [
+        1,
+        40,
+        128,
+        40,
+        128
+      ]
+    ],
+    "admitted": 1,
+    "actual_handoff_records": 40,
+    "avoided_final_capacity_bytes": 7168,
+    "token_records": 40,
+    "resolve_invocations": 1
+  },
+  "prefix.syl": {
+    "status": 0,
+    "stdout_sha256": "70151078d6831766b5058baa65734e89545d5467a6c3e868d398671fb44bfde3",
+    "stdout_bytes": 3202,
+    "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "source_sha256": "b263de5498909d3d37c974ff6948de895c69ce4f2dc28177f90d7faea95c2745",
+    "receipts": [
+      [
+        0,
+        28,
+        128,
+        28,
+        128
+      ]
+    ],
+    "admitted": 0,
+    "actual_handoff_records": 0,
+    "avoided_final_capacity_bytes": 0,
+    "token_records": 28,
+    "resolve_invocations": 1
+  },
+  "qualified-leaf.syl": {
+    "status": 0,
+    "stdout_sha256": "f563eddf0ceb2c564ab3d11fb7e646776373d7600632bfcc9060150cec8b3aa2",
+    "stdout_bytes": 2528,
+    "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "source_sha256": "6c96674d00118538aea0ce07819b0f8a9fae839770687b09b0a491c9886292b6",
+    "receipts": [
+      [
+        1,
+        25,
+        128,
+        25,
+        128
+      ]
+    ],
+    "admitted": 1,
+    "actual_handoff_records": 25,
+    "avoided_final_capacity_bytes": 7168,
+    "token_records": 25,
+    "resolve_invocations": 1
+  },
+  "qualified-root.syl": {
+    "status": 0,
+    "stdout_sha256": "4972a1e1395c9f69b3f430b5eca8fd624e7021314a9f07277812131ad4b9756a",
+    "stdout_bytes": 13227,
+    "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "source_sha256": "e3c1cf70fb2b510a858f0a586d3b6d3d9b6de0a02e0223fdaf96c50dab771fcc",
+    "receipts": [
+      [
+        1,
+        60,
+        128,
+        60,
+        128
+      ],
+      [
+        1,
+        25,
+        128,
+        25,
+        128
+      ],
+      [
+        1,
+        25,
+        128,
+        25,
+        128
+      ]
+    ],
+    "admitted": 3,
+    "actual_handoff_records": 110,
+    "avoided_final_capacity_bytes": 21504,
+    "token_records": 110,
+    "resolve_invocations": 3,
+    "independent_origin_oracle": {
+      "trace_sha256": "8409ff53e146876662b7e49cec99ac9348881306fe88e5ebd68658e603689083",
+      "counts": [
+        5,
+        2,
+        2,
+        0,
+        37
+      ],
+      "direct": 33,
+      "clones": 4,
+      "rewritten_kind": 2,
+      "rewritten_root_spans": [
+        [
+          "fld",
+          "id",
+          "left.n"
+        ],
+        [
+          "fld",
+          "id",
+          "right.n"
+        ]
+      ],
+      "exact_coordinates": 37,
+      "kinds": {
+        "bin": 4,
+        "call": 2,
+        "fld": 2,
+        "fn_decl": 3,
+        "id": 6,
+        "if_": 1,
+        "ilit": 7,
+        "let_": 2,
+        "ret": 4,
+        "struct_": 2
+      },
+      "module_prefix_byte_steps": 1422,
+      "once_per_distinct_marked_module_prefix_bytes": 114,
+      "timed_stdout": "UNIT|5|2|2|0|37|8896864389341264282|5386543766377079156|8791668573712666103\n",
+      "module_inputs_sha256": {
+        "/workspace/scratch/db82943c40f0/zag-recovery/frame-contract.SNsi/shared-frontend/fixtures/qualified-root.syl": "e3c1cf70fb2b510a858f0a586d3b6d3d9b6de0a02e0223fdaf96c50dab771fcc",
+        "/workspace/scratch/db82943c40f0/zag-recovery/frame-contract.SNsi/shared-frontend/fixtures/qualified-leaf.syl": "6c96674d00118538aea0ce07819b0f8a9fae839770687b09b0a491c9886292b6"
+      },
+      "resource_inputs_sha256": {},
+      "imports": [
+        [
+          "<root>",
+          "/workspace/scratch/db82943c40f0/zag-recovery/frame-contract.SNsi/shared-frontend/fixtures/qualified-leaf.syl",
+          "qualified-leaf.syl"
+        ],
+        [
+          "<root>",
+          "/workspace/scratch/db82943c40f0/zag-recovery/frame-contract.SNsi/shared-frontend/fixtures/qualified-leaf.syl",
+          "qualified-leaf.syl"
+        ]
+      ]
+    }
+  },
+  "quoted-end.syl": {
+    "status": 0,
+    "stdout_sha256": "1dd98403bdfc3a49741afd58cb463c3aaf42a20cf8780a6bec5d44d0546ab527",
+    "stdout_bytes": 1609,
+    "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "source_sha256": "bb1fd65d558ee4f5675cca8406d09132a727e9656fee057f52e278ae39d675e4",
+    "receipts": [
+      [
+        1,
+        20,
+        128,
+        20,
+        128
+      ]
+    ],
+    "admitted": 1,
+    "actual_handoff_records": 20,
+    "avoided_final_capacity_bytes": 7168,
+    "token_records": 20,
+    "resolve_invocations": 1
+  },
+  "script-hash.syl": {
+    "status": 0,
+    "stdout_sha256": "7c9e50ded6f5a9afb487730a29534481926acd2e081510370d427114d4919970",
+    "stdout_bytes": 3627,
+    "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "source_sha256": "a16e9834cb713dc2fe32ea75c6ca5a2d7cab760c617358344908718f271c5c78",
+    "receipts": [
+      [
+        0,
+        7,
+        128,
+        8,
+        128
+      ]
+    ],
+    "admitted": 0,
+    "actual_handoff_records": 0,
+    "avoided_final_capacity_bytes": 0,
+    "token_records": 8,
+    "resolve_invocations": 1
+  },
+  "strict-block-diverge.syl": {
+    "status": 1,
+    "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "stdout_bytes": 0,
+    "stderr_sha256": "bd4185134c7e171810b68bd563599e8234fc1ac909754f335a0f9eace9d3353c",
+    "source_sha256": "191c911fa6a9436579cfb453910cec46f729f8d46db51925174b2f88b2942028",
+    "receipts": [],
+    "admitted": 0,
+    "actual_handoff_records": 0,
+    "avoided_final_capacity_bytes": 0
+  },
+  "strict-hash-embed.syl": {
+    "status": 0,
+    "stdout_sha256": "08e04f572b201dd9e8c3907ed935465fa7a74dfc3e5dbf0b607dd77cf6803b20",
+    "stdout_bytes": 3395,
+    "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "source_sha256": "ee9033fd6660eca43b23f11d5c8b0552ca36f9bc4aff73703f327cbc6c0397a3",
+    "receipts": [
+      [
+        1,
+        21,
+        128,
+        21,
+        128
+      ],
+      [
+        1,
+        11,
+        128,
+        11,
+        128
+      ]
+    ],
+    "admitted": 2,
+    "actual_handoff_records": 32,
+    "avoided_final_capacity_bytes": 14336,
+    "token_records": 32,
+    "resolve_invocations": 2
+  },
+  "terminal-escape.syl": {
+    "status": 1,
+    "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "stdout_bytes": 0,
+    "stderr_sha256": "bd4185134c7e171810b68bd563599e8234fc1ac909754f335a0f9eace9d3353c",
+    "source_sha256": "f00055d69b66092dfca01ec85533c6a0e13cb6cbfba30f13a8ace4c4e61b1fd8",
+    "receipts": [],
+    "admitted": 0,
+    "actual_handoff_records": 0,
+    "avoided_final_capacity_bytes": 0
+  },
+  "tiny.syl": {
+    "status": 0,
+    "stdout_sha256": "830be5525cc85e25b7b83ca743d8eb2d759ea5988fde1d4cb0fadef46ed860a0",
+    "stdout_bytes": 1004,
+    "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "source_sha256": "d79ff98119fbf55b67f5c870d881572c50a6033f9504f4f7993b881ecc264ff8",
+    "receipts": [
+      [
+        1,
+        11,
+        128,
+        11,
+        128
+      ]
+    ],
+    "admitted": 1,
+    "actual_handoff_records": 11,
+    "avoided_final_capacity_bytes": 7168,
+    "token_records": 11,
+    "resolve_invocations": 1
+  },
+  "unterminated-char.syl": {
+    "status": 1,
+    "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "stdout_bytes": 0,
+    "stderr_sha256": "983fd4e4d2f971d69fc974d2b2d416bd8645baaad0b6c52988807c0c0fbe28ab",
+    "source_sha256": "56ec70e0b39c11195776f81d989c4318ae63a5333050111dece90b5b00aa90d6",
+    "receipts": [],
+    "admitted": 0,
+    "actual_handoff_records": 0,
+    "avoided_final_capacity_bytes": 0
+  },
+  "unterminated-string.syl": {
+    "status": 1,
+    "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "stdout_bytes": 0,
+    "stderr_sha256": "bd4185134c7e171810b68bd563599e8234fc1ac909754f335a0f9eace9d3353c",
+    "source_sha256": "f396c0b720ee58e16a6135fed9d12182d56300b4217d77119353b072fbd5b335",
+    "receipts": [],
+    "admitted": 0,
+    "actual_handoff_records": 0,
+    "avoided_final_capacity_bytes": 0
+  },
+  "variant-extra.syl": {
+    "status": 0,
+    "stdout_sha256": "39673b5281b2599bdda7e154ff017d2ff418e28bf625163a80d2dcd56a3517cd",
+    "stdout_bytes": 5445,
+    "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "source_sha256": "8e4d45248b6e4b023885a872075478c9f01bf0d5deee13dea44e46155ad92af8",
+    "receipts": [
+      [
+        1,
+        54,
+        128,
+        54,
+        128
+      ]
+    ],
+    "admitted": 1,
+    "actual_handoff_records": 54,
+    "avoided_final_capacity_bytes": 7168,
+    "token_records": 54,
+    "resolve_invocations": 1,
+    "independent_origin_oracle": {
+      "trace_sha256": "78cf304aa45a10f986b06943d8a4810385778919b83e5792995386316a789093",
+      "counts": [
+        3,
+        1,
+        0,
+        1,
+        14
+      ],
+      "direct": 14,
+      "clones": 0,
+      "rewritten_kind": 0,
+      "rewritten_root_spans": [],
+      "exact_coordinates": 14,
+      "kinds": {
+        "call": 1,
+        "cast_": 1,
+        "defer_": 1,
+        "embed": 1,
+        "fld": 1,
+        "fn_decl": 2,
+        "id": 2,
+        "ilit": 1,
+        "let_": 2,
+        "ret": 1,
+        "unsafe_": 1
+      },
+      "module_prefix_byte_steps": 84,
+      "once_per_distinct_marked_module_prefix_bytes": 6,
+      "timed_stdout": "UNIT|3|1|0|1|14|5403756620913316311|4760455412813891116|464024673559727305\n",
+      "module_inputs_sha256": {
+        "/workspace/scratch/db82943c40f0/zag-recovery/frame-contract.SNsi/shared-frontend/fixtures/variant-extra.syl": "8e4d45248b6e4b023885a872075478c9f01bf0d5deee13dea44e46155ad92af8"
+      },
+      "resource_inputs_sha256": {
+        "/workspace/scratch/db82943c40f0/zag-recovery/frame-contract.SNsi/shared-frontend/fixtures/variant-data.txt": "dafe16fc98e46d75d961cbb57b0875e772ab7101796da1b63e09fd94bdb58f5b"
+      },
+      "imports": []
+    }
+  },
+  "native_codegen": {
+    "status": 0,
+    "stdout_sha256": "a8703dae4feb2ce900ca40aa632cfd97cba33996073bdcbd4b549d55e55e53b9",
+    "stdout_bytes": 43213851,
+    "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "source_sha256": "49b397cc1dc02511a758742415092c95a705f178630c8a9b7b0f86f786bfe443",
+    "receipts": [
+      [
+        1,
+        165497,
+        262144,
+        165497,
+        262144
+      ],
+      [
+        1,
+        8530,
+        16384,
+        8530,
+        16384
+      ],
+      [
+        1,
+        542,
+        1024,
+        542,
+        1024
+      ],
+      [
+        1,
+        490,
+        512,
+        490,
+        512
+      ],
+      [
+        1,
+        3044,
+        4096,
+        3044,
+        4096
+      ],
+      [
+        1,
+        40828,
+        65536,
+        40828,
+        65536
+      ],
+      [
+        1,
+        2219,
+        4096,
+        2219,
+        4096
+      ],
+      [
+        1,
+        2943,
+        4096,
+        2943,
+        4096
+      ],
+      [
+        1,
+        823,
+        1024,
+        823,
+        1024
+      ],
+      [
+        1,
+        9747,
+        16384,
+        9747,
+        16384
+      ],
+      [
+        1,
+        6248,
+        8192,
+        6248,
+        8192
+      ],
+      [
+        1,
+        2231,
+        4096,
+        2231,
+        4096
+      ],
+      [
+        1,
+        1127,
+        2048,
+        1127,
+        2048
+      ],
+      [
+        1,
+        1045,
+        2048,
+        1045,
+        2048
+      ],
+      [
+        1,
+        11889,
+        16384,
+        11889,
+        16384
+      ],
+      [
+        1,
+        487,
+        512,
+        487,
+        512
+      ],
+      [
+        1,
+        2835,
+        4096,
+        2835,
+        4096
+      ],
+      [
+        1,
+        512,
+        512,
+        512,
+        512
+      ],
+      [
+        1,
+        2098,
+        4096,
+        2098,
+        4096
+      ],
+      [
+        1,
+        8636,
+        16384,
+        8636,
+        16384
+      ],
+      [
+        1,
+        4930,
+        8192,
+        4930,
+        8192
+      ],
+      [
+        1,
+        2568,
+        4096,
+        2568,
+        4096
+      ],
+      [
+        1,
+        9794,
+        16384,
+        9794,
+        16384
+      ],
+      [
+        1,
+        2358,
+        4096,
+        2358,
+        4096
+      ],
+      [
+        1,
+        901,
+        1024,
+        901,
+        1024
+      ]
+    ],
+    "admitted": 25,
+    "actual_handoff_records": 292322,
+    "avoided_final_capacity_bytes": 26177536,
+    "token_records": 292322,
+    "resolve_invocations": 25
+  }
+}

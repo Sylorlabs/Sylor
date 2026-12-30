@@ -1,0 +1,9 @@
+// Link marker is collected without parser_mark. The runtime probe only parses.
+@link("node-oracle-never-linked")
+fn cleanup()void {}
+fn witness()i32 {
+    let data:[]u8=#embed("variant-data.txt");
+    defer cleanup();
+    unsafe { let copied:i32=7; }
+    return data.len as i32;
+}
