@@ -618,6 +618,16 @@ fn i_fss2sd(d: i32, s: i32)       Instr { return ins6(41, d,   s,   0, 0, 0 - 1)
 fn i_fxorps(d: i32, s: i32)       Instr { return ins6(42, d,   s,   0, 0, 0 - 1); }
 fn i_call_reg(r: i32) Instr { return ins6(43, r, 0, 0, 0, 0 - 1); }
 fn i_lea_lbl(dst: i32, id: i32) Instr { return ins6(44, dst, 0, 0, 0, id); }
+
+// A compiler-owned image address is a section identity and byte offset.
+// Numeric user values retain the independent MOV_IMM representation.
+fn K_IMAGE_ADDR() i32 { return 159; }
+fn X86_IMAGE_DATA() i32 { return 1; }
+fn X86_IMAGE_BSS() i32 { return 2; }
+fn i_image_addr(dst: i32, section: i32, offset: i64) Instr {
+    return ins6(K_IMAGE_ADDR(), dst, section, offset, 0, NOLBL());
+}
+
 fn i_fsqrtsd(d: i32, s: i32) Instr { return ins6(45, d, s, 0, 0, 0 - 1); }
 fn i_x87_load(base: i32, disp: i32)  Instr { return ins6(46, 0, base, 0, disp, 0 - 1); }
 fn i_x87_store(base: i32, disp: i32) Instr { return ins6(47, base, 0, 0, disp, 0 - 1); }

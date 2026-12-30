@@ -35,6 +35,14 @@ Hostbridge refuses to overwrite an existing `result.elf`. Exit 125 with a `hostb
 
 The only compiler image accepted is the 8,337,204-byte repository `znc` with SHA-256 `498abcb5ab346f8cb246222a1ca63699d035a4277dedfba4782e1373137e58ef`. The bridge checks the bytes it uses with the repository's existing `macho_sha256` routine. Both compiler and child must have the exact three-segment little-endian x86-64 executable profile in `selfhost/native/elf.syl`. There is no arbitrary executable input mode.
 
+A prepared Sylor test program may use the original fixed layout or the
+static position-independent layout. The latter has entry offset 232 and
+three load addresses relative to zero. The interpreter checks the entry,
+segment offsets, sizes, permissions, and alignment as a single layout and
+places it at 4 MiB in its own guest array. PC-relative loads resolve there.
+This does not enable a dynamic linker, shared libraries, or a different
+compiler input. The compiler identity check is unchanged.
+
 Each machine reserves 384 MiB of guest address space in a private data array. A 4 KiB page map distinguishes unmapped, readable, and read-write memory. Loads, stores, stack accesses, copies and virtual services check the entire span, including page crossings. Control transfers must stay within the actual immutable text bytes. Guest addresses never become native code pointers. A cache of 131,072 decoded operations is private to each immutable image. It checks the full guest program counter before reuse. Hostbridge uses neither executable guest mappings nor runtime code patching.
 
 The decoder implements the integer forms needed from `selfhost/native/x86.syl`, including signed arithmetic and comparisons, byte and word transfers, direct and register calls, returns, control flow, forward string copies and unaligned MOVDQU copies. It refuses unsupported encodings, flag dependencies and division traps. The historical compiler and the child that it emits retain this integer profile, including refusal of scalar floating-point instructions. General SIMD, dynamic ELF loading, threads and signals remain outside the profile.

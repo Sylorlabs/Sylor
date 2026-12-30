@@ -1,6 +1,7 @@
 // Host-native execution of a trusted, closed Sylor package.
 @import("universal.syl")
 @import("launch_process.syl")
+@import("elf.syl")
 
 fn universal_launch_image_limit() i32 { return 67108864; }
 fn universal_launch_cache_image_limit() i32 { return 8388608; }
@@ -43,6 +44,38 @@ fn universal_launch_equal(a: []u8, b: []u8) bool {
         _zag_memcmp(_zag_slice_ptr(a), _zag_slice_ptr(b), a.len) == 0;
 }
 
+// Static x86 PIE uses only Archimedes' three explicit load segments.
+// A generic ET_DYN header also describes shared libraries. A package may
+// launch only the self-contained format written by build_elf_x86_image.
+fn universal_launch_segment(bytes: []u8, pos: i32, flags: i64, offset: i64,
+        address: i64, disk: i64, memory: i64) bool {
+    return fc_u32_at(bytes, pos) == 1 && fc_u32_at(bytes, pos + 4) == flags &&
+        fc_nonnegative_i64_at(bytes, pos + 8) == offset &&
+        fc_nonnegative_i64_at(bytes, pos + 16) == address &&
+        fc_nonnegative_i64_at(bytes, pos + 24) == address &&
+        fc_nonnegative_i64_at(bytes, pos + 32) == disk &&
+        fc_nonnegative_i64_at(bytes, pos + 40) == memory &&
+        fc_nonnegative_i64_at(bytes, pos + 48) == PAGE();
+}
+
+fn universal_launch_static_pie(header: []u8, size: i64) bool {
+    if ((header.len as i64) < HDRS3() || size <= HDRS3() ||
+        fc_nonnegative_i64_at(header, 24) != HDRS3() ||
+        fc_nonnegative_i64_at(header, 32) != 64 ||
+        fc_nonnegative_i64_at(header, 40) != 0 || fc_u32_at(header, 48) != 0 ||
+        fc_u16_at(header, 56) != 3 || fc_u16_at(header, 58) != 0 ||
+        fc_u32_at(header, 60) != 0) { return false; }
+    let code: i64 = fc_nonnegative_i64_at(header, 96);
+    let data: i64 = fc_nonnegative_i64_at(header, 152);
+    if (code <= HDRS3() || code > DVBASE() - VBASE() ||
+        data < 0 || data > BSS_VADDR() - DVBASE()) { return false; }
+    let offset: i64 = code + (PAGE() - code % PAGE()) % PAGE();
+    return size == offset + data &&
+        universal_launch_segment(header, 64, 5, 0, 0, code, code) &&
+        universal_launch_segment(header, 120, 4, offset, DVBASE() - VBASE(), data, data) &&
+        universal_launch_segment(header, 176, 6, 0, BSS_VADDR() - VBASE(), 0, BSS_MEMSZ());
+}
+
 // Confirm the native executable's architecture, file kind and bounded header
 // table. The kernel performs the platform's full executable loader checks.
 fn universal_launch_native(header: []u8, size: i64, platform: i32) bool {
@@ -57,14 +90,26 @@ fn universal_launch_native(header: []u8, size: i64, platform: i32) bool {
 
     let machine: i64 = 62;
     if (platform == native_platform_linux_arm64()) { machine = 183; }
+    let kind: i64 = fc_u16_at(header, 16);
+    if (kind != 2 && !(kind == 3 && platform == native_platform_linux_x86_64() &&
+        universal_launch_static_pie(header, size))) { return false; }
     let program_offset: i64 = fc_nonnegative_i64_at(header, 32);
     let program_count: i64 = fc_u16_at(header, 56);
     return fc_u32_at(header, 0) == 1179403647 && // ELF magic
         header[4] == 2 && header[5] == 1 && header[6] == 1 &&
-        fc_u16_at(header, 16) == 2 && fc_u16_at(header, 18) == machine &&
+        fc_u16_at(header, 18) == machine &&
         fc_u32_at(header, 20) == 1 && fc_u16_at(header, 52) == 64 &&
         fc_u16_at(header, 54) == 56 && program_count > 0 &&
         program_offset >= 64 && program_offset <= size - program_count * 56;
+}
+
+// The host compiler may use either x86 layout. A cached or staged app
+// must match the requested preparation profile even on the same host.
+fn universal_launch_prepared(image: []u8, platform: i32, policy_id: i32) bool {
+    if (!universal_launch_native(image, image.len as i64, platform)) { return false; }
+    if (platform != native_platform_linux_x86_64()) { return true; }
+    if (policy_id >= 24) { return fc_u16_at(image, 16) == 2; }
+    return fc_u16_at(image, 16) == 3;
 }
 
 // Bind the frame to the OS file identity, including size and nanosecond
@@ -79,9 +124,11 @@ fn universal_launch_compiler(path: []u8, platform: i32) ArrayList[u8] {
     let fd: i64 = universal_launch_open(path, flags);
     if (fd < 0) { return identity; }
     let stat: ArrayList[u8] = make[u8](144);
-    let header: ArrayList[u8] = make[u8](64);
+    let count: i32 = 64;
+    if (platform == native_platform_linux_x86_64()) { count = HDRS3() as i32; }
+    let header: ArrayList[u8] = make[u8](count);
     let fields: []u8 = stat.data[0..144];
-    let bytes: []u8 = header.data[0..64];
+    let bytes: []u8 = header.data[0..count];
     if (universal_launch_stat(fd, fields) == 1 &&
         (fc_stat_mode(fields) & 61440) == 32768 &&
         universal_launch_fill(fd, bytes) == 1 &&
@@ -188,7 +235,7 @@ fn universal_launch_record_image(frame: []u8, source: []u8, compiler: []u8,
     let magic: []u8 = universal_take_n(&reader, universal_launch_frame().len);
     let format: []u8 = universal_take_field(&reader, 32);
     let identity: []u8 = universal_take_field(&reader, 56);
-    let profile: i32 = universal_take_u32(&reader, 23);
+    let profile: i32 = universal_take_u32(&reader, 27);
     let package: []u8 = universal_take_field(&reader, universal_max_package());
     let image: []u8 = universal_take_field(&reader, universal_launch_cache_image_limit());
     let check_at: i32 = reader.pos;
@@ -196,7 +243,7 @@ fn universal_launch_record_image(frame: []u8, source: []u8, compiler: []u8,
     if (reader.valid == 0 || reader.pos != frame.len ||
         !@strEq(magic, universal_launch_frame()) || !@strEq(format, target) ||
         profile != policy_id || !universal_launch_equal(identity, compiler) || !universal_launch_equal(package, source) ||
-        !universal_launch_native(image, image.len as i64, platform)) {
+        !universal_launch_prepared(image, platform, policy_id)) {
         return "";
     }
     let calculated: []u8 = fc_fields(zagd_content_hash(frame[0..check_at]));
@@ -317,7 +364,7 @@ fn universal_launch_staged(stage: *UniversalStage, source: []u8, args: ArrayList
         let output: []u8 = stage.*.files.data[stage.*.files.len - 1];
         let prepared: ForegroundBoundedRead = universal_read(output, universal_launch_image_limit());
         let image: []u8 = prepared.bytes.data[0..prepared.bytes.len];
-        if (prepared.ok == 1 && universal_launch_native(image, image.len as i64, platform)) {
+        if (prepared.ok == 1 && universal_launch_prepared(image, platform, policy_id)) {
             if (path.len > 0) {
                 let current: ArrayList[u8] = universal_launch_compiler(executable, platform);
                 if (universal_launch_equal(current.data[0..current.len], identity)) {

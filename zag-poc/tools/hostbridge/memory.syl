@@ -60,16 +60,20 @@ fn hb_span(m: *HBMachine, address: i64, size: i64, permission: i32) *u8 {
 fn hb_elf(image: []u8) bool {
     if (image.len < 4096 || image.len > 16777216) { return false; }
     let q: *i64 = _zag_slice_ptr(image) as *i64;
-    // ELF64 little-endian ET_EXEC x86-64. The closed profile admits only
-    // the repository's three fixed-address PT_LOADs and no interpreter.
-    if (q[0] != 0x10102464c457f || q[1] != 0 || q[2] != 0x1003e0002 ||
-        q[3] != 0x4000e8 || q[4] != 64 || q[5] != 0 || q[6] != 0x38004000000000 || q[7] != 3) { return false; }
-    if (q[8] != 0x500000001 || q[9] != 0 || q[10] != 0x400000 || q[11] != q[10] ||
+    // The two Sylor ELF layouts have identical segment distances. Choose
+    // a guest load base of 4 MiB for a relative image. Never change its
+    // header in memory or map its data into the native address space.
+    let bias: i64 = 0;
+    if (q[2] == 0x1003e0003) { bias = 0x400000; }
+    else if (q[2] != 0x1003e0002) { return false; }
+    if (q[0] != 0x10102464c457f || q[1] != 0 ||
+        q[3] != 0x4000e8 - bias || q[4] != 64 || q[5] != 0 || q[6] != 0x38004000000000 || q[7] != 3) { return false; }
+    if (q[8] != 0x500000001 || q[9] != 0 || q[10] != 0x400000 - bias || q[11] != q[10] ||
         q[12] <= 232 || q[12] > image.len || q[13] != q[12] || q[14] != 4096) { return false; }
-    if (q[15] != 0x400000001 || q[16] != ((q[12]+4095) & -4096) || q[17] != 0x4000000 ||
+    if (q[15] != 0x400000001 || q[16] != ((q[12]+4095) & -4096) || q[17] != 0x4000000 - bias ||
         q[18] != q[17] || q[19] < 0 || q[19] != (image.len as i64) - q[16] ||
         q[20] != q[19] || q[21] != 4096) { return false; }
-    return q[22] == 0x600000001 && q[23] == 0 && q[24] == 0x8000000 &&
+    return q[22] == 0x600000001 && q[23] == 0 && q[24] == 0x8000000 - bias &&
            q[25] == q[24] && q[26] == 0 && q[27] == 262144 && q[28] == 4096;
 }
 
@@ -91,7 +95,7 @@ fn hb_new(image: []u8, input: []u8, command: i32, trace: i32) HBMachine {
     let m: HBMachine = HBMachine{
         .ram=_zag_malloc(0x18000000) as *u8, .pages=_zag_malloc(98304) as *u8,
         .reg=_zag_malloc(392) as *i64, .cache=_zag_malloc(cache_bytes) as *HBOp,
-        .pc=q[3], .code_end=0x400000 + q[12], .heap_end=0x9000000, .instructions=0,
+        .pc=0x4000e8, .code_end=0x400000 + q[12], .heap_end=0x9000000, .instructions=0,
         .decoded=0, .calls=0, .halted=0, .status=0, .trace=trace, .compiler=command,
         .input=input, .output=_zag_malloc(2097152) as *u8, .length=0, .ready=0,
         .input_pos=-1, .writing=0, .console=0, .fused=0, .scalar_sse=false

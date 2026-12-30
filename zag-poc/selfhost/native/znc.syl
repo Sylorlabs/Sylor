@@ -7094,6 +7094,7 @@ fn znc_print_help() void {
         let command: []u8 = znc_command();
         _zag_println("Archimedes — the Sylor compiler");
         _zag_print("usage: "); _zag_print(command); _zag_println(" <source.syl> [-o out] [-l lib] [-L path] [--run] [--debug]");
+        znc_usage_line(command, " <source.syl> --target linux-x86_64 --static-pie [-o out]");
         znc_usage_line(command, " <source.syl> --dynamic --needed libNAME.so.N [-o out] [--run]");
         znc_usage_line(command, " <source.syl> --target gpu-nvidia|gpu-amd|gpu-vulkan|gpu-metal|amdgpu-gfx1010");
         znc_usage_line(command, " <source.syl> --target vulkan-compat|opencl-compat|metal-compat|opengl-compat|cuda-compat");
@@ -7120,6 +7121,7 @@ fn znc_print_help() void {
         _zag_println("         Package compiler options for prepare and run");
         _zag_println("         --archimedes=off|performance|balanced --archimedes-math=off|on (macos-arm64)");
         _zag_println("         --inferred-decimal=exact|binary --safety=checked (all native package targets)");
+        _zag_println("         --image-layout=auto|pie|fixed (Linux x86-64 defaults to static PIE)");
         znc_usage_line(command, " --emit-closure <source.syl> [--output closure.manifest]");
         znc_usage_line(command, " check <source.syl> [--strict]");
         znc_usage_line(command, " watch [--mode off|light|adaptive|deep]");
@@ -7177,6 +7179,48 @@ fn znc_print_help() void {
 fn znc_source_path_command(cmd: []u8) i32 {
     if (cmd.len > 3 && @strEq(cmd[cmd.len - 4..cmd.len], ".syl")) { return 1; }
     if (cmd.len > 4 && @strEq(cmd[cmd.len - 5..cmd.len], ".syls")) { return 1; }
+    return 0;
+}
+
+// Source builds only. A PIE needs position-independent references throughout
+// the image. Linked, hot and object paths have their own address models.
+fn znc_validate_static_pie(cmd: []u8) i32 {
+    if (archimedes_choice("--image-layout", "auto", "pie", "fixed") != 0) {
+        znc_eprintln(" A2713: --image-layout is for prepare and run. Use --static-pie for a Linux x86-64 source build");
+        return 1;
+    }
+    let count: i32 = 0;
+    let targets: i32 = 0;
+    let invalid: bool = false;
+    let foreign_input: bool = false;
+    let i: i32 = 1;
+    while (i < _zag_argc()) {
+        let arg: []u8 = _zag_arg(i);
+        if (@strEq(arg, "--static-pie")) { count = count + 1; }
+        if (starts_with(arg, "--static-pie=") == 1) { invalid = true; }
+        if (@strEq(arg, "--target") || starts_with(arg, "--target=") == 1) { targets = targets + 1; }
+        if (arg.len > 0 && arg[0] != '-' && znc_macos_static_input_name(arg) == 1 &&
+            (i <= 1 || !@strEq(_zag_arg(i - 1), "-o"))) { foreign_input = true; }
+        i = i + 1;
+    }
+    if (count == 0 && !invalid) { return 0; }
+    let target: []u8 = znc_requested_target();
+    if (invalid || count != 1 || targets > 1 ||
+        (targets == 1 && target.len == 0) ||
+        !znc_x86_64_target_name(target) ||
+        (target.len == 0 && _zag_native_platform() != native_platform_linux_x86_64()) ||
+        (znc_source_path_command(cmd) == 0 && !@strEq(cmd,"script") && !@strEq(cmd,"build") && (cmd.len == 0 || cmd[0] != '-'))) {
+        znc_eprintln(" A2713: use --static-pie once with a Linux x86-64 source build");
+        return 1;
+    }
+    if (has_flag("--dynamic") == 1 || has_flag("--emit-obj") == 1 ||
+        has_flag("--emit-static") == 1 || znc_driver_module_mode() == 1 ||
+        has_flag("--debug") == 1 || has_flag("--hot") == 1 ||
+        has_flag("--static-input") == 1 || has_flag("--needed") == 1 ||
+        has_flag("--run") == 1 || znc_build_evidence_requested() == 1 || foreign_input) {
+        znc_eprintln(" A2713: --static-pie needs a standalone source build without external links, debug, hot, receipt or immediate run options");
+        return 1;
+    }
     return 0;
 }
 
@@ -7239,6 +7283,7 @@ fn main() i32 {
         _zag_println(")");
         return 0;
     }
+    if (znc_validate_static_pie(cmd) != 0) { return 1; }
     let policy: i32 = archimedes_selection();
     if (policy < 0) {
         znc_eprintln(" A2701: choose one --archimedes=off|performance|balanced");
@@ -7417,6 +7462,10 @@ fn main() i32 {
 }
 
 fn build_linux_x86_64(path: []u8, output: []u8) i32 {
+    return build_linux_x86_image(path, output, has_flag("--static-pie") == 1);
+}
+
+fn build_linux_x86_image(path: []u8, output: []u8, pie: bool) i32 {
     let src: []u8 = _zag_read_file(path);
     if (src.len < 0) {
         znc_print(": cannot read ");
@@ -7518,6 +7567,10 @@ fn build_linux_x86_64(path: []u8, output: []u8) i32 {
     }
 
     // Collect `extern fn` names — the symbols we need from static libraries.
+    if (pie && (link_libs.len != 0 || znc_decls_have_cabi(code_decls) == 1)) {
+        znc_eprintln(" A2713: --static-pie cannot include external libraries or C ABI imports");
+        return 1;
+    }
     let extern_syms: ArrayList[[]u8] = collect_extern_syms(code_decls);
     let dynamic_mode: i32 = has_flag("--dynamic");
     // Edition 2027 (v2) enables ownership rules the x86 backend enforces
@@ -7590,7 +7643,7 @@ fn build_linux_x86_64(path: []u8, output: []u8) i32 {
     // always an optimization, never an authority for self-hosting.
     // Checked safety instrumentation changes emitted code. Keep it outside the
     // existing foreground-cache identity until that identity carries the mode.
-    if(compiler_available==1&&cache_semantic.valid==1&&has_flag("--no-foreground-cache")==0&&safety_checked==0&&x86_object_mode==0&&foreground_transform==0&&build_evidence.enabled==0){
+    if(!pie&&compiler_available==1&&cache_semantic.valid==1&&has_flag("--no-foreground-cache")==0&&safety_checked==0&&x86_object_mode==0&&foreground_transform==0&&build_evidence.enabled==0){
         let profile_text:[]u8="strict";if(unit.profile==ModuleProfile.script){profile_text="script";}
         let cache_config:PlannerConfig=znc_project_config(project_root,0);
         // CLI Script choices override project defaults and alter generated
@@ -7661,10 +7714,10 @@ fn build_linux_x86_64(path: []u8, output: []u8) i32 {
     }else{
         let nerr: i32 = 0;
         lower_calls = lower_calls + 1;
-        let prog: ArrayList[Instr] = lower_zir_program_mode_cpu(
+        let prog: ArrayList[Instr] = lower_zir_program_mode_cpu_pie(
             zir_authority, &nerr, &data, dynamic_mode, selected_cpu.features.popcnt,
             selected_cpu.features.bmi1, selected_cpu.features.avx2, safety_checked,
-            sanitize_memory, v2_edition, x86_object_mode);
+            sanitize_memory, v2_edition, x86_object_mode, pie);
         if (nerr > 0) {
             free[Instr](&prog);
             znc_println(": build aborted — unsupported constructs (see messages above)");
@@ -7684,6 +7737,18 @@ fn build_linux_x86_64(path: []u8, output: []u8) i32 {
             code = encoded.text;
             object_labels = encoded.labels;
             object_relocs = encoded.relocs;
+        } else if (pie) {
+            let encoded_pie: X86Encoded = encode_x86_static_pie(opt);
+            let failed: bool = encoded_pie.errors != 0 || encoded_pie.relocs.len != 0;
+            free[i32](&encoded_pie.labels);
+            free[X86ObjectReloc](&encoded_pie.relocs);
+            code = encoded_pie.text;
+            if (failed) {
+                free[Instr](&opt);
+                free[u8](&code);
+                znc_eprintln(" A2713: static PIE lowering has unresolved references");
+                return 1;
+            }
         } else { code = encode(opt); }
         free[Instr](&opt);
     }
@@ -7798,7 +7863,15 @@ fn build_linux_x86_64(path: []u8, output: []u8) i32 {
         let result: i32 = znc_build_evidence_publish(build_evidence, out, image.data[0..image.len]);
         free[u8](&image); return result;
     }
-    let image: ArrayList[u8] = build_elf_exec_data_lib(code, 0, data, ml.text);
+    let image: ArrayList[u8] = ArrayList[u8]{};
+    if (pie) {
+        image = build_elf_x86_image(code, 0, data, true);
+        if (image.len == 0) {
+            free[u8](&image);
+            znc_eprintln(" A2713: program does not fit the static PIE segment layout");
+            return 1;
+        }
+    } else { image = build_elf_exec_data_lib(code, 0, data, ml.text); }
     if (has_flag("--debug") == 1) {
         let dbuilder: DwarfBuilder = dwarf_new(path);
         dwarf_build_abbrev(&dbuilder);
@@ -7824,7 +7897,8 @@ fn build_linux_x86_64(path: []u8, output: []u8) i32 {
         if (v2_edition == 1) { layout = znc_x86_hot_layout(); }
         if (znc_write_hot_metadata(code.len, data.len, layout) == 0) { return 1; }
     }
-    znc_print(": wrote native binary ");
+    if (pie) { znc_print(": wrote static PIE "); }
+    else { znc_print(": wrote native binary "); }
     _zag_print(out);
     _zag_print(" (");
     _zag_print(_zag_i64_to_str(code.len as i64));

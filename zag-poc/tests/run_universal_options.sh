@@ -51,7 +51,7 @@ logged() {
 )
 cd "$work"
 cp app.sylor original.sylor
-args=(--inferred-decimal=binary --archimedes=off --archimedes-math=on --safety=checked 'two words')
+args=(--inferred-decimal=binary --archimedes=off --archimedes-math=on --safety=checked --image-layout=fixed 'two words')
 printf '%s\n' 0.3 "${args[@]}" >exact.expected
 printf '%s\n' 0.30000000000000004 "${args[@]}" >binary.expected
 
@@ -67,6 +67,15 @@ launch() {
 launch default miss exact
 launch binary miss binary --inferred-decimal=binary
 launch default-again hit exact
+launch layout-auto hit exact --image-layout=auto
+if [ "$platform" = linux-x86_64 ]; then
+    launch layout-pie hit exact --image-layout=pie
+    launch layout-fixed miss exact --image-layout=fixed
+    launch layout-fixed-hit hit exact --image-layout=fixed
+    launch layout-binary-fixed miss binary --image-layout=fixed --inferred-decimal=binary --safety=checked
+    launch layout-binary-hit hit binary --image-layout=fixed --inferred-decimal=binary --safety=checked
+    launch layout-restored hit exact
+fi
 launch binary-again hit binary --inferred-decimal=binary
 if [ "$platform" = macos-arm64 ]; then
     launch explicit-defaults hit exact --archimedes-math=off --inferred-decimal=exact --archimedes=balanced
@@ -172,6 +181,24 @@ reject() {
     fi
     test ! -s "$work/$name.out"
 }
+reject layout-invalid 2 'choose one --image-layout' run app.sylor --image-layout=unknown
+reject layout-duplicate 1 'choose one --image-layout' \
+    prepare app.sylor -o rejected --target linux-x86_64 --image-layout=auto --image-layout=pie
+for other in linux-arm64 macos-arm64; do
+    for layout in fixed pie; do
+        reject "invalid-$layout-$other" 1 'requires linux-x86_64' \
+            prepare app.sylor -o rejected --target "$other" "--image-layout=$layout"
+    done
+done
+for layout in default auto pie fixed; do
+    request=(prepare app.sylor --target linux-x86_64 -o "layout-$layout")
+    if [ "$layout" != default ]; then request+=("--image-layout=$layout"); fi
+    logged "prepare-$layout" "${request[@]}"
+    tag=03
+    if [ "$layout" = fixed ]; then tag=02; fi
+    test "$(od -An -tx1 -j16 -N4 "layout-$layout" | xargs)" = "$tag 00 3e 00"
+done
+cmp app.sylor original.sylor
 reject mode-invalid 2 'choose one --archimedes=' run app.sylor --archimedes=fast
 reject decimal-duplicate 2 'choose one --inferred-decimal=' \
     run app.sylor --inferred-decimal=exact --inferred-decimal=exact

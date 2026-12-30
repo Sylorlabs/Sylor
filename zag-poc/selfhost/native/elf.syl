@@ -257,12 +257,30 @@ fn write_elf_exec_data(path: []u8, text: ArrayList[u8], entry_off: i32, data: Ar
 
 // Owned final image, shared by ordinary output and evidence publication.
 fn build_elf_exec_data(text: ArrayList[u8], entry_off: i32, data: ArrayList[u8]) ArrayList[u8] {
+    return build_elf_x86_image(text, entry_off, data, false);
+}
+
+// A self-contained position-independent image has no PT_INTERP. Its three
+// segments move by one common load bias, preserving every RIP displacement.
+fn build_elf_x86_image(text: ArrayList[u8], entry_off: i32,
+        data: ArrayList[u8], pie: bool) ArrayList[u8] {
+    let bias: i64 = 0;
+    let kind: i64 = 2; // ET_EXEC
+    if (pie) {
+        bias = VBASE();
+        kind = 3; // ET_DYN
+        if (entry_off < 0 || entry_off >= text.len ||
+            HDRS3() + (text.len as i64) > DVBASE() - VBASE() ||
+            (data.len as i64) > BSS_VADDR() - DVBASE()) {
+            return make[u8](1);
+        }
+    }
     let tlen: i64 = text.len as i64;
     let dlen: i64 = data.len as i64;
 
-    // Code PT_LOAD covers headers + text (mapped from file offset 0 / DVBASE).
+    // Code PT_LOAD covers headers + text at file offset zero.
     let code_filesz: i64 = HDRS3() + tlen;
-    let entry: i64 = VBASE() + HDRS3() + (entry_off as i64);
+    let entry: i64 = VBASE() - bias + HDRS3() + (entry_off as i64);
 
     // Page-align the data's file offset. `used` is the byte count after the
     // headers and the code blob; pad with zeros up to the next page boundary.
@@ -272,7 +290,7 @@ fn build_elf_exec_data(text: ArrayList[u8], entry_off: i32, data: ArrayList[u8])
 
     // Reserve enough capacity up front to dodge re-growth churn (push grows on
     // demand, so this is only a courtesy, not required for correctness).
-    let buf: ArrayList[u8] = make[u8](192 + text.len + (pad as i32) + data.len);
+    let buf: ArrayList[u8] = make[u8]((data_file_off as i32) + data.len);
 
     // ── ELF64 header (64 bytes) ──────────────────────────────────────────────
     // e_ident (16 bytes)
@@ -293,10 +311,10 @@ fn build_elf_exec_data(text: ArrayList[u8], entry_off: i32, data: ArrayList[u8])
     elf_eb(&buf, 0);            // EI_PAD[5]
     elf_eb(&buf, 0);            // EI_PAD[6]   (16 e_ident bytes total)
 
-    elf_emit_le(&buf, 2, 2);            // e_type      u16 = ET_EXEC
+    elf_emit_le(&buf, kind, 2);         // e_type
     elf_emit_le(&buf, 62, 2);           // e_machine   u16 = EM_X86_64
     elf_emit_le(&buf, 1, 4);            // e_version   u32 = EV_CURRENT
-    elf_emit_le(&buf, entry, 8);        // e_entry     u64 = VBASE + 176 + entry_off
+    elf_emit_le(&buf, entry, 8);        // e_entry
     elf_emit_le(&buf, 64, 8);           // e_phoff     u64 = 64 (phdrs right after ehdr)
     elf_emit_le(&buf, 0, 8);            // e_shoff     u64 = 0 (no section headers)
     elf_emit_le(&buf, 0, 4);            // e_flags     u32 = 0
@@ -311,8 +329,8 @@ fn build_elf_exec_data(text: ArrayList[u8], entry_off: i32, data: ArrayList[u8])
     elf_emit_le(&buf, 1, 4);            // p_type   u32 = PT_LOAD
     elf_emit_le(&buf, 5, 4);            // p_flags  u32 = R(4) + X(1)
     elf_emit_le(&buf, 0, 8);            // p_offset u64 = 0 (map from file start)
-    elf_emit_le(&buf, VBASE(), 8);      // p_vaddr  u64 = 0x400000
-    elf_emit_le(&buf, VBASE(), 8);      // p_paddr  u64 = 0x400000
+    elf_emit_le(&buf, VBASE() - bias, 8);    // p_vaddr
+    elf_emit_le(&buf, VBASE() - bias, 8);    // p_paddr
     elf_emit_le(&buf, code_filesz, 8);  // p_filesz u64 = 176 + text.len
     elf_emit_le(&buf, code_filesz, 8);  // p_memsz  u64 = 176 + text.len
     elf_emit_le(&buf, PAGE(), 8);       // p_align  u64 = 0x1000
@@ -321,8 +339,8 @@ fn build_elf_exec_data(text: ArrayList[u8], entry_off: i32, data: ArrayList[u8])
     elf_emit_le(&buf, 1, 4);              // p_type   u32 = PT_LOAD
     elf_emit_le(&buf, 4, 4);              // p_flags  u32 = R(4)
     elf_emit_le(&buf, data_file_off, 8);  // p_offset u64 = page-aligned data offset
-    elf_emit_le(&buf, DVBASE(), 8);       // p_vaddr  u64 = 0x600000
-    elf_emit_le(&buf, DVBASE(), 8);       // p_paddr  u64 = 0x600000
+    elf_emit_le(&buf, DVBASE() - bias, 8);    // p_vaddr
+    elf_emit_le(&buf, DVBASE() - bias, 8);    // p_paddr
     elf_emit_le(&buf, dlen, 8);           // p_filesz u64 = data.len (0 ok)
     elf_emit_le(&buf, dlen, 8);           // p_memsz  u64 = data.len (0 ok)
     elf_emit_le(&buf, PAGE(), 8);         // p_align  u64 = 0x1000
@@ -333,8 +351,8 @@ fn build_elf_exec_data(text: ArrayList[u8], entry_off: i32, data: ArrayList[u8])
     elf_emit_le(&buf, 1, 4);              // p_type   u32 = PT_LOAD
     elf_emit_le(&buf, 6, 4);              // p_flags  u32 = R(4) + W(2)
     elf_emit_le(&buf, 0, 8);              // p_offset u64 = 0 (nothing from file)
-    elf_emit_le(&buf, BSS_VADDR(), 8);    // p_vaddr  u64 = 0x8000000
-    elf_emit_le(&buf, BSS_VADDR(), 8);    // p_paddr  u64
+    elf_emit_le(&buf, BSS_VADDR() - bias, 8);    // p_vaddr
+    elf_emit_le(&buf, BSS_VADDR() - bias, 8);    // p_paddr
     elf_emit_le(&buf, 0, 8);              // p_filesz u64 = 0
     elf_emit_le(&buf, BSS_MEMSZ(), 8);    // p_memsz  u64
     elf_emit_le(&buf, PAGE(), 8);         // p_align  u64 = 0x1000

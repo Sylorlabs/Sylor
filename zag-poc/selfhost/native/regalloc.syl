@@ -161,7 +161,7 @@ fn ra_writes_rbp(ins: Instr) i32 {
     if (k == K_MOV_RR())  { return 1; }
     if (k == K_MOV_IMM()) { return 1; }
     if (k == K_LOAD())    { return 1; }
-    if (k == K_LEA())     { return 1; }
+    if (k == K_LEA() || k == K_IMAGE_ADDR()) { return 1; }
     if (k == K_POP())     { return 1; }
     if (k == K_ADD_RR())  { return 1; }
     if (k == K_SUB_RR())  { return 1; }

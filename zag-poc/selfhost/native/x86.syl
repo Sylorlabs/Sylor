@@ -19,6 +19,7 @@
 //   break/continue (flag-guarded while). Deref pointer field as `p.*.field`.
 
 @import("isa.syl")
+@import("elf.syl")   // canonical executable segment coordinates
 @import("../vector_contract.syl")   // VW_128/VW_256/VW_512 + lane counts
 
 // ── verified little-endian byte emitter (sign-correct for two's complement) ──
@@ -592,13 +593,44 @@ fn x86_driver_data_address(v: i64) i32 {
     return (v >= DATA_VBASE() && v < DATA_VBASE() + 16777216) as i32;
 }
 
+// RIP and the referenced segment receive the same load bias. Relative
+// encoding is valid both in canonical link coordinates and after the
+// static PIE writer subtracts the link base from all segment addresses.
+fn x86_encode_image_address(buf: *ArrayList[u8], ins: Instr, offset: i32) i32 {
+    let base: i64 = 0;
+    let limit: i64 = 0;
+    if (ins.src == X86_IMAGE_DATA()) {
+        base = DVBASE();
+        limit = BSS_VADDR() - DVBASE();
+    } else if (ins.src == X86_IMAGE_BSS()) {
+        base = BSS_VADDR();
+        limit = BSS_MEMSZ();
+    } else { return 1; }
+    if (ins.dst < 0 || ins.dst > 15 || ins.dst == R_RSP() ||
+        ins.imm < 0 || ins.imm >= limit) { return 1; }
+    let disp: i64 = base + ins.imm - (VBASE() + HDRS3() + (offset as i64) + 7);
+    if (disp < (0 - 2147483648) || disp > 2147483647) { return 1; }
+    rex(buf, 1, ext(ins.dst), 0, 0);
+    eb(buf, 141);
+    eb(buf, 5 + lo3(ins.dst) * 8);
+    emit_le(buf, disp, 4);
+    return 0;
+}
+
 // Returns 0 when the instruction was encoded (or legitimately emitted nothing)
 // and 1 when the requested (kind, width class, operand) combination has NO
 // x86-64 encoding.  A rejected vector instruction emits ZERO bytes, never a
 // partial or approximated one, and the caller accumulates the count.
 fn encode_one_mode(buf: *ArrayList[u8], ins: Instr, labels: ArrayList[i32],
-                   base_off: i32, driver_mode: i32) i32 {
+                   base_off: i32, driver_mode: i32, static_pie: bool) i32 {
     let k: i32 = ins.kind;
+
+    if (k == K_IMAGE_ADDR()) {
+        if (!static_pie) { return 1; }
+        return x86_encode_image_address(buf, ins, base_off);
+    }
+    if (static_pie && k == K_CALL_EXT()) { return 1; }
+
 
     if (k == K_LABEL()) {
         // emits nothing; its offset was recorded during pass 1.
@@ -1279,7 +1311,7 @@ fn x86_vec_encode(buf: *ArrayList[u8], ins: Instr) i32 {
 }
 
 fn encode_one(buf: *ArrayList[u8], ins: Instr, labels: ArrayList[i32], base_off: i32) i32 {
-    return encode_one_mode(buf, ins, labels, base_off, 0);
+    return encode_one_mode(buf, ins, labels, base_off, 0, false);
 }
 
 // kind=0 is a declared foreign call; kind=1 is a compiler-owned .data
@@ -1297,7 +1329,7 @@ struct X86Encoded { text:ArrayList[u8], labels:ArrayList[i32], relocs:ArrayList[
 // Object emission needs the same resolved label offsets used for branch
 // encoding. Keep them as compiler-owned metadata; the ordinary executable path
 // continues to consume `encode` below and never exposes labels as an ABI.
-fn encode_with_labels_mode(prog: ArrayList[Instr], driver_mode: i32) X86Encoded {
+fn encode_with_labels_layout(prog: ArrayList[Instr], driver_mode: i32, static_pie: bool) X86Encoded {
     let n: i32 = len[Instr](prog);
 
     // Size the labels table to (max label id)+1.
@@ -1324,7 +1356,7 @@ fn encode_with_labels_mode(prog: ArrayList[Instr], driver_mode: i32) X86Encoded 
         if (ins1.kind == K_LABEL()) {
             set[i32](&labels, ins1.lbl, here);
         }
-        errs = errs + encode_one_mode(&scratch, ins1, labels, here, driver_mode);
+        errs = errs + encode_one_mode(&scratch, ins1, labels, here, driver_mode, static_pie);
         i = i + 1;
     }
 
@@ -1343,13 +1375,21 @@ fn encode_with_labels_mode(prog: ArrayList[Instr], driver_mode: i32) X86Encoded 
             // the instruction's two-byte REX/opcode prefix.
             push[X86ObjectReloc](&relocs, X86ObjectReloc{.offset=off+2,.import=-1,.kind=1,.data_offset=(ins2.imm-DATA_VBASE()) as i32});
         }
-        errs = errs + encode_one_mode(&out, ins2, labels, off, driver_mode);
+        errs = errs + encode_one_mode(&out, ins2, labels, off, driver_mode, static_pie);
         i = i + 1;
     }
 
     free[u8](&scratch);
 
     return X86Encoded{.text=out,.labels=labels,.relocs=relocs,.errors=errs};
+}
+
+fn encode_with_labels_mode(prog: ArrayList[Instr], driver_mode: i32) X86Encoded {
+    return encode_with_labels_layout(prog, driver_mode, false);
+}
+
+fn encode_x86_static_pie(prog: ArrayList[Instr]) X86Encoded {
+    return encode_with_labels_layout(prog, 0, true);
 }
 
 fn encode_with_labels(prog: ArrayList[Instr]) X86Encoded {

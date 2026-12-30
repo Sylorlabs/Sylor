@@ -29,6 +29,25 @@ the gesture and a return to exact arithmetic. These checks measure behavior.
 The macOS gate separately exercises prepared Linux x86-64 code through
 Sylor's bounded interpreter.
 
+## Linux x86-64 image layout
+
+The same package prepares a static position-independent executable (PIE)
+on Linux x86-64 by default. The loader can choose the base address. The
+package needs no interpreter, system linker, or shared runtime. On other
+targets `--image-layout=auto` uses their usual native image.
+
+```sh
+archimedes prepare script.sylor --target linux-x86_64 --image-layout=pie -o app
+archimedes prepare script.sylor --target linux-x86_64 --image-layout=fixed -o fixed
+archimedes main.syl --target linux-x86_64 --static-pie -o standalone
+```
+
+With `run`, the fixed override and the default have separate cached
+images. On Linux x86-64 an explicit `pie` selects the same image as `auto`.
+Neither choice changes the package. Fixed addresses showed intermittent
+startup failures under x86-64 emulation on Apple Silicon. See the
+[layout checks](X86_STATIC_PIE.md) for the measured scope and limits.
+
 ## First launch and reuse
 
 Run a trusted package with native Archimedes on Apple Silicon macOS,
@@ -80,6 +99,7 @@ contents stay the same.
 
 | Option | Default | Native targets |
 | --- | --- | --- |
+| `--image-layout=auto\|pie\|fixed` | `auto` | `auto` on every native target, explicit layouts on Linux x86-64 |
 | `--archimedes=off\|performance\|balanced` | `balanced` | macOS arm64 |
 | `--archimedes-math=off\|on` | `off` | macOS arm64 |
 | `--inferred-decimal=exact\|binary` | `exact` | macOS arm64, Linux x86-64 and Linux ARM64 |

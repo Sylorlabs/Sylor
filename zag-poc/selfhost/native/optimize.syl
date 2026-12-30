@@ -267,7 +267,7 @@ fn opt_prescan_flags(prog: ArrayList[Instr], n: i32, flags_dead: *ArrayList[i32]
 fn opt_invalidate(known: *ArrayList[i32], ins: Instr) void {
     let k: i32 = ins.kind;
     if (k == K_LOAD())     { set[i32](known, ins.dst, 0); return; }
-    if (k == K_LEA())      { set[i32](known, ins.dst, 0); return; }
+    if (k == K_LEA() || k == K_IMAGE_ADDR()) { set[i32](known, ins.dst, 0); return; }
     if (k == K_NEG())      { set[i32](known, ins.dst, 0); return; }
     if (k == K_SETCC())    { set[i32](known, ins.dst, 0); return; }
     if (k == K_STORE())    { return; }                 // writes memory only

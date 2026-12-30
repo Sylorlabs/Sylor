@@ -8,12 +8,13 @@
 
 struct UniversalCli { input: []u8, output: []u8, target: []u8, error: []u8 }
 struct UniversalStage { root: []u8, dirs: ArrayList[[]u8], files: ArrayList[[]u8] }
-struct UniversalPolicy { level: i32, math: i32, binary: i32, checked: i32, error: []u8 }
+struct UniversalPolicy { level: i32, math: i32, binary: i32, checked: i32, fixed: bool, error: []u8 }
 
 fn universal_policy_argument(arg: []u8) bool {
     return v2_starts_with(arg, "--archimedes=") == 1 ||
         v2_starts_with(arg, "--archimedes-math=") == 1 ||
         v2_starts_with(arg, "--inferred-decimal=") == 1 ||
+        v2_starts_with(arg, "--image-layout=") == 1 ||
         v2_starts_with(arg, "--safety=") == 1;
 }
 
@@ -25,13 +26,18 @@ fn universal_policy(target: []u8) UniversalPolicy {
     let math: i32 = archimedes_math_selection();
     let decimal: i32 = inferred_decimal_selection();
     let safety: i32 = archimedes_choice("--safety", "checked", "", "");
+    let layout: i32 = archimedes_choice("--image-layout", "auto", "pie", "fixed");
     let policy: UniversalPolicy = UniversalPolicy{.level=archimedes_level(),
         .math=(math == 2) as i32, .binary=(decimal == 2) as i32,
-        .checked=(safety == 1) as i32, .error=""};
+        .checked=(safety == 1) as i32, .fixed=(layout == 3), .error=""};
     if (mode < 0) { policy.error = "choose one --archimedes=off|performance|balanced"; }
     else if (math < 0) { policy.error = "choose one --archimedes-math=off|on"; }
     else if (decimal < 0) { policy.error = "choose one --inferred-decimal=exact|binary"; }
     else if (safety < 0 || safety > 1) { policy.error = "choose --safety=checked at most once"; }
+    else if (layout < 0) { policy.error = "choose one --image-layout=auto|pie|fixed"; }
+    else if (layout > 1 && !@strEq(target, "linux-x86_64")) {
+        policy.error = "explicit --image-layout=pie|fixed requires linux-x86_64";
+    }
     else if (!@strEq(target, "macos-arm64") && (mode > 0 || math > 0)) {
         policy.error = "--archimedes and --archimedes-math require macos-arm64";
     } else if (mode == 1 && math == 2) {
@@ -46,10 +52,14 @@ fn universal_policy_forward(argv: *ArrayList[[]u8], policy: UniversalPolicy) voi
     if (policy.math == 1) { push[[]u8](argv, "--archimedes-math=on"); }
     if (policy.binary == 1) { push[[]u8](argv, "--inferred-decimal=binary"); }
     if (policy.checked == 1) { push[[]u8](argv, "--safety=checked"); }
+    if (policy.fixed) { push[[]u8](argv, "--image-layout=fixed"); }
 }
 
 // A unique cache identity for each resolved profile. Zero is the default.
 fn universal_policy_id(policy: UniversalPolicy) i32 {
+    // Linux x86 has one level and no math override. Reserve four slots
+    // for its fixed-address override. Automatic and PIE select the same image.
+    if (policy.fixed) { return 24 + policy.binary * 2 + policy.checked; }
     return (2 - policy.level) * 8 + policy.math * 4 + policy.binary * 2 + policy.checked;
 }
 
@@ -462,7 +472,7 @@ fn universal_prepare(cli: UniversalCli) i32 {
         let build: i32 = 0;
         if (@strEq(target, "macos-arm64")) { build = build_macos_arm64_output(input, native); }
         else if (@strEq(target, "linux-arm64")) { build = build_arm64_output(input, native); }
-        else { build = build_linux_x86_64(input, native); }
+        else { build = build_linux_x86_image(input, native, !policy.fixed); }
         ok = (build == 0) as i32;
         if (_zag_file_exists(native) == 1) { push[[]u8](&stage.files, _zag_str_concat("", native)); }
         if (ok == 1) {

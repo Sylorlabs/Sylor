@@ -47,6 +47,12 @@ cd "$HOME/sylor-work"
 "$kit/archimedes" init --script 'Threshold Demo'
 ```
 
+On Linux x86-64, `run` and `prepare` use a position-independent
+executable by default. Pass `--static-pie` when building a standalone
+file directly, for example `./archimedes main.syls --static-pie -o app`.
+This avoids relying on a fixed load address under emulation. See the
+[layout guide](docs/X86_STATIC_PIE.md) for the measured scope and flags.
+
 The smoke test builds against the bundled standard library, prepares an
 executable from an embedded-data package, and checks cold, cached, and fresh
 runs of every example. It verifies that the exact and binary cache entries

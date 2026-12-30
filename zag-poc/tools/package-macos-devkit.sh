@@ -85,7 +85,7 @@ for notice in NOTICE NOTICE.txt; do
 done
 copy_file "$root/docs/MACOS_DEVELOPER_KIT.md" "$kit/README.md"
 for guide in ADOT ARCHIMEDES_ADAPT ARCHIMEDES_DEVICE ARCHIMEDES_HISTORY ARCHIMEDES_POLICY \
-    ARCHIMEDES_SETTINGS NEAREST OPTIMIZER_DEMO REAL_NUMBERS SCRIPT_2027 UNIVERSAL; do
+    ARCHIMEDES_SETTINGS NEAREST OPTIMIZER_DEMO REAL_NUMBERS SCRIPT_2027 UNIVERSAL X86_STATIC_PIE; do
     copy_file "$root/docs/$guide.md" "$kit/docs/$guide.md"
 done
 for project in archimedes_adapt archimedes_device archimedes_history \

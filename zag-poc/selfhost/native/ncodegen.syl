@@ -477,8 +477,35 @@ struct Cg {
     allow_avx2:i32, // 1 when runtime-qualified AVX2 lowering is permitted
     safety_checked:i32, // emit edition-2027 raw-pointer null/alignment guards
     sanitize_memory:i32, // checked provenance plus exit-time ordinary-allocation leak failure
+    static_pie: bool,
     v2_edition:i32,     // 1 when the project is edition 2027 (v2 ownership rules)
     globals: *ArrayList[GlobalSym], // explicit zero-initialized v2 scalar globals
+}
+
+// Tag compiler-owned image addresses at their point of production.
+fn cg_data_address(dst: i32, offset: i64, pie: bool) Instr {
+    if (pie) { return i_image_addr(dst, X86_IMAGE_DATA(), offset); }
+    return i_mov_imm(dst, DATA_VBASE() + offset);
+}
+
+fn cg_bss_address(dst: i32, address: i64, pie: bool) Instr {
+    if (pie) { return i_image_addr(dst, X86_IMAGE_BSS(), address - BSS_VBASE()); }
+    return i_mov_imm(dst, address);
+}
+
+// The load overwrites its destination on every path. In a relative
+// image that register can hold the segment base for the address addition.
+// This needs no spill and never reads a syscall-clobbered scratch value.
+fn cg_load_bss_entry(out: *ArrayList[Instr], cg: *Cg, dst: i32, slot: i32, address: i64) void {
+    if (cg.*.static_pie) {
+        if (dst == slot || dst == R_RSP() || slot == R_RSP()) {
+            cg_err(cg, "native: invalid register pair for a relative BSS load");
+            return;
+        }
+        push[Instr](out, cg_bss_address(dst, address, true));
+        push[Instr](out, i_add(slot, dst));
+    } else { push[Instr](out, i_add_imm(slot, address)); }
+    push[Instr](out, i_load(dst, slot, 0));
 }
 
 // User globals occupy the unused tail of the writable BSS mapping.  This is
@@ -1244,7 +1271,7 @@ fn cg_lower_addr(out: *ArrayList[Instr], n: *Node, env: *Env, syms: ArrayList[Fn
             if (disp == cg_not_found()) {
                 let gaddr: i64 = cg_global_addr(cg, x.name);
                 if (gaddr != 0) {
-                    push[Instr](out, i_mov_imm(R_RAX(), gaddr));
+                    push[Instr](out, cg_bss_address(R_RAX(), gaddr, cg.*.static_pie));
                     push[Instr](out, i_push(R_RAX()));
                     return;
                 }
@@ -1453,7 +1480,7 @@ fn cg_lower_expr(out: *ArrayList[Instr], n: *Node, env: *Env, syms: ArrayList[Fn
             if (disp == cg_not_found()) {
                 let gaddr: i64 = cg_global_addr(cg, x.name);
                 if (gaddr != 0) {
-                    push[Instr](out, i_mov_imm(R_RAX(), gaddr));
+                    push[Instr](out, cg_bss_address(R_RAX(), gaddr, cg.*.static_pie));
                     let ty: []u8 = cg_global_type(cg, x.name);
                     cg_emit_load_value(out, cg, R_RAX(), R_RAX(), 0, cg_compact_width(cg, ty), ty);
                     push[Instr](out, i_push(R_RAX()));
@@ -1799,7 +1826,7 @@ fn cg_lower_expr(out: *ArrayList[Instr], n: *Node, env: *Env, syms: ArrayList[Fn
             let off: i32 = cg_intern_str(cg, sl.text, 0);
             let dlen: i32 = cg_decoded_len(sl.text);
             let base: i32 = cg_slot_scratch_n(env, 2);
-            push[Instr](out, i_mov_imm(R_RAX(), DATA_VBASE() + (off as i64)));
+            push[Instr](out, cg_data_address(R_RAX(), off as i64, cg.*.static_pie));
             push[Instr](out, i_store(R_RBP(), base + 0, R_RAX()));     // [base+0] = ptr
             push[Instr](out, i_mov_imm(R_RAX(), dlen as i64));
             push[Instr](out, i_store(R_RBP(), base + 8, R_RAX()));     // [base+8] = len
@@ -1815,7 +1842,7 @@ fn cg_lower_expr(out: *ArrayList[Instr], n: *Node, env: *Env, syms: ArrayList[Fn
             while (bi < em.data.len) { push[u8](cg.*.data, em.data[bi]); bi = bi + 1; }
             let dlen: i32 = em.data.len;
             let base: i32 = cg_slot_scratch_n(env, 2);
-            push[Instr](out, i_mov_imm(R_RAX(), DATA_VBASE() + (off as i64)));
+            push[Instr](out, cg_data_address(R_RAX(), off as i64, cg.*.static_pie));
             push[Instr](out, i_store(R_RBP(), base + 0, R_RAX()));     // [base+0] = ptr
             push[Instr](out, i_mov_imm(R_RAX(), dlen as i64));
             push[Instr](out, i_store(R_RBP(), base + 8, R_RAX()));     // [base+8] = len
@@ -1959,7 +1986,7 @@ fn cg_lower_expr(out: *ArrayList[Instr], n: *Node, env: *Env, syms: ArrayList[Fn
                 .slit => |sl3| {
                     let off: i32 = cg_intern_str(cg, sl3.text, 0);
                     // rax = DATA_VBASE()+off ; rcx = i ; rax += rcx ; load byte.
-                    push[Instr](out, i_mov_imm(R_RAX(), DATA_VBASE() + (off as i64)));
+                    push[Instr](out, cg_data_address(R_RAX(), off as i64, cg.*.static_pie));
                     push[Instr](out, i_push(R_RAX()));
                     cg_lower_expr(out, ix.idx, env, syms, cg);   // pushes i
                     push[Instr](out, i_pop(R_RCX()));            // rcx = i
@@ -2064,7 +2091,7 @@ fn cg_lower_slice(out: *ArrayList[Instr], sl: Slice, env: *Env, syms: ArrayList[
             // string literal base: ptr = DATA_VBASE()+off, len = decoded length.
             let off: i32 = cg_intern_str(cg, str.text, 0);
             let dlen: i32 = cg_decoded_len(str.text);
-            push[Instr](out, i_mov_imm(R_RAX(), DATA_VBASE() + (off as i64)));
+            push[Instr](out, cg_data_address(R_RAX(), off as i64, cg.*.static_pie));
             push[Instr](out, i_store(R_RBP(), src + 0, R_RAX()));
             push[Instr](out, i_mov_imm(R_RAX(), dlen as i64));
             push[Instr](out, i_store(R_RBP(), src + 8, R_RAX()));
@@ -2255,7 +2282,7 @@ fn cg_materialize_into(out: *ArrayList[Instr], pslot: i32, off: i32, val: *Node,
             .slit => |sl| {
                 let soff: i32 = cg_intern_str(cg, sl.text, 0);
                 let dlen: i32 = cg_decoded_len(sl.text);
-                push[Instr](out, i_mov_imm(R_RAX(), DATA_VBASE() + (soff as i64)));
+                push[Instr](out, cg_data_address(R_RAX(), soff as i64, cg.*.static_pie));
                 cg_emit_store_at(out, pslot, off + 0);
                 push[Instr](out, i_mov_imm(R_RAX(), dlen as i64));
                 cg_emit_store_at(out, pslot, off + 8);
@@ -3226,7 +3253,7 @@ fn cg_lower_print(out: *ArrayList[Instr], fname: []u8, c: Call, env: *Env, syms:
             cg.*.use_pi = 1;
             push[Instr](out, i_call(cg.*.pi_lbl));
             let nloff: i32 = cg_intern_str(cg, "", 1);
-            push[Instr](out, i_mov_imm(R_RSI(), DATA_VBASE() + (nloff as i64)));
+            push[Instr](out, cg_data_address(R_RSI(), nloff as i64, cg.*.static_pie));
             push[Instr](out, i_mov_imm(R_RDX(), 1));
             cg.*.use_ps = 1;
             push[Instr](out, i_call(cg.*.ps_lbl));
@@ -3278,7 +3305,7 @@ fn cg_lower_print(out: *ArrayList[Instr], fname: []u8, c: Call, env: *Env, syms:
         push[Instr](out, i_call(cg.*.pi_lbl));                     // decimal digits
         // trailing '\n' (matches the C backend's "%llu\n") via __print_str.
         let nloff: i32 = cg_intern_str(cg, "", 1);                 // interns just '\n'
-        push[Instr](out, i_mov_imm(R_RSI(), DATA_VBASE() + (nloff as i64)));
+        push[Instr](out, cg_data_address(R_RSI(), nloff as i64, cg.*.static_pie));
         push[Instr](out, i_mov_imm(R_RDX(), 1));
         cg.*.use_ps = 1;
         push[Instr](out, i_call(cg.*.ps_lbl));
@@ -3332,7 +3359,7 @@ fn cg_lower_print(out: *ArrayList[Instr], fname: []u8, c: Call, env: *Env, syms:
                 let total: i32 = cg_decoded_len(sl.text) + add_nl;
                 let off: i32 = cg_intern_str(cg, sl.text, add_nl);
                 // rsi = DATA_VBASE()+off ; rdx = total ; call __print_str
-                push[Instr](out, i_mov_imm(R_RSI(), DATA_VBASE() + (off as i64)));
+                push[Instr](out, cg_data_address(R_RSI(), off as i64, cg.*.static_pie));
                 push[Instr](out, i_mov_imm(R_RDX(), total as i64));
                 cg.*.use_ps = 1;
                 push[Instr](out, i_call(cg.*.ps_lbl));
@@ -3363,7 +3390,7 @@ fn cg_lower_print(out: *ArrayList[Instr], fname: []u8, c: Call, env: *Env, syms:
                 // keeps its exact bytes, so emit a separate one-byte write).
                 if (is_pl == 1) {
                     let nloff: i32 = cg_intern_str(cg, "", 1);    // intern just '\n'
-                    push[Instr](out, i_mov_imm(R_RSI(), DATA_VBASE() + (nloff as i64)));
+                    push[Instr](out, cg_data_address(R_RSI(), nloff as i64, cg.*.static_pie));
                     push[Instr](out, i_mov_imm(R_RDX(), 1));
                     cg.*.use_ps = 1;
                     push[Instr](out, i_call(cg.*.ps_lbl));
@@ -3572,8 +3599,7 @@ fn cg_emit_raw_slice_acquire(out:*ArrayList[Instr],cg:*Cg)void{
     push[Instr](out,i_mov_rr(R_R10(),R_RCX()));
     push[Instr](out,i_mov_imm(R_R9(),16));
     push[Instr](out,i_imul(R_R10(),R_R9()));
-    push[Instr](out,i_add_imm(R_R10(),RAW_SLICE_REGISTRY()));
-    push[Instr](out,i_load(R_R8(),R_R10(),0));
+    cg_load_bss_entry(out, cg, R_R8(), R_R10(), RAW_SLICE_REGISTRY());
     push[Instr](out,i_cmp_imm(R_R8(),0));
     push[Instr](out,i_je(insert));
     // Negative pointers are tombstones left by a successful free.
@@ -3607,8 +3633,7 @@ fn cg_emit_raw_slice_release(out:*ArrayList[Instr],cg:*Cg)void{
     push[Instr](out,i_mov_rr(R_R10(),R_RCX()));
     push[Instr](out,i_mov_imm(R_R9(),16));
     push[Instr](out,i_imul(R_R10(),R_R9()));
-    push[Instr](out,i_add_imm(R_R10(),RAW_SLICE_REGISTRY()));
-    push[Instr](out,i_load(R_R8(),R_R10(),0));
+    cg_load_bss_entry(out, cg, R_R8(), R_R10(), RAW_SLICE_REGISTRY());
     push[Instr](out,i_cmp_imm(R_R8(),0));
     push[Instr](out,i_je(next));
     push[Instr](out,i_jg(live));
@@ -3656,7 +3681,7 @@ fn cg_lower_word_slice_free(out:*ArrayList[Instr],value:*Node,env:*Env,syms:Arra
     push[Instr](out,i_push(R_RDX()));push[Instr](out,i_mov_imm(R_RAX(),11));push[Instr](out,i_syscall());push[Instr](out,i_pop(R_RDX()));push[Instr](out,i_cmp_imm(R_RAX(),0));push[Instr](out,i_je(unmap_ok));cg_emit_panic(out,"zag runtime: raw slice unmap failed",unmap_ok,cg);
     push[Instr](out,i_mov_rr(R_R9(),R_RDI()));push[Instr](out,i_neg(R_R9()));push[Instr](out,i_store(R_R10(),0,R_R9()));
     if(cg.*.safety_checked==1){cg_emit_alloc_access_release(out,cg);}
-    cg_emit_allocator_release(out,R_RSI());push[Instr](out,i_mov_imm(R_RAX(),0));push[Instr](out,i_store(R_RDX(),0,R_RAX()));push[Instr](out,i_store(R_RDX(),8,R_RAX()));push[Instr](out,i_jmp(done));
+    cg_emit_allocator_release(out,cg,R_RSI());push[Instr](out,i_mov_imm(R_RAX(),0));push[Instr](out,i_store(R_RDX(),0,R_RAX()));push[Instr](out,i_store(R_RDX(),8,R_RAX()));push[Instr](out,i_jmp(done));
     push[Instr](out,i_label(invalid));cg_emit_panic(out,"zag runtime: invalid raw slice descriptor",null_ok,cg);
     push[Instr](out,i_label(done));push[Instr](out,i_mov_imm(R_RAX(),0));push[Instr](out,i_push(R_RAX()));
 }
@@ -5251,7 +5276,7 @@ fn cg_lower_native_rt(out: *ArrayList[Instr], fname: []u8, c: Call, env: *Env, s
         push[Instr](out, i_cmp_imm(R_RAX(), 0));
         push[Instr](out, i_je(script_unmap_ok));
         cg_emit_panic(out,"zag runtime: Script arena unmap failed",script_unmap_ok,cg);
-        cg_emit_allocator_release(out, R_R8());
+        cg_emit_allocator_release(out,cg, R_R8());
         push[Instr](out, i_jmp(allocation_done));
         // Policy 2 owns a singly linked list of ordinary native allocation
         // blocks. The first 16 bytes of each block are compiler metadata; the
@@ -5400,7 +5425,7 @@ fn cg_lower_native_rt(out: *ArrayList[Instr], fname: []u8, c: Call, env: *Env, s
         let address:i64 = ALLOC_COUNT();
         if (@strEq(fname, "_zag_allocator_live_bytes")) { address = ALLOC_LIVE(); }
         if (@strEq(fname, "_zag_allocator_peak_live_bytes")) { address = ALLOC_PEAK(); }
-        push[Instr](out, i_mov_imm(R_R10(), address));
+        push[Instr](out, cg_bss_address(R_R10(), address, cg.*.static_pie));
         push[Instr](out, i_load(R_RAX(), R_R10(), 0));
         push[Instr](out, i_push(R_RAX()));
         return 1;
@@ -6364,7 +6389,7 @@ fn cg_lower_call(out: *ArrayList[Instr], c: Call, env: *Env, syms: ArrayList[FnS
         if(cg.*.allow_popcnt==2){
             let cached:i32=cg_fresh(cg);let generic:i32=cg_fresh(cg);let selected:i32=cg_fresh(cg);let finish:i32=cg_fresh(cg);
             push[Instr](out,i_mov_rr(R_RDI(),R_RAX()));
-            push[Instr](out,i_mov_imm(R_R10(),BSS_VBASE()+256));push[Instr](out,i_load(R_R8(),R_R10(),0));push[Instr](out,i_cmp_imm(R_R8(),0));push[Instr](out,i_jne(cached));
+            push[Instr](out,cg_bss_address(R_R10(), BSS_VBASE()+256, cg.*.static_pie));push[Instr](out,i_load(R_R8(),R_R10(),0));push[Instr](out,i_cmp_imm(R_R8(),0));push[Instr](out,i_jne(cached));
             push[Instr](out,i_push(R_RBX()));push[Instr](out,i_mov_imm(R_RAX(),1));push[Instr](out,i_mov_imm(R_RCX(),0));push[Instr](out,i_cpuid());push[Instr](out,i_pop(R_RBX()));
             push[Instr](out,i_mov_rr(R_R8(),R_RCX()));push[Instr](out,i_mov_imm(R_R9(),8388608));push[Instr](out,i_and(R_R8(),R_R9()));
             push[Instr](out,i_cmp_imm(R_R8(),0));push[Instr](out,i_je(generic));push[Instr](out,i_mov_imm(R_R8(),2));push[Instr](out,i_store(R_R10(),0,R_R8()));push[Instr](out,i_jmp(selected));
@@ -6403,7 +6428,7 @@ fn cg_lower_call(out: *ArrayList[Instr], c: Call, env: *Env, syms: ArrayList[FnS
         if(cg.*.allow_bmi1==1){push[Instr](out,i_andn(R_RAX(),R_RAX(),R_RCX()));push[Instr](out,i_push(R_RAX()));return;}
         if(cg.*.allow_bmi1==2){
             let cached:i32=cg_fresh(cg);let generic:i32=cg_fresh(cg);let selected:i32=cg_fresh(cg);let finish:i32=cg_fresh(cg);
-            push[Instr](out,i_mov_rr(R_RDI(),R_RAX()));push[Instr](out,i_mov_rr(R_RSI(),R_RCX()));push[Instr](out,i_mov_imm(R_R10(),BSS_VBASE()+264));push[Instr](out,i_load(R_R8(),R_R10(),0));push[Instr](out,i_cmp_imm(R_R8(),0));push[Instr](out,i_jne(cached));
+            push[Instr](out,i_mov_rr(R_RDI(),R_RAX()));push[Instr](out,i_mov_rr(R_RSI(),R_RCX()));push[Instr](out,cg_bss_address(R_R10(), BSS_VBASE()+264, cg.*.static_pie));push[Instr](out,i_load(R_R8(),R_R10(),0));push[Instr](out,i_cmp_imm(R_R8(),0));push[Instr](out,i_jne(cached));
             push[Instr](out,i_push(R_RBX()));push[Instr](out,i_mov_imm(R_RAX(),7));push[Instr](out,i_mov_imm(R_RCX(),0));push[Instr](out,i_cpuid());push[Instr](out,i_mov_rr(R_R8(),R_RBX()));push[Instr](out,i_pop(R_RBX()));push[Instr](out,i_mov_imm(R_R9(),8));push[Instr](out,i_and(R_R8(),R_R9()));push[Instr](out,i_cmp_imm(R_R8(),0));push[Instr](out,i_je(generic));push[Instr](out,i_mov_imm(R_R8(),2));push[Instr](out,i_store(R_R10(),0,R_R8()));push[Instr](out,i_jmp(selected));
             push[Instr](out,i_label(generic));push[Instr](out,i_mov_imm(R_R8(),1));push[Instr](out,i_store(R_R10(),0,R_R8()));push[Instr](out,i_jmp(cached));push[Instr](out,i_label(selected));push[Instr](out,i_andn(R_RAX(),R_RDI(),R_RSI()));push[Instr](out,i_jmp(finish));push[Instr](out,i_label(cached));push[Instr](out,i_cmp_imm(R_R8(),2));push[Instr](out,i_je(selected));push[Instr](out,i_mov_rr(R_RAX(),R_RDI()));push[Instr](out,i_mov_imm(R_RCX(),0-1));push[Instr](out,i_xor(R_RAX(),R_RCX()));push[Instr](out,i_and(R_RAX(),R_RSI()));push[Instr](out,i_label(finish));push[Instr](out,i_push(R_RAX()));return;
         }
@@ -6418,7 +6443,7 @@ fn cg_lower_call(out: *ArrayList[Instr], c: Call, env: *Env, syms: ArrayList[FnS
         if(cg.*.allow_bmi1==1){push[Instr](out,i_tzcnt(R_RAX(),R_RAX()));push[Instr](out,i_push(R_RAX()));return;}
         if(cg.*.allow_bmi1==2){
             let cached:i32=cg_fresh(cg);let generic:i32=cg_fresh(cg);let selected:i32=cg_fresh(cg);let finish:i32=cg_fresh(cg);
-            push[Instr](out,i_mov_rr(R_RDI(),R_RAX()));push[Instr](out,i_mov_imm(R_R10(),BSS_VBASE()+272));push[Instr](out,i_load(R_R8(),R_R10(),0));push[Instr](out,i_cmp_imm(R_R8(),0));push[Instr](out,i_jne(cached));
+            push[Instr](out,i_mov_rr(R_RDI(),R_RAX()));push[Instr](out,cg_bss_address(R_R10(), BSS_VBASE()+272, cg.*.static_pie));push[Instr](out,i_load(R_R8(),R_R10(),0));push[Instr](out,i_cmp_imm(R_R8(),0));push[Instr](out,i_jne(cached));
             push[Instr](out,i_push(R_RBX()));push[Instr](out,i_mov_imm(R_RAX(),7));push[Instr](out,i_mov_imm(R_RCX(),0));push[Instr](out,i_cpuid());push[Instr](out,i_mov_rr(R_R8(),R_RBX()));push[Instr](out,i_pop(R_RBX()));push[Instr](out,i_mov_imm(R_R9(),8));push[Instr](out,i_and(R_R8(),R_R9()));push[Instr](out,i_cmp_imm(R_R8(),0));push[Instr](out,i_je(generic));push[Instr](out,i_mov_imm(R_R8(),2));push[Instr](out,i_store(R_R10(),0,R_R8()));push[Instr](out,i_jmp(selected));
             push[Instr](out,i_label(generic));push[Instr](out,i_mov_imm(R_R8(),1));push[Instr](out,i_store(R_R10(),0,R_R8()));push[Instr](out,i_jmp(cached));push[Instr](out,i_label(selected));push[Instr](out,i_tzcnt(R_RAX(),R_RDI()));push[Instr](out,i_jmp(finish));push[Instr](out,i_label(cached));push[Instr](out,i_cmp_imm(R_R8(),2));push[Instr](out,i_je(selected));push[Instr](out,i_mov_rr(R_RAX(),R_RDI()));
             // Start at the defined zero answer, then reset to a count only for
@@ -7256,7 +7281,7 @@ fn cg_lower_stmt(out: *ArrayList[Instr], n: *Node, env: *Env, syms: ArrayList[Fn
                         }
                         let off: i32 = cg_intern_str(cg, sl.text, 0);
                         let dlen: i32 = cg_decoded_len(sl.text);
-                        push[Instr](out, i_mov_imm(R_RAX(), DATA_VBASE() + (off as i64)));
+                        push[Instr](out, cg_data_address(R_RAX(), off as i64, cg.*.static_pie));
                         push[Instr](out, i_store(R_RBP(), base + 0, R_RAX()));
                         push[Instr](out, i_mov_imm(R_RAX(), dlen as i64));
                         push[Instr](out, i_store(R_RBP(), base + 8, R_RAX()));
@@ -7479,7 +7504,7 @@ fn cg_lower_stmt(out: *ArrayList[Instr], n: *Node, env: *Env, syms: ArrayList[Fn
                 cg_emit_norm_scalar_for_ty(out, stty, R_RAX());
                 let gaddr: i64 = cg_global_addr(cg, tname);
                 if (gaddr != 0) {
-                    push[Instr](out, i_mov_imm(R_RCX(), gaddr));
+                    push[Instr](out, cg_bss_address(R_RCX(), gaddr, cg.*.static_pie));
                     let ty: []u8 = cg_global_type(cg, tname);
                     cg_emit_store_value(out, cg, R_RCX(), 0, cg_compact_width(cg, ty), ty, R_RAX());
                     return;
@@ -8128,7 +8153,7 @@ fn cg_emit_div0(out: *ArrayList[Instr], lbl: i32, cg: *Cg) void {
     push[Instr](out, i_label(lbl));
     push[Instr](out, i_mov_imm(R_RAX(), 1));                          // sys_write
     push[Instr](out, i_mov_imm(R_RDI(), 2));                          // fd = stderr
-    push[Instr](out, i_mov_imm(R_RSI(), DATA_VBASE() + (off as i64)));
+    push[Instr](out, cg_data_address(R_RSI(), off as i64, cg.*.static_pie));
     push[Instr](out, i_mov_imm(R_RDX(), 24));
     push[Instr](out, i_syscall());
     push[Instr](out, i_mov_imm(R_RAX(), 60));                         // sys_exit
@@ -8657,7 +8682,7 @@ fn cg_emit_panic(out: *ArrayList[Instr], msg: []u8, lbl_past: i32, cg: *Cg) void
     // write(2, DATA_VBASE+off, mlen)
     push[Instr](out, i_mov_imm(R_RAX(), 1));
     push[Instr](out, i_mov_imm(R_RDI(), 2));
-    push[Instr](out, i_mov_imm(R_RSI(), DATA_VBASE() + (off as i64)));
+    push[Instr](out, cg_data_address(R_RSI(), off as i64, cg.*.static_pie));
     push[Instr](out, i_mov_imm(R_RDX(), mlen as i64));
     push[Instr](out, i_syscall());
     // exit(1)
@@ -8769,8 +8794,7 @@ fn cg_emit_alloc_access_acquire(out:*ArrayList[Instr],cg:*Cg)void{
     push[Instr](out,i_mov_rr(R_R10(),R_RCX()));
     push[Instr](out,i_mov_imm(R_R9(),16));
     push[Instr](out,i_imul(R_R10(),R_R9()));
-    push[Instr](out,i_add_imm(R_R10(),ALLOC_ACCESS_REGISTRY()));
-    push[Instr](out,i_load(R_R8(),R_R10(),0));
+    cg_load_bss_entry(out, cg, R_R8(), R_R10(), ALLOC_ACCESS_REGISTRY());
     push[Instr](out,i_cmp_imm(R_R8(),0));
     push[Instr](out,i_je(insert));
     push[Instr](out,i_jg(next));
@@ -8805,8 +8829,7 @@ fn cg_emit_alloc_access_release(out:*ArrayList[Instr],cg:*Cg)void{
     push[Instr](out,i_mov_rr(R_R10(),R_RCX()));
     push[Instr](out,i_mov_imm(R_R9(),16));
     push[Instr](out,i_imul(R_R10(),R_R9()));
-    push[Instr](out,i_add_imm(R_R10(),ALLOC_ACCESS_REGISTRY()));
-    push[Instr](out,i_load(R_R8(),R_R10(),0));
+    cg_load_bss_entry(out, cg, R_R8(), R_R10(), ALLOC_ACCESS_REGISTRY());
     push[Instr](out,i_cmp_imm(R_R8(),0));
     push[Instr](out,i_je(next));
     push[Instr](out,i_jg(found));
@@ -8842,8 +8865,7 @@ fn cg_emit_alloc_access_exact_probe(out:*ArrayList[Instr],cg:*Cg)void{
     push[Instr](out,i_mov_rr(R_R10(),R_RCX()));
     push[Instr](out,i_mov_imm(R_R9(),16));
     push[Instr](out,i_imul(R_R10(),R_R9()));
-    push[Instr](out,i_add_imm(R_R10(),ALLOC_ACCESS_REGISTRY()));
-    push[Instr](out,i_load(R_R9(),R_R10(),0));
+    cg_load_bss_entry(out, cg, R_R9(), R_R10(), ALLOC_ACCESS_REGISTRY());
     push[Instr](out,i_cmp_imm(R_R9(),0));
     push[Instr](out,i_jne(nonzero));
     push[Instr](out,i_jmp(next));
@@ -8896,13 +8918,12 @@ fn cg_emit_alloc_handle_register(out:*ArrayList[Instr],cg:*Cg)void{
     push[Instr](out,i_label(align_valid));
     push[Instr](out,i_mov_imm(R_RCX(),0));push[Instr](out,i_label(loop));
     push[Instr](out,i_cmp_imm(R_RCX(),ALLOC_HANDLE_REGISTRY_CAP()));push[Instr](out,i_jge(full));
-    push[Instr](out,i_mov_rr(R_R10(),R_RCX()));push[Instr](out,i_mov_imm(R_R9(),ALLOC_HANDLE_STRIDE()));push[Instr](out,i_imul(R_R10(),R_R9()));push[Instr](out,i_add_imm(R_R10(),ALLOC_HANDLE_REGISTRY()));
-    push[Instr](out,i_load(R_R8(),R_R10(),0));push[Instr](out,i_cmp_imm(R_R8(),0));push[Instr](out,i_je(insert));
+    push[Instr](out,i_mov_rr(R_R10(),R_RCX()));push[Instr](out,i_mov_imm(R_R9(),ALLOC_HANDLE_STRIDE()));push[Instr](out,i_imul(R_R10(),R_R9()));cg_load_bss_entry(out, cg, R_R8(), R_R10(), ALLOC_HANDLE_REGISTRY());push[Instr](out,i_cmp_imm(R_R8(),0));push[Instr](out,i_je(insert));
     push[Instr](out,i_jl(reuse));push[Instr](out,i_cmp(R_R8(),R_RDI()));push[Instr](out,i_je(duplicate));push[Instr](out,i_jmp(next));
     push[Instr](out,i_label(reuse));push[Instr](out,i_neg(R_R8()));push[Instr](out,i_cmp(R_R8(),R_RDI()));push[Instr](out,i_je(insert));
     push[Instr](out,i_label(next));push[Instr](out,i_add_imm(R_RCX(),1));push[Instr](out,i_jmp(loop));
     push[Instr](out,i_label(insert));
-    push[Instr](out,i_mov_imm(R_R9(),ALLOC_HANDLE_NEXT_GENERATION()));push[Instr](out,i_load(R_RAX(),R_R9(),0));push[Instr](out,i_add_imm(R_RAX(),1));
+    push[Instr](out,cg_bss_address(R_R9(), ALLOC_HANDLE_NEXT_GENERATION(), cg.*.static_pie));push[Instr](out,i_load(R_RAX(),R_R9(),0));push[Instr](out,i_add_imm(R_RAX(),1));
     // Generation zero is reserved as an invalid/never-issued value.
     let gen_nonzero:i32=cg_fresh(cg);push[Instr](out,i_cmp_imm(R_RAX(),0));push[Instr](out,i_jne(gen_nonzero));push[Instr](out,i_mov_imm(R_RAX(),1));push[Instr](out,i_label(gen_nonzero));
     push[Instr](out,i_store(R_R9(),0,R_RAX()));push[Instr](out,i_store(R_R10(),0,R_RDI()));push[Instr](out,i_store(R_R10(),8,R_RSI()));push[Instr](out,i_store(R_R10(),16,R_RDX()));push[Instr](out,i_store(R_R10(),24,R_RAX()));push[Instr](out,i_pop(R_R8()));push[Instr](out,i_store(R_R10(),32,R_R8()));push[Instr](out,i_jmp(done));
@@ -8921,7 +8942,7 @@ fn cg_emit_alloc_handle_validate(out:*ArrayList[Instr],cg:*Cg)void{
     push[Instr](out,i_push(R_R8()));push[Instr](out,i_push(R_RCX()));cg_emit_alloc_access_exact_probe(out,cg);push[Instr](out,i_cmp_imm(R_R8(),1));push[Instr](out,i_je(exact));cg_emit_panic(out,"zag allocator: invalid or released Allocation handle",exact,cg);
     push[Instr](out,i_pop(R_R8())); // expected generation
     push[Instr](out,i_mov_imm(R_RCX(),0));push[Instr](out,i_label(loop));push[Instr](out,i_cmp_imm(R_RCX(),ALLOC_HANDLE_REGISTRY_CAP()));push[Instr](out,i_jge(missing));
-    push[Instr](out,i_mov_rr(R_R10(),R_RCX()));push[Instr](out,i_mov_imm(R_R9(),ALLOC_HANDLE_STRIDE()));push[Instr](out,i_imul(R_R10(),R_R9()));push[Instr](out,i_add_imm(R_R10(),ALLOC_HANDLE_REGISTRY()));push[Instr](out,i_load(R_R9(),R_R10(),0));
+    push[Instr](out,i_mov_rr(R_R10(),R_RCX()));push[Instr](out,i_mov_imm(R_R9(),ALLOC_HANDLE_STRIDE()));push[Instr](out,i_imul(R_R10(),R_R9()));cg_load_bss_entry(out, cg, R_R9(), R_R10(), ALLOC_HANDLE_REGISTRY());
     push[Instr](out,i_cmp_imm(R_R9(),0));push[Instr](out,i_je(next));push[Instr](out,i_jg(live));push[Instr](out,i_jmp(next));
     push[Instr](out,i_label(live));push[Instr](out,i_cmp(R_R9(),R_RDI()));push[Instr](out,i_je(found));
     push[Instr](out,i_label(next));push[Instr](out,i_add_imm(R_RCX(),1));push[Instr](out,i_jmp(loop));
@@ -8940,7 +8961,7 @@ fn cg_emit_alloc_handle_validate(out:*ArrayList[Instr],cg:*Cg)void{
 fn cg_emit_alloc_handle_release(out:*ArrayList[Instr],cg:*Cg)void{
     let loop:i32=cg_fresh(cg);let next:i32=cg_fresh(cg);let found:i32=cg_fresh(cg);let done:i32=cg_fresh(cg);
     push[Instr](out,i_mov_imm(R_RCX(),0));push[Instr](out,i_label(loop));push[Instr](out,i_cmp_imm(R_RCX(),ALLOC_HANDLE_REGISTRY_CAP()));push[Instr](out,i_jge(done));
-    push[Instr](out,i_mov_rr(R_R10(),R_RCX()));push[Instr](out,i_mov_imm(R_R9(),ALLOC_HANDLE_STRIDE()));push[Instr](out,i_imul(R_R10(),R_R9()));push[Instr](out,i_add_imm(R_R10(),ALLOC_HANDLE_REGISTRY()));push[Instr](out,i_load(R_R8(),R_R10(),0));push[Instr](out,i_cmp_imm(R_R8(),0));push[Instr](out,i_jle(next));push[Instr](out,i_cmp(R_R8(),R_RDI()));push[Instr](out,i_je(found));
+    push[Instr](out,i_mov_rr(R_R10(),R_RCX()));push[Instr](out,i_mov_imm(R_R9(),ALLOC_HANDLE_STRIDE()));push[Instr](out,i_imul(R_R10(),R_R9()));cg_load_bss_entry(out, cg, R_R8(), R_R10(), ALLOC_HANDLE_REGISTRY());push[Instr](out,i_cmp_imm(R_R8(),0));push[Instr](out,i_jle(next));push[Instr](out,i_cmp(R_R8(),R_RDI()));push[Instr](out,i_je(found));
     push[Instr](out,i_label(next));push[Instr](out,i_add_imm(R_RCX(),1));push[Instr](out,i_jmp(loop));
     push[Instr](out,i_label(found));push[Instr](out,i_neg(R_R8()));push[Instr](out,i_store(R_R10(),0,R_R8()));push[Instr](out,i_jmp(done));
     push[Instr](out,i_label(done));
@@ -8954,8 +8975,7 @@ fn cg_emit_fixed_region_find(out:*ArrayList[Instr],cg:*Cg)void{
     let loop:i32=cg_fresh(cg);let next:i32=cg_fresh(cg);let found:i32=cg_fresh(cg);let done:i32=cg_fresh(cg);
     push[Instr](out,i_mov_imm(R_R8(),0));push[Instr](out,i_mov_imm(R_RCX(),0));push[Instr](out,i_label(loop));
     push[Instr](out,i_cmp_imm(R_RCX(),FIXED_REGION_REGISTRY_CAP()));push[Instr](out,i_jge(done));
-    push[Instr](out,i_mov_rr(R_R10(),R_RCX()));push[Instr](out,i_mov_imm(R_R9(),FIXED_REGION_STRIDE()));push[Instr](out,i_imul(R_R10(),R_R9()));push[Instr](out,i_add_imm(R_R10(),FIXED_REGION_REGISTRY()));
-    push[Instr](out,i_load(R_R9(),R_R10(),0));push[Instr](out,i_cmp(R_R9(),R_RDI()));push[Instr](out,i_jne(next));
+    push[Instr](out,i_mov_rr(R_R10(),R_RCX()));push[Instr](out,i_mov_imm(R_R9(),FIXED_REGION_STRIDE()));push[Instr](out,i_imul(R_R10(),R_R9()));cg_load_bss_entry(out, cg, R_R9(), R_R10(), FIXED_REGION_REGISTRY());push[Instr](out,i_cmp(R_R9(),R_RDI()));push[Instr](out,i_jne(next));
     push[Instr](out,i_load(R_R9(),R_R10(),64));push[Instr](out,i_cmp_imm(R_R9(),1));push[Instr](out,i_je(found));push[Instr](out,i_jmp(done));
     push[Instr](out,i_label(found));push[Instr](out,i_mov_imm(R_R8(),1));push[Instr](out,i_jmp(done));
     push[Instr](out,i_label(next));push[Instr](out,i_add_imm(R_RCX(),1));push[Instr](out,i_jmp(loop));push[Instr](out,i_label(done));
@@ -8968,8 +8988,7 @@ fn cg_emit_fixed_block_find(out:*ArrayList[Instr],cg:*Cg)void{
     let loop:i32=cg_fresh(cg);let next:i32=cg_fresh(cg);let found:i32=cg_fresh(cg);let done:i32=cg_fresh(cg);
     push[Instr](out,i_mov_imm(R_R8(),0));push[Instr](out,i_mov_imm(R_RCX(),0));push[Instr](out,i_label(loop));
     push[Instr](out,i_cmp_imm(R_RCX(),FIXED_BLOCK_REGISTRY_CAP()));push[Instr](out,i_jge(done));
-    push[Instr](out,i_mov_rr(R_R10(),R_RCX()));push[Instr](out,i_mov_imm(R_R9(),FIXED_BLOCK_STRIDE()));push[Instr](out,i_imul(R_R10(),R_R9()));push[Instr](out,i_add_imm(R_R10(),FIXED_BLOCK_REGISTRY()));
-    push[Instr](out,i_load(R_R9(),R_R10(),0));push[Instr](out,i_cmp(R_R9(),R_RDI()));push[Instr](out,i_je(found));
+    push[Instr](out,i_mov_rr(R_R10(),R_RCX()));push[Instr](out,i_mov_imm(R_R9(),FIXED_BLOCK_STRIDE()));push[Instr](out,i_imul(R_R10(),R_R9()));cg_load_bss_entry(out, cg, R_R9(), R_R10(), FIXED_BLOCK_REGISTRY());push[Instr](out,i_cmp(R_R9(),R_RDI()));push[Instr](out,i_je(found));
     push[Instr](out,i_label(next));push[Instr](out,i_add_imm(R_RCX(),1));push[Instr](out,i_jmp(loop));push[Instr](out,i_label(found));push[Instr](out,i_mov_imm(R_R8(),1));push[Instr](out,i_label(done));
 }
 
@@ -8981,8 +9000,7 @@ fn cg_emit_fixed_block_retire_region(out:*ArrayList[Instr],cg:*Cg)void{
     let loop:i32=cg_fresh(cg);let next:i32=cg_fresh(cg);let retire:i32=cg_fresh(cg);let done:i32=cg_fresh(cg);
     push[Instr](out,i_mov_imm(R_RCX(),0));push[Instr](out,i_label(loop));
     push[Instr](out,i_cmp_imm(R_RCX(),FIXED_BLOCK_REGISTRY_CAP()));push[Instr](out,i_jge(done));
-    push[Instr](out,i_mov_rr(R_R10(),R_RCX()));push[Instr](out,i_mov_imm(R_R9(),FIXED_BLOCK_STRIDE()));push[Instr](out,i_imul(R_R10(),R_R9()));push[Instr](out,i_add_imm(R_R10(),FIXED_BLOCK_REGISTRY()));
-    push[Instr](out,i_load(R_R9(),R_R10(),0));push[Instr](out,i_cmp_imm(R_R9(),0));push[Instr](out,i_je(next));push[Instr](out,i_load(R_R9(),R_R10(),8));push[Instr](out,i_cmp(R_R9(),R_RDI()));push[Instr](out,i_je(retire));push[Instr](out,i_jmp(next));
+    push[Instr](out,i_mov_rr(R_R10(),R_RCX()));push[Instr](out,i_mov_imm(R_R9(),FIXED_BLOCK_STRIDE()));push[Instr](out,i_imul(R_R10(),R_R9()));cg_load_bss_entry(out, cg, R_R9(), R_R10(), FIXED_BLOCK_REGISTRY());push[Instr](out,i_cmp_imm(R_R9(),0));push[Instr](out,i_je(next));push[Instr](out,i_load(R_R9(),R_R10(),8));push[Instr](out,i_cmp(R_R9(),R_RDI()));push[Instr](out,i_je(retire));push[Instr](out,i_jmp(next));
     push[Instr](out,i_label(retire));push[Instr](out,i_mov_imm(R_R9(),0));push[Instr](out,i_store(R_R10(),0,R_R9()));
     push[Instr](out,i_label(next));push[Instr](out,i_add_imm(R_RCX(),1));push[Instr](out,i_jmp(loop));push[Instr](out,i_label(done));
 }
@@ -8999,14 +9017,14 @@ fn cg_emit_fixed_region_init(out:*ArrayList[Instr],cg:*Cg)void{
     push[Instr](out,i_pop(R_R8()));push[Instr](out,i_pop(R_RCX()));push[Instr](out,i_pop(R_RDX()));push[Instr](out,i_pop(R_RSI()));push[Instr](out,i_pop(R_RDI()));
     push[Instr](out,i_push(R_RDI()));push[Instr](out,i_push(R_RSI()));push[Instr](out,i_push(R_RDX()));push[Instr](out,i_push(R_RCX()));push[Instr](out,i_push(R_R8()));
     push[Instr](out,i_mov_imm(R_RCX(),0));push[Instr](out,i_label(loop));push[Instr](out,i_cmp_imm(R_RCX(),FIXED_REGION_REGISTRY_CAP()));push[Instr](out,i_jge(full));
-    push[Instr](out,i_mov_rr(R_R10(),R_RCX()));push[Instr](out,i_mov_imm(R_R9(),FIXED_REGION_STRIDE()));push[Instr](out,i_imul(R_R10(),R_R9()));push[Instr](out,i_add_imm(R_R10(),FIXED_REGION_REGISTRY()));push[Instr](out,i_load(R_R9(),R_R10(),0));push[Instr](out,i_cmp_imm(R_R9(),0));push[Instr](out,i_je(insert));
+    push[Instr](out,i_mov_rr(R_R10(),R_RCX()));push[Instr](out,i_mov_imm(R_R9(),FIXED_REGION_STRIDE()));push[Instr](out,i_imul(R_R10(),R_R9()));cg_load_bss_entry(out, cg, R_R9(), R_R10(), FIXED_REGION_REGISTRY());push[Instr](out,i_cmp_imm(R_R9(),0));push[Instr](out,i_je(insert));
     // A backing Allocation may have only one live retained region.  Without
     // this check direct intrinsic callers could mint independent cursors over
     // the same bytes and bypass the source ownership boundary.
     push[Instr](out,i_load(R_R9(),R_R10(),8));push[Instr](out,i_cmp(R_R9(),R_RDI()));push[Instr](out,i_je(duplicate));
     push[Instr](out,i_label(next));push[Instr](out,i_add_imm(R_RCX(),1));push[Instr](out,i_jmp(loop));
     push[Instr](out,i_label(insert));push[Instr](out,i_pop(R_R8()));push[Instr](out,i_pop(R_RCX()));push[Instr](out,i_pop(R_RDX()));push[Instr](out,i_pop(R_RSI()));push[Instr](out,i_pop(R_RDI()));
-    push[Instr](out,i_mov_imm(R_R9(),FIXED_REGION_NEXT_TOKEN()));push[Instr](out,i_load(R_RAX(),R_R9(),0));push[Instr](out,i_add_imm(R_RAX(),1));let nonzero:i32=cg_fresh(cg);push[Instr](out,i_cmp_imm(R_RAX(),0));push[Instr](out,i_jne(nonzero));push[Instr](out,i_mov_imm(R_RAX(),1));push[Instr](out,i_label(nonzero));push[Instr](out,i_store(R_R9(),0,R_RAX()));
+    push[Instr](out,cg_bss_address(R_R9(), FIXED_REGION_NEXT_TOKEN(), cg.*.static_pie));push[Instr](out,i_load(R_RAX(),R_R9(),0));push[Instr](out,i_add_imm(R_RAX(),1));let nonzero:i32=cg_fresh(cg);push[Instr](out,i_cmp_imm(R_RAX(),0));push[Instr](out,i_jne(nonzero));push[Instr](out,i_mov_imm(R_RAX(),1));push[Instr](out,i_label(nonzero));push[Instr](out,i_store(R_R9(),0,R_RAX()));
     push[Instr](out,i_store(R_R10(),0,R_RAX()));push[Instr](out,i_store(R_R10(),8,R_RDI()));push[Instr](out,i_store(R_R10(),16,R_RSI()));push[Instr](out,i_store(R_R10(),24,R_RDX()));push[Instr](out,i_store(R_R10(),32,R_RCX()));push[Instr](out,i_store(R_R10(),40,R_R8()));push[Instr](out,i_mov_imm(R_R9(),0));push[Instr](out,i_store(R_R10(),48,R_R9()));push[Instr](out,i_store(R_R10(),72,R_R9()));push[Instr](out,i_mov_imm(R_R9(),1));push[Instr](out,i_store(R_R10(),56,R_R9()));push[Instr](out,i_store(R_R10(),64,R_R9()));push[Instr](out,i_jmp(done));
     push[Instr](out,i_label(duplicate));cg_emit_panic(out,"zag allocator: backing Allocation already has a live fixed-buffer region",duplicate_after,cg);
     push[Instr](out,i_label(full));push[Instr](out,i_pop(R_R8()));push[Instr](out,i_pop(R_RCX()));push[Instr](out,i_pop(R_RDX()));push[Instr](out,i_pop(R_RSI()));push[Instr](out,i_pop(R_RDI()));push[Instr](out,i_mov_imm(R_RAX(),0));push[Instr](out,i_label(done));
@@ -9031,8 +9049,8 @@ fn cg_emit_fixed_block_allocate(out:*ArrayList[Instr],cg:*Cg)void{
     // signals signed wrap and must fail as exhaustion before it can pass a
     // later capacity comparison.
     push[Instr](out,i_load(R_RAX(),R_R10(),48));push[Instr](out,i_mov_rr(R_R9(),R_RDX()));push[Instr](out,i_sub_imm(R_R9(),1));push[Instr](out,i_add(R_RAX(),R_R9()));push[Instr](out,i_cmp_imm(R_RAX(),0));push[Instr](out,i_jl(exhausted));push[Instr](out,i_mov_rr(R_R9(),R_RDX()));push[Instr](out,i_neg(R_R9()));push[Instr](out,i_and(R_RAX(),R_R9()));push[Instr](out,i_load(R_R9(),R_R10(),16));push[Instr](out,i_cmp(R_RAX(),R_R9()));push[Instr](out,i_jg(exhausted));push[Instr](out,i_sub(R_R9(),R_RAX()));push[Instr](out,i_cmp(R_RSI(),R_R9()));push[Instr](out,i_jle(capacity));push[Instr](out,i_label(exhausted));push[Instr](out,i_mov_imm(R_RAX(),0));push[Instr](out,i_jmp(done));push[Instr](out,i_label(capacity));
-    push[Instr](out,i_push(R_R10()));push[Instr](out,i_push(R_RAX()));push[Instr](out,i_mov_imm(R_RCX(),0));push[Instr](out,i_label(scan));push[Instr](out,i_cmp_imm(R_RCX(),FIXED_BLOCK_REGISTRY_CAP()));push[Instr](out,i_jge(full));push[Instr](out,i_mov_rr(R_R10(),R_RCX()));push[Instr](out,i_mov_imm(R_R9(),FIXED_BLOCK_STRIDE()));push[Instr](out,i_imul(R_R10(),R_R9()));push[Instr](out,i_add_imm(R_R10(),FIXED_BLOCK_REGISTRY()));push[Instr](out,i_load(R_R9(),R_R10(),0));push[Instr](out,i_cmp_imm(R_R9(),0));push[Instr](out,i_je(insert));push[Instr](out,i_label(next));push[Instr](out,i_add_imm(R_RCX(),1));push[Instr](out,i_jmp(scan));
-    push[Instr](out,i_label(insert));push[Instr](out,i_pop(R_RAX()));push[Instr](out,i_pop(R_RDI()));push[Instr](out,i_mov_imm(R_R9(),FIXED_BLOCK_NEXT_TOKEN()));push[Instr](out,i_load(R_R8(),R_R9(),0));push[Instr](out,i_add_imm(R_R8(),1));let nonzero:i32=cg_fresh(cg);push[Instr](out,i_cmp_imm(R_R8(),0));push[Instr](out,i_jne(nonzero));push[Instr](out,i_mov_imm(R_R8(),1));push[Instr](out,i_label(nonzero));push[Instr](out,i_store(R_R9(),0,R_R8()));push[Instr](out,i_store(R_R10(),0,R_R8()));push[Instr](out,i_load(R_R9(),R_RDI(),0));push[Instr](out,i_store(R_R10(),8,R_R9()));push[Instr](out,i_load(R_R9(),R_RDI(),56));push[Instr](out,i_store(R_R10(),16,R_R9()));push[Instr](out,i_store(R_R10(),24,R_RAX()));push[Instr](out,i_store(R_R10(),32,R_RSI()));push[Instr](out,i_mov_rr(R_R8(),R_RAX()));push[Instr](out,i_add(R_R8(),R_RSI()));push[Instr](out,i_store(R_RDI(),48,R_R8()));push[Instr](out,i_load(R_R9(),R_RDI(),72));let high_water_done:i32=cg_fresh(cg);push[Instr](out,i_cmp(R_R8(),R_R9()));push[Instr](out,i_jle(high_water_done));push[Instr](out,i_store(R_RDI(),72,R_R8()));push[Instr](out,i_label(high_water_done));push[Instr](out,i_load(R_RAX(),R_R10(),0));push[Instr](out,i_jmp(done));
+    push[Instr](out,i_push(R_R10()));push[Instr](out,i_push(R_RAX()));push[Instr](out,i_mov_imm(R_RCX(),0));push[Instr](out,i_label(scan));push[Instr](out,i_cmp_imm(R_RCX(),FIXED_BLOCK_REGISTRY_CAP()));push[Instr](out,i_jge(full));push[Instr](out,i_mov_rr(R_R10(),R_RCX()));push[Instr](out,i_mov_imm(R_R9(),FIXED_BLOCK_STRIDE()));push[Instr](out,i_imul(R_R10(),R_R9()));cg_load_bss_entry(out, cg, R_R9(), R_R10(), FIXED_BLOCK_REGISTRY());push[Instr](out,i_cmp_imm(R_R9(),0));push[Instr](out,i_je(insert));push[Instr](out,i_label(next));push[Instr](out,i_add_imm(R_RCX(),1));push[Instr](out,i_jmp(scan));
+    push[Instr](out,i_label(insert));push[Instr](out,i_pop(R_RAX()));push[Instr](out,i_pop(R_RDI()));push[Instr](out,cg_bss_address(R_R9(), FIXED_BLOCK_NEXT_TOKEN(), cg.*.static_pie));push[Instr](out,i_load(R_R8(),R_R9(),0));push[Instr](out,i_add_imm(R_R8(),1));let nonzero:i32=cg_fresh(cg);push[Instr](out,i_cmp_imm(R_R8(),0));push[Instr](out,i_jne(nonzero));push[Instr](out,i_mov_imm(R_R8(),1));push[Instr](out,i_label(nonzero));push[Instr](out,i_store(R_R9(),0,R_R8()));push[Instr](out,i_store(R_R10(),0,R_R8()));push[Instr](out,i_load(R_R9(),R_RDI(),0));push[Instr](out,i_store(R_R10(),8,R_R9()));push[Instr](out,i_load(R_R9(),R_RDI(),56));push[Instr](out,i_store(R_R10(),16,R_R9()));push[Instr](out,i_store(R_R10(),24,R_RAX()));push[Instr](out,i_store(R_R10(),32,R_RSI()));push[Instr](out,i_mov_rr(R_R8(),R_RAX()));push[Instr](out,i_add(R_R8(),R_RSI()));push[Instr](out,i_store(R_RDI(),48,R_R8()));push[Instr](out,i_load(R_R9(),R_RDI(),72));let high_water_done:i32=cg_fresh(cg);push[Instr](out,i_cmp(R_R8(),R_R9()));push[Instr](out,i_jle(high_water_done));push[Instr](out,i_store(R_RDI(),72,R_R8()));push[Instr](out,i_label(high_water_done));push[Instr](out,i_load(R_RAX(),R_R10(),0));push[Instr](out,i_jmp(done));
     push[Instr](out,i_label(full));push[Instr](out,i_pop(R_RAX()));push[Instr](out,i_pop(R_R10()));push[Instr](out,i_mov_imm(R_RAX(),0));push[Instr](out,i_label(done));
 }
 
@@ -9132,8 +9150,7 @@ fn cg_emit_alloc_access_probe(out:*ArrayList[Instr],cg:*Cg)void{
     push[Instr](out,i_mov_rr(R_R10(),R_RCX()));
     push[Instr](out,i_mov_imm(R_R9(),16));
     push[Instr](out,i_imul(R_R10(),R_R9()));
-    push[Instr](out,i_add_imm(R_R10(),ALLOC_ACCESS_REGISTRY()));
-    push[Instr](out,i_load(R_R9(),R_R10(),0));
+    cg_load_bss_entry(out, cg, R_R9(), R_R10(), ALLOC_ACCESS_REGISTRY());
     push[Instr](out,i_cmp_imm(R_R9(),0));
     // Acquisition uses the first zero row. Release negates the entry,
     // preserving all nonzero rows in a contiguous prefix.
@@ -9196,8 +9213,7 @@ fn cg_emit_large_alloc_acquire(out:*ArrayList[Instr],cg:*Cg)void{
     push[Instr](out,i_mov_rr(R_R10(),R_RCX()));
     push[Instr](out,i_mov_imm(R_R9(),16));
     push[Instr](out,i_imul(R_R10(),R_R9()));
-    push[Instr](out,i_add_imm(R_R10(),LARGE_ALLOC_REGISTRY()));
-    push[Instr](out,i_load(R_R8(),R_R10(),0));
+    cg_load_bss_entry(out, cg, R_R8(), R_R10(), LARGE_ALLOC_REGISTRY());
     push[Instr](out,i_cmp_imm(R_R8(),0));
     push[Instr](out,i_je(insert));
     push[Instr](out,i_jl(reuse));
@@ -9246,8 +9262,7 @@ fn cg_emit_large_alloc_probe(out:*ArrayList[Instr],cg:*Cg)void{
     push[Instr](out,i_mov_rr(R_R10(),R_RCX()));
     push[Instr](out,i_mov_imm(R_R9(),16));
     push[Instr](out,i_imul(R_R10(),R_R9()));
-    push[Instr](out,i_add_imm(R_R10(),LARGE_ALLOC_REGISTRY()));
-    push[Instr](out,i_load(R_R9(),R_R10(),0));
+    cg_load_bss_entry(out, cg, R_R9(), R_R10(), LARGE_ALLOC_REGISTRY());
     push[Instr](out,i_cmp_imm(R_R9(),0));
     push[Instr](out,i_je(next));
     push[Instr](out,i_jg(live));
@@ -9290,8 +9305,7 @@ fn cg_emit_large_alloc_forget_small_reuse(out:*ArrayList[Instr],cg:*Cg)void{
     push[Instr](out,i_mov_rr(R_R10(),R_RCX()));
     push[Instr](out,i_mov_imm(R_R9(),16));
     push[Instr](out,i_imul(R_R10(),R_R9()));
-    push[Instr](out,i_add_imm(R_R10(),LARGE_ALLOC_REGISTRY()));
-    push[Instr](out,i_load(R_R9(),R_R10(),0));
+    cg_load_bss_entry(out, cg, R_R9(), R_R10(), LARGE_ALLOC_REGISTRY());
     push[Instr](out,i_cmp_imm(R_R9(),0));
     push[Instr](out,i_jge(next));
     push[Instr](out,i_neg(R_R9()));
@@ -9312,15 +9326,15 @@ fn cg_emit_large_alloc_forget_small_reuse(out:*ArrayList[Instr],cg:*Cg)void{
 // constraint as the free lists applies to these three words.
 fn cg_emit_allocator_acquire(out:*ArrayList[Instr],size_reg:i32,cg:*Cg)void{
     let no_peak:i32=cg_fresh(cg);
-    push[Instr](out,i_mov_imm(R_R10(),ALLOC_COUNT()));
+    push[Instr](out,cg_bss_address(R_R10(), ALLOC_COUNT(), cg.*.static_pie));
     push[Instr](out,i_load(R_R8(),R_R10(),0));
     push[Instr](out,i_add_imm(R_R8(),1));
     push[Instr](out,i_store(R_R10(),0,R_R8()));
-    push[Instr](out,i_mov_imm(R_R10(),ALLOC_LIVE()));
+    push[Instr](out,cg_bss_address(R_R10(), ALLOC_LIVE(), cg.*.static_pie));
     push[Instr](out,i_load(R_R8(),R_R10(),0));
     push[Instr](out,i_add(R_R8(),size_reg));
     push[Instr](out,i_store(R_R10(),0,R_R8()));
-    push[Instr](out,i_mov_imm(R_R10(),ALLOC_PEAK()));
+    push[Instr](out,cg_bss_address(R_R10(), ALLOC_PEAK(), cg.*.static_pie));
     push[Instr](out,i_load(R_R9(),R_R10(),0));
     push[Instr](out,i_cmp(R_R8(),R_R9()));
     push[Instr](out,i_jle(no_peak));
@@ -9328,8 +9342,8 @@ fn cg_emit_allocator_acquire(out:*ArrayList[Instr],size_reg:i32,cg:*Cg)void{
     push[Instr](out,i_label(no_peak));
 }
 
-fn cg_emit_allocator_release(out:*ArrayList[Instr],size_reg:i32)void{
-    push[Instr](out,i_mov_imm(R_R10(),ALLOC_LIVE()));
+fn cg_emit_allocator_release(out:*ArrayList[Instr],cg:*Cg,size_reg:i32)void{
+    push[Instr](out,cg_bss_address(R_R10(), ALLOC_LIVE(), cg.*.static_pie));
     push[Instr](out,i_load(R_R9(),R_R10(),0));
     push[Instr](out,i_sub(R_R9(),size_reg));
     push[Instr](out,i_store(R_R10(),0,R_R9()));
@@ -9415,8 +9429,7 @@ fn cg_emit_sanitize_redzone_validate(out:*ArrayList[Instr],cg:*Cg)void{
     push[Instr](out,i_label(scan));push[Instr](out,i_cmp_imm(R_RCX(),ALLOC_ACCESS_REGISTRY_CAP()));
     push[Instr](out,i_jge(missing));push[Instr](out,i_mov_rr(R_R10(),R_RCX()));
     push[Instr](out,i_mov_imm(R_R9(),16));push[Instr](out,i_imul(R_R10(),R_R9()));
-    push[Instr](out,i_add_imm(R_R10(),ALLOC_ACCESS_REGISTRY()));
-    push[Instr](out,i_load(R_R8(),R_R10(),0));push[Instr](out,i_cmp(R_R8(),R_RDI()));
+    cg_load_bss_entry(out, cg, R_R8(), R_R10(), ALLOC_ACCESS_REGISTRY());push[Instr](out,i_cmp(R_R8(),R_RDI()));
     push[Instr](out,i_je(found));
     push[Instr](out,i_label(next));push[Instr](out,i_add_imm(R_RCX(),1));push[Instr](out,i_jmp(scan));
     push[Instr](out,i_label(found));
@@ -9563,7 +9576,7 @@ fn cg_emit_malloc(out: *ArrayList[Instr], lbl: i32, cg: *Cg) void {
     push[Instr](out, i_mov_rr(R_R8(), R_RCX()));
     push[Instr](out, i_mov_imm(R_R9(), 8));
     push[Instr](out, i_imul(R_R8(), R_R9()));
-    push[Instr](out, i_mov_imm(R_R9(), ALLOC_HEADS()));
+    push[Instr](out, cg_bss_address(R_R9(), ALLOC_HEADS(), cg.*.static_pie));
     push[Instr](out, i_add(R_R8(), R_R9()));
     push[Instr](out, i_load(R_RAX(), R_R8(), 0));    // rax = head
     push[Instr](out, i_cmp_imm(R_RAX(), 0));
@@ -9583,7 +9596,7 @@ fn cg_emit_malloc(out: *ArrayList[Instr], lbl: i32, cg: *Cg) void {
 
     push[Instr](out, i_label(l_carve));
     // carve [header(8) | class size] off the arena; refill arena if short
-    push[Instr](out, i_mov_imm(R_R10(), BSS_VBASE()));
+    push[Instr](out, cg_bss_address(R_R10(), BSS_VBASE(), cg.*.static_pie));
     push[Instr](out, i_load(R_RDX(), R_R10(), 0));   // rdx = cur
     push[Instr](out, i_load(R_R9(),  R_R10(), 8));   // r9  = end
     push[Instr](out, i_mov_rr(R_RAX(), R_RDX()));
@@ -9596,7 +9609,7 @@ fn cg_emit_malloc(out: *ArrayList[Instr], lbl: i32, cg: *Cg) void {
     push[Instr](out, i_mov_imm(R_RDI(), ALLOC_ARENA()));
     push[Instr](out, i_call(cg.*.al_lbl));           // rax = arena base
     push[Instr](out, i_pop(R_RSI()));
-    push[Instr](out, i_mov_imm(R_R10(), BSS_VBASE()));
+    push[Instr](out, cg_bss_address(R_R10(), BSS_VBASE(), cg.*.static_pie));
     push[Instr](out, i_store(R_R10(), 0, R_RAX()));  // cur = base
     push[Instr](out, i_mov_rr(R_R9(), R_RAX()));
     push[Instr](out, i_add_imm(R_R9(), ALLOC_ARENA()));
@@ -9660,7 +9673,7 @@ fn cg_emit_free(out: *ArrayList[Instr], lbl: i32, cg: *Cg) void {
     cg_emit_panic(out, "zag runtime: invalid or double free", l_live, cg);
     if(cg.*.sanitize_memory==1){cg_emit_sanitize_redzone_validate(out,cg);}
     if(cg.*.sanitize_memory==1){cg_emit_sanitize_poison(out,cg);}
-    cg_emit_allocator_release(out, R_RSI());
+    cg_emit_allocator_release(out,cg, R_RSI());
     push[Instr](out, i_cmp_imm(R_RSI(), ALLOC_MAX_SMALL()));
     push[Instr](out, i_jg(l_missing_big));
     if(cg.*.safety_checked==1){
@@ -9682,7 +9695,7 @@ fn cg_emit_free(out: *ArrayList[Instr], lbl: i32, cg: *Cg) void {
     push[Instr](out, i_mov_rr(R_R8(), R_RCX()));
     push[Instr](out, i_mov_imm(R_R9(), 8));
     push[Instr](out, i_imul(R_R8(), R_R9()));
-    push[Instr](out, i_mov_imm(R_R9(), ALLOC_HEADS()));
+    push[Instr](out, cg_bss_address(R_R9(), ALLOC_HEADS(), cg.*.static_pie));
     push[Instr](out, i_add(R_R8(), R_R9()));             // r8 = &heads[c]
     push[Instr](out, i_load(R_R9(), R_R8(), 0));
     push[Instr](out, i_neg(R_RSI()));
@@ -9726,7 +9739,7 @@ fn cg_emit_free(out: *ArrayList[Instr], lbl: i32, cg: *Cg) void {
     push[Instr](out,i_mov_rr(R_R9(),R_RDI()));
     push[Instr](out,i_neg(R_R9()));
     push[Instr](out,i_store(R_R10(),0,R_R9()));
-    cg_emit_allocator_release(out,R_RSI());
+    cg_emit_allocator_release(out,cg,R_RSI());
     if(cg.*.safety_checked==1){cg_emit_alloc_access_release(out,cg);}
     push[Instr](out,i_ret());
     push[Instr](out,i_label(l_invalid));
@@ -10478,9 +10491,9 @@ fn cg_emit_rt_exec(out: *ArrayList[Instr], cg: *Cg) void {
     push[Instr](out, i_call(cg_rt_lbl(cg, RT_PATHBUF())));   // rax = cmd cstr (rdi=&cmd)
     push[Instr](out, i_store(R_RBP(), 0 - 8, R_RAX()));
     // argv[0] = "/bin/sh", argv[1] = "-c", argv[2] = cmd, argv[3] = 0
-    push[Instr](out, i_mov_imm(R_RAX(), DATA_VBASE() + (sh_off as i64)));
+    push[Instr](out, cg_data_address(R_RAX(), sh_off as i64, cg.*.static_pie));
     push[Instr](out, i_store(R_RBP(), 0 - 48, R_RAX()));   // argv[0] (lowest addr)
-    push[Instr](out, i_mov_imm(R_RAX(), DATA_VBASE() + (dashc_off as i64)));
+    push[Instr](out, cg_data_address(R_RAX(), dashc_off as i64, cg.*.static_pie));
     push[Instr](out, i_store(R_RBP(), 0 - 40, R_RAX()));   // argv[1]
     push[Instr](out, i_load(R_RAX(), R_RBP(), 0 - 8));
     push[Instr](out, i_store(R_RBP(), 0 - 32, R_RAX()));   // argv[2] = cmd
@@ -10516,7 +10529,7 @@ fn cg_emit_rt_exec(out: *ArrayList[Instr], cg: *Cg) void {
     // ── child: execve("/bin/sh", argv, NULL) ──
     push[Instr](out, i_label(l_child));
     push[Instr](out, i_mov_imm(R_RAX(), 59));         // sys_execve
-    push[Instr](out, i_mov_imm(R_RDI(), DATA_VBASE() + (sh_off as i64)));   // path
+    push[Instr](out, cg_data_address(R_RDI(), sh_off as i64, cg.*.static_pie));   // path
     push[Instr](out, i_lea(R_RSI(), R_RBP(), 0 - 48));    // argv (argv[0] lowest)
     // envp = parent's real environment. The kernel's initial stack (saved in r15
     // at _start) is: [r15]=argc, [r15+8 .. ]=argv[0..argc-1], then an argv NULL
@@ -10562,9 +10575,9 @@ fn cg_emit_rt_execcap(out: *ArrayList[Instr], cg: *Cg) void {
     push[Instr](out, i_call(cg_rt_lbl(cg, RT_PATHBUF())));   // rax = cmd cstr (rdi=&cmd)
     push[Instr](out, i_store(R_RBP(), 0 - 8, R_RAX()));
     // argv[0]="/bin/sh" argv[1]="-c" argv[2]=cmd argv[3]=NULL (ascending addrs)
-    push[Instr](out, i_mov_imm(R_RAX(), DATA_VBASE() + (sh_off as i64)));
+    push[Instr](out, cg_data_address(R_RAX(), sh_off as i64, cg.*.static_pie));
     push[Instr](out, i_store(R_RBP(), 0 - 96, R_RAX()));
-    push[Instr](out, i_mov_imm(R_RAX(), DATA_VBASE() + (dashc_off as i64)));
+    push[Instr](out, cg_data_address(R_RAX(), dashc_off as i64, cg.*.static_pie));
     push[Instr](out, i_store(R_RBP(), 0 - 88, R_RAX()));
     push[Instr](out, i_load(R_RAX(), R_RBP(), 0 - 8));
     push[Instr](out, i_store(R_RBP(), 0 - 80, R_RAX()));
@@ -10675,7 +10688,7 @@ fn cg_emit_rt_execcap(out: *ArrayList[Instr], cg: *Cg) void {
     push[Instr](out, i_syscall());
     // execve("/bin/sh", argv, envp) — envp = r15 + 16 + 8*argc (see cg_emit_rt_exec)
     push[Instr](out, i_mov_imm(R_RAX(), 59));
-    push[Instr](out, i_mov_imm(R_RDI(), DATA_VBASE() + (sh_off as i64)));
+    push[Instr](out, cg_data_address(R_RDI(), sh_off as i64, cg.*.static_pie));
     push[Instr](out, i_lea(R_RSI(), R_RBP(), 0 - 96));
     push[Instr](out, i_load(R_RDX(), 15, 0));
     push[Instr](out, i_mov_imm(R_RCX(), 8));
@@ -11048,7 +11061,7 @@ fn cg_numeric_rt_src() []u8 { return cg_numeric_rt_partition(1); }
 fn cg_numeric_rt2_src() []u8 { return cg_numeric_rt_partition(2); }
 fn cg_numeric_rt3_src() []u8 { return cg_numeric_rt_partition(3); }
 
-fn lower_program_mode_cpu(decls0in: ArrayList[*Node], errout: *i32, dataout: *ArrayList[u8], dynamic_mode: i32,allow_popcnt:i32,allow_bmi1:i32,allow_avx2:i32,safety_checked:i32,sanitize_memory:i32,v2_edition:i32,object_mode:i32) ArrayList[Instr] {
+fn lower_x86_ast_mode(decls0in: ArrayList[*Node], errout: *i32, dataout: *ArrayList[u8], dynamic_mode: i32,allow_popcnt:i32,allow_bmi1:i32,allow_avx2:i32,safety_checked:i32,sanitize_memory:i32,v2_edition:i32,object_mode:i32, static_pie:bool) ArrayList[Instr] {
     let out: ArrayList[Instr] = make[Instr](128);
     let top_err: i32 = 0;
 
@@ -11272,6 +11285,7 @@ fn lower_program_mode_cpu(decls0in: ArrayList[*Node], errout: *i32, dataout: *Ar
         .cur_cap_names = "",
         .dynamic_mode = dynamic_mode,
         .object_mode = object_mode,
+        .static_pie = static_pie,
         .dynamic_names = &dynamic_names,
         .allow_popcnt=allow_popcnt,
         .allow_bmi1=allow_bmi1,
@@ -11314,7 +11328,7 @@ fn lower_program_mode_cpu(decls0in: ArrayList[*Node], errout: *i32, dataout: *Ar
         let leak_free: i32 = cg_fresh(&cg);
         let after_leak: i32 = cg_fresh(&cg);
         push[Instr](&out, i_mov_rr(R_R9(), R_RAX()));
-        push[Instr](&out, i_mov_imm(R_R10(), ALLOC_LIVE()));
+        push[Instr](&out, cg_bss_address(R_R10(), ALLOC_LIVE(), cg.static_pie));
         push[Instr](&out, i_load(R_RAX(), R_R10(), 0));
         push[Instr](&out, i_cmp_imm(R_RAX(), 0));
         push[Instr](&out, i_je(leak_free));
@@ -11401,6 +11415,12 @@ fn lower_program_cpu(decls0in:ArrayList[*Node],errout:*i32,dataout:*ArrayList[u8
 // znc uses this counted entry for the executable-cache boundary. A validated
 // hit must leave the caller-owned witness at zero; a miss must increment it
 // exactly once before authoritative lowering.
+fn lower_program_mode_cpu(decls: ArrayList[*Node], errout: *i32, dataout: *ArrayList[u8],
+    dynamic_mode: i32, allow_popcnt: i32, allow_bmi1: i32, allow_avx2: i32,
+    safety_checked: i32, sanitize_memory: i32, v2_edition: i32, object_mode: i32) ArrayList[Instr] {
+    return lower_x86_ast_mode(decls, errout, dataout, dynamic_mode, allow_popcnt, allow_bmi1,
+        allow_avx2, safety_checked, sanitize_memory, v2_edition, object_mode, false);
+}
 fn lower_program_mode_cpu_counted(decls0in:ArrayList[*Node],errout:*i32,dataout:*ArrayList[u8],dynamic_mode:i32,allow_popcnt:i32,allow_bmi1:i32,witness:*i64)ArrayList[Instr]{witness.*=witness.*+1;return lower_program_mode_cpu(decls0in,errout,dataout,dynamic_mode,allow_popcnt,allow_bmi1,0,0,0,0,0);}
 fn lower_program_mode_cpu_counted_safety(decls0in:ArrayList[*Node],errout:*i32,dataout:*ArrayList[u8],dynamic_mode:i32,allow_popcnt:i32,allow_bmi1:i32,safety_checked:i32,sanitize_memory:i32,witness:*i64)ArrayList[Instr]{witness.*=witness.*+1;return lower_program_mode_cpu(decls0in,errout,dataout,dynamic_mode,allow_popcnt,allow_bmi1,0,safety_checked,sanitize_memory,0,0);}
 
@@ -11995,9 +12015,9 @@ fn zir_native_intern_div0(data:*ArrayList[u8])i32{
     let msg:[]u8="panic: division by zero";let off:i32=data.*.len;let i:i32=0;
     while(i<msg.len){push[u8](data,msg[i]);i=i+1;}push[u8](data,'\n');return off;
 }
-fn zir_native_emit_div0(out:*ArrayList[Instr],lbl:i32,off:i32)void{
+fn zir_native_emit_div0(out:*ArrayList[Instr],lbl:i32,off:i32,pie:bool)void{
     push[Instr](out,i_label(lbl));push[Instr](out,i_mov_imm(R_RAX(),1));
-    push[Instr](out,i_mov_imm(R_RDI(),2));push[Instr](out,i_mov_imm(R_RSI(),DATA_VBASE()+(off as i64)));
+    push[Instr](out,i_mov_imm(R_RDI(),2));push[Instr](out,cg_data_address(R_RSI(), off as i64, pie));
     push[Instr](out,i_mov_imm(R_RDX(),24));push[Instr](out,i_syscall());
     push[Instr](out,i_mov_imm(R_RAX(),60));push[Instr](out,i_mov_imm(R_RDI(),134));
     push[Instr](out,i_syscall());push[Instr](out,i_ret());
@@ -12315,7 +12335,7 @@ fn zir_native_emit_fn(out:*ArrayList[Instr],f:ZFunc,lbl:i32,fs:ArrayList[ZirNati
     push[Instr](out,i_mov_rr(R_RSP(),R_RBP()));push[Instr](out,i_pop(R_RBP()));push[Instr](out,i_ret());
     free[ZirNativeBind](&bs);
 }
-fn lower_zir_scalar_program(ir:ZirAuthority,dataout:*ArrayList[u8],route:*i32)ArrayList[Instr]{
+fn lower_zir_scalar_program_pie(ir:ZirAuthority,dataout:*ArrayList[u8],route:*i32,pie:bool)ArrayList[Instr]{
     let out:ArrayList[Instr]=make[Instr](128);let fs:ArrayList[ZirNativeFn]=make[ZirNativeFn](ir.module.funcs.len+1);
     let i:i32=0;while(i<ir.module.funcs.len){let f:ZFunc=ir.module.funcs.data[i];
         push[ZirNativeFn](&fs,ZirNativeFn{.name=f.name,.lbl=i+1,.ret=f.ret,.params=f.params});i=i+1;}
@@ -12326,8 +12346,12 @@ fn lower_zir_scalar_program(ir:ZirAuthority,dataout:*ArrayList[u8],route:*i32)Ar
     while(i<ir.module.funcs.len){if(zir_native_block_has_div(ir.module.funcs.data[i].body)==1){need_div0=1;}i=i+1;}
     let div0_lbl:i32=0-1;let div0_off:i32=0;if(need_div0==1){div0_lbl=next;next=next+1;div0_off=zir_native_intern_div0(dataout);}
     i=0;while(i<ir.module.funcs.len){zir_native_emit_fn(&out,ir.module.funcs.data[i],i+1,fs,div0_lbl,&next);i=i+1;}
-    if(need_div0==1){zir_native_emit_div0(&out,div0_lbl,div0_off);}
+    if(need_div0==1){zir_native_emit_div0(&out,div0_lbl,div0_off,pie);}
     free[ZirNativeFn](&fs);route.*=1;return out;
+}
+
+fn lower_zir_scalar_program(ir: ZirAuthority, dataout: *ArrayList[u8], route: *i32) ArrayList[Instr] {
+    return lower_zir_scalar_program_pie(ir, dataout, route, false);
 }
 
 // Production entry: foreground compilation must construct and verify Sylor IR
@@ -12335,21 +12359,41 @@ fn lower_zir_scalar_program(ir:ZirAuthority,dataout:*ArrayList[u8],route:*i32)Ar
 // `coverage_complete` flag or backend subset check is false; direct AST entry
 // points above are retained as migration/differential oracles and tests.
 // route: 1 = direct ZIR scalar backend, 0 = checked AST oracle/fallback.
-fn lower_zir_program_mode_cpu_with_route(ir:ZirAuthority,errout:*i32,dataout:*ArrayList[u8],
+fn lower_zir_x86_mode(ir:ZirAuthority,errout:*i32,dataout:*ArrayList[u8],
     dynamic_mode:i32,allow_popcnt:i32,allow_bmi1:i32,allow_avx2:i32,safety_checked:i32,
-    sanitize_memory:i32,v2_edition:i32,object_mode:i32,route:*i32)ArrayList[Instr]{
+    sanitize_memory:i32,v2_edition:i32,object_mode:i32,route:*i32, pie:bool)ArrayList[Instr]{
     route.*=0;
     if(ir.valid==0){errout.*=errout.*+1;
         _zag_eprintln("native: verified Sylor IR authority is invalid; lowering refused");
         return make[Instr](1);
     }
+    if(pie && (dynamic_mode != 0 || object_mode != 0)) {
+        errout.* = errout.* + 1;
+        _zag_eprintln("native: static PIE requires a freestanding executable");
+        return make[Instr](1);
+    }
     if(dynamic_mode==0&&safety_checked==0&&sanitize_memory==0&&v2_edition==0&&
        object_mode==0&&zir_native_subset_supported(ir)==1){
-        return lower_zir_scalar_program(ir,dataout,route);
+        return lower_zir_scalar_program_pie(ir,dataout,route,pie);
     }
-    return lower_program_mode_cpu(ir.ast_bridge,errout,dataout,dynamic_mode,
-        allow_popcnt,allow_bmi1,allow_avx2,safety_checked,sanitize_memory,v2_edition,object_mode);
+    return lower_x86_ast_mode(ir.ast_bridge,errout,dataout,dynamic_mode,
+        allow_popcnt,allow_bmi1,allow_avx2,safety_checked,sanitize_memory,v2_edition,object_mode,pie);
+}fn lower_zir_program_mode_cpu_with_route(ir: ZirAuthority, errout: *i32, dataout: *ArrayList[u8],
+    dynamic_mode: i32, allow_popcnt: i32, allow_bmi1: i32, allow_avx2: i32,
+    safety_checked: i32, sanitize_memory: i32, v2_edition: i32, object_mode: i32,
+    route: *i32) ArrayList[Instr] {
+    return lower_zir_x86_mode(ir, errout, dataout, dynamic_mode, allow_popcnt, allow_bmi1,
+        allow_avx2, safety_checked, sanitize_memory, v2_edition, object_mode, route, false);
 }
+
+fn lower_zir_program_mode_cpu_pie(ir: ZirAuthority, errout: *i32, dataout: *ArrayList[u8],
+    dynamic_mode: i32, allow_popcnt: i32, allow_bmi1: i32, allow_avx2: i32,
+    safety_checked: i32, sanitize_memory: i32, v2_edition: i32, object_mode: i32, pie: bool) ArrayList[Instr] {
+    let route: i32 = 0;
+    return lower_zir_x86_mode(ir, errout, dataout, dynamic_mode, allow_popcnt, allow_bmi1,
+        allow_avx2, safety_checked, sanitize_memory, v2_edition, object_mode, &route, pie);
+}
+
 fn lower_zir_program_mode_cpu(ir:ZirAuthority,errout:*i32,dataout:*ArrayList[u8],
     dynamic_mode:i32,allow_popcnt:i32,allow_bmi1:i32,allow_avx2:i32,safety_checked:i32,
     sanitize_memory:i32,v2_edition:i32,object_mode:i32)ArrayList[Instr]{

@@ -39,7 +39,19 @@ native() { offline "$kit/archimedes" "$@"; }
 
 verify_elf() {
     [[ $(od -An -tx1 -N7 "$1" | xargs) == '7f 45 4c 46 02 01 01' ]]
-    [[ $(od -An -tx1 -j16 -N4 "$1" | xargs) == "02 00 $machine" ]]
+    local kind
+    kind=$(od -An -tx1 -j16 -N4 "$1" | xargs)
+    if [[ $target == linux-x86_64 ]]; then
+        if [[ $kind == "02 00 $machine" && $1 == "$kit/archimedes" ]]; then return 0; fi
+        [[ $kind == "03 00 $machine" ]]
+        [[ $(od -An -tu2 -j56 -N2 "$1" | xargs) == 3 ]]
+        local offset
+        for offset in 64 120 176; do
+            [[ $(od -An -tu4 -j"$offset" -N4 "$1" | xargs) == 1 ]]
+        done
+    else
+        [[ $kind == "02 00 $machine" ]]
+    fi
 }
 
 if command -v sha256sum >/dev/null 2>&1; then
@@ -75,7 +87,9 @@ fn main() i32 {
     return answer;
 }
 SRC
-native "$project/main.syl" --target "$target" --no-zagd --no-foreground-cache -o "$work/strict native"
+source_flags=(--target "$target")
+if [[ $target == linux-x86_64 ]]; then source_flags+=(--static-pie); fi
+native "$project/main.syl" "${source_flags[@]}" --no-zagd --no-foreground-cache -o "$work/strict native"
 verify_elf "$work/strict native"
 strict_rc=0
 offline "$work/strict native" || strict_rc=$?

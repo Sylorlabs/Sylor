@@ -26,9 +26,20 @@ case "$packer" in /*) ;; *) packer="$PWD/$packer" ;; esac
 compiler_id=$3
 [[ $compiler_id =~ ^[a-f0-9]{64}$ ]] || fail 'Supply the expected compiler SHA-256 in lowercase hexadecimal'
 [[ $(zag_sha256_file "$compiler") == "$compiler_id" ]] || fail 'The supplied compiler does not match its expected SHA-256'
+elf_kind=$(od -An -tx1 -j16 -N4 "$compiler" | xargs)
 [[ $(od -An -tx1 -N7 "$compiler" | xargs) == '7f 45 4c 46 02 01 01' &&
-   $(od -An -tx1 -j16 -N4 "$compiler" | xargs) == "02 00 $machine" ]] ||
+    ( $elf_kind == "02 00 $machine" ||
+      ( $target == linux-x86_64 && $elf_kind == "03 00 $machine" ) ) ]] ||
     fail "The supplied compiler is not a native ELF executable for $target"
+if [[ $elf_kind == "03 00 $machine" ]]; then
+    [[ $(od -An -tu8 -j24 -N16 "$compiler" | xargs) == "232 64" &&
+       $(od -An -tu2 -j52 -N6 "$compiler" | xargs) == "64 56 3" ]] ||
+        fail 'Expected a Sylor static PIE compiler header'
+    for offset in 64 120 176; do
+        [[ $(od -An -tu4 -j"$offset" -N4 "$compiler" | xargs) == 1 ]] ||
+            fail 'Expected only the three Sylor load segments'
+    done
+fi
 
 sources=$(cd "$5" && pwd -P) || fail 'The matching compiler source root must exist'
 archive_dir=$(cd "$(dirname "$6")" && pwd -P) || fail 'The archive output directory must exist'
@@ -93,7 +104,7 @@ for notice in NOTICE NOTICE.txt; do
     fi
 done
 copy_file "$root/docs/LINUX_DEVELOPER_KIT.md" "$kit/README.md"
-for guide in REAL_NUMBERS SCRIPT_2027 UNIVERSAL; do
+for guide in REAL_NUMBERS SCRIPT_2027 UNIVERSAL X86_STATIC_PIE; do
     copy_file "$root/docs/$guide.md" "$kit/docs/$guide.md"
 done
 copy_file "$root/tools/devkit/linux-smoke.sh" "$kit/smoke-test.sh"
