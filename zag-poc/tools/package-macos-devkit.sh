@@ -95,6 +95,7 @@ done
 copy_project "$root/tests/universal/script" "$kit/examples/portable_script"
 copy_project "$root/tools/devkit/record_slices" "$kit/examples/record_slices"
 copy_project "$root/examples/portable_correlation" "$kit/examples/portable_correlation"
+copy_project "$root/examples/portable_utf8" "$kit/examples/portable_utf8"
 copy_file "$root/examples/slice_correlation.syl" "$kit/examples/slice_correlation.syl"
 copy_file "$root/examples/slice_correlation.syl" "$kit/examples/slice_correlation/main.syl"
 copy_file "$root/tools/devkit/slice_correlation/sylor.mod" "$kit/examples/slice_correlation/sylor.mod"
@@ -141,11 +142,11 @@ printf '\123\001\004\000\005\002\011\003\372\001\000\004' >"$kit/examples/readin
 copy_project "$work/projects/Threshold Demo" "$kit/examples/starter"
 
 pack() {
-    local project=$1 entry=$2 label=$3
+    local project=$1 entry=$2 label=$3 format=${4:-2}
     cp -R "$kit/examples/$project" "$work/projects/$label"
     (cd "$work/projects/$label"; native pack "$entry" -o "$kit/examples/$label.sylor") \
         >"$work/$label.log" 2>&1 || { cat "$work/$label.log" >&2; fail "Could not pack $label"; }
-    cmp -s <(printf 'SYLOR-SOURCE-2\n') <(head -c 15 "$kit/examples/$label.sylor") ||
+    cmp -s <(printf 'SYLOR-SOURCE-%s\n' "$format") <(head -c 15 "$kit/examples/$label.sylor") ||
         fail "Unexpected package format for $label"
     chmod 0644 "$kit/examples/$label.sylor"
 }
@@ -154,6 +155,7 @@ pack script27 gesture.syls gesture
 pack script27 frost.syls frost
 pack starter main.syls starter
 pack portable_correlation main.syls correlation
+pack portable_utf8 main.syl label 1
 printf '0.6\nUnlocked\n' >"$kit/examples/gesture.expected"
 printf '0.5999999999999999\nLocked\n' >"$kit/examples/gesture-binary.expected"
 printf '0.58\n0.59\nunlocked\n0.6\n0.30000000000000004\n' >"$kit/examples/frost.expected"
@@ -162,6 +164,8 @@ printf 'Locked at 59%%\nUnlocked at 60%%\n' >"$kit/examples/starter.expected"
 printf 'Latest readings\n2\nAverage Celsius\n23\nLatest minute\n10\n' >"$kit/examples/record-slices.expected"
 printf '%s\n' -375 >"$kit/examples/slice-correlation.expected"
 printf '%s\n' 'Nine-sample correlation' -375 >"$kit/examples/correlation.expected"
+printf '%s\n' 'Destination label: Málaga • 東京 🌍' 'Unicode scalars: 13' \
+    'First three non-ASCII scalars, sum: 34932' 'Truncated UTF-8 rejected' >"$kit/examples/label.expected"
 
 kit_checksums() {
     (cd "$kit"; find . -type f ! -path './SHA256SUMS' -print0 |

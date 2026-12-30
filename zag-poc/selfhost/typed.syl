@@ -6460,6 +6460,29 @@ fn zt_leaf_body(s: *ZTLeafRead, body: ArrayList[*Node], depth: i32) bool {
     return safe;
 }
 
+// The expression proof has already checked every explicit return. Also
+// require one on every normal exit: native fallthrough can leave an
+// incoming address in the scalar result register. A loop alone cannot
+// witness a return because it may execute zero times.
+fn zt_leaf_explicit_return(body: ArrayList[*Node]) bool {
+    let i: i32 = 0;
+    while (i < body.len) {
+        switch (body.data[i].*) {
+            .ret => { return true; }
+            .if_ => |x| {
+                if (x.has_els == 1 && zt_leaf_explicit_return(x.then_body) &&
+                    zt_leaf_explicit_return(x.els_body)) { return true; }
+            }
+            .unsafe_ => |x| { if (zt_leaf_explicit_return(x.body)) { return true; } }
+            .break_ => { return false; }
+            .continue_ => { return false; }
+            else => {}
+        }
+        i = i + 1;
+    }
+    return false;
+}
+
 fn zt_leaf_function(scope_index: *DeclLookup, decls: ArrayList[*Node], f: FnDecl) bool {
     if (f.caps != 0 || f.body.len == 0 || !zt_leaf_scalar(f.ret)) { return false; }
     let i: i32 = 0;
@@ -6482,7 +6505,7 @@ fn zt_leaf_function(scope_index: *DeclLookup, decls: ArrayList[*Node], f: FnDecl
         push[ZTBind](&proof.env,ZTBind{.name=p.name,.ty=p.pty});
         i = i + 1;
     }
-    let safe: bool = zt_leaf_body(&proof,f.body,0);
+    let safe: bool = zt_leaf_body(&proof,f.body,0) && zt_leaf_explicit_return(f.body);
     free[ZTBind](&proof.env);
     return safe;
 }

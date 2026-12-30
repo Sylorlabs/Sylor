@@ -51,6 +51,9 @@ for backend in macos-arm64 linux-arm64 linux-x86_64; do
     for fixture in address_bits aggregate_bits; do
         reject "$fixture" 'escapes through uncontracted call `encode`' --target "$backend"
     done
+    for fixture in fallthrough conditional_fallthrough loop_fallthrough; do
+        reject "$fixture" 'escapes through uncontracted call `observe`' --target "$backend"
+    done
     reject return_alias 'escapes through uncontracted call `retain`' --target "$backend"
     reject write_pointer 'escapes through uncontracted call `change`' --target "$backend"
     reject save_global 'escapes through uncontracted call `save`' --target "$backend"

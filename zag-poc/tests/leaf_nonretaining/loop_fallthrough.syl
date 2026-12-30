@@ -1,0 +1,11 @@
+fn observe(bytes: []u8, enabled: bool) i32 {
+    while (enabled) {
+        return bytes.len;
+    }
+}
+
+fn forward(bytes: @borrows []u8, enabled: bool) i32 {
+    return observe(bytes, enabled);
+}
+
+fn main() i32 { return 0; }

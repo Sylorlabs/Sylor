@@ -168,7 +168,10 @@ byte comparison. Other calls, pointer results or pointer-to-integer
 casts, writes through pointers, and stores outside the helper require
 the existing explicit lifetime contracts.
 
-The proof needs a unique nongeneric native declaration. Callback,
+The proof requires a scalar result on every normal exit. A return
+inside a loop alone cannot establish this because the loop can have
+zero iterations. The checker also needs a unique nongeneric native
+declaration. Callback,
 foreign, and potentially colliding generic symbols use their ordinary
 ownership rules. The caller keeps ownership and must still release or
 transfer it. The proof does not change how a returned borrow is tracked.

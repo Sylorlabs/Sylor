@@ -1,0 +1,62 @@
+@import("../selfhost/zir.syl")
+@import("../selfhost/vectorize.syl")
+@import("../std/map.syl") as map
+
+extern fn _zag_allocator_live_bytes() i64;
+
+fn loop_position(f: ZFunc) i32 {
+    let i: i32 = 0;
+    while (i < f.body.ops.len) {
+        if (@strEq(f.body.ops.data[i].name, "scf.while")) { return i; }
+        i = i + 1;
+    }
+    return -1;
+}
+
+fn main() i32 {
+    let origin: ZOrigin = zir_unknown_origin();
+    let slot: ZVal = zv_val("%slot", "memref<i32>", "local", origin);
+    let absent: ZVal = zv_val("%absent", "i32", "none", origin);
+    let other: ZVal = zv_val("%other", "i32", "none", origin);
+    let ctr: i32 = 0;
+    let missing_add: ZBlock = zv_block();
+    push[ZOp](&missing_add.ops, zv_op_store(&ctr, absent, slot, "i32", origin));
+    let missing_constant: ZBlock = zv_block();
+    let load_op: ZOp = zv_op_load(&ctr, slot, "i32", origin);
+    let load: ZVal = zv_result_of(load_op);
+    push[ZOp](&missing_constant.ops, load_op);
+    let add_op: ZOp = zv_op_bin(&ctr, "arith.addi", load, other, origin);
+    let add: ZVal = zv_result_of(add_op);
+    push[ZOp](&missing_constant.ops, add_op);
+    push[ZOp](&missing_constant.ops, zv_op_store(&ctr, add, slot, "i32", origin));
+
+    let source: []u8 = "fn ready(a:*i32,n:i32)i32 { let s:i32=0; let i:i32=0; while(i<n) { s=s+a[i]; i=i+1; } return s; }\nfn escape(a:*i32)i32 { let s:i32=6; let i:i32=0; while(i<s) { s=s+a[i]; i=i+1; } return s; }\n";
+    let unit: CompilationUnit = parse_compilation_unit_dir(source, ".");
+    let effects: map.StringMap[i32] = map.make[i32](2);
+    let program: ZModule = build_module(unit.decls, effects, unit.origins);
+    map.free[i32](&effects);
+    if (program.funcs.len != 2 || verify_module(program) != 0) { return 1; }
+    let accepted: ZFunc = program.funcs.data[0];
+    let escaped: ZFunc = program.funcs.data[1];
+    let accepted_index: i32 = loop_position(accepted);
+    let escaped_index: i32 = loop_position(escaped);
+    if (accepted_index < 0 || escaped_index < 0) { return 2; }
+    let before: i64 = _zag_allocator_live_bytes();
+    let i: i32 = 0;
+    while (i < 1024) {
+        if (zv_is_ivload(missing_constant, absent, slot.name) != 0 ||
+            zv_is_ivload(missing_constant, load, slot.name) != 1 ||
+            zv_iv_step_is_plus1(missing_add, slot.name) != 0 ||
+            zv_iv_step_is_plus1(missing_constant, slot.name) != 0) { return 3; }
+        let good: ZLoopCandidate = zloop_analyze(accepted, accepted_index);
+        let bad: ZLoopCandidate = zloop_analyze(escaped, escaped_index);
+        if (good.found != 1 || good.reject != 0 || bad.found != 1 || bad.reject != ZR_ESCAPE()) {
+            return 4;
+        }
+        i = i + 1;
+    }
+    let growth: i64 = _zag_allocator_live_bytes() - before;
+    print_i64(growth);
+    if (growth != 0) { return 5; }
+    return 0;
+}

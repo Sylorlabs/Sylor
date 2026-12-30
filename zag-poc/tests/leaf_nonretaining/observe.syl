@@ -4,8 +4,11 @@
 struct Packet { bytes: []u8, offset: i32 }
 
 fn begins(value: []u8, prefix: []u8) bool {
-    if (value.len < prefix.len) { return false; }
-    return @strEq(value[0..prefix.len], prefix);
+    if (value.len < prefix.len) {
+        return false;
+    } else {
+        return @strEq(value[0..prefix.len], prefix);
+    }
 }
 
 fn score(bytes: []u8) i32 {

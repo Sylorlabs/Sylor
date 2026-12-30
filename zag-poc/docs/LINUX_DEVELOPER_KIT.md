@@ -2,7 +2,7 @@
 
 Choose the archive for your host. Use `linux-x86_64` on x86-64 and
 `linux-arm64` on AArch64. The kit includes the first-party Archimedes compiler,
-its source library, and five self-contained `.sylor` packages. It needs a Linux
+its source library, and six self-contained `.sylor` packages. It needs a Linux
 host and ordinary shell utilities. Native builds use the bundled compiler
 offline, without a system C toolchain.
 
@@ -25,6 +25,7 @@ Run the bundled apps with this compiler.
 ./archimedes run examples/readings.sylor
 ./archimedes run examples/starter.sylor
 ./archimedes run examples/correlation.sylor --report
+./archimedes run examples/label.sylor --report
 ```
 
 Gesture opens the gate at 60% with exact arithmetic. The explicit binary
@@ -36,8 +37,8 @@ a local cache. Run trusted packages. A package runs with your ordinary
 permissions.
 
 The original projects are in `examples/script27`, `examples/readings`,
-`examples/starter` and `examples/portable_correlation`. The smoke test
-rebuilds all five packages from their sources and compares their bytes with
+`examples/starter`, `examples/portable_correlation` and `examples/portable_utf8`. The smoke test
+rebuilds all six packages from their sources and compares their bytes with
 the shipped files.
 
 Exact inference has a 4,096-digit default budget. Pass
@@ -55,6 +56,12 @@ To make an executable in an existing work directory, use the absolute
 path to the kit and prepare its package there.
 The separate `record_slices` source example averages the two most recent
 temperatures through a borrowed view of an `ArrayList[Reading]`.
+The destination label example reports 13 Unicode scalars in `Málaga • 東京 🌍`
+and rejects truncated UTF-8. Its strict source project is
+`examples/portable_utf8`. The package carries the captured `std:utf8` and
+`std:range` modules, so the receiver can launch it with just the package
+and the kit compiler executable.
+
 The `slice_correlation` project computes an ordered checksum from two
 borrowed binary32 slices.
 
@@ -103,7 +110,7 @@ bash tools/package-linux-devkit.sh linux-x86_64 \
 
 The compiler input must come from the supplied source snapshot. The
 packager verifies the input digest and ELF target and independently records
-the bundled source inventory. It rebuilds all five portable packages from
+the bundled source inventory. It rebuilds all six portable packages from
 first-party sources. Repeated runs using the same inputs and host archive
 tools produce identical archives. The generated archive checksum is for
 distribution integrity. For a cross-assembled archive, run

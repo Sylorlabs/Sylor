@@ -1,0 +1,9 @@
+fn observe(bytes: []u8) i64 {
+    let view = bytes;
+}
+
+fn forward(bytes: @borrows []u8) i64 {
+    return observe(bytes);
+}
+
+fn main() i32 { return 0; }

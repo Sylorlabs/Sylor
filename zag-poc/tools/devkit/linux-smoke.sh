@@ -111,17 +111,20 @@ offline "$work/correlation" >"$work/correlation.out"
 cmp "$kit/examples/slice-correlation.expected" "$work/correlation.out"
 printf 'Verified ordered correlation of two borrowed binary32 slices\n'
 
-for label in gesture frost readings starter correlation; do
+for label in gesture frost readings starter correlation label; do
+    format=2
     case "$label" in
         gesture|frost) project=script27; entry="$label.syls" ;;
         readings) project=readings; entry=src/main.syl ;;
         starter) project=starter; entry=main.syls ;;
         correlation) project=portable_correlation; entry=main.syls ;;
+        label) project=portable_utf8; entry=main.syl; format=1 ;;
     esac
     (cd "$kit/examples/$project"; native pack "$entry" -o "$work/rebuilt-$label.sylor")
     cmp "$kit/examples/$label.sylor" "$work/rebuilt-$label.sylor"
+    printf 'SYLOR-SOURCE-%s\n' "$format" | cmp - <(head -c 15 "$work/rebuilt-$label.sylor")
 done
-printf 'Reproduced all five packages from their bundled source files\n'
+printf 'Reproduced all six packages from their bundled source files\n'
 cp "$kit/examples/"*.sylor "$work/Package receiver/"
 cd "$work/Package receiver"
 native prepare readings.sylor -o "Prepared readings"
@@ -135,6 +138,10 @@ verify_elf "./Checked correlation"
 offline "./Checked correlation" >"$work/correlation.prepared"
 cmp "$kit/examples/correlation.expected" "$work/correlation.prepared"
 printf 'Prepared and ran the checked correlation package\n'
+native prepare label.sylor --safety=checked -o "Checked label"
+verify_elf "./Checked label"
+offline "./Checked label" >"$work/label.prepared"
+cmp "$kit/examples/label.expected" "$work/label.prepared"
 
 exercise() {
     local package=$1 label=$2 expected=$3 state
@@ -163,13 +170,14 @@ grep -Fq 'run cache=hit' "$work/exact.log"
 printf 'Exact, binary and wider exact launch profiles retained separate cache entries\n'
 
 exercise correlation correlation correlation
+exercise label label label
 # Gesture and correlation deliberately exercise the same primary slot.
-for example in gesture frost readings starter correlation; do
+for example in gesture frost readings starter correlation label; do
     native run "$example.sylor" --report >"$work/$example.revisit.out" 2>"$work/$example.revisit.log"
     cmp "$kit/examples/$example.expected" "$work/$example.revisit.out"
     grep -Fxq 'archimedes universal: run cache=hit' "$work/$example.revisit.log"
 done
-printf 'All five applications reused their prepared images after switching\n'
+printf 'All six applications reused their prepared images after switching\n'
 (
     ulimit -t 60
     /usr/bin/env -i PATH="$work/empty path" TMPDIR="$work" "$kit/archimedes" \
@@ -179,6 +187,17 @@ printf 'All five applications reused their prepared images after switching\n'
 cmp "$kit/examples/correlation.expected" "$work/correlation.no-home.out"
 grep -Fxq 'archimedes universal: run cache=disabled' "$work/correlation.no-home.err"
 printf 'Launched correlation with no home directory or search path\n'
+mkdir "$work/Standalone compiler"
+cp "$kit/archimedes" "$work/Standalone compiler/archimedes"
+(
+    ulimit -t 60
+    /usr/bin/env -i PATH="$work/empty path" TMPDIR="$work" "$work/Standalone compiler/archimedes" \
+        run label.sylor --no-cache --report >"$work/label.standalone.out" \
+        2>"$work/label.standalone.err"
+)
+cmp "$kit/examples/label.expected" "$work/label.standalone.out"
+grep -Fxq 'archimedes universal: run cache=disabled' "$work/label.standalone.err"
+printf 'Launched the UTF-8 label with only the compiler and package\n'
 
 cd "$work"
 native init --script 'Threshold Demo' >"$work/init.log"

@@ -199,6 +199,7 @@ fn zv_op(name: []u8, o: ZOrigin) ZOp {
         .attrs=make[ZAttr](2), .regions=make[ZRegion](2), .effects=0,
         .reads="none", .writes="none", .origin=o };
 }
+
 fn zv_block() ZBlock { return ZBlock{ .ops=make[ZOp](8) }; }
 fn zv_region(b: ZBlock) ZRegion {
     let r: ZRegion = ZRegion{ .blocks=make[ZBlock](1) };
@@ -308,11 +309,12 @@ fn zv_name_add(ns: *ArrayList[[]u8], n: []u8) void {
 // seeds.  A single pass is exact because ZIR is def-before-use: every operand of
 // an op is defined earlier in the same enclosing walk, so when the op is reached
 // its operands' derivations are already in the set.
-fn zv_op_derive(ns: *ArrayList[[]u8], o: ZOp) void {
+fn zv_op_derive(ns: *ArrayList[[]u8], o: ZOp, seed: @borrows []u8) void {
     let derived: i32 = 0;
     let k: i32 = 0;
     while (k < o.operands.len) {
-        if (zv_is_value_in(ns.*, o.operands.data[k].name) == 1) { derived = 1; }
+        let name: []u8 = o.operands.data[k].name;
+        if ((seed.len > 0 && @strEq(seed, name)) || zv_is_value_in(ns.*, name) == 1) { derived = 1; }
         k = k + 1;
     }
     if (derived == 1) {
@@ -323,42 +325,43 @@ fn zv_op_derive(ns: *ArrayList[[]u8], o: ZOp) void {
     while (r < o.regions.len) {
         let b: i32 = 0;
         while (b < o.regions.data[r].blocks.len) {
-            zv_block_derive(ns, o.regions.data[r].blocks.data[b]);
+            zv_block_derive(ns, o.regions.data[r].blocks.data[b], seed);
             b = b + 1;
         }
         r = r + 1;
     }
 }
-fn zv_block_derive(ns: *ArrayList[[]u8], blk: ZBlock) void {
+fn zv_block_derive(ns: *ArrayList[[]u8], blk: ZBlock, seed: @borrows []u8) void {
     let i: i32 = 0;
-    while (i < blk.ops.len) { zv_op_derive(ns, blk.ops.data[i]); i = i + 1; }
+    while (i < blk.ops.len) { zv_op_derive(ns, blk.ops.data[i], seed); i = i + 1; }
 }
 // One forward pre-order pass expanding `ns` to every name derived from it.
 fn zv_derive_all(ns: *ArrayList[[]u8], f: ZFunc) void {
-    zv_block_derive(ns, f.body);
+    zv_block_derive(ns, f.body, "");
 }
 
 // Ops that name one of `ns` and are outside the allowed vocabulary.
-fn zv_op_escape(o: ZOp, ns: ArrayList[[]u8]) i32 {
+fn zv_op_escape(o: ZOp, ns: ArrayList[[]u8], seed: @borrows []u8) i32 {
     if (zv_is_transparent(o) == 1) { return 0; }
     let k: i32 = 0;
     while (k < o.operands.len) {
-        if (zv_is_value_in(ns, o.operands.data[k].name) == 1) { return 1; }
+        let name: []u8 = o.operands.data[k].name;
+        if ((seed.len > 0 && @strEq(seed, name)) || zv_is_value_in(ns, name) == 1) { return 1; }
         k = k + 1;
     }
     return 0;
 }
-fn zv_block_escape(blk: ZBlock, ns: ArrayList[[]u8]) i32 {
+fn zv_block_escape(blk: ZBlock, ns: ArrayList[[]u8], seed: @borrows []u8) i32 {
     let hit: i32 = 0;
     let i: i32 = 0;
     while (i < blk.ops.len) {
         let o: ZOp = blk.ops.data[i];
-        if (zv_op_escape(o, ns) == 1) { hit = 1; }
+        if (zv_op_escape(o, ns, seed) == 1) { hit = 1; }
         let r: i32 = 0;
         while (r < o.regions.len) {
             let b: i32 = 0;
             while (b < o.regions.data[r].blocks.len) {
-                if (zv_block_escape(o.regions.data[r].blocks.data[b], ns) == 1) { hit = 1; }
+                if (zv_block_escape(o.regions.data[r].blocks.data[b], ns, seed) == 1) { hit = 1; }
                 b = b + 1;
             }
             r = r + 1;
@@ -371,7 +374,7 @@ fn zv_block_escape(blk: ZBlock, ns: ArrayList[[]u8]) i32 {
 // Every op in the function that names `n` as an operand, minus the two
 // address-consuming memory ops.  This is rule 7a's test: a stack slot's address
 // may only be handed to `memref.load` / `memref.store`.
-fn zv_slot_misuse_in(blk: ZBlock, n: []u8) i32 {
+fn zv_slot_misuse_in(blk: @borrows ZBlock, n: @borrows []u8) i32 {
     let hit: i32 = 0;
     let i: i32 = 0;
     while (i < blk.ops.len) {
@@ -398,7 +401,7 @@ fn zv_slot_misuse_in(blk: ZBlock, n: []u8) i32 {
 }
 
 // ── lookups ───────────────────────────────────────────────────────────────────
-fn zv_alloca_index(f: ZFunc, name: []u8, before: i32) i32 {
+fn zv_alloca_index(f: @borrows ZFunc, name: @borrows []u8, before: i32) i32 {
     let i: i32 = 0;
     while (i < before && i < f.body.ops.len) {
         let o: ZOp = f.body.ops.data[i];
@@ -755,17 +758,16 @@ fn zloop_analyze(f: ZFunc, op_index: i32) ZLoopCandidate {
     let xr: ZVal = xop.results.data[0];
     c.base = xop.operands.data[0].name;
 
-    // (4) accumulator: one `arith` op combining the indexed element with a load
-    // of a stack slot, exactly one load of that slot, and exactly one store back
-    // of that op's result.  A second read or write inside the loop would make
-    // the lane-parallel carry observe a value the scalar loop would not.
+    // (4) Find the last candidate using the indexed element, then require its
+    // other operand to load the accumulator slot. Preserve that selection
+    // order even when the selected op will be rejected.
     let ei: i32 = 0 - 1;
     k = 0;
     while (k < body.ops.len) {
         let o: ZOp = body.ops.data[k];
         if (zv_is_ew_candidate(o) == 1) {
-            if ((@strEq(o.operands.data[0].name, xr.name) && zv_block_defines_load(body, o.operands.data[1].name) == 1) ||
-                (@strEq(o.operands.data[1].name, xr.name) && zv_block_defines_load(body, o.operands.data[0].name) == 1)) {
+            if (@strEq(o.operands.data[0].name, xr.name) ||
+                @strEq(o.operands.data[1].name, xr.name)) {
                 ei = k;
             }
         }
@@ -774,10 +776,9 @@ fn zloop_analyze(f: ZFunc, op_index: i32) ZLoopCandidate {
     if (ei < 0) { c.reject = ZR_NOACC(); return c; }
     let eo: ZOp = body.ops.data[ei];
     let accv: ZVal = zv_other_operand(eo, xr.name);
-    let alo: ZOp = zv_load_def(body, accv.name);
-    if (zv_is_op(alo, "memref.load") == 0) { c.reject = ZR_NOACC(); return c; }
-    if (alo.operands.len != 1) { c.reject = ZR_NOACC(); return c; }
-    let acc: ZVal = alo.operands.data[0];
+    let ali: i32 = zv_load_def_index(body, accv.name);
+    if (ali < 0) { c.reject = ZR_NOACC(); return c; }
+    let acc: ZVal = body.ops.data[ali].operands.data[0];
     c.acc_slot = acc.name;
     let aai: i32 = zv_alloca_index(f, acc.name, op_index);
     if (aai < 0) { c.reject = ZR_NOACC(); return c; }
@@ -795,7 +796,7 @@ fn zloop_analyze(f: ZFunc, op_index: i32) ZLoopCandidate {
         k = k + 1;
     }
     if (nload != 1 || nstore != 1 || store_ok != 1) { c.reject = ZR_NOACC(); return c; }
-    c.elem = attr_val(alo, "elem");
+    c.elem = attr_val(body.ops.data[ali], "elem");
 
     // (5) the elementwise op must have a vector form on this IR, and the op
     // family must match the element type.  `arith.divsi`/`remsi` have no
@@ -822,7 +823,7 @@ fn zloop_analyze(f: ZFunc, op_index: i32) ZLoopCandidate {
     // memory per lane.
     if (zvec_is_elem_ty(c.elem) == 0) { c.reject = ZR_NOTY(); return c; }
     if (!@strEq(eo.results.data[0].ty, c.elem)) { c.reject = ZR_NOTY(); return c; }
-    if (!@strEq(alo.results.data[0].ty, c.elem)) { c.reject = ZR_NOTY(); return c; }
+    if (!@strEq(body.ops.data[ali].results.data[0].ty, c.elem)) { c.reject = ZR_NOTY(); return c; }
     if (!@strEq(xr.ty, c.elem)) { c.reject = ZR_NOTY(); return c; }
     if (!@strEq(attr_val(f.body.ops.data[aai], "elem"), c.elem)) { c.reject = ZR_NOTY(); return c; }
     // A lane instruction addresses whole WORDS, so the element has to be a word.
@@ -851,12 +852,13 @@ fn zloop_analyze(f: ZFunc, op_index: i32) ZLoopCandidate {
     //      schedule would hand it a per-lane value instead of the running sum.
     if (zv_slot_misuse_in(f.body, acc.name) == 1) { c.reject = ZR_ESCAPE(); return c; }
     let derived: ArrayList[[]u8] = make[[]u8](8);
-    zv_name_add(&derived, acc.name);
-    zv_block_derive(&derived, cond);
-    zv_block_derive(&derived, body);
-    if (zv_block_escape(cond, derived) == 1) { c.reject = ZR_ESCAPE(); return c; }
-    if (zv_block_escape(body, derived) == 1) { c.reject = ZR_ESCAPE(); return c; }
+    // The source IR owns the seed. Keep it separate from the scratch list.
+    zv_block_derive(&derived, cond, acc.name);
+    zv_block_derive(&derived, body, acc.name);
+    let escapes: bool = zv_block_escape(cond, derived, acc.name) == 1 ||
+        zv_block_escape(body, derived, acc.name) == 1;
     free[[]u8](&derived);
+    if (escapes) { c.reject = ZR_ESCAPE(); return c; }
 
     // (8) ALIAS, the indexed base.  The single `zag.index` must be indexed by a
     // load of the induction variable (unit stride +1, nothing else scaled by it)
@@ -915,19 +917,14 @@ fn zv_other_operand(o: ZOp, other: []u8) ZVal {
     if (@strEq(o.operands.data[0].name, other)) { return o.operands.data[1]; }
     return o.operands.data[0];
 }
-// The `memref.load` in `blk` whose result is `name`, or an empty op.
-fn zv_load_def(blk: ZBlock, name: []u8) ZOp {
+// Position of the unary `memref.load` defining `name`, or -1.
+fn zv_load_def_index(blk: @borrows ZBlock, name: @borrows []u8) i32 {
     let i: i32 = 0;
     while (i < blk.ops.len) {
-        let o: ZOp = blk.ops.data[i];
-        if (zv_load1(o) == 1 && @strEq(o.results.data[0].name, name)) { return o; }
+        if (zv_load1(blk.ops.data[i]) == 1 && @strEq(blk.ops.data[i].results.data[0].name, name)) { return i; }
         i = i + 1;
     }
-    return zv_op("memref.load", zir_unknown_origin());
-}
-fn zv_block_defines_load(blk: ZBlock, name: []u8) i32 {
-    if (zv_is_op(zv_load_def(blk, name), "memref.load") == 1) { return 1; }
-    return 0;
+    return -1;
 }
 // Name of the value the body's `zag.index` is indexed by, when it is a load of
 // the induction variable; "" otherwise (a non-unit-stride or symbolic index).
@@ -936,9 +933,8 @@ fn zv_iv_index_name(body: ZBlock, ivname: []u8) []u8 {
     while (i < body.ops.len) {
         let o: ZOp = body.ops.data[i];
         if (zv_is_op(o, "zag.index") == 1 && o.operands.len == 2) {
-            let l: ZOp = zv_load_def(body, o.operands.data[1].name);
-            if (zv_is_op(l, "memref.load") == 1 && l.operands.len == 1 &&
-                @strEq(l.operands.data[0].name, ivname)) {
+            let li: i32 = zv_load_def_index(body, o.operands.data[1].name);
+            if (li >= 0 && @strEq(body.ops.data[li].operands.data[0].name, ivname)) {
                 return o.operands.data[1].name;
             }
             return "";
@@ -1025,45 +1021,42 @@ fn zv_iv_step_is_plus1(body: ZBlock, ivname: []u8) i32 {
     }
     if (nstore != 1 || si < 0) { return 0; }
     let s: ZOp = body.ops.data[si];
-    let add: ZOp = zv_addi_def(body, s.operands.data[0].name);
-    if (zv_bin2(add, "arith.addi") == 0) { return 0; }
+    let ai: i32 = zv_addi_def_index(body, s.operands.data[0].name);
+    if (ai < 0) { return 0; }
+    let left: ZVal = body.ops.data[ai].operands.data[0];
+    let right: ZVal = body.ops.data[ai].operands.data[1];
     // exactly one operand is a load of the IV; the other must be the constant 1
     let cname: []u8 = "";
-    if (zv_is_ivload(body, add.operands.data[0], ivname) == 1) {
-        cname = add.operands.data[1].name;
+    if (zv_is_ivload(body, left, ivname) == 1) {
+        cname = right.name;
     } else {
-        if (zv_is_ivload(body, add.operands.data[1], ivname) == 0) { return 0; }
-        cname = add.operands.data[0].name;
+        if (zv_is_ivload(body, right, ivname) == 0) { return 0; }
+        cname = left.name;
     }
-    let c1: ZOp = zv_const_def(body, cname);
-    if (zv_op1(c1, "arith.constant") == 0) { return 0; }
-    if (zv_attr_int(c1, "value") != 1) { return 0; }
+    let ci: i32 = zv_const_def_index(body, cname);
+    if (ci < 0 || zv_attr_int(body.ops.data[ci], "value") != 1) { return 0; }
     return 1;
 }
 // Is `v` the result of a `memref.load` of the induction-variable slot?
-fn zv_is_ivload(body: ZBlock, v: ZVal, ivname: []u8) i32 {
-    let l: ZOp = zv_load_def(body, v.name);
-    if (zv_load1(l) == 0) { return 0; }
-    if (!@strEq(l.operands.data[0].name, ivname)) { return 0; }
-    return 1;
+fn zv_is_ivload(body: @borrows ZBlock, v: @borrows ZVal, ivname: @borrows []u8) i32 {
+    let li: i32 = zv_load_def_index(body, v.name);
+    return (li >= 0 && @strEq(body.ops.data[li].operands.data[0].name, ivname)) as i32;
 }
-fn zv_addi_def(blk: ZBlock, name: []u8) ZOp {
+fn zv_addi_def_index(blk: @borrows ZBlock, name: @borrows []u8) i32 {
     let i: i32 = 0;
     while (i < blk.ops.len) {
-        let o: ZOp = blk.ops.data[i];
-        if (zv_bin2(o, "arith.addi") == 1 && @strEq(o.results.data[0].name, name)) { return o; }
+        if (zv_bin2(blk.ops.data[i], "arith.addi") == 1 && @strEq(blk.ops.data[i].results.data[0].name, name)) { return i; }
         i = i + 1;
     }
-    return zv_op("arith.addi", zir_unknown_origin());
+    return -1;
 }
-fn zv_const_def(blk: ZBlock, name: []u8) ZOp {
+fn zv_const_def_index(blk: @borrows ZBlock, name: @borrows []u8) i32 {
     let i: i32 = 0;
     while (i < blk.ops.len) {
-        let o: ZOp = blk.ops.data[i];
-        if (zv_op1(o, "arith.constant") == 1 && @strEq(o.results.data[0].name, name)) { return o; }
+        if (zv_op1(blk.ops.data[i], "arith.constant") == 1 && @strEq(blk.ops.data[i].results.data[0].name, name)) { return i; }
         i = i + 1;
     }
-    return zv_op("arith.constant", zir_unknown_origin());
+    return -1;
 }
 
 // ═════════════════════════════════════════════════════════════════════════════

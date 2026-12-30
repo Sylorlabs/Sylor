@@ -136,10 +136,10 @@ printf '\123\001\004\000\005\002\011\003\372\001\000\004' >"$readings/assets/rea
     { cat "$work/init.log" >&2; fail 'Could not create the starter project'; }
 
 pack() {
-    local project=$1 entry=$2 label=$3
+    local project=$1 entry=$2 label=$3 format=${4:-2}
     (cd "$project"; native pack "$entry" -o "$kit/examples/$label.sylor") \
         >"$work/$label.log" 2>&1 || { cat "$work/$label.log" >&2; fail "Could not pack $label"; }
-    cmp -s <(printf 'SYLOR-SOURCE-2\n') <(head -c 15 "$kit/examples/$label.sylor") ||
+    cmp -s <(printf 'SYLOR-SOURCE-%s\n' "$format") <(head -c 15 "$kit/examples/$label.sylor") ||
         fail "Unexpected package format for $label"
     chmod 0644 "$kit/examples/$label.sylor"
 }
@@ -153,6 +153,12 @@ for asset in sylor.mod main.syls lib/correlation.syl; do
     copy_file "$correlation/$asset" "$kit/examples/portable_correlation/$asset"
 done
 pack "$correlation" main.syls correlation
+label_project="$work/projects/label"
+for asset in sylor.mod main.syl lib/preview.syl; do
+    copy_file "$root/examples/portable_utf8/$asset" "$label_project/$asset"
+    copy_file "$label_project/$asset" "$kit/examples/portable_utf8/$asset"
+done
+pack "$label_project" main.syl label 1
 for asset in sylor.mod main.syl; do
     copy_file "$root/tools/devkit/record_slices/$asset" "$kit/examples/record_slices/$asset"
 done
@@ -176,6 +182,8 @@ printf 'Locked at 59%%\nUnlocked at 60%%\n' >"$kit/examples/starter.expected"
 printf 'Latest readings\n2\nAverage Celsius\n23\nLatest minute\n10\n' >"$kit/examples/record-slices.expected"
 printf '%s\n' -375 >"$kit/examples/slice-correlation.expected"
 printf '%s\n' 'Nine-sample correlation' -375 >"$kit/examples/correlation.expected"
+printf '%s\n' 'Destination label: Málaga • 東京 🌍' 'Unicode scalars: 13' \
+    'First three non-ASCII scalars, sum: 34932' 'Truncated UTF-8 rejected' >"$kit/examples/label.expected"
 
 {
     printf 'Format: Sylor Linux developer kit 1\n'
