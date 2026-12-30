@@ -27,7 +27,7 @@ suites=(
     abyte aloop aloop_bias aloop_math acall alibcall afields adivide areach areduce adot amap
     archimedes_outputs macos_checked_safety macos_heap_provenance macos_hot_reload
     script27 script_init script_frontend script_cli script_allocator_policy script_lazy_arena resource_embed
-    script_allocation_accounting script_process_boundary process_platform
+    script_allocation_accounting script_process_boundary process_platform native_file_io
     manifest_diagnostic package_resolution foreground_cache_integration
     archimedes_nearest archimedes_policy archimedes_history archimedes_settings
     archimedes_device archimedes_adapt optimizer_demo archimedes_universal launch_process universal_launch universal_options

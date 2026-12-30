@@ -823,6 +823,7 @@ fn a_darwin_sysno(linux_num: i32) i32 {
     if (linux_num == 38) { return 465; }  // renameat
     if (linux_num == 56) { return 463; }  // openat
     if (linux_num == 53) { return 467; }  // fchmodat
+    if (linux_num == 52) { return 124; }  // fchmod
     if (linux_num == 48) { return 466; }  // faccessat
     if (linux_num == 220) { return 2; }   // clone(SIGCHLD) profile -> fork
     if (linux_num == 260) { return 7; }   // wait4

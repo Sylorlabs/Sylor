@@ -37,10 +37,14 @@ extern fn _zag_eprintln(s: []u8) void @io;
 extern fn _zag_flush() void @io;
 
 // ── filesystem ───────────────────────────────────────────────────────────────
-// _zag_read_file returns a slice with len == -1 on failure.
+// Native reads return a slice of length -1 on an open, read or close failure.
+// Writes return 0 only after all bytes and the final close succeed. A failure
+// returns -1 and may leave a truncated file. Successful close does not sync
+// the file to durable storage.
 extern fn _zag_read_file(path: []u8) []u8 @io @alloc;
 extern fn _zag_write_file(path: []u8, content: []u8) i32 @io;
-// Write raw bytes and mark the file executable (0755) — for emitting native ELF.
+// Mark the opened file executable (0755) after writing all bytes. A mode
+// change failure also returns -1.
 extern fn _zag_write_exec(path: []u8, content: []u8) i32 @io;
 extern fn _zag_file_exists(path: []u8) i32 @io;
 
