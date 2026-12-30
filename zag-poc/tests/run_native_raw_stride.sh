@@ -49,6 +49,16 @@ check_output() {
     printf 'native pointer stride ok\n' | cmp - "$name.stdout"
 }
 
+if [[ $host = linux-arm64 ]]; then
+    (cd "$root" && build "$work/arm-client" tests/native_raw_stride/arm_probe.syl --target "$host")
+    cp "$root/tests/native_raw_stride/arm_export.syl" .
+    build stride.o arm_export.syl --target "$host" --emit-obj
+    offline ./arm-client stride.o caller
+    offline ./caller >caller.stdout 2>caller.stderr
+    [[ ! -s caller.stdout && ! -s caller.stderr ]]
+    echo 'Verified packed reads and writes through a Linux ARM64 object export'
+fi
+
 for mode in ordinary checked; do
     flags=(--target "$host")
     if [ "$mode" = checked ]; then flags+=(--safety=checked); fi

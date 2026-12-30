@@ -1,0 +1,12 @@
+pub fn stride_probe(p: @borrows_mut *u8) i32 @cabi_export {
+    unsafe {
+        let signed: *i32 = p as *i32;
+        let unsigned: *u32 = p as *u32;
+        if (((&signed[1]) as i64) - (p as i64) != 4) { return 2; }
+        if ((signed[1] as i64) != -2147483629 || signed[1] >= 0) { return 3; }
+        if ((unsigned[2] as u64) != 0xdecafbad) { return 4; }
+        signed[1] = -2;
+        unsigned[2] = 0x81828384 as u32;
+        return 0;
+    }
+}
