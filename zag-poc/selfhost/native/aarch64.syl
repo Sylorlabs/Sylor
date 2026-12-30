@@ -1144,6 +1144,22 @@ fn a_encode_one_mode_err(buf: *ArrayList[u8], ins: AInstr, labels: ArrayList[i32
         emit_add_shifted(buf, ins.dst, ins.src, ins.imm as i32);
         return;
     }
+    if (k == AK_UDIV()) {
+        if (ins.dst < 0 || ins.dst > 30 || ins.src < 0 || ins.src > 31 ||
+            ins.imm < 0 || ins.imm > 31) { push[i32](errors,k); return; }
+        let bits: i32 = 2048 + ins.src*32 + ins.dst;
+        emit_pack(buf,a_lo3(bits),bits/256,192+(ins.imm as i32),154);
+        return;
+    }
+    if (k == AK_CSET()) {
+        // CSET is CSINC Xd, XZR, XZR, inverse condition.
+        if (ins.dst < 0 || ins.dst > 30 || ins.imm < 0 || ins.imm > 13) {
+            push[i32](errors,k); return;
+        }
+        let inv: i32 = (ins.imm as i32) ^ 1;
+        emit_pack(buf,224+ins.dst,7+inv*16,159,154);
+        return;
+    }
     if (k == AK_SDIV()) { emit_sdiv(buf, ins.dst, ins.src, ins.imm as i32); return; }
     if (k == AK_CMP_RR()) { emit_cmp_rr(buf, ins.dst, ins.src); return; }
     if (k == AK_CMP_IMM()) {

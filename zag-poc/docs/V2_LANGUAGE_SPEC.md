@@ -97,6 +97,14 @@ scalar results and the process status.
 
 ## Integer and conversion semantics
 
+On native 64-bit targets, edition 2027 evaluates division, remainder and
+ordering for `u64` and `usize` over the entire unsigned range. An integer
+literal on the left of these operators takes the unsigned word type of the
+right operand when present. With a nonzero divisor, division rounds down
+and the remainder is nonnegative and strictly smaller than the divisor.
+Both operands evaluate exactly once from left to right. See the
+[native word tests and lowering](ADIVIDE.md#full-width-unsigned-words-in-edition-2027).
+
 Fixed-width signed and unsigned integer arithmetic is checked by default.
 Overflow, invalid shift count, and division by zero are compile-time errors when
 constant and otherwise specified traps in checked and release builds.  Explicit

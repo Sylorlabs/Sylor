@@ -1,0 +1,4 @@
+pub fn quotient(a: u64, b: u64) u64 @cabi_export { return a / b; }
+pub fn remainder(a: u64, b: u64) u64 @cabi_export { return a % b; }
+pub fn higher(a: u64, b: u64) bool @cabi_export { return a > b; }
+pub fn signed_remainder(a: i64, b: i64) i64 @cabi_export { return a % b; }

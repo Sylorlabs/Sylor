@@ -1,0 +1,6 @@
+fn main() i32 {
+    let divisor: u64 = 0;
+    let dividend: u64 = 0xffffffffffffffff as u64;
+    if (@strEq(_zag_arg(1), "remainder")) { return (dividend % divisor) as i32; }
+    return (dividend / divisor) as i32;
+}

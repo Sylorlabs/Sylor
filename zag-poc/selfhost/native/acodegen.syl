@@ -1968,12 +1968,36 @@ fn ac_emit_div0_guard(out: *ArrayList[AInstr], cg: *ACg) void {
 
 // __div0(): write(2, "panic: division by zero\n", 24); exit(134). Never returns.
 fn ac_emit_div0(out: *ArrayList[AInstr], lbl: i32, cg: *ACg) void {
-    let off: i32 = ac_intern_str(cg, "panic: division by zero", 1);
     push[AInstr](out, ai_label(lbl));
     push[AInstr](out, ai_mov_imm(A_X0(), 2));
-    push[AInstr](out, ai_data_addr(A_X1(), off));
+    // Linux ET_REL has no private data section. Materialize three literal
+    // words only on the panic path. Keep SP aligned and avoid absolute
+    // addresses in the object. The ordinary executable still shares data.
+    let text_only: bool = cg.*.object_mode == 1 && cg.*.target_os == AC_OS_LINUX() &&
+        cg.*.v2_edition == 1;
+    if (text_only) {
+        let message: []u8 = "panic: division by zero\n";
+        push[AInstr](out,ai_sub_imm(A_SP(),32));
+        let pos: i32 = 0;
+        while (pos < 24) {
+            let word: i64 = 0;
+            let i: i32 = 8;
+            while (i > 0) {
+                i = i - 1;
+                word = word * 256 + (message[pos+i] as i64);
+            }
+            push[AInstr](out,ai_mov_imm(A_X9(),word));
+            push[AInstr](out,ai_store(A_SP(),pos,A_X9()));
+            pos = pos + 8;
+        }
+        push[AInstr](out,ai_mov_rr(A_X1(),A_SP()));
+    } else {
+        let off: i32 = ac_intern_str(cg, "panic: division by zero", 1);
+        push[AInstr](out, ai_data_addr(A_X1(), off));
+    }
     push[AInstr](out, ai_mov_imm(A_X2(), 24));
     push[AInstr](out, ai_syscall(64));
+    if (text_only) { push[AInstr](out,ai_add_imm(A_SP(),32)); }
     push[AInstr](out, ai_mov_imm(A_X0(), 134));
     push[AInstr](out, ai_syscall(93));
     push[AInstr](out, ai_ret());
@@ -2063,6 +2087,11 @@ fn ac_expr_type(n: *Node, env: *AEnv, syms: *AFnSymbols, cg: *ACg) []u8 {
             if (@strEq(b.op, "orelse")) {
                 if (ac_is_optional(lt) == 1) { return lt[1..]; }
                 return ac_expr_type(b.r, env, syms, cg);
+            }
+            if (cg.*.v2_edition == 1 && (@strEq(b.op,"/") || @strEq(b.op,"%")) &&
+                ac_word_literal(b.l)) {
+                let rt: []u8 = ac_expr_type(b.r,env,syms,cg);
+                if (ac_word_unsigned(rt)) { return rt; }
             }
             if (lt.len > 0) { return lt; }
             return ac_expr_type(b.r, env, syms, cg);
@@ -2850,8 +2879,12 @@ fn ac_lower_expr(out: *ArrayList[AInstr], n: *Node, env: *AEnv, syms: *AFnSymbol
                 }
                 // Signed arb-int: fall through to native integer path
             }
+            // u64 and usize need unsigned arithmetic across the sign bit.
+            // Keep the original evaluation order and zero-divisor trap.
+            let unsigned_word: bool = cg.*.v2_edition == 1 &&
+                (ac_word_unsigned(lty_p) || (ac_word_unsigned(rty_p) && ac_word_literal(b.l)));
             // fast_calls is the per-product Darwin optimization policy.
-            if (cg.*.fast_calls && b.op.len == 1 && (b.op[0] == '/' || b.op[0] == '%') &&
+            if (!unsigned_word && cg.*.fast_calls && b.op.len == 1 && (b.op[0] == '/' || b.op[0] == '%') &&
                 adiv_try(out,b,lty_p,env,syms,cg)) { return; }
             ac_lower_expr(out, b.l, env, syms, cg);
             ac_lower_expr(out, b.r, env, syms, cg);
@@ -2864,14 +2897,19 @@ fn ac_lower_expr(out: *ArrayList[AInstr], n: *Node, env: *AEnv, syms: *AFnSymbol
             } else if (@strEq(b.op, "*")) {
                 push[AInstr](out, ai_mul(A_X0(), A_X0(), A_X1()));
             } else if (@strEq(b.op, "/")) {
-                // DEFINED division: /0 panics (SDIV alone would silently give 0)
                 ac_emit_div0_guard(out, cg);
-                push[AInstr](out, ai_sdiv(A_X0(), A_X0(), A_X1()));
+                if (unsigned_word) { push[AInstr](out,ai_udiv(A_X0(),A_X0(),A_X1())); }
+                else { push[AInstr](out,ai_sdiv(A_X0(),A_X0(),A_X1())); }
             } else if (@strEq(b.op, "%")) {
                 ac_emit_div0_guard(out, cg);
-                push[AInstr](out, ai_sdiv(A_X9(), A_X0(), A_X1()));
-                push[AInstr](out, ai_mul(A_X9(), A_X9(), A_X1()));
-                push[AInstr](out, ai_sub(A_X0(), A_X9()));
+                if (unsigned_word) {
+                    push[AInstr](out,ai_udiv(A_X9(),A_X0(),A_X1()));
+                    push[AInstr](out,ai_msub(A_X0(),A_X9(),A_X1(),A_X0()));
+                } else {
+                    push[AInstr](out, ai_sdiv(A_X9(), A_X0(), A_X1()));
+                    push[AInstr](out, ai_mul(A_X9(), A_X9(), A_X1()));
+                    push[AInstr](out, ai_sub(A_X0(), A_X9()));
+                }
             } else if (@strEq(b.op, "&")) {
                 push[AInstr](out, ai_andr(A_X0(), A_X1()));
             } else if (@strEq(b.op, "^")) {
@@ -2886,6 +2924,9 @@ fn ac_lower_expr(out: *ArrayList[AInstr], n: *Node, env: *AEnv, syms: *AFnSymbol
                 } else {
                     push[AInstr](out, ai_shr(A_X0(), A_X1()));
                 }
+            } else if (unsigned_word && ac_cmp_cc(b.op) >= 0) {
+                push[AInstr](out,ai_cmp(A_X0(),A_X1()));
+                push[AInstr](out,ai_cset(A_X0(),ac_word_order(b.op)));
             } else if (ac_cmp_cc(b.op) >= 0) {
                 push[AInstr](out, ai_cmp(A_X0(), A_X1()));
                 let l0: i32 = ac_fresh(cg);
@@ -3262,6 +3303,28 @@ fn ac_lower_expr(out: *ArrayList[AInstr], n: *Node, env: *AEnv, syms: *AFnSymbol
             push[AInstr](out, ai_push(A_X0()));
         }
     }
+}
+
+// Ordinary arithmetic uses the type of its left operand. For an
+// unannotated integer literal, take an explicit right-hand machine word
+// into account too, so 1 < high and high > 1 agree.
+fn ac_word_unsigned(ty: []u8) bool {
+    return @strEq(ty,"u64") || @strEq(ty,"usize");
+}
+fn ac_word_literal(n: *Node) bool {
+    switch (n.*) {
+        .ilit => |v| { return cg_is_float_text(v.text) == 0; }
+        else => { return false; }
+    }
+}
+
+fn ac_word_order(op: []u8) i32 {
+    if (@strEq(op,"<")) { return ACC_LO(); }
+    if (@strEq(op,"<=")) { return ACC_LS(); }
+    if (@strEq(op,">")) { return ACC_HI(); }
+    if (@strEq(op,">=")) { return ACC_HS(); }
+    if (@strEq(op,"==")) { return ACC_EQ(); }
+    return ACC_NE();
 }
 
 fn ac_cmp_cc(op: []u8) i32 {

@@ -1,0 +1,43 @@
+// Test the x86 encoder and optimizer on any supported compiler host.
+@import("x86.syl")
+@import("optimize.syl")
+
+fn main() i32 {
+    let bytes: ArrayList[u8] = make[u8](8);
+    let labels: ArrayList[i32] = make[i32](1);
+    if (encode_one(&bytes, i_udiv_rcx(), labels, 0) != 0 || bytes.len != 5 ||
+        bytes.data[0] != 0x31 || bytes.data[1] != 0xd2 ||
+        bytes.data[2] != 0x48 || bytes.data[3] != 0xf7 || bytes.data[4] != 0xf1) { return 1; }
+
+    bytes.len = 0;
+    if (encode_one(&bytes, i_idiv(R_RCX()), labels, 0) != 0 || bytes.len != 5 ||
+        bytes.data[0] != 0x48 || bytes.data[1] != 0x99 ||
+        bytes.data[2] != 0x48 || bytes.data[3] != 0xf7 || bytes.data[4] != 0xf9) { return 2; }
+    if (setcc_op(CC_B()) != 0x92 || setcc_op(CC_BE()) != 0x96 ||
+        setcc_op(CC_A()) != 0x97 || setcc_op(CC_AE()) != 0x93) { return 3; }
+
+    let prog: ArrayList[Instr] = make[Instr](8);
+    push[Instr](&prog, i_mov_imm(R_RAX(), 0 - 1));
+    push[Instr](&prog, i_mov_imm(R_RCX(), 3));
+    push[Instr](&prog, i_udiv_rcx());
+    push[Instr](&prog, i_mov_rr(R_RAX(), R_RDX()));
+    push[Instr](&prog, i_ret());
+    let optimized: ArrayList[Instr] = optimize(prog);
+    let seen: i32 = 0;
+    let i: i32 = 0;
+    while (i < optimized.len) {
+        let ins: Instr = optimized.data[i];
+        if (ins.kind == K_MOV_IMM() && ins.dst == R_RAX() && ins.imm == 0 - 1) { seen = seen | 1; }
+        if (ins.kind == K_MOV_IMM() && ins.dst == R_RCX() && ins.imm == 3) { seen = seen | 2; }
+        if (ins.kind == K_UDIV()) { seen = seen | 4; }
+        if (ins.kind == K_MOV_RR() && ins.dst == R_RAX() && ins.src == R_RDX()) { seen = seen | 8; }
+        i = i + 1;
+    }
+    free[Instr](&optimized);
+    free[Instr](&prog);
+    free[i32](&labels);
+    free[u8](&bytes);
+    if (seen != 15) { return 4; }
+    _zag_println("x86 unsigned word encoding and liveness ok");
+    return 0;
+}

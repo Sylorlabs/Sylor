@@ -8,9 +8,34 @@ The native entry point is [adivide.syl](../selfhost/native/adivide.syl).
 The input expression still executes once, even for remainder by one. Variable
 divisors, zero, unsupported operators or types, checked and memory-sanitized
 builds, hot replacement, debug and off retain ordinary lowering. Zero thus
-still reports `panic: division by zero` and exits 134. This work makes no
-change to unsigned semantics. The existing arm64 path uses SDIV even for
-some unsigned expressions, so those operands are explicitly excluded.
+still reports `panic: division by zero` and exits 134. Unsigned words have
+a separate lowering path and never enter this signed multiplier search.
+
+## Full-width unsigned words in edition 2027
+
+For `u64` and `usize` on Apple Silicon and Linux ARM64, Archimedes emits
+UDIV and recovers the remainder with MSUB. It materializes ordered comparisons
+using the unsigned condition codes LO, LS, HI and HS. On Linux x86-64 the
+compiler clears the high dividend word before DIV, models the implicit register
+uses and writes, and selects the unsigned comparison conditions. For any
+nonzero divisor the quotient fits because the numerator is only one word.
+In both backends the quotient times the divisor is at most the numerator.
+The subtraction for the remainder therefore fits too.
+
+[The word tests](../tests/run_unsigned_word.sh) compare both types against
+bitwise long division using signed limbs. The 19-by-19 edge matrix and
+4,096 generated pairs exercise values on both sides of the sign bit.
+Additional cases cover literal-left expressions, operand effects, signed
+controls, checked compilation, and zero divisors. Direct executables keep
+the panic message and exit code 134. The Linux ARM64 object materializes
+the 24 message bytes on a 16-byte-aligned stack on the error path, keeping
+the scalar object free of private data references. The Linux x86-64
+relocatable object uses the processor's divide exception.
+
+On macOS the test links the exports as an object, a static archive, and a
+dynamic library using Archimedes. The Linux ARM64 test uses a small Sylor
+caller restricted to the known four-export fixture with zero relocations.
+Linux x86-64 exercises the executable and builds the object.
 
 ## Rounding and overflow
 

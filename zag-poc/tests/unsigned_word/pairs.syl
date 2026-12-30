@@ -1,0 +1,105 @@
+// Independent long division. Each signed limb holds at most 33 bits.
+fn relation(ah: i64, al: i64, bh: i64, bl: i64) i64 {
+    if (ah < bh || (ah == bh && al < bl)) { return -1; }
+    if (ah == bh && al == bl) { return 0; }
+    return 1;
+}
+
+fn check(a: u64, b: u64) i32 {
+    let x: i64 = a as i64;
+    let y: i64 = b as i64;
+    let mask: i64 = 4294967295;
+    let ah: i64 = (x >> 32) & mask;
+    let al: i64 = x & mask;
+    let bh: i64 = (y >> 32) & mask;
+    let bl: i64 = y & mask;
+    let cmp: i64 = relation(ah,al,bh,bl);
+    let pa: usize = a as usize;
+    let pb: usize = b as usize;
+    if ((a < b) != (cmp < 0) || (a > b) != (cmp > 0) ||
+        (a <= b) != (cmp <= 0) || (a >= b) != (cmp >= 0) ||
+        (a == b) != (cmp == 0) || (a != b) != (cmp != 0)) { return 1; }
+    if ((pa < pb) != (cmp < 0) || (pa > pb) != (cmp > 0) ||
+        (pa <= pb) != (cmp <= 0) || (pa >= pb) != (cmp >= 0)) { return 2; }
+    if ((1 < a) != (relation(0,1,ah,al) < 0) ||
+        (pa >= 255) != (relation(ah,al,0,255) >= 0)) { return 3; }
+    if (y == 0) { return 0; }
+    let hi: i64 = 0;
+    let lo: i64 = 0;
+    let qh: i64 = 0;
+    let ql: i64 = 0;
+    let bit: i64 = 64;
+    while (bit > 0) {
+        bit = bit - 1;
+        // Bring down one bit. The old remainder is below the denominator.
+        hi = hi + hi + (lo >> 31);
+        lo = ((lo + lo) & mask) + ((x >> bit) & 1);
+        qh = qh + qh + (ql >> 31);
+        ql = (ql + ql) & mask;
+        if (relation(hi,lo,bh,bl) >= 0) {
+            lo = lo - bl;
+            hi = hi - bh;
+            if (lo < 0) { lo = lo + 4294967296; hi = hi - 1; }
+            ql = ql + 1;
+        }
+    }
+    let q: i64 = (a / b) as i64;
+    let r: i64 = (a % b) as i64;
+    if (((q >> 32) & mask) != qh || (q & mask) != ql) { return 4; }
+    if (((r >> 32) & mask) != hi || (r & mask) != lo) { return 5; }
+    if (((pa / pb) as i64) != q || ((pa % pb) as i64) != r) { return 6; }
+    if (b == (3 as u64) &&
+        (((a / 3) as i64) != q || ((a % 3) as i64) != r)) { return 7; }
+    return 0;
+}
+
+fn edge(i: i64) u64 {
+    if (i == 0) { return 0 as u64; }
+    if (i == 1) { return 1 as u64; }
+    if (i == 2) { return 2 as u64; }
+    if (i == 3) { return 3 as u64; }
+    if (i == 4) { return 4 as u64; }
+    if (i == 5) { return 255 as u64; }
+    if (i == 6) { return 0x7fffffff as u64; }
+    if (i == 7) { return 0x80000000 as u64; }
+    if (i == 8) { return 0xffffffff as u64; }
+    if (i == 9) { return 0x100000000 as u64; }
+    if (i == 10) { return 0x100000001 as u64; }
+    if (i == 11) { return 0x5555555555555555 as u64; }
+    if (i == 12) { return 0x7fffffffffffffff as u64; }
+    if (i == 13) { return 0x8000000000000000 as u64; }
+    if (i == 14) { return 0x8000000000000001 as u64; }
+    if (i == 15) { return 0xaaaaaaaaaaaaaaaa as u64; }
+    if (i == 16) { return 0xffffffff00000000 as u64; }
+    if (i == 17) { return 0xfffffffffffffffe as u64; }
+    return 0xffffffffffffffff as u64;
+}
+
+fn advance(x: i64) i64 { return (x*1664525 + 1013904223) & 4294967295; }
+fn main() i32 {
+    let i: i64 = 0;
+    while (i < 19) {
+        let j: i64 = 0;
+        while (j < 19) {
+            let rc: i32 = check(edge(i),edge(j));
+            if (rc != 0) { print_i64(i); print_i64(j); return rc; }
+            j = j+1;
+        }
+        i = i+1;
+    }
+    let state: i64 = 129;
+    i = 0;
+    while (i < 4096) {
+        let a: i64 = advance(state);
+        let b: i64 = advance(a);
+        let c: i64 = advance(b);
+        state = advance(c);
+        let numerator: u64 = ((a as u64) << 32) | (b as u64);
+        let divisor: u64 = ((c as u64) << 32) | (state as u64);
+        let code: i32 = check(numerator,divisor >> (i & 63));
+        if (code != 0) { print_i64(i); return 10+code; }
+        i = i+1;
+    }
+    _zag_println("4457 word pairs passed");
+    return 0;
+}

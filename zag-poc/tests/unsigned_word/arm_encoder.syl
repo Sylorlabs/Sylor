@@ -1,0 +1,31 @@
+@import("../../selfhost/native/aarch64.syl")
+
+fn check_encoding(ins: AInstr, a: i32, b: i32, c: i32, d: i32) bool {
+    let program: ArrayList[AInstr] = make[AInstr](1);
+    push[AInstr](&program,ins);
+    let errors: ArrayList[i32] = make[i32](1);
+    let code: ArrayList[u8] = aencode_counted(program,&errors);
+    let ok: bool = errors.len == 0 && code.len == 4 && code.data[0] == a &&
+        code.data[1] == b && code.data[2] == c && code.data[3] == d;
+    if (a < 0) { ok = errors.len == 1 && errors.data[0] == ins.kind && code.len == 0; }
+    free[u8](&code);
+    free[i32](&errors);
+    free[AInstr](&program);
+    return ok;
+}
+
+fn rejected(ins: AInstr) bool { return check_encoding(ins,-1,-1,-1,-1); }
+fn main() i32 {
+    if (!check_encoding(ai_udiv(9,0,1),0x09,0x08,0xc1,0x9a) ||
+        !check_encoding(ai_udiv(30,31,31),0xfe,0x0b,0xdf,0x9a)) { return 1; }
+    if (!check_encoding(ai_cset(0,ACC_LO()),0xe0,0x27,0x9f,0x9a) ||
+        !check_encoding(ai_cset(9,ACC_HS()),0xe9,0x37,0x9f,0x9a) ||
+        !check_encoding(ai_cset(30,ACC_LS()),0xfe,0x87,0x9f,0x9a) ||
+        !check_encoding(ai_cset(0,ACC_HI()),0xe0,0x97,0x9f,0x9a)) { return 2; }
+    if (!rejected(ai_udiv(31,0,1)) || !rejected(ai_udiv(0,32,1)) ||
+        !rejected(ai_udiv(0,1,-1)) || !rejected(ai_udiv(0,1,32))) { return 3; }
+    if (!rejected(ai_cset(-1,ACC_EQ())) || !rejected(ai_cset(31,ACC_LO())) ||
+        !rejected(ai_cset(0,-1)) || !rejected(ai_cset(0,14))) { return 4; }
+    _zag_println("arm unsigned word encoding ok");
+    return 0;
+}

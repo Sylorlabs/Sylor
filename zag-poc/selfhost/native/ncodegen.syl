@@ -2734,6 +2734,19 @@ fn cg_field_storage_width(f: Field, env: *Env, syms: ArrayList[FnSym], cg: *Cg, 
     return cg_compact_width(cg, ty);
 }
 
+fn cg_bin_unsigned_word_type(bb: Bin, left: []u8, right: []u8) []u8 {
+    if (@strEq(left, "u64") || @strEq(left, "usize")) { return left; }
+    if (@strEq(right, "u64") || @strEq(right, "usize")) {
+        switch (bb.l.*) {
+            .ilit => |x| {
+                if (x.text.len > 0 && x.text[0] != '-' && cg_is_int_text(x.text) == 1) { return right; }
+            }
+            else => { }
+        }
+    }
+    return "";
+}
+
 fn cg_bin_expr_type(bb: Bin, env: *Env, syms: ArrayList[FnSym], cg: *Cg) []u8 {
     if (cg_is_cmp_op(bb.op) == 1) { return "i32"; }
     if (@strEq(bb.op, "&&") || @strEq(bb.op, "||")) { return "i32"; }
@@ -2745,6 +2758,10 @@ fn cg_bin_expr_type(bb: Bin, env: *Env, syms: ArrayList[FnSym], cg: *Cg) []u8 {
     let lt: []u8 = cg_expr_type(bb.l, env, syms, cg);
     if (cg_is_float_ty(lt) == 1) { return lt; }
     let rt: []u8 = cg_expr_type(bb.r, env, syms, cg);
+    if (cg.*.v2_edition == 1 && (@strEq(bb.op, "/") || @strEq(bb.op, "%"))) {
+        let word: []u8 = cg_bin_unsigned_word_type(bb, lt, rt);
+        if (word.len > 0) { return word; }
+    }
     if (cg_is_float_ty(rt) == 1) { return rt; }
     if (cg_is_satfixarb_ty(lt) == 1) { return lt; }
     if (cg_is_satfixarb_ty(rt) == 1) { return rt; }
@@ -3123,8 +3140,33 @@ fn cg_lower_bin(out: *ArrayList[Instr], bb: Bin, env: *Env, syms: ArrayList[FnSy
     push[Instr](out, i_pop(R_RAX()));          // rax = l
 
     if (cg_is_cmp_op(bb.op) == 1) {
+        let cc: i32 = cg_cmp_cc(bb.op);
+        if (cg.*.v2_edition == 1 && cg_bin_unsigned_word_type(bb, lty, rty).len > 0) {
+            if (cc == CC_L()) { cc = CC_B(); }
+            else if (cc == CC_LE()) { cc = CC_BE(); }
+            else if (cc == CC_G()) { cc = CC_A(); }
+            else if (cc == CC_GE()) { cc = CC_AE(); }
+        }
         push[Instr](out, i_cmp(R_RAX(), R_RCX()));
-        push[Instr](out, i_setcc(R_RAX(), cg_cmp_cc(bb.op)));
+        push[Instr](out, i_setcc(R_RAX(), cc));
+        push[Instr](out, i_push(R_RAX()));
+        return;
+    }
+    if (cg.*.v2_edition == 1 && (@strEq(bb.op, "/") || @strEq(bb.op, "%")) &&
+        cg_bin_unsigned_word_type(bb, lty, rty).len > 0) {
+        // Executables use the usual runtime panic; objects use the processor
+        // exception. A zero high word makes quotient overflow impossible for
+        // every remaining divisor, including the all-ones word.
+        if (cg.*.object_mode == 0) {
+            let nonzero: i32 = cg_fresh(cg);
+            push[Instr](out, i_cmp_imm(R_RCX(), 0));
+            push[Instr](out, i_jne(nonzero));
+            cg.*.use_dz = 1;
+            push[Instr](out, i_call(cg.*.dz_lbl));
+            push[Instr](out, i_label(nonzero));
+        }
+        push[Instr](out, i_udiv_rcx());
+        if (@strEq(bb.op, "%")) { push[Instr](out, i_mov_rr(R_RAX(), R_RDX())); }
         push[Instr](out, i_push(R_RAX()));
         return;
     }

@@ -1,0 +1,49 @@
+global let eval_order: i32;
+
+fn tracked(value: u64, tag: i32) u64 {
+    eval_order = eval_order * 10 + tag;
+    return value;
+}
+
+fn quotient(a: u64, b: u64) u64 { return a / b; }
+fn residual(a: u64, b: u64) u64 { return a % b; }
+fn index_quotient(a: usize, b: usize) usize { return a / b; }
+fn index_residual(a: usize, b: usize) usize { return a % b; }
+
+fn main() i32 {
+    let max: u64 = 0xffffffffffffffff as u64;
+    let high: u64 = 0x8000000000000000 as u64;
+    let three: u64 = 3;
+    let two: u64 = 2;
+    let one: u64 = 1;
+    if (quotient(max, three) != 6148914691236517205 ||
+        residual(max, three) != 0 ||
+        quotient(high, three) != 3074457345618258602 ||
+        residual(high, three) != 2 ||
+        quotient(max, max) != 1 || residual(max, max) != 0 ||
+        quotient(one, max) != 0 || residual(one, max) != 1) { return 2; }
+    if (max < high || max <= high || high > max || high >= max ||
+        !(max > high) || !(max >= high) || !(high < max) || !(high <= max) ||
+        !(high <= high) || !(high >= high) || !(high == high) || high != high) { return 3; }
+    if ((0xffffffffffffffff / one) / two != 9223372036854775807 ||
+        (0xffffffffffffffff % high) != 9223372036854775807 ||
+        7 / high != 0 || 7 % high != 7 || !(7 < high) || 7 >= high ||
+        !(0x8000000000000000 > three)) { return 4; }
+    let imax: usize = max as usize;
+    let ihigh: usize = high as usize;
+    let ithree: usize = 3;
+    if (index_quotient(imax, ithree) != 6148914691236517205 ||
+        index_residual(ihigh, ithree) != 2 ||
+        !(imax > ihigh) || !(7 < ihigh) || 7 / ihigh != 0 || 7 % ihigh != 7) { return 5; }
+    let a: i64 = 0 - 7;
+    let b: i64 = 3;
+    let m: i64 = 0x8000000000000000 as i64;
+    let minus_one: i64 = 0 - 1;
+    if (a / b != 0 - 2 || a % b != 0 - 1 || !(a < b) ||
+        m / minus_one != m || m % minus_one != 0) { return 6; }
+    if (tracked(max, 1) / tracked(three, 2) != 6148914691236517205 ||
+        tracked(high, 3) % tracked(three, 4) != 2 ||
+        !(tracked(max, 5) > tracked(high, 6)) || eval_order != 123456) { return 7; }
+    _zag_println("unsigned words ok");
+    return 0;
+}

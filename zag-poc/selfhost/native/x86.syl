@@ -762,6 +762,11 @@ fn encode_one_mode(buf: *ArrayList[u8], ins: Instr, labels: ArrayList[i32],
         eb(buf, 192 + 7 * 8 + lo3(ins.src));       // ModRM reg=/7 rm=src
         return 0;
     }
+    if (k == K_UDIV()) {
+        eb(buf, 49); eb(buf, 210);                 // xor edx, edx (zero-extends into rdx)
+        eb(buf, 72); eb(buf, 247); eb(buf, 241);   // REX.W F7 /6 div rcx
+        return 0;
+    }
 
     // ── reg-imm32 ALU : 81 /digit id ──────────────────────────────────────────
     if (k == K_ADD_RI()) { rex(buf, 1, 0, 0, ext(ins.dst)); eb(buf, 129); eb(buf, 192 + 0 * 8 + lo3(ins.dst)); emit_le(buf, ins.imm, 4); return 0; }  // /0
