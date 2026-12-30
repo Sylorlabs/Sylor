@@ -64,7 +64,8 @@ reject 'invalid, duplicate, or unsorted module path' prepare "$work/forged.sylor
 test ! -e "$work/outside.syl"
 printf 'SYLOR-SOURCE-2\n' > wrong.sylor
 reject 'unrecognized package format' prepare wrong.sylor -o rejected
-reject 'supports macos-arm64, linux-x86_64 and linux-arm64' prepare one.sylor -o rejected --target wasm
+reject 'supports macos-arm64, linux-x86_64, linux-arm64 and wasm' prepare one.sylor -o rejected --target invalid
+reject 'requires one strict source module without imports or embedded resources' prepare one.sylor -o rejected --target wasm
 reject 'unsupported or repeated' prepare one.sylor -o rejected --run
 test ! -e rejected
 

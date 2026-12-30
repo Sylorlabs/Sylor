@@ -219,8 +219,8 @@ reject safety-duplicate 1 'choose --safety=checked' \
     prepare app.sylor -o rejected --safety=checked --safety=checked
 reject math-conflicting 1 'choose one --archimedes-math=' \
     prepare app.sylor -o rejected --archimedes-math=off --archimedes-math=on
-reject target-unsupported 1 'prepare supports macos-arm64, linux-x86_64 and linux-arm64' \
-    prepare app.sylor -o rejected --target wasm --inferred-decimal=exact
+reject target-unsupported 1 'prepare supports macos-arm64, linux-x86_64, linux-arm64 and wasm' \
+    prepare app.sylor -o rejected --target invalid --inferred-decimal=exact
 reject linux-mode-unsupported 1 '--archimedes requires macos-arm64' \
     prepare app.sylor -o rejected --target linux-x86_64 --archimedes=balanced
 reject run-target 2 'usage: archimedes run' run app.sylor --target wasm

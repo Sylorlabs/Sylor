@@ -2297,21 +2297,41 @@ fn wm_encode_module(m: *WMod) ArrayList[u8] {
 }
 
 // ── public entry ─────────────────────────────────────────────────────────────
-fn emit_wasm_dir(src: []u8, base_dir: []u8) ArrayList[u8] {
-    let decls: ArrayList[*Node] = parse_program_dir(src, base_dir);
-    let m: WMod = WMod{
+fn wasm_module(decls: ArrayList[*Node], exports: ArrayList[[]u8]) WMod {
+    return WMod{
         .decls = decls,
         .syms = make[WFnSym](8),
         .types = make[u8](64),
         .type_count = 0,
         .import_count = 0,
         .code_fns = make[ArrayList[u8]](4),
-        .exports = make[[]u8](4),
+        .exports = exports,
         .has_memory = 0,
         .loop_depth = -1,
         .cur_ret = "",
         .err = 0,
     };
+}
+
+fn wasm_finish_module(m: *WMod) ArrayList[u8] {
+    if (m.*.err == 0) { wm_collect_fns(m); }
+    if (m.*.has_memory == 1) {
+        let j: i32 = 0;
+        while (j < m.*.exports.len) {
+            if (@strEq(get[[]u8](m.*.exports, j), "memory")) {
+                wm_err(m, "function export conflicts with linear memory export");
+            }
+            j = j + 1;
+        }
+    }
+    if (m.*.err > 0) {
+        return make[u8](0);
+    }
+    return wm_encode_module(m);
+}
+
+fn emit_wasm_dir(src: []u8, base_dir: []u8) ArrayList[u8] {
+    let m: WMod = wasm_module(parse_program_dir(src, base_dir), make[[]u8](4));
     let i: i32 = 1;
     while (i < _zag_argc()) {
         if (@strEq(_zag_arg(i), "--wasm-exports")) {
@@ -2320,18 +2340,7 @@ fn emit_wasm_dir(src: []u8, base_dir: []u8) ArrayList[u8] {
         }
         i = i + 1;
     }
-    if (m.err == 0) { wm_collect_fns(&m); }
-    if (m.has_memory == 1) {
-        let j: i32 = 0;
-        while (j < m.exports.len) {
-            if (@strEq(get[[]u8](m.exports, j), "memory")) {
-                wm_err(&m, "function export conflicts with linear memory export");
-            }
-            j = j + 1;
-        }
-    }
-    if (m.err > 0) {
-        _zag_exit(1);
-    }
-    return wm_encode_module(&m);
+    let bytes: ArrayList[u8] = wasm_finish_module(&m);
+    if (bytes.len == 0) { _zag_exit(1); }
+    return bytes;
 }

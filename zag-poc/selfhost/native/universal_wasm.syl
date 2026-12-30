@@ -1,0 +1,179 @@
+// Closed scalar source-package profile. The typed frontend checks this same
+// AST before the freestanding Wasm emitter consumes it.
+@import("wasm.syl")
+
+fn universal_wasm_integer(text: []u8) bool {
+    if (text.len == 0 || text.len > 10) { return false; }
+    let value: i64 = 0;
+    let i: i32 = 0;
+    while (i < text.len) {
+        if (text[i] < '0' || text[i] > '9') { return false; }
+        value = value * 10 + (text[i] - '0') as i64;
+        i = i + 1;
+    }
+    return value <= 2147483647;
+}
+
+fn universal_wasm_bin(op: []u8) bool {
+    return @strEq(op, "+") || @strEq(op, "-") || @strEq(op, "*") ||
+        @strEq(op, "==") || @strEq(op, "!=") || @strEq(op, "<") || @strEq(op, "<=") ||
+        @strEq(op, ">") || @strEq(op, ">=") || @strEq(op, "&&") || @strEq(op, "||");
+}
+
+fn universal_wasm_block(nodes: ArrayList[*Node], origins: ArrayList[NodeOrigin], path: []u8) bool {
+    let i: i32 = 0;
+    while (i < nodes.len) {
+        if (!universal_wasm_node(nodes.data[i], origins, path)) { return false; }
+        i = i + 1;
+    }
+    return true;
+}
+
+fn universal_wasm_problem(n: *Node, origins: ArrayList[NodeOrigin], path: []u8, message: []u8) bool {
+    let origin: NodeOrigin = node_origin_find(origins, n);
+    let location: []u8 = path;
+    if (origin.line > 0) {
+        location = _zag_str_concat(_zag_str_concat(path, ":"), _zag_i64_to_str(origin.line as i64));
+    }
+    let context: []u8 = _zag_str_concat(_zag_str_concat("archimedes: prepare wasm: ", location), ": ");
+    _zag_eprintln(_zag_str_concat(context, message));
+    return false;
+}
+
+fn universal_wasm_node(n: *Node, origins: ArrayList[NodeOrigin], path: []u8) bool {
+    let reason: []u8 = "operation outside the portable Wasm scalar subset";
+    switch (n.*) {
+        .let_ => |x| {
+            if (x.has_init == 1 && x.has_dty == 1 && x.is_global == 0 &&
+                x.range_arg == 0 && x.compact_range == null as *CompactRange &&
+                (@strEq(x.dty, "i32") || @strEq(x.dty, "bool"))) {
+                return universal_wasm_node(x.expr, origins, path);
+            }
+            reason = "expected an initialized local of type i32 or bool";
+        }
+        .ret => |x| {
+            if (x.has_expr == 1) { return universal_wasm_node(x.expr, origins, path); }
+            reason = "expected an i32 return value";
+        }
+        .if_ => |x| {
+            if (x.has_cap == 0) {
+                return universal_wasm_node(x.cond, origins, path) &&
+                    universal_wasm_block(x.then_body, origins, path) &&
+                    (x.has_els == 0 || universal_wasm_block(x.els_body, origins, path));
+            }
+            reason = "conditional captures are unsupported";
+        }
+        .while_ => |x| {
+            if (x.has_cap == 0) {
+                return universal_wasm_node(x.cond, origins, path) && universal_wasm_block(x.body, origins, path);
+            }
+            reason = "loop captures are unsupported";
+        }
+        .break_ => { return true; }
+        .continue_ => { return true; }
+        .assign => |x| {
+            switch (x.target.*) {
+                .id => { return universal_wasm_node(x.expr, origins, path); }
+                else => { reason = "assignment requires a scalar local"; }
+            }
+        }
+        .ilit => |x| {
+            if (universal_wasm_integer(x.text)) { return true; }
+            reason = "expected a decimal integer literal in 0..2147483647";
+        }
+        .id => { return true; }
+        .bin => |x| {
+            if (universal_wasm_bin(x.op)) {
+                return universal_wasm_node(x.l, origins, path) && universal_wasm_node(x.r, origins, path);
+            }
+            reason = _zag_str_concat("unsupported binary operator ", x.op);
+        }
+        .un => |x| {
+            if (@strEq(x.op, "-") || @strEq(x.op, "!")) { return universal_wasm_node(x.e, origins, path); }
+            reason = _zag_str_concat("unsupported unary operator ", x.op);
+        }
+        .call => |x| {
+            switch (x.callee.*) {
+                .id => { if (x.targs.len == 0) { return universal_wasm_block(x.args, origins, path); } }
+                else => { }
+            }
+            reason = "expected a direct scalar function call";
+        }
+        .fld => |x| {
+            if (@strEq(x.fname, "len")) { reason = "length queries are unsupported"; }
+            else { reason = "field access is unsupported"; }
+        }
+        .idx => { reason = "index expressions are unsupported"; }
+        .slice_ => { reason = "slice expressions are unsupported"; }
+        .cast_ => { reason = "numeric casts are unsupported"; }
+        else => { }
+    }
+    return universal_wasm_problem(n, origins, path, reason);
+}
+
+fn universal_wasm_returns(nodes: ArrayList[*Node]) bool {
+    let i: i32 = 0;
+    while (i < nodes.len) {
+        switch (nodes.data[i].*) {
+            .ret => { return true; }
+            .if_ => |x| {
+                if (x.has_els == 1 && universal_wasm_returns(x.then_body) &&
+                    universal_wasm_returns(x.els_body)) { return true; }
+            }
+            else => { }
+        }
+        i = i + 1;
+    }
+    return false;
+}
+
+fn universal_wasm_signature(f: FnDecl) bool {
+    if (f.is_extern != 0 || f.tparams.len != 0 || f.annots.len != 0 ||
+        f.ret_eff.len != 0 || f.caps != 0 || v2_starts_with(f.name, "__op_") == 1 || !@strEq(f.ret, "i32")) { return false; }
+    let i: i32 = 0;
+    while (i < f.params.len) {
+        let p: Param = f.params.data[i];
+        if (!@strEq(p.pty, "i32") || p.contract.len != 0 || p.eff.len != 0) { return false; }
+        i = i + 1;
+    }
+    return true;
+}
+
+fn universal_wasm_check(unit: CompilationUnit, path: []u8, exports: *ArrayList[[]u8]) bool {
+    if (unit.profile != ModuleProfile.strict || unit.imports.len != 0 || unit.resources.len != 0) {
+        _zag_eprintln("archimedes: prepare wasm: expected a single strict source module");
+        return false;
+    }
+    let main: bool = false;
+    let i: i32 = 0;
+    while (i < unit.decls.len) {
+        let decl: *Node = unit.decls.data[i];
+        switch (decl.*) {
+            .fn_decl => |f| {
+                if (!universal_wasm_signature(f)) {
+                    return universal_wasm_problem(decl, unit.origins, path,
+                        _zag_str_concat("expected an ordinary function with i32 parameters and result: ", f.name));
+                }
+                if (@strEq(f.name, "main")) {
+                    if (f.params.len != 0) {
+                        return universal_wasm_problem(decl, unit.origins, path, "native main must take no arguments");
+                    }
+                    main = true;
+                } else if (f.is_pub == 1) { push[[]u8](exports, f.name); }
+                if (!universal_wasm_block(f.body, unit.origins, path)) { return false; }
+                if (!universal_wasm_returns(f.body)) {
+                    return universal_wasm_problem(decl, unit.origins, path, "every function must return an i32 value");
+                }
+            }
+            else => {
+                return universal_wasm_problem(decl, unit.origins, path, "only scalar function declarations are supported");
+            }
+        }
+        i = i + 1;
+    }
+    if (!main || exports.*.len == 0) {
+        _zag_eprintln("archimedes: prepare wasm: expected fn main() i32 and at least one public scalar function");
+        return false;
+    }
+    return true;
+}

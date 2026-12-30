@@ -3,10 +3,11 @@
 @import("universal_graph.syl")
 @import("foreground_cache.syl")
 @import("archimedes_options.syl")
+@import("universal_wasm.syl")
 @import("../host_cwd.syl")
 @import("../v2_edition.syl")
 
-struct UniversalCli { input: []u8, output: []u8, target: []u8, error: []u8 }
+struct UniversalCli { input: []u8, output: []u8, target: []u8, error: []u8, policy_options: bool }
 struct UniversalStage { root: []u8, dirs: ArrayList[[]u8], files: ArrayList[[]u8] }
 struct UniversalPolicy { level: i32, math: i32, binary: i32, wide: bool, checked: i32, fixed: bool, error: []u8 }
 
@@ -79,7 +80,7 @@ fn universal_policy_id(policy: UniversalPolicy) i32 {
 fn universal_prepare_active() i32 { return @strEq(_zag_arg(1), "prepare") as i32; }
 
 fn universal_args(prepare: i32) UniversalCli {
-    let cli: UniversalCli = UniversalCli{.input="", .output="", .target="", .error=""};
+    let cli: UniversalCli = UniversalCli{.input="", .output="", .target="", .error="", .policy_options=false};
     if (_zag_argc() < 3 || _zag_arg(2).len == 0 || _zag_arg(2)[0] == '-') {
         cli.error = "expected an input path followed by -o and an output path";
         return cli;
@@ -108,6 +109,7 @@ fn universal_args(prepare: i32) UniversalCli {
             if (cli.target.len > 0) { continue; }
         }
         if (prepare == 1 && universal_policy_argument(flag)) {
+            cli.policy_options = true;
             i = i + 1;
             continue;
         }
@@ -543,13 +545,37 @@ fn universal_stage_end(stage: *UniversalStage) void {
     free[[]u8](&stage.*.dirs);
 }
 
+fn universal_prepare_wasm(path: []u8, entry: UniversalSource, output: []u8) i32 {
+    let src: []u8 = entry.source;
+    let unit: CompilationUnit = parse_compilation_unit_dir(src, dir_of(path));
+    let exports: ArrayList[[]u8] = make[[]u8](4);
+    if (!universal_wasm_check(unit, entry.path, &exports)) { free[[]u8](&exports); return 0; }
+    let published: i32 = 0;
+    if (znc_check_prepared_unit(path, src, &unit, &published) != 0) { free[[]u8](&exports); return 0; }
+    let module: WMod = wasm_module(unit.decls, exports);
+    let bytes: ArrayList[u8] = wasm_finish_module(&module);
+    let ok: i32 = 0;
+    if (bytes.len > 0) {
+        ok = universal_write_new(output, bytes.data[0..bytes.len], 384);
+        if (ok == 0) { universal_report("cannot publish prepared Wasm module", output); }
+    }
+    free[u8](&bytes);
+    free[[]u8](&exports);
+    return ok;
+}
+
 fn universal_prepare(cli: UniversalCli) i32 {
     let target: []u8 = cli.target;
     if (target.len == 0) { target = universal_default_target(); }
     if (znc_linux_arm64_target_name(target)) { target = "linux-arm64"; }
-    if (!@strEq(target, "macos-arm64") && !@strEq(target, "linux-x86_64") &&
+    let wasm: bool = @strEq(target, "wasm");
+    if (!wasm && !@strEq(target, "macos-arm64") && !@strEq(target, "linux-x86_64") &&
         !@strEq(target, "x86_64-linux") && !@strEq(target, "linux-arm64")) {
-        universal_report("prepare supports macos-arm64, linux-x86_64 and linux-arm64", target);
+        universal_report("prepare supports macos-arm64, linux-x86_64, linux-arm64 and wasm", target);
+        return 1;
+    }
+    if (wasm && cli.policy_options) {
+        universal_report("prepare wasm uses the fixed portable scalar policy and accepts no compiler policy options", target);
         return 1;
     }
     let policy: UniversalPolicy = universal_policy(target);
@@ -567,6 +593,15 @@ fn universal_prepare(cli: UniversalCli) i32 {
     if (package.error.len > 0) { universal_report(package.error, cli.input); }
     let ok: i32 = (package.error.len == 0 && universal_validate_graph(package) == 1) as i32;
     if (ok == 0) {
+        free[UniversalSource](&package.files);
+        free[UniversalResource](&package.resources);
+        free[u8](&read.bytes);
+        return 1;
+    }
+
+    if (wasm && (package.files.len != 1 || package.resources.len != 0 ||
+        universal_script_path(package.entry))) {
+        universal_report("prepare wasm requires one strict source module without imports or embedded resources", cli.input);
         free[UniversalSource](&package.files);
         free[UniversalResource](&package.resources);
         free[u8](&read.bytes);
@@ -595,7 +630,9 @@ fn universal_prepare(cli: UniversalCli) i32 {
     }
     let input: []u8 = package_import_join(stage.root, package.entry);
     let native: []u8 = package_import_join(stage.root, ".sylor-image");
-    if (ok == 1) {
+    if (ok == 1 && wasm) {
+        ok = universal_prepare_wasm(input, package.files.data[0], cli.output);
+    } else if (ok == 1) {
         let build: i32 = 0;
         if (@strEq(target, "macos-arm64")) { build = build_macos_arm64_output(input, native); }
         else if (@strEq(target, "linux-arm64")) { build = build_arm64_output(input, native); }

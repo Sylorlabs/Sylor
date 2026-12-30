@@ -7193,7 +7193,7 @@ fn znc_print_help() void {
         znc_usage_line(command, " unexpand <derived.syl> [--output compact.syls]");
         znc_usage_line(command, " package lock <source.syl> [--output sylor.lock]   # create-only explicit vendor graph");
         znc_usage_line(command, " pack <source.syl> -o <app.sylor>");
-        znc_usage_line(command, " prepare <app.sylor> -o <app> [--target macos-arm64|linux-x86_64|linux-arm64] [compiler options]");
+        znc_usage_line(command, " prepare <app.sylor> -o <app> [--target macos-arm64|linux-x86_64|linux-arm64|wasm] [compiler options]");
         znc_usage_line(command, " run <app.sylor> [--no-cache] [--report] [compiler options] [-- args...]");
         _zag_println("         Package compiler options for prepare and run");
         _zag_println("         --archimedes=off|performance|balanced (macos-arm64)");

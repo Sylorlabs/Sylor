@@ -1,0 +1,26 @@
+// The host owns one clearance value per control. One gesture changes
+// only the value passed to this call.
+pub fn clear_frost(cleared: i32, gesture: i32) i32 {
+    if (cleared < 0 || cleared > 100) { return 0; }
+    if (gesture <= 0) { return cleared; }
+    if (gesture > 100 - cleared) { return 100; }
+    return cleared + gesture;
+}
+
+pub fn frost_unlocked(cleared: i32) i32 {
+    if (cleared >= 60 && cleared <= 100) { return 1; }
+    return 0;
+}
+
+fn main() i32 {
+    let left: i32 = clear_frost(0, 59);
+    let right: i32 = clear_frost(0, 20);
+    if (left != 59 || frost_unlocked(left) != 0) { return 1; }
+    left = clear_frost(left, 1);
+    if (left != 60 || frost_unlocked(left) != 1) { return 2; }
+    right = clear_frost(right, 1);
+    if (right != 21 || frost_unlocked(right) != 0 || left != 60) { return 3; }
+    if (clear_frost(left, 2147483647) != 100 || clear_frost(right, -1) != 21) { return 4; }
+    if (clear_frost(-1, 1) != 0 || frost_unlocked(101) != 0) { return 5; }
+    return 0;
+}

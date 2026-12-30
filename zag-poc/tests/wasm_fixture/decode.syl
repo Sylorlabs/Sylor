@@ -146,12 +146,14 @@ fn fixture_memory(m: *FixtureModule, reader: *FixtureReader) void {
     while (index < 8192) { push[i64](&m.memory, 0); index = index + 1; }
 }
 
-fn fixture_exports(m: *FixtureModule, reader: *FixtureReader) void {
+fn fixture_exports(m: *FixtureModule, reader: *FixtureReader, memory: bool) void {
     let r: FixtureReader = fixture_section(reader, 7);
-    fixture_require(fixture_u(&r) == 8, "expected seven named functions and memory");
+    let exports: i32 = 2;
+    if (memory) { exports = 8; }
+    fixture_require(fixture_u(&r) == exports, "unexpected export count");
     let seen_memory: bool = false;
     let i: i32 = 0;
-    while (i < 8) {
+    while (i < exports) {
         let size: i32 = fixture_u(&r);
         fixture_require(size > 0 && size <= 32, "invalid export name length");
         let name_reader: FixtureReader = fixture_region(&r, size);
@@ -159,7 +161,7 @@ fn fixture_exports(m: *FixtureModule, reader: *FixtureReader) void {
         let kind: i32 = fixture_byte(&r);
         let index: i32 = fixture_u(&r);
         if (kind == 2) {
-            fixture_require(!seen_memory && @strEq(name, "memory") && index == 0, "unexpected memory export");
+            fixture_require(memory && !seen_memory && @strEq(name, "memory") && index == 0, "unexpected memory export");
             seen_memory = true;
         } else {
             fixture_require(kind == 0 && index < m.functions.len, "invalid function export");
@@ -173,7 +175,7 @@ fn fixture_exports(m: *FixtureModule, reader: *FixtureReader) void {
         }
         i = i + 1;
     }
-    fixture_require(seen_memory, "missing exported memory");
+    fixture_require(seen_memory == memory, "unexpected memory export state");
     fixture_exhausted(&r);
 }
 
@@ -255,7 +257,7 @@ fn fixture_body(m: *FixtureModule, r: *FixtureReader, function: i32) void {
     set[FixtureFn](&m.functions, function, fnc);
 }
 
-fn fixture_decode(bytes: []u8) FixtureModule {
+fn fixture_decode(bytes: []u8, memory: bool) FixtureModule {
     fixture_require(bytes.len > 8 && bytes.len <= 16384, "module size outside the fixture limit");
     fixture_require(bytes[0] == 0 && bytes[1] == 97 && bytes[2] == 115 && bytes[3] == 109 &&
         bytes[4] == 1 && bytes[5] == 0 && bytes[6] == 0 && bytes[7] == 0, "wrong magic or version");
@@ -266,8 +268,8 @@ fn fixture_decode(bytes: []u8) FixtureModule {
     };
     fixture_types(&m, &r);
     fixture_declarations(&m, &r);
-    fixture_memory(&m, &r);
-    fixture_exports(&m, &r);
+    if (memory) { fixture_memory(&m, &r); }
+    fixture_exports(&m, &r, memory);
     let code: FixtureReader = fixture_section(&r, 10);
     fixture_require(fixture_u(&code) == m.functions.len, "function and body count mismatch");
     let function: i32 = 0;

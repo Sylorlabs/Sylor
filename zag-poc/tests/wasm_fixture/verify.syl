@@ -270,6 +270,32 @@ fn fixture_run(m: *FixtureModule) void {
     free[FixtureValue](&args);
 }
 
+fn fixture_frost_step(m: *FixtureModule, args: *ArrayList[FixtureValue], state: i32, input: i32) i32 {
+    args.*.len = 2;
+    set[FixtureValue](args, 0, fixture_i32(state as i64));
+    set[FixtureValue](args, 1, fixture_i32(input as i64));
+    let updated: i32 = fixture_call(m, "clear_frost", args.*);
+    fixture_print(updated);
+    args.*.len = 1;
+    set[FixtureValue](args, 0, fixture_i32(updated as i64));
+    fixture_print(fixture_call(m, "frost_unlocked", args.*));
+    return updated;
+}
+
+fn fixture_run_frost(m: *FixtureModule) void {
+    let args: ArrayList[FixtureValue] = make[FixtureValue](2);
+    push[FixtureValue](&args, fixture_i32(0));
+    push[FixtureValue](&args, fixture_i32(0));
+    let left: i32 = fixture_frost_step(m, &args, 0, 59);
+    let right: i32 = fixture_frost_step(m, &args, 0, 20);
+    left = fixture_frost_step(m, &args, left, 1);
+    right = fixture_frost_step(m, &args, right, 1);
+    let _clamp: i32 = fixture_frost_step(m, &args, left, 2147483647);
+    let _reverse: i32 = fixture_frost_step(m, &args, right, -1);
+    let _invalid: i32 = fixture_frost_step(m, &args, -1, 1);
+    free[FixtureValue](&args);
+}
+
 fn fixture_read(path: []u8) []u8 {
     let terminated: []u8 = _zag_str_concat(path, "\0");
     let fd: i64 = _zag_raw_syscall(2, _zag_slice_ptr(terminated) as i64, 657408, 0, 0, 0, 0);
@@ -291,10 +317,12 @@ fn fixture_read(path: []u8) []u8 {
 }
 
 fn main() i32 {
-    if (_zag_argc() != 2) { reject_fixture("expected one local compiled fixture"); }
+    let frost: bool = _zag_argc() == 3 && @strEq(_zag_arg(2), "frost-package");
+    if (_zag_argc() != 2 && !frost) { reject_fixture("expected one local compiled fixture"); }
     let bytes: []u8 = fixture_read(_zag_arg(1));
-    let m: FixtureModule = fixture_decode(bytes);
-    fixture_run(&m);
+    let m: FixtureModule = fixture_decode(bytes, !frost);
+    if (frost) { fixture_run_frost(&m); }
+    else { fixture_run(&m); }
     free[i64](&m.memory);
     free[FixtureOp](&m.ops);
     free[FixtureExport](&m.exports);

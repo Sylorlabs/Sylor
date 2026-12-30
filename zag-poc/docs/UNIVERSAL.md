@@ -29,6 +29,52 @@ the gesture and a return to exact arithmetic. These checks measure behavior.
 The macOS gate separately exercises prepared Linux x86-64 code through
 Sylor's bounded interpreter.
 
+## Freestanding WebAssembly preparation
+
+From [the portable frost example](../examples/portable_frost) with an
+edition-2027 compiler:
+
+```sh
+archimedes pack main.syl -o frost.sylor
+archimedes prepare frost.sylor --target wasm -o frost.wasm
+archimedes prepare frost.sylor --target macos-arm64 -o frost-mac
+archimedes prepare frost.sylor --target linux-x86_64 -o frost-linux
+archimedes prepare frost.sylor --target linux-arm64 -o frost-linux-arm
+```
+
+The same source package can produce a Wasm 1 module or a native executable.
+The package contains source. The Wasm output is a private, non-executable
+file and can be passed to a compatible embedding host. Each public function
+other than the native entry `main` becomes a named Wasm function export.
+The module requires no imports or linear memory. `archimedes run` continues
+to prepare and launch native executables for the current host.
+
+The WebAssembly profile accepts one strict `.syl` module with a
+`fn main() i32` and one or more public exports. Functions use explicit
+`i32` parameters and results and return on every path. Bodies can use
+initialized `i32` or `bool` locals, local assignment, direct calls,
+`if`/`else`, `while`, `break`, `continue` and returned expressions.
+Scalar operations include signed comparisons, negation, logical operations,
+and wrapping addition, subtraction and multiplication. Integer literals are
+decimal digits with magnitude at most 2,147,483,647. A unary minus forms
+negative values. The compiler refuses other operations before publication,
+including division, casts, floating-point values, length queries, aggregate
+storage, imports and embedded files. This target uses a fixed scalar policy
+and rejects package compiler options.
+
+In the example, the host keeps one integer clearance value per control. It
+calls `clear_frost(cleared, gesture)` to obtain a new value and
+`frost_unlocked(cleared)` to check the interaction threshold. A gesture
+takes one control from 59% to 60% cleared and unlocks it. A second control
+stays independent. The native executable runs the same replay as a self-check.
+An embedding host owns input collection, rendering, and state between calls.
+
+`tests/run_archimedes_universal_wasm.sh` checks that one package prepares all
+four formats offline using the first-party compiler. It runs the native
+reference on the current host and exercises the Wasm exports with the
+bounded first-party fixture. The fixture recognizes only its expected
+modules. The compiler does not execute WebAssembly or build a browser UI.
+
 ## Linux x86-64 image layout
 
 The same package prepares a static position-independent executable (PIE)

@@ -31,7 +31,7 @@ suites=(
     manifest_diagnostic package_resolution foreground_cache_integration
     archimedes_nearest archimedes_policy archimedes_history archimedes_settings
     archimedes_device archimedes_adapt optimizer_demo archimedes_universal launch_process universal_launch universal_options universal_slices universal_profiles universal_math portable_meter universal_std_range universal_std_utf8
-    native_wasm hostbridge_scalar hostbridge archimedes_study archimedes_contest macos_devkit
+    native_wasm archimedes_universal_wasm hostbridge_scalar hostbridge archimedes_study archimedes_contest macos_devkit
 )
 if [[ $# -gt 0 ]]; then
     subset=()
