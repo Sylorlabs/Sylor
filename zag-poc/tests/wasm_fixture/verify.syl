@@ -296,6 +296,33 @@ fn fixture_run_frost(m: *FixtureModule) void {
     free[FixtureValue](&args);
 }
 
+fn fixture_scalar_pair(m: *FixtureModule, args: *ArrayList[FixtureValue],
+    name: []u8, a: i32, b: i32) void {
+    set[FixtureValue](args, 0, fixture_i32(a as i64));
+    set[FixtureValue](args, 1, fixture_i32(b as i64));
+    fixture_print(fixture_call(m, name, args.*));
+}
+
+fn fixture_run_scalar(m: *FixtureModule) void {
+    let args: ArrayList[FixtureValue] = make[FixtureValue](2);
+    push[FixtureValue](&args, fixture_i32(0));
+    push[FixtureValue](&args, fixture_i32(0));
+    fixture_scalar_pair(m, &args, "logic", 0, 10000);
+    fixture_scalar_pair(m, &args, "logic", 1, 2);
+    fixture_scalar_pair(m, &args, "logic", 1, 0);
+    fixture_scalar_pair(m, &args, "logic", 2, 2);
+    fixture_scalar_pair(m, &args, "arithmetic", 0, 2147483647);
+    fixture_scalar_pair(m, &args, "arithmetic", 1, 2147483647);
+    fixture_scalar_pair(m, &args, "arithmetic", 2, 0);
+    fixture_scalar_pair(m, &args, "arithmetic", 3, 2147483647);
+    fixture_scalar_pair(m, &args, "arithmetic", 4, 7);
+    fixture_scalar_pair(m, &args, "arithmetic", 4, 2);
+    fixture_scalar_pair(m, &args, "arithmetic", 5, 12);
+    fixture_scalar_pair(m, &args, "arithmetic", 5, -12);
+    fixture_scalar_pair(m, &args, "arithmetic", 6, -2147483647 - 1);
+    free[FixtureValue](&args);
+}
+
 fn fixture_read(path: []u8) []u8 {
     let terminated: []u8 = _zag_str_concat(path, "\0");
     let fd: i64 = _zag_raw_syscall(2, _zag_slice_ptr(terminated) as i64, 657408, 0, 0, 0, 0);
@@ -318,10 +345,12 @@ fn fixture_read(path: []u8) []u8 {
 
 fn main() i32 {
     let frost: bool = _zag_argc() == 3 && @strEq(_zag_arg(2), "frost-package");
-    if (_zag_argc() != 2 && !frost) { reject_fixture("expected one local compiled fixture"); }
+    let scalar: bool = _zag_argc() == 3 && @strEq(_zag_arg(2), "scalar-package");
+    if (_zag_argc() != 2 && !frost && !scalar) { reject_fixture("expected one local compiled fixture"); }
     let bytes: []u8 = fixture_read(_zag_arg(1));
-    let m: FixtureModule = fixture_decode(bytes, !frost);
+    let m: FixtureModule = fixture_decode(bytes, !frost && !scalar);
     if (frost) { fixture_run_frost(&m); }
+    else if (scalar) { fixture_run_scalar(&m); }
     else { fixture_run(&m); }
     free[i64](&m.memory);
     free[FixtureOp](&m.ops);

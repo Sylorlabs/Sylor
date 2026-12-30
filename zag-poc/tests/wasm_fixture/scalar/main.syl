@@ -1,0 +1,75 @@
+pub fn logic(mode: i32, limit: i32) i32 {
+    // The expensive RHS exceeds the fixture's fuel when evaluated with
+    // limit=10000. Reached RHS paths run the same function with small limits.
+    let both: bool = mode == 1 && bounded_truth(limit) != 0;
+    if (both) { return 1; }
+    let either: bool = mode == 0 || bounded_truth(limit) != 0;
+    if (!either) { return 0; }
+    return 2;
+}
+
+fn bounded_truth(limit: i32) i32 {
+    let index: i32 = 0;
+    while (index < limit) { index = index + 1; }
+    if (index == 0) { return 0; }
+    return 1;
+}
+
+fn sum(limit: i32) i32 {
+    let index: i32 = 0;
+    let value: i32 = 0;
+    while (index < limit) {
+        index = index + 1;
+        if (index == 2) { continue; }
+        if (index >= 5) { break; }
+        let value: i32 = index * 2;
+        if (value == 6) { index = index + 1; }
+    }
+    return index + value;
+}
+
+pub fn arithmetic(which: i32, x: i32) i32 {
+    if (which == 0) {
+        let result: i32 = x + 1;
+        return result;
+    }
+    if (which == 1) {
+        if (x + 1 < 0) { return 1; }
+        return 0;
+    }
+    if (which == 2) {
+        let maximum: i32 = 2147483647;
+        if (maximum + 1 < 0) { return 1; }
+        return 0;
+    }
+    if (which == 3) {
+        if (x * 2 < 0) { return 1; }
+        return 0;
+    }
+    if (which == 4) { return sum(x); }
+    if (which == 5) {
+        let value: i32 = x;
+        if (value > 0) {
+            let value: i32 = value + 10;
+            if (value != x + 10) { return 1; }
+        } else {
+            let value: i32 = value - 10;
+            if (value != x - 10) { return 2; }
+        }
+        return value;
+    }
+    let zero: i32 = 0;
+    return zero - x;
+}
+
+fn main() i32 {
+    if (logic(0, 10000) != 2 || logic(1, 2) != 1 || logic(1, 0) != 0 || logic(2, 2) != 2) { return 1; }
+    if (arithmetic(0, 2147483647) != -2147483647 - 1) { return 2; }
+    if (arithmetic(1, 2147483647) != 1) { return 3; }
+    if (arithmetic(2, 0) != 1) { return 4; }
+    if (arithmetic(3, 2147483647) != 1) { return 5; }
+    if (arithmetic(4, 7) != 5 || arithmetic(4, 2) != 2) { return 6; }
+    if (arithmetic(5, 12) != 12 || arithmetic(5, -12) != -12) { return 7; }
+    if (arithmetic(6, -2147483647 - 1) != -2147483647 - 1) { return 8; }
+    return 0;
+}

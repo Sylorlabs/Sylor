@@ -547,7 +547,8 @@ fn universal_stage_end(stage: *UniversalStage) void {
 
 fn universal_prepare_wasm(path: []u8, entry: UniversalSource, output: []u8) i32 {
     let src: []u8 = entry.source;
-    let unit: CompilationUnit = parse_compilation_unit_dir(src, dir_of(path));
+    if (znc_validate_decimal_source(path, src) != 0) { return 0; }
+    let unit: CompilationUnit = znc_parse_activated_script(path, src, src);
     let exports: ArrayList[[]u8] = make[[]u8](4);
     if (!universal_wasm_check(unit, entry.path, &exports)) { free[[]u8](&exports); return 0; }
     let published: i32 = 0;

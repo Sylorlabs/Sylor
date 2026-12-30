@@ -1,0 +1,24 @@
+@import("main.syl") as scalar
+
+fn native_result(value: i32) void {
+    let text: []u8 = _zag_i64_to_str(value as i64);
+    _zag_println(text);
+    _zag_free(_zag_slice_ptr(text));
+}
+
+fn main() i32 {
+    native_result(scalar.logic(0, 10000));
+    native_result(scalar.logic(1, 2));
+    native_result(scalar.logic(1, 0));
+    native_result(scalar.logic(2, 2));
+    native_result(scalar.arithmetic(0, 2147483647));
+    native_result(scalar.arithmetic(1, 2147483647));
+    native_result(scalar.arithmetic(2, 0));
+    native_result(scalar.arithmetic(3, 2147483647));
+    native_result(scalar.arithmetic(4, 7));
+    native_result(scalar.arithmetic(4, 2));
+    native_result(scalar.arithmetic(5, 12));
+    native_result(scalar.arithmetic(5, -12));
+    native_result(scalar.arithmetic(6, -2147483647 - 1));
+    return 0;
+}

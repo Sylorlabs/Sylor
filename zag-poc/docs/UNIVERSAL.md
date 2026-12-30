@@ -54,13 +54,22 @@ The WebAssembly profile accepts one strict `.syl` module with a
 `i32` parameters and results and return on every path. Bodies can use
 initialized `i32` or `bool` locals, local assignment, direct calls,
 `if`/`else`, `while`, `break`, `continue` and returned expressions.
-Scalar operations include signed comparisons, negation, logical operations,
-and wrapping addition, subtraction and multiplication. Integer literals are
-decimal digits with magnitude at most 2,147,483,647. A unary minus forms
-negative values. The compiler refuses other operations before publication,
-including division, casts, floating-point values, length queries, aggregate
-storage, imports and embedded files. This target uses a fixed scalar policy
-and rejects package compiler options.
+Scalar operations include signed comparisons, short-circuit Boolean logic,
+and wrapping addition, subtraction and multiplication when the left operand
+has type `i32`. Integer literals use decimal digits up to 2,147,483,647.
+Every intermediate in a literal-only expression must fit signed `i32`.
+For portable wrap, use a typed left operand, for example
+`let maximum: i32 = 2147483647; let wrapped: i32 = maximum + 1;`. To negate
+a variable with wrapping semantics, subtract it from an `i32` zero.
+Native backends can evaluate untyped intermediate values at machine-word
+width, so the package profile refuses ambiguous cases.
+
+Calls must resolve directly to a declared scalar function with exact
+arity. Reserved native names and calls to the native entry point are
+unsupported. The compiler also refuses division, casts, floating-point
+values, length queries, aggregate storage, imports and embedded files
+before publication. This target uses a fixed scalar policy and rejects
+package compiler options.
 
 In the example, the host keeps one integer clearance value per control. It
 calls `clear_frost(cleared, gesture)` to obtain a new value and
@@ -72,8 +81,9 @@ An embedding host owns input collection, rendering, and state between calls.
 `tests/run_archimedes_universal_wasm.sh` checks that one package prepares all
 four formats offline using the first-party compiler. It runs the native
 reference on the current host and exercises the Wasm exports with the
-bounded first-party fixture. The fixture recognizes only its expected
-modules. The compiler does not execute WebAssembly or build a browser UI.
+bounded first-party fixture. The tests also cover arithmetic wrapping and
+intermediate comparisons, short-circuiting, shadowing, and loop control.
+The fixture recognizes only its expected modules. The compiler does not execute WebAssembly or build a browser UI.
 
 ## Linux x86-64 image layout
 

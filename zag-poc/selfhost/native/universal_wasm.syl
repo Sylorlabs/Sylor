@@ -2,113 +2,254 @@
 // AST before the freestanding Wasm emitter consumes it.
 @import("wasm.syl")
 
-fn universal_wasm_integer(text: []u8) bool {
-    if (text.len == 0 || text.len > 10) { return false; }
+enum UniversalWasmKind { invalid, literal, integer, truth }
+struct UniversalWasmValue { kind: UniversalWasmKind, literal: i64 }
+struct UniversalWasmLocal { name: []u8, kind: UniversalWasmKind }
+struct UniversalWasmCheck {
+    path: []u8,
+    unit: CompilationUnit,
+    locals: ArrayList[UniversalWasmLocal],
+    loops: i32,
+}
+
+fn universal_wasm_decimal(text: []u8) i64 {
+    if (text.len == 0 || text.len > 10) { return -1; }
     let value: i64 = 0;
     let i: i32 = 0;
     while (i < text.len) {
-        if (text[i] < '0' || text[i] > '9') { return false; }
+        if (text[i] < '0' || text[i] > '9') { return -1; }
         value = value * 10 + (text[i] - '0') as i64;
         i = i + 1;
     }
-    return value <= 2147483647;
+    return value;
 }
 
-fn universal_wasm_bin(op: []u8) bool {
-    return @strEq(op, "+") || @strEq(op, "-") || @strEq(op, "*") ||
-        @strEq(op, "==") || @strEq(op, "!=") || @strEq(op, "<") || @strEq(op, "<=") ||
-        @strEq(op, ">") || @strEq(op, ">=") || @strEq(op, "&&") || @strEq(op, "||");
-}
-
-fn universal_wasm_block(nodes: ArrayList[*Node], origins: ArrayList[NodeOrigin], path: []u8) bool {
-    let i: i32 = 0;
-    while (i < nodes.len) {
-        if (!universal_wasm_node(nodes.data[i], origins, path)) { return false; }
-        i = i + 1;
-    }
-    return true;
-}
-
-fn universal_wasm_problem(n: *Node, origins: ArrayList[NodeOrigin], path: []u8, message: []u8) bool {
-    let origin: NodeOrigin = node_origin_find(origins, n);
-    let location: []u8 = path;
+fn universal_wasm_problem(check: *UniversalWasmCheck, n: *Node, message: []u8) UniversalWasmValue {
+    let origin: NodeOrigin = node_origin_find(check.unit.origins, n);
+    let location: []u8 = check.path;
     if (origin.line > 0) {
-        location = _zag_str_concat(_zag_str_concat(path, ":"), _zag_i64_to_str(origin.line as i64));
+        location = _zag_str_concat(_zag_str_concat(location, ":"), _zag_i64_to_str(origin.line as i64));
     }
     let context: []u8 = _zag_str_concat(_zag_str_concat("archimedes: prepare wasm: ", location), ": ");
     _zag_eprintln(_zag_str_concat(context, message));
+    return universal_wasm_value(UniversalWasmKind.invalid);
+}
+
+fn universal_wasm_value(kind: UniversalWasmKind) UniversalWasmValue {
+    return UniversalWasmValue{.kind=kind, .literal=0};
+}
+
+fn universal_wasm_literal(check: *UniversalWasmCheck, n: *Node, value: i64) UniversalWasmValue {
+    if (value < -2147483648 || value > 2147483647) {
+        return universal_wasm_problem(check, n,
+            "literal arithmetic exceeds signed i32; use an explicit i32 left operand for wrapping");
+    }
+    return UniversalWasmValue{.kind=UniversalWasmKind.literal, .literal=value};
+}
+
+fn universal_wasm_local(check: *UniversalWasmCheck, name: []u8) UniversalWasmKind {
+    let i: i32 = check.locals.len;
+    while (i > 0) {
+        i = i - 1;
+        if (@strEq(check.locals.data[i].name, name)) { return check.locals.data[i].kind; }
+    }
+    return UniversalWasmKind.invalid;
+}
+
+fn universal_wasm_matches(required: UniversalWasmKind, actual: UniversalWasmKind) bool {
+    return required == actual || (required == UniversalWasmKind.integer && actual == UniversalWasmKind.literal);
+}
+
+fn universal_wasm_binary(check: *UniversalWasmCheck, n: *Node, b: Bin) UniversalWasmValue {
+    let left: UniversalWasmValue = universal_wasm_expr(check, b.l);
+    if (left.kind == UniversalWasmKind.invalid) { return left; }
+    let right: UniversalWasmValue = universal_wasm_expr(check, b.r);
+    if (right.kind == UniversalWasmKind.invalid) { return right; }
+    let ints: bool = universal_wasm_matches(UniversalWasmKind.integer, left.kind) &&
+        universal_wasm_matches(UniversalWasmKind.integer, right.kind);
+    let bools: bool = left.kind == UniversalWasmKind.truth && right.kind == UniversalWasmKind.truth;
+    if (@strEq(b.op, "&&") || @strEq(b.op, "||")) {
+        if (bools) { return universal_wasm_value(UniversalWasmKind.truth); }
+        return universal_wasm_problem(check, n, "logical operators require bool operands");
+    }
+    if (wasm_is_cmp_op(b.op) == 1) {
+        if (ints || (bools && (@strEq(b.op, "==") || @strEq(b.op, "!=")))) {
+            return universal_wasm_value(UniversalWasmKind.truth);
+        }
+        return universal_wasm_problem(check, n, "incompatible scalar comparison operands");
+    }
+    if (@strEq(b.op, "+") || @strEq(b.op, "-") || @strEq(b.op, "*")) {
+        if (!ints) { return universal_wasm_problem(check, n, "arithmetic requires integer operands"); }
+        if (left.kind == UniversalWasmKind.integer) { return left; }
+        if (right.kind != UniversalWasmKind.literal) {
+            return universal_wasm_problem(check, n, "mixed arithmetic requires an explicit i32 left operand");
+        }
+        // The inputs were individually bounded to i32; even multiplication
+        // fits i64 before checking the next untyped intermediate.
+        let value: i64 = 0;
+        if (@strEq(b.op, "+")) { value = left.literal + right.literal; }
+        else if (@strEq(b.op, "-")) { value = left.literal - right.literal; }
+        else { value = left.literal * right.literal; }
+        return universal_wasm_literal(check, n, value);
+    }
+    return universal_wasm_problem(check, n, _zag_str_concat("unsupported binary operator ", b.op));
+}
+
+fn universal_wasm_call(check: *UniversalWasmCheck, n: *Node, call: Call) UniversalWasmValue {
+    let name: []u8 = "";
+    switch (call.callee.*) { .id => |id| { name = id.name; } else => {} }
+    if (name.len == 0 || call.targs.len != 0 || universal_wasm_local(check, name) != UniversalWasmKind.invalid) {
+        return universal_wasm_problem(check, n, "expected a direct call to a declared scalar function");
+    }
+    if (@strEq(name, "main")) {
+        return universal_wasm_problem(check, n, "the native entry point cannot be called as a scalar function");
+    }
+    let i: i32 = 0;
+    while (i < check.unit.decls.len) {
+        switch (check.unit.decls.data[i].*) {
+            .fn_decl => |f| {
+                if (@strEq(f.name, name)) {
+                    if (f.params.len != call.args.len) {
+                        return universal_wasm_problem(check, n, "wrong number of scalar call arguments");
+                    }
+                    let j: i32 = 0;
+                    while (j < call.args.len) {
+                        let arg: UniversalWasmValue = universal_wasm_expr(check, call.args.data[j]);
+                        if (arg.kind == UniversalWasmKind.invalid) { return arg; }
+                        if (!universal_wasm_matches(UniversalWasmKind.integer, arg.kind)) {
+                            return universal_wasm_problem(check, call.args.data[j], "scalar call argument requires i32");
+                        }
+                        j = j + 1;
+                    }
+                    return universal_wasm_value(UniversalWasmKind.integer);
+                }
+            }
+            else => {}
+        }
+        i = i + 1;
+    }
+    return universal_wasm_problem(check, n, _zag_str_concat("unknown scalar function: ", name));
+}
+
+fn universal_wasm_expr(check: *UniversalWasmCheck, n: *Node) UniversalWasmValue {
+    switch (n.*) {
+        .ilit => |x| {
+            let value: i64 = universal_wasm_decimal(x.text);
+            if (value >= 0 && value <= 2147483647) { return universal_wasm_literal(check, n, value); }
+            return universal_wasm_problem(check, n, "expected a decimal integer literal in 0..2147483647");
+        }
+        .id => |x| {
+            if (@strEq(x.name, "true") || @strEq(x.name, "false")) {
+                return universal_wasm_value(UniversalWasmKind.truth);
+            }
+            let kind: UniversalWasmKind = universal_wasm_local(check, x.name);
+            if (kind != UniversalWasmKind.invalid) { return universal_wasm_value(kind); }
+            return universal_wasm_problem(check, n, _zag_str_concat("unknown scalar local: ", x.name));
+        }
+        .bin => |x| { return universal_wasm_binary(check, n, x); }
+        .un => |x| {
+            let value: UniversalWasmValue = universal_wasm_expr(check, x.e);
+            if (value.kind == UniversalWasmKind.invalid) { return value; }
+            if (@strEq(x.op, "!") && value.kind == UniversalWasmKind.truth) { return value; }
+            if (@strEq(x.op, "-")) {
+                if (value.kind == UniversalWasmKind.literal) { return universal_wasm_literal(check, n, -value.literal); }
+                return universal_wasm_problem(check, n, "negate dynamic values with an explicit i32 zero and subtraction");
+            }
+            return universal_wasm_problem(check, n, _zag_str_concat("unsupported scalar unary operation: ", x.op));
+        }
+        .call => |x| { return universal_wasm_call(check, n, x); }
+        .fld => |x| {
+            if (@strEq(x.fname, "len")) { return universal_wasm_problem(check, n, "length queries are unsupported"); }
+            return universal_wasm_problem(check, n, "field access is unsupported");
+        }
+        .idx => { return universal_wasm_problem(check, n, "index expressions are unsupported"); }
+        .slice_ => { return universal_wasm_problem(check, n, "slice expressions are unsupported"); }
+        .cast_ => { return universal_wasm_problem(check, n, "numeric casts are unsupported"); }
+        else => { return universal_wasm_problem(check, n, "expression outside the portable Wasm scalar subset"); }
+    }
+}
+
+fn universal_wasm_require(check: *UniversalWasmCheck, n: *Node, kind: UniversalWasmKind) bool {
+    let value: UniversalWasmValue = universal_wasm_expr(check, n);
+    if (value.kind == UniversalWasmKind.invalid) { return false; }
+    if (universal_wasm_matches(kind, value.kind)) { return true; }
+    let _error: UniversalWasmValue = universal_wasm_problem(check, n, "scalar expression has the wrong type");
     return false;
 }
 
-fn universal_wasm_node(n: *Node, origins: ArrayList[NodeOrigin], path: []u8) bool {
-    let reason: []u8 = "operation outside the portable Wasm scalar subset";
+fn universal_wasm_stmt(check: *UniversalWasmCheck, n: *Node) bool {
+    let reason: []u8 = "statement outside the portable Wasm scalar subset";
     switch (n.*) {
         .let_ => |x| {
             if (x.has_init == 1 && x.has_dty == 1 && x.is_global == 0 &&
                 x.range_arg == 0 && x.compact_range == null as *CompactRange &&
                 (@strEq(x.dty, "i32") || @strEq(x.dty, "bool"))) {
-                return universal_wasm_node(x.expr, origins, path);
+                let kind: UniversalWasmKind = UniversalWasmKind.integer;
+                if (@strEq(x.dty, "bool")) { kind = UniversalWasmKind.truth; }
+                if (!universal_wasm_require(check, x.expr, kind)) { return false; }
+                push[UniversalWasmLocal](&check.locals, UniversalWasmLocal{.name=x.name, .kind=kind});
+                return true;
             }
             reason = "expected an initialized local of type i32 or bool";
         }
         .ret => |x| {
-            if (x.has_expr == 1) { return universal_wasm_node(x.expr, origins, path); }
+            if (x.has_expr == 1) { return universal_wasm_require(check, x.expr, UniversalWasmKind.integer); }
             reason = "expected an i32 return value";
         }
         .if_ => |x| {
             if (x.has_cap == 0) {
-                return universal_wasm_node(x.cond, origins, path) &&
-                    universal_wasm_block(x.then_body, origins, path) &&
-                    (x.has_els == 0 || universal_wasm_block(x.els_body, origins, path));
+                return universal_wasm_require(check, x.cond, UniversalWasmKind.truth) &&
+                    universal_wasm_block(check, x.then_body) &&
+                    (x.has_els == 0 || universal_wasm_block(check, x.els_body));
             }
             reason = "conditional captures are unsupported";
         }
         .while_ => |x| {
             if (x.has_cap == 0) {
-                return universal_wasm_node(x.cond, origins, path) && universal_wasm_block(x.body, origins, path);
+                if (!universal_wasm_require(check, x.cond, UniversalWasmKind.truth)) { return false; }
+                check.loops = check.loops + 1;
+                let ok: bool = universal_wasm_block(check, x.body);
+                check.loops = check.loops - 1;
+                return ok;
             }
             reason = "loop captures are unsupported";
         }
-        .break_ => { return true; }
-        .continue_ => { return true; }
+        .break_ => {
+            if (check.loops > 0) { return true; }
+            reason = "break requires an enclosing loop";
+        }
+        .continue_ => {
+            if (check.loops > 0) { return true; }
+            reason = "continue requires an enclosing loop";
+        }
         .assign => |x| {
             switch (x.target.*) {
-                .id => { return universal_wasm_node(x.expr, origins, path); }
-                else => { reason = "assignment requires a scalar local"; }
+                .id => |id| {
+                    let kind: UniversalWasmKind = universal_wasm_local(check, id.name);
+                    if (kind != UniversalWasmKind.invalid) { return universal_wasm_require(check, x.expr, kind); }
+                }
+                else => {}
             }
+            reason = "assignment requires a scalar local";
         }
-        .ilit => |x| {
-            if (universal_wasm_integer(x.text)) { return true; }
-            reason = "expected a decimal integer literal in 0..2147483647";
-        }
-        .id => { return true; }
-        .bin => |x| {
-            if (universal_wasm_bin(x.op)) {
-                return universal_wasm_node(x.l, origins, path) && universal_wasm_node(x.r, origins, path);
-            }
-            reason = _zag_str_concat("unsupported binary operator ", x.op);
-        }
-        .un => |x| {
-            if (@strEq(x.op, "-") || @strEq(x.op, "!")) { return universal_wasm_node(x.e, origins, path); }
-            reason = _zag_str_concat("unsupported unary operator ", x.op);
-        }
-        .call => |x| {
-            switch (x.callee.*) {
-                .id => { if (x.targs.len == 0) { return universal_wasm_block(x.args, origins, path); } }
-                else => { }
-            }
-            reason = "expected a direct scalar function call";
-        }
-        .fld => |x| {
-            if (@strEq(x.fname, "len")) { reason = "length queries are unsupported"; }
-            else { reason = "field access is unsupported"; }
-        }
-        .idx => { reason = "index expressions are unsupported"; }
-        .slice_ => { reason = "slice expressions are unsupported"; }
-        .cast_ => { reason = "numeric casts are unsupported"; }
-        else => { }
+        else => {}
     }
-    return universal_wasm_problem(n, origins, path, reason);
+    let _error: UniversalWasmValue = universal_wasm_problem(check, n, reason);
+    return false;
+}
+
+fn universal_wasm_block(check: *UniversalWasmCheck, nodes: ArrayList[*Node]) bool {
+    let previous: i32 = check.locals.len;
+    let i: i32 = 0;
+    while (i < nodes.len) {
+        if (!universal_wasm_stmt(check, nodes.data[i])) {
+            check.locals.len = previous;
+            return false;
+        }
+        i = i + 1;
+    }
+    check.locals.len = previous;
+    return true;
 }
 
 fn universal_wasm_returns(nodes: ArrayList[*Node]) bool {
@@ -129,7 +270,7 @@ fn universal_wasm_returns(nodes: ArrayList[*Node]) bool {
 
 fn universal_wasm_signature(f: FnDecl) bool {
     if (f.is_extern != 0 || f.tparams.len != 0 || f.annots.len != 0 ||
-        f.ret_eff.len != 0 || f.caps != 0 || v2_starts_with(f.name, "__op_") == 1 || !@strEq(f.ret, "i32")) { return false; }
+        f.ret_eff.len != 0 || f.caps != 0 || !@strEq(f.ret, "i32")) { return false; }
     let i: i32 = 0;
     while (i < f.params.len) {
         let p: Param = f.params.data[i];
@@ -139,34 +280,49 @@ fn universal_wasm_signature(f: FnDecl) bool {
     return true;
 }
 
-fn universal_wasm_check(unit: CompilationUnit, path: []u8, exports: *ArrayList[[]u8]) bool {
-    if (unit.profile != ModuleProfile.strict || unit.imports.len != 0 || unit.resources.len != 0) {
-        _zag_eprintln("archimedes: prepare wasm: expected a single strict source module");
-        return false;
-    }
+fn universal_wasm_functions(check: *UniversalWasmCheck, exports: *ArrayList[[]u8]) bool {
     let main: bool = false;
     let i: i32 = 0;
-    while (i < unit.decls.len) {
-        let decl: *Node = unit.decls.data[i];
+    while (i < check.unit.decls.len) {
+        let decl: *Node = check.unit.decls.data[i];
         switch (decl.*) {
             .fn_decl => |f| {
+                // Native calls can intercept these names before lookup.
+                if (zt_leaf_reserved(f.name)) {
+                    let _error: UniversalWasmValue = universal_wasm_problem(check, decl,
+                        _zag_str_concat("reserved native function name in portable Wasm: ", f.name));
+                    return false;
+                }
                 if (!universal_wasm_signature(f)) {
-                    return universal_wasm_problem(decl, unit.origins, path,
+                    let _error: UniversalWasmValue = universal_wasm_problem(check, decl,
                         _zag_str_concat("expected an ordinary function with i32 parameters and result: ", f.name));
+                    return false;
                 }
                 if (@strEq(f.name, "main")) {
                     if (f.params.len != 0) {
-                        return universal_wasm_problem(decl, unit.origins, path, "native main must take no arguments");
+                        let _error: UniversalWasmValue = universal_wasm_problem(check, decl, "native main must take no arguments");
+                        return false;
                     }
                     main = true;
                 } else if (f.is_pub == 1) { push[[]u8](exports, f.name); }
-                if (!universal_wasm_block(f.body, unit.origins, path)) { return false; }
+                check.locals.len = 0;
+                let j: i32 = 0;
+                while (j < f.params.len) {
+                    push[UniversalWasmLocal](&check.locals, UniversalWasmLocal{
+                        .name=f.params.data[j].name, .kind=UniversalWasmKind.integer});
+                    j = j + 1;
+                }
+                if (!universal_wasm_block(check, f.body)) { return false; }
                 if (!universal_wasm_returns(f.body)) {
-                    return universal_wasm_problem(decl, unit.origins, path, "every function must return an i32 value");
+                    let _error: UniversalWasmValue =
+                        universal_wasm_problem(check, decl, "every function must return an i32 value");
+                    return false;
                 }
             }
             else => {
-                return universal_wasm_problem(decl, unit.origins, path, "only scalar function declarations are supported");
+                let _error: UniversalWasmValue =
+                    universal_wasm_problem(check, decl, "only scalar function declarations are supported");
+                return false;
             }
         }
         i = i + 1;
@@ -176,4 +332,17 @@ fn universal_wasm_check(unit: CompilationUnit, path: []u8, exports: *ArrayList[[
         return false;
     }
     return true;
+}
+
+fn universal_wasm_check(unit: CompilationUnit, path: []u8, exports: *ArrayList[[]u8]) bool {
+    if (unit.profile != ModuleProfile.strict || unit.imports.len != 0 || unit.resources.len != 0) {
+        _zag_eprintln("archimedes: prepare wasm: expected a single strict source module");
+        return false;
+    }
+    let check: UniversalWasmCheck = UniversalWasmCheck{
+        .path=path, .unit=unit, .locals=make[UniversalWasmLocal](8), .loops=0,
+    };
+    let ok: bool = universal_wasm_functions(&check, exports);
+    free[UniversalWasmLocal](&check.locals);
+    return ok;
 }

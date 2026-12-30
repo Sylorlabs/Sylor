@@ -3,7 +3,8 @@
 pub fn clear_frost(cleared: i32, gesture: i32) i32 {
     if (cleared < 0 || cleared > 100) { return 0; }
     if (gesture <= 0) { return cleared; }
-    if (gesture > 100 - cleared) { return 100; }
+    let maximum: i32 = 100;
+    if (gesture > maximum - cleared) { return maximum; }
     return cleared + gesture;
 }
 
