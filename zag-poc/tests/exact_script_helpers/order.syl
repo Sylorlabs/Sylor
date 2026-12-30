@@ -1,0 +1,23 @@
+fn emit(label: []u8, value: f64) f64 {
+    _zag_println(label);
+    return value;
+}
+
+fn score(last: f64, first: f64, ignored: f64) f64 @inferred_decimal {
+    let delta = first - last;
+    let doubled = delta + delta;
+    return doubled;
+}
+
+fn main() i32 {
+    let exact = score(0.1, 0.3, 9.25);
+    _zag_println(exact);
+    // The explicitly typed results select the IEEE signature. Even the
+    // ignored parameter evaluates its argument exactly once, in order.
+    let ieee = score(emit("last", 0.1), emit("first", 0.3), emit("ignored", 9.25));
+    _zag_println(ieee);
+    let narrow: f32 = score(0.1, 0.3, 9.25);
+    let expected: f32 = 0.4;
+    if (narrow != expected) { return 1; }
+    return 0;
+}

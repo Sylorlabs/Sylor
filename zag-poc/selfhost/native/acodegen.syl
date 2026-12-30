@@ -3354,8 +3354,7 @@ fn ac_emit_open_flags_xlate(out: *ArrayList[AInstr]) void {
 }
 
 fn ac_emit_syscall_xlate(out: *ArrayList[AInstr], cg: *ACg) void {
-    // 33 indexed simple remaps plus nine named remaps and seven
-    // argument-rearrangement cases.
+    // Indexed remaps plus named syscall and data-layout translations.
     let n_remaps: i32 = 40;
     let l_svc: i32 = ac_fresh(cg);
     let l_clock_gettime: i32 = ac_fresh(cg);
@@ -3370,6 +3369,9 @@ fn ac_emit_syscall_xlate(out: *ArrayList[AInstr], cg: *ACg) void {
     let l_readlink: i32 = ac_fresh(cg);
     let l_unlinkat: i32 = ac_fresh(cg);
     let l_renameat: i32 = ac_fresh(cg);
+    let l_fstatat: i32 = ac_fresh(cg);
+    let l_renameat2: i32 = ac_fresh(cg);
+    let l_done: i32 = ac_fresh(cg);
     let rl: ArrayList[i32] = make[i32](n_remaps);
     let ri: i32 = 0;
     while (ri < n_remaps) {
@@ -3421,6 +3423,8 @@ fn ac_emit_syscall_xlate(out: *ArrayList[AInstr], cg: *ACg) void {
     push[AInstr](out, ai_cmp_imm(A_X8(), 77));  push[AInstr](out, ai_je(l_ftruncate));     // ftruncate
     push[AInstr](out, ai_cmp_imm(A_X8(), 138)); push[AInstr](out, ai_je(l_fstatfs));       // fstatfs
     push[AInstr](out, ai_cmp_imm(A_X8(), 263)); push[AInstr](out, ai_je(l_unlinkat));      // unlinkat
+    push[AInstr](out, ai_cmp_imm(A_X8(), 262)); push[AInstr](out, ai_je(l_fstatat));       // newfstatat
+    push[AInstr](out, ai_cmp_imm(A_X8(), 316)); push[AInstr](out, ai_je(l_renameat2));     // renameat2
     push[AInstr](out, ai_cmp_imm(A_X8(), 264)); push[AInstr](out, ai_je(l_renameat));      // renameat
     push[AInstr](out, ai_cmp_imm(A_X8(), 2));   push[AInstr](out, ai_je(rl.data[33]));  // open → openat
     push[AInstr](out, ai_cmp_imm(A_X8(), 33));  push[AInstr](out, ai_je(rl.data[34]));  // dup2 → dup3
@@ -3471,6 +3475,29 @@ fn ac_emit_syscall_xlate(out: *ArrayList[AInstr], cg: *ACg) void {
     push[AInstr](out, ai_label(rl.data[31])); push[AInstr](out, ai_mov_imm(A_X8(), 61));  push[AInstr](out, ai_jmp(l_svc));
     push[AInstr](out, ai_label(rl.data[32])); push[AInstr](out, ai_mov_imm(A_X8(), 59));  push[AInstr](out, ai_jmp(l_svc));
     push[AInstr](out, ai_label(l_clock_gettime)); push[AInstr](out, ai_mov_imm(A_X8(), 113)); push[AInstr](out, ai_jmp(l_svc));
+    // Path metadata arrives in the Linux arm64 stat layout. The public
+    // newfstatat users (linux_fs and the package daemon) read the x86-64
+    // word layout. Save each overlapping field before writing any of them.
+    // Device, inode, size, block counts and times already have shared offsets.
+    // Only touch the caller's storage on success.
+    push[AInstr](out, ai_label(l_fstatat));
+    push[AInstr](out, ai_syscall(79));
+    push[AInstr](out, ai_cmp_imm(A_X0(), 0));
+    push[AInstr](out, ai_jne(l_done));
+    push[AInstr](out, ai_loadw(A_X9(), A_X2(), 16));   // mode
+    push[AInstr](out, ai_loadw(A_X10(), A_X2(), 20));  // links
+    push[AInstr](out, ai_loadw(A_X11(), A_X2(), 24));  // uid
+    push[AInstr](out, ai_loadw(A_X12(), A_X2(), 28));  // gid
+    push[AInstr](out, ai_load(A_X13(), A_X2(), 32));   // rdev
+    push[AInstr](out, ai_store(A_X2(), 16, A_X10()));
+    push[AInstr](out, ai_storew(A_X2(), 24, A_X9()));
+    push[AInstr](out, ai_storew(A_X2(), 28, A_X11()));
+    push[AInstr](out, ai_store(A_X2(), 32, A_X12()));
+    push[AInstr](out, ai_store(A_X2(), 40, A_X13()));
+    push[AInstr](out, ai_jmp(l_done));
+    push[AInstr](out, ai_label(l_renameat2));
+    push[AInstr](out, ai_mov_imm(A_X8(), 276));
+    push[AInstr](out, ai_jmp(l_svc));
     push[AInstr](out, ai_label(l_openat));
     ac_emit_open_flags_xlate(out);
     push[AInstr](out, ai_mov_imm(A_X8(), 56)); push[AInstr](out, ai_jmp(l_svc));
@@ -3549,6 +3576,8 @@ fn ac_emit_syscall_xlate(out: *ArrayList[AInstr], cg: *ACg) void {
     push[AInstr](out, ai_mov_imm(A_X8(), 78));
 
     push[AInstr](out, ai_label(l_svc));
+    push[AInstr](out, ai_svc());
+    push[AInstr](out, ai_label(l_done));
 }
 
 // Convert a Linux dirfd carried in `reg` to Darwin's namespace. Linux uses
@@ -5922,7 +5951,6 @@ fn ac_lower_builtin(out: *ArrayList[AInstr], fname: []u8, c: Call, env: *AEnv, s
             push[AInstr](out, ai_mov_imm(A_X0(), 0 - 78));
         } else {
             ac_emit_syscall_xlate(out, cg);
-            push[AInstr](out, ai_svc());
         }
         push[AInstr](out, ai_push(A_X0()));
         return 1;

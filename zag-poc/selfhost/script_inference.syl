@@ -6,7 +6,7 @@ struct ZsiEdge { a:i32, b:i32 }
 struct ZsiVar { name:[]u8, scope:i32, slot:i32 }
 struct ZsiLexicalScope { indent: i32, id: i32 }
 struct ZsiParam { name:[]u8, annotation:[]u8, slot:i32 }
-struct ZsiDecimalUse { owner: i32, slot: i32, callee: i32 }
+struct ZsiDecimalUse { owner: i32, slot: i32, callee: i32, comparison: bool }
 struct ZsiFn {
     name:[]u8, line_index:i32, end_index:i32,
     params:ArrayList[ZsiParam], annotation:[]u8, result:i32,
@@ -160,12 +160,12 @@ fn zsi_binary(st:*ZsiState,a:i32,b:i32)i32{
 fn zsi_wrapped(ty:[]u8)bool{
     return zs_starts(ty,"?")||zs_starts(ty,"!");
 }
-fn zsi_note_decimal(st: *ZsiState, scope: i32, slot: i32, callee: i32) void {
+fn zsi_note_decimal(st: *ZsiState, scope: i32, slot: i32, callee: i32, comparison: bool) void {
     if (!st.*.lexical) { return; }
     let owner: i32 = scope;
     while (owner >= st.*.funcs.len) { owner = st.*.parents.data[owner - st.*.funcs.len]; }
     if (owner >= 0) {
-        push[ZsiDecimalUse](&st.*.decimal_uses,ZsiDecimalUse{.owner=owner,.slot=slot,.callee=callee});
+        push[ZsiDecimalUse](&st.*.decimal_uses,ZsiDecimalUse{.owner=owner,.slot=slot,.callee=callee,.comparison=comparison});
     }
 }
 
@@ -189,9 +189,10 @@ fn zsi_expr(st:*ZsiState,scope:i32,a:i32,b:i32,depth:i32)i32{
             zsi_known(st,lhs,"bool",line);return lhs;
         }
         if(@strEq(word,"==")||@strEq(word,"!=")||@strEq(word,"<")||@strEq(word,">")||@strEq(word,"<=")||@strEq(word,">=")){
+            zsi_note_decimal(st,scope,lhs,0 - 1,true);
             return zsi_slot(st,"bool","comparison",line);
         }
-        if (@strEq(word,"+") || @strEq(word,"-")) { zsi_note_decimal(st,scope,lhs,0 - 1); }
+        if (@strEq(word,"+") || @strEq(word,"-")) { zsi_note_decimal(st,scope,lhs,0 - 1,false); }
         zsi_known(st,lhs,"integer",line);return lhs;
     }
     if(zsi_is(st,a,"not")==1||zsi_is(st,a,"!")==1||zsi_is(st,a,"-")==1||zsi_is(st,a,"+")==1){
@@ -244,7 +245,7 @@ fn zsi_expr(st:*ZsiState,scope:i32,a:i32,b:i32,depth:i32)i32{
         if(fi>=0){
             if(count!=st.funcs.data[fi].params.len){zsi_error(line,_zag_str_concat("wrong argument count for ",name));}
             let slot: i32 = st.funcs.data[fi].result;
-            zsi_note_decimal(st,scope,slot,fi);
+            zsi_note_decimal(st,scope,slot,fi,false);
             return slot;
         }
         // Unknown/imported calls are left to the ordinary checker. Their return
@@ -326,7 +327,7 @@ fn zsi_constraints(st:*ZsiState)void{
                             zsi_known(st,slot,"integer",n.line);
                             if (zsi_is(st,eq,"+=") == 1 || zsi_is(st,eq,"-=") == 1 ||
                                 zsi_is(st,lhs_end,"+") == 1 || zsi_is(st,lhs_end,"-") == 1) {
-                                zsi_note_decimal(st,scope,slot,0 - 1);
+                                zsi_note_decimal(st,scope,slot,0 - 1,false);
                             }
                         }
                     }else{let ignored:i32=zsi_expr(st,scope,eq+1,b,0);}
@@ -455,8 +456,12 @@ fn zsi_mark_decimal_recipes(st: *ZsiState) void {
         while (i < st.*.decimal_uses.len) {
             let use: ZsiDecimalUse = st.*.decimal_uses.data[i];
             let f: ZsiFn = st.*.funcs.data[use.owner];
-            if (!f.decimal && @strEq(st.*.slots.data[use.slot].ty,"f64") &&
-                (use.callee < 0 || st.*.funcs.data[use.callee].decimal) &&
+            let ty: []u8 = st.*.slots.data[use.slot].ty;
+            let forwarded: bool = use.callee >= 0 && st.*.funcs.data[use.callee].decimal;
+            let bool_result: bool = @strEq(st.*.slots.data[f.result].ty,"bool");
+            let relevant: bool = (use.callee < 0 && @strEq(ty,"f64") && (!use.comparison || bool_result)) ||
+                (forwarded && (@strEq(ty,"f64") || (@strEq(ty,"bool") && bool_result)));
+            if (!f.decimal && relevant &&
                 zsi_decimal_signature(st,f,components,zsi_component(components,use.slot))) {
                 st.*.funcs.data[use.owner].decimal = true;
                 changed = true;

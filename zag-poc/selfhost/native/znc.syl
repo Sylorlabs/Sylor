@@ -8,7 +8,7 @@
 // their own ELF writers. The compiler needs no external build tools.
 
 @import("x86.syl")        // encode(ArrayList[Instr]) -> ArrayList[u8]
-@import("elf.syl")        // write_elf_exec_data / write_elf_exec_data_lib
+@import("elf.syl")        // native x86-64 ELF image and object writers
 @import("elf_i686.syl")   // isolated literal-main ELF32/i386 milestone
 @import("i386_codegen.syl") // validated AST -> integer IR -> i386 machine code
 @import("elf_dynamic.syl") // explicit PT_INTERP/DT_NEEDED system ABI bridge
@@ -1224,7 +1224,11 @@ fn znc_reject_v2_cabi_non_native(path: []u8) i32 {
     let src: []u8 = _zag_read_file(path);
     if (src.len < 0) { return 0; } // target builder reports an ordinary read error
     let unit: CompilationUnit = parse_compilation_unit_dir(src, dir_of(path));
-    if (znc_decls_have_cabi(unit.decls) == 1) {
+    return znc_reject_v2_cabi_decls(unit.decls);
+}
+
+fn znc_reject_v2_cabi_decls(decls: ArrayList[*Node]) i32 {
+    if (znc_decls_have_cabi(decls) == 1) {
         // ARM64 now supports @cabi imports in --emit-obj and --dynamic modes.
         if ((arm64_target() == 1 || i686_target() == 1) && (has_flag("--emit-obj") == 1 || has_flag("--dynamic") == 1 || znc_driver_module_mode() == 1)) {
             return 0;
@@ -1771,6 +1775,10 @@ fn build_arm64_output(path: []u8, output: []u8) i32 {
     if (v2_validate_source(path, src) != 0) { return 1; }
     // Check, hash, and lower the same source snapshot, as on the Darwin path.
     let lower_unit: CompilationUnit = znc_parse_activated_script(path, src, original);
+    // Script and strict inputs share this module graph. Checking the raw
+    // script as strict Sylor first would reject valid compact definitions.
+    if (@strEq(v2_project_edition(path), "2027") &&
+        znc_reject_v2_cabi_decls(lower_unit.decls) != 0) { return 1; }
     let published: i32 = 0;
     if (znc_check_prepared_unit(path, src, &lower_unit, &published) != 0) { return 1; }
     let build_evidence: NativeBuildEvidence = znc_build_evidence_capture(path, lower_unit, "linux-arm64");
@@ -2724,6 +2732,11 @@ fn build_macos_arm64_output(path: []u8, output: []u8) i32 {
             has_flag("--hot"));
     }
     if (rc != 0) { znc_eprintln(" macos-arm64: failed to write signed Mach-O executable"); return 1; }
+    if (has_flag("--hot") == 1 &&
+        znc_write_hot_metadata(code.len, data.len,
+            znc_macos_hot_layout(imports, v2_edition, safety_checked, sanitize_memory)) == 0) {
+        return 1;
+    }
     znc_print(": [macos-arm64] wrote signed native binary ");
     _zag_print(out);
     _zag_print(" (");
@@ -2731,16 +2744,6 @@ fn build_macos_arm64_output(path: []u8, output: []u8) i32 {
     _zag_print(" bytes text, ");
     _zag_print(_zag_i64_to_str(data.len as i64));
     _zag_println(" bytes data, 0 external build tools)");
-    if (has_flag("--hot") == 1) {
-        znc_write_hotlen(code.len, data.len);
-        let _hot_layout_rc: i32 = _zag_write_file(".zag_hotlayout",
-            znc_macos_hot_layout(imports, v2_edition, safety_checked,
-                sanitize_memory));
-        if (_hot_layout_rc != 0) {
-            znc_eprintln(" macos-arm64: failed to record hot page/import layout");
-            return 1;
-        }
-    }
 
     if (has_flag("--run") == 1) {
         let runcmd: []u8 = out;
@@ -4593,17 +4596,7 @@ fn znc_write_new_staging(path:[]u8,text:[]u8)i32 {
 }
 
 fn znc_write_new_staging_mode(path:[]u8,text:[]u8,mode:i64)i32 {
-    let cpath:ArrayList[u8]=fc_cstring(path);
-    let fd:i64=_zag_raw_syscall(2,_zag_slice_ptr(cpath.data[0..cpath.len]) as i64,
-        655553,mode,0,0,0); // O_WRONLY|O_CREAT|O_EXCL|O_NOFOLLOW|O_CLOEXEC
-    free[u8](&cpath);if(fd<0){return 0;}
-    let off:i32=0;let ok:i32=1;
-    while(off<text.len){let wrote:i64=_zag_raw_syscall(1,fd,
-        _zag_slice_ptr(text[off..text.len]) as i64,text.len-off,0,0,0);
-        if(wrote==(0-4)){continue;}if(wrote<=0){ok=0;break;}off=off+(wrote as i32);}
-    if(ok==1&&_zag_raw_syscall(74,fd,0,0,0,0,0)!=0){ok=0;}
-    let _close:i64=_zag_raw_syscall(3,fd,0,0,0,0,0);
-    if(ok==0){let _remove:i32=fc_unlink(path);}return ok;
+    return universal_write_new(path,text,mode);
 }
 
 fn znc_publish_new_file(output:[]u8,text:[]u8)i32 {
@@ -6843,12 +6836,35 @@ fn znc_zagd_suggest(operation:[]u8) i32 {
     return 0;
 }
 
-// --hot build: record the code/data sizes for the hot-patch layout guard.
-fn znc_write_hotlen(clen: i32, dlen: i32) void {
-    let _a: i32 = _zag_write_file(".zag_hotlen", _zag_i64_to_str(clen as i64));
-    let _b: i32 = _zag_write_file(".zag_hotdlen", _zag_i64_to_str(dlen as i64));
+// Hot files are compiler-owned. Publish a fully written sibling so readers
+// observe the old file or the new file. Never remove an unclaimed temp path.
+fn znc_publish_hot_file(path: []u8, bytes: []u8) i32 {
+    let temp: []u8 = fc_temp_path(path);
+    let result: i32 = 0;
+    if (znc_write_new_staging(temp, bytes) == 1) {
+        result = fc_rename(temp, path);
+        if (result == 0) { let _removed: i32 = fc_unlink(temp); }
+    }
+    _zag_str_free(temp);
+    if (result == 0) { znc_eprintln(_zag_str_concat(" hot: failed to publish ", path)); }
+    return result;
+}
+
+// Each file is replaced atomically. A failure or concurrent build can leave
+// different generations across the separate metadata files.
+fn znc_write_hot_metadata(clen: i32, dlen: i32, layout: []u8) i32 {
+    let code_len: []u8 = _zag_i64_to_str(clen as i64);
+    let code_ok: i32 = znc_publish_hot_file(".zag_hotlen", code_len);
+    _zag_str_free(code_len);
+    if (code_ok == 0) { return 0; }
+    let data_len: []u8 = _zag_i64_to_str(dlen as i64);
+    let data_ok: i32 = znc_publish_hot_file(".zag_hotdlen", data_len);
+    _zag_str_free(data_len);
+    if (data_ok == 0) { return 0; }
+    if (layout.len > 0 && znc_publish_hot_file(".zag_hotlayout", layout) == 0) { return 0; }
     znc_println(_zag_str_concat(": [--hot] recorded layout in .zag_hotlen — after edits run `",
         znc_label(" hot-patch <src>`; the running program swaps it in live")));
+    return 1;
 }
 
 // Version the assumptions that make a macOS page replacement safe, and bind
@@ -7015,8 +7031,7 @@ fn znc_hot_patch(path: []u8) i32 {
         return 1;
     }
 
-    let wrc: i32 = _zag_write_file(".zag_hotpatch", code.data[0..code.len]);
-    if (wrc != 0) { znc_println(" hot-patch: failed to write .zag_hotpatch"); return 1; }
+    if (znc_publish_hot_file(".zag_hotpatch", code.data[0..code.len]) == 0) { return 1; }
     znc_print(" hot-patch: staged ");
     _zag_print(got_c);
     _zag_println(" bytes → .zag_hotpatch (the running process swaps it in on its next zag_hot_wait())");
@@ -7060,7 +7075,7 @@ fn znc_hot_patch_macos(path: []u8) i32 {
     if (want_layout.len <= 0 || @strEq(want_layout,got_layout) == 0) { znc_eprintln(" macos-arm64 hot-patch: page/import/mode layout changed; rebuild required"); return 1; }
     if (want_c.len <= 0 || @strEq(want_c,got_c) == 0) { znc_eprintln(" macos-arm64 hot-patch: __text layout changed; rebuild required"); return 1; }
     if (want_d.len <= 0 || @strEq(want_d,got_d) == 0) { znc_eprintln(" macos-arm64 hot-patch: __DATA layout changed; rebuild required"); return 1; }
-    if (_zag_write_file(".zag_hotpatch",code.data[0..code.len]) != 0) { znc_eprintln(" macos-arm64 hot-patch: failed to stage patch"); return 1; }
+    if (znc_publish_hot_file(".zag_hotpatch", code.data[0..code.len]) == 0) { return 1; }
     znc_println(_zag_str_concat(" macos-arm64 hot-patch: staged ",_zag_str_concat(got_c," native __text bytes")));
     return 0;
 }
@@ -7378,7 +7393,7 @@ fn main() i32 {
     // Darwin validates imports against its selected artifact mode using the
     // same parsed unit that is checked and lowered, without a second parse.
     if (macos_arm64_target() == 1) { return build_macos_arm64(path); }
-    if (arm64_target() == 1) { if (znc_reject_v2_cabi_non_native(path) != 0) { return 1; } return build_arm64(path); }
+    if (arm64_target() == 1) { return build_arm64(path); }
     if (i686_target() == 1) { if (znc_reject_v2_cabi_non_native(path) != 0) { return 1; } return build_i686_minimal(path); }
 
     if (validate_x86_target_flag() != 0) { return 1; }
@@ -7779,32 +7794,32 @@ fn build_linux_x86_64(path: []u8, output: []u8) i32 {
         let result: i32 = znc_build_evidence_publish(build_evidence, out, image.data[0..image.len]);
         free[u8](&image); return result;
     }
-    let rc: i32 = write_elf_exec_data_lib(out, code, 0, data, ml.text);
-    if (rc == 0 && has_flag("--debug") == 1) {
-        let elf_bytes: []u8 = _zag_read_file(out);
-        if (elf_bytes.len > 0) {
-            let elf_buf: ArrayList[u8] = make[u8](elf_bytes.len + 512);
-            let ci: i32 = 0;
-            while (ci < elf_bytes.len) { push[u8](&elf_buf, elf_bytes[ci]); ci = ci + 1; }
-            let dbuilder: DwarfBuilder = dwarf_new(path);
-            dwarf_build_abbrev(&dbuilder);
-            dwarf_emit_compile_unit(&dbuilder);
-            let di: i32 = 0;
-            while (di < len[*Node](code_decls)) {
-                switch (get[*Node](code_decls, di).*) {
-                    .fn_decl => |f| { dwarf_emit_function(&dbuilder, f.name, f.line); }
-                    else => { }
-                }
-                di = di + 1;
+    let image: ArrayList[u8] = build_elf_exec_data_lib(code, 0, data, ml.text);
+    if (has_flag("--debug") == 1) {
+        let dbuilder: DwarfBuilder = dwarf_new(path);
+        dwarf_build_abbrev(&dbuilder);
+        dwarf_emit_compile_unit(&dbuilder);
+        let di: i32 = 0;
+        while (di < len[*Node](code_decls)) {
+            switch (get[*Node](code_decls, di).*) {
+                .fn_decl => |f| { dwarf_emit_function(&dbuilder, f.name, f.line); }
+                else => { }
             }
-            dwarf_finish(&dbuilder);
-            dwarf_emit_line_program(&dbuilder);
-            let sections: DwarfSections = dwarf_build(&dbuilder);
-            dwarf_patch_elf(&elf_buf, sections);
-            rc = _zag_write_file(out, elf_buf.data[0..elf_buf.len]);
+            di = di + 1;
         }
+        dwarf_finish(&dbuilder);
+        dwarf_emit_line_program(&dbuilder);
+        let sections: DwarfSections = dwarf_build(&dbuilder);
+        dwarf_patch_elf(&image, sections);
     }
+    let rc: i32 = _zag_write_exec(out, image.data[0..image.len]);
+    free[u8](&image);
     if (rc != 0) { znc_println(": failed to write executable"); return 1; }
+    if (has_flag("--hot") == 1) {
+        let layout: []u8 = "";
+        if (v2_edition == 1) { layout = znc_x86_hot_layout(); }
+        if (znc_write_hot_metadata(code.len, data.len, layout) == 0) { return 1; }
+    }
     znc_print(": wrote native binary ");
     _zag_print(out);
     _zag_print(" (");
@@ -7816,16 +7831,6 @@ fn build_linux_x86_64(path: []u8, output: []u8) i32 {
         _zag_print(" bytes libs");
     }
     _zag_println(", 0 external tools)");
-
-    // --hot: record the code/data sizes so `znc hot-patch` can verify a later
-    // patch keeps the same layout (see hot_rt.syl).
-    if (has_flag("--hot") == 1) {
-        if (v2_edition == 1 && _zag_write_file(".zag_hotlayout", znc_x86_hot_layout()) != 0) {
-            znc_eprintln(" hot: failed to record decimal mode layout");
-            return 1;
-        }
-        znc_write_hotlen(code.len, data.len);
-    }
 
     if (has_flag("--run") == 1) {
         let runcmd: []u8 = out;

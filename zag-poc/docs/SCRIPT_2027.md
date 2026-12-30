@@ -83,12 +83,32 @@ binary: float = 0.1 + 0.2
 print(binary)             # 0.30000000000000004
 ```
 
-Simple, pure compact functions can preserve exactness at direct calls with
-inferred decimal arguments. The supported function body returns a single
-additive expression or comparison. It uses its parameters once in declaration
-order. Explicitly typed binary inputs use the function's binary signature.
-When an inferred call requires arithmetic or a lifetime the compiler cannot
-preserve, the build reports E2706. Both `fmt` and `expand --to explicit`
+Pure compact functions can keep inferred decimal arguments exact at direct
+calls. A straight-line helper can add, subtract, compare, call other such
+helpers and store intermediate values in locals. It can read its parameters
+multiple times, in any order, or leave them unused. Each argument is still
+evaluated once, from left to right. The function's locals stay private to
+that invocation.
+
+```syl
+def score(after, before, round_number):
+    change = after - before
+    bonus = change + change
+    return after + bonus - before
+
+print(score(0.30, 0.10, 7))  # 0.6
+binary: float = 0.1 + 0.2
+print(score(binary, 0.10, 7))  # 0.6000000000000002
+```
+
+Explicit binary annotations and explicitly binary inputs use IEEE
+arithmetic. Exact helpers with intermediate bindings can run where their
+bindings can be evaluated at the call site, including in a loop body. A
+loop condition, the right side of a short-circuit operator, or a deferred
+expression still requires the simple single-return form that uses each
+parameter once in declaration order. The compiler reports E2706 when
+control flow, effects, expansion limits or other unsupported operations
+prevent the exact substitution. Both `fmt` and `expand --to explicit`
 preserve the signature information used by these native arithmetic checks.
 
 See [decimal arithmetic and floating-point output](REAL_NUMBERS.md) for

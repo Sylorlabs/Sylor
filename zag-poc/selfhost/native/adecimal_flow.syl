@@ -762,7 +762,7 @@ fn ad27_collect(p: *ADPlan, body: ArrayList[*Node]) void {
                     slot = j + 1;
                     push[ExactDecimalBinding](&p.*.vars,ExactDecimalBinding{.name=l.name,.text=private_name,.slot=slot});
                     push[*Node](&p.*.locals,n);
-                    push[i32](&p.*.required,ad27_additive(l.expr) as i32);
+                    push[i32](&p.*.required,(ad27_additive(l.expr) || ad27_recipe_temporary(l.name)) as i32);
                 }
                 if (l.has_init == 1) { ad27_require_expr(p,l.expr); }
                 ad27_scope_name(p,l.name,l.dty,slot);
@@ -839,7 +839,9 @@ fn ad27_function(n: *Node, f: FnDecl, err: *i32, runtime: *ADRuntime, decls: Arr
     i = 0;
     while (i < vars.len) {
         if (p.required.data[i] != 0 && (!p.valid || vars.data[i].slot < 0)) {
-            ad27_refuse(f,vars.data[i].name,err);
+            let name: []u8 = vars.data[i].name;
+            if (ad27_recipe_temporary(name)) { name = "a Script decimal argument or local"; }
+            ad27_refuse(f,name,err);
             p.valid = false;
             break;
         }

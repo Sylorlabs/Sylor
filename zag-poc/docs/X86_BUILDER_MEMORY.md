@@ -47,7 +47,38 @@ Compare the ELF images with `cmp`. The Linux images were cross-emitted
 on macOS. The native macOS bootstrap verifies that building the compiler
 again yields identical bytes.
 
-## Core74b results
+## Eight-pair integration check
+
+On an Apple M5 with 24 GiB of memory and macOS 26.6.2, the native compilers
+from revisions `01f8b48` and `2ae221f` each compiled the compiler source from
+`2ae221f` to Linux x86-64. The earlier build ran first in odd pairs and
+second in even pairs. We used the command above with a fresh output for
+every build and an empty command search path. Other system work was allowed.
+The [16 individual measurements](X86_BUILDER_MEASUREMENTS.tsv) include
+both memory measurements from macOS and the instruction counts.
+
+| Metric | Earlier median | New median | Reduction |
+| --- | ---: | ---: | ---: |
+| Elapsed time | 11.245 s | 7.020 s | 37.6% |
+| Retired instructions | 213.87 billion | 145.01 billion | 32.2% |
+| Peak memory footprint | 3.137 GB | 2.215 GB | 29.4% |
+
+All eight pairs improved on all three metrics. All 16 output files passed
+`cmp` with the first one. Each ELF was 11,770,259 bytes. The table
+measures the cost of producing that file. It provides no evidence about
+the speed of a user's executable or about competing compilers.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| Earlier macOS compiler | `70f5b5b2daf5eb6a32d5c793ad9b459ceabcb82da3914800aa432269ef3a75ea` |
+| New macOS compiler | `2458d93d7ab2291e0ad9ac0c7360833637641e46561968493016568aa2e7a53f` |
+| Linux x86-64 compiler output | `5160fe178d89d525fa93153cab414bd262c1bc3969007a2fd4a2bdf0d3083bde` |
+
+Set `SYLOR_BEFORE_X86_BUILDER` to the absolute path of the earlier
+compiler when running `tests/run_sylor_2027.sh`. Without that optional
+reference the focused gate checks repeatability and distinct vector modes.
+
+## Earlier development measurements
 
 Three serial pairs on Apple Silicon used the same frozen source and options.
 The full x86-64 ELF outputs compared equal on every pair.

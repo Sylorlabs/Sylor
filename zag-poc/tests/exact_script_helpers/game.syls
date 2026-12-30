@@ -1,0 +1,28 @@
+def settle(after, before, unused):
+    momentum = after - before
+    bonus = momentum + momentum
+    bonus = bonus - 0.0
+    return after + bonus - before
+
+def at_goal(target, actual):
+    return actual >= target
+
+def ready(target, actual):
+    passed = at_goal(target, actual)
+    return passed
+
+def gap(actual, target):
+    return target - actual
+
+def ordered_gap(left, right):
+    return gap(left, right) - left
+
+score = 0.1 + 0.2
+momentum = 8.0
+print(gap(0.1, 0.35))
+print(ordered_gap(0.1, 0.35))
+print(ready(score, 0.3))
+for frame in range(3):
+    score = settle(score, 0.1, 7)
+    print(score)
+print(momentum)
