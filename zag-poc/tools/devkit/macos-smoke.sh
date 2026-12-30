@@ -82,6 +82,30 @@ printf '0.58\n0.59\nunlocked\n0.6\n0.30000000000000004\n' >"$work/frost.expected
 cmp "$work/frost.expected" "$work/frost.actual"
 printf 'Verified exact threshold and explicit floating-point output\n'
 
+# Start as a new author in a work directory separate from the kit.
+offline "$kit/archimedes" init --script 'Threshold Demo' >"$work/init.out"
+(
+    cd "$work/Threshold Demo"
+    offline "$kit/archimedes" main.syls "${flags[@]}" -o threshold
+    verify_native ./threshold
+    offline ./threshold >"$work/starter.actual"
+)
+printf '%s\n' 'Locked at 59%' 'Unlocked at 60%' >"$work/starter.expected"
+cmp "$work/starter.expected" "$work/starter.actual"
+printf 'Created and ran a new exact-decimal Script project\n'
+
+cp -R "$kit/examples/optimizer_demo" "$work/Optimizer demo"
+offline "$kit/archimedes" "$work/Optimizer demo/main.syl" "${flags[@]}" -o "$work/frostline"
+verify_native "$work/frostline"
+for mode in smooth fps memory host-guarantee; do
+    log="$work/$mode.log"
+    offline "$work/frostline" "$mode" >"$log"
+    grep -Fxq 'Observatory gate opened at frame 4' "$log"
+    grep -Fxq 'Ordered input witness 98082196327' "$log"
+done
+grep -Fxq 'Roll back to reference before frame 6' "$work/fps.log"
+printf 'Preserved input and unlock across four optimizer policies and rollback\n'
+
 cp -R "$kit/examples/portable_script" "$work/Package source"
 package="$work/Package receiver/script preview.sylor"
 offline "$kit/archimedes" pack "$work/Package source/main.syls" -o "$package"

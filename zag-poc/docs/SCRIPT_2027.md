@@ -23,6 +23,29 @@ a compact function, inferred and annotated locals, and both kinds of loops.
 The existing `int`, `float`, `str`, and `bool` aliases remain available, along
 with Sylor types such as `i32` and `[]u8`.
 
+## Start a Script project
+
+```sh
+archimedes init --script "Threshold Demo"
+cd "Threshold Demo"
+archimedes main.syls -o app --no-zagd --run
+```
+
+The starter infers exact decimals and shows a threshold crossing from 59%
+to 60%. It includes an edition-2027 `sylor.mod` and uses only compiler-owned
+support. Omit the directory to scaffold the current working directory.
+If you supply a directory, its parent must exist and the directory must
+be new. `--name "Demo"` sets the project name explicitly. Existing scaffold
+files are preserved.
+
+The starter can be packed and prepared after moving the source directory.
+
+```sh
+archimedes pack main.syls -o app.sylor
+archimedes prepare app.sylor -o prepared
+./prepared
+```
+
 ## Bindings, functions, and imports
 
 Compact suites have lexical bindings. A local introduced inside a branch or

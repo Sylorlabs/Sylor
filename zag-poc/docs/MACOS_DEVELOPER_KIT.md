@@ -24,6 +24,25 @@ You can add `"$kit"` to your shell's `PATH` for the current session.
 passes the compiler its absolute path so it can find the standard library
 after relocation. Keep the launcher, compiler, and `std` directory together.
 
+## Start a project
+
+Run these commands from a writable directory that has no existing
+`Threshold Demo` folder.
+
+```sh
+"$kit/archimedes" init --script "Threshold Demo"
+(
+  cd "Threshold Demo"
+  "$kit/archimedes" main.syls -o threshold --no-zagd
+  ./threshold
+)
+```
+
+The program prints `Locked at 59%` and `Unlocked at 60%`. Change the
+threshold in `main.syls` and recompile to try another boundary. For a
+project with explicit types, run `"$kit/archimedes" init` in an empty
+directory instead.
+
 ## Build a Mac program offline
 
 Build the compact Script example and run the resulting native executable.
@@ -49,6 +68,24 @@ Try the native image example with Metal and its automatic CPU fallback.
 
 The renderer writes a binary PPM and reports the selected execution route.
 Pass `cpu` after the new output filename to select the software route.
+
+## See how the player's preferences affect a decision
+
+```sh
+"$kit/archimedes" "$kit/examples/optimizer_demo/main.syl" \
+  --target macos-arm64 --no-zagd --no-foreground-cache -o frostline
+./frostline smooth
+./frostline fps
+./frostline memory
+./frostline host-guarantee
+```
+
+Each mode replays eight inputs with the same simulated costs. Compare
+the frame where the gate opens and the final input witness. The FPS
+policy switches before frame 3 and rolls back before frame 6. The two
+memory modes explain the difference between a requested budget and a
+host guarantee. These are deterministic test inputs. The replay does
+not reserve system memory or measure the display.
 
 ## Prepare a source package after moving the project
 

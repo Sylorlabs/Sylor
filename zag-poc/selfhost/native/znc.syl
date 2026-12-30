@@ -5319,27 +5319,62 @@ fn znc_eprintln(suffix: []u8) void {
     _zag_eprintln(znc_label(suffix));
 }
 
-fn znc_init() i32 {
+// Probe only the final directory entry. O_NONBLOCK keeps preflight from
+// blocking on a FIFO, and O_NOFOLLOW rejects even a dangling symlink.
+fn znc_init_absent(path: []u8) bool {
+    let cpath: ArrayList[u8] = fc_cstring(path);
+    let fd: i64 = _zag_raw_syscall(2, _zag_slice_ptr(cpath.data[0..cpath.len]) as i64,
+        657408, 0, 0, 0, 0); // O_NONBLOCK | O_NOFOLLOW | O_CLOEXEC
+    free[u8](&cpath);
+    if (fd >= 0) { let _close: i64 = _zag_raw_syscall(3, fd, 0, 0, 0, 0, 0); }
+    return fd == (0 - 2);
+}
+
+fn znc_init_directory_available(path: []u8) bool {
+    return fc_real_dir(path) == 1 || znc_init_absent(path);
+}
+
+fn znc_init_create_file(path: []u8, contents: []u8) bool {
+    let mode: i64 = 420; // 0644, subject to umask
+    if (znc_host_is_macos() == 1) { mode = 384; } // Audited Darwin create-only tuple (0600).
+    return znc_write_new_staging_mode(path, contents, mode) == 1;
+}
+
+fn znc_init_manifest(name: []u8) []u8 {
+    return _zag_str_concat("name = \"", _zag_str_concat(name,
+        "\"\nversion = \"0.1.0\"\nedition = \"2027\"\n"));
+}
+
+fn znc_init_text_valid(text: []u8, manifest_name: bool) bool {
+    let nonspace: bool = false;
+    let i: i32 = 0;
+    while (i < text.len) {
+        let ch: u8 = text[i];
+        if (ch < 32 || ch == 127 || (manifest_name && (ch == 34 || ch == 92))) { return false; }
+        if (ch != ' ') { nonspace = true; }
+        i = i + 1;
+    }
+    return nonspace;
+}
+
+fn znc_init_default(project_name: []u8) i32 {
     let modpath: []u8 = "sylor.mod";
-    if (_zag_file_exists(modpath) != 0) {
+    if (!znc_init_absent(modpath)) {
         znc_eprintln(" init: sylor.mod already exists; no files changed");
         return 1;
     }
-    if (_zag_file_exists("src/main.syl") != 0 || _zag_file_exists("tests/smoke.syl") != 0 ||
-        _zag_file_exists("deps/README.md") != 0 ||
-        _zag_file_exists("README.md") != 0 || _zag_file_exists(".gitignore") != 0) {
+    if (!znc_init_directory_available("src") || !znc_init_directory_available("tests") ||
+        !znc_init_directory_available("deps") || !znc_init_absent("src/main.syl") ||
+        !znc_init_absent("tests/smoke.syl") || !znc_init_absent("deps/README.md") ||
+        !znc_init_absent("README.md") || !znc_init_absent(".gitignore")) {
         znc_eprintln(" init: a scaffold target already exists; no files changed");
         return 1;
     }
-    let project_name: []u8 = flag_value("--name");
-    if (project_name.len == 0) { project_name = stem_of(znc_cwd()); }
-    if (project_name.len == 0) { project_name = "myproject"; }
-    if (fc_mkdir("src") == 0 || fc_mkdir("tests") == 0 || fc_mkdir("deps") == 0) {
+    if (fc_mkdir("src") == 0 || fc_mkdir("tests") == 0 || fc_mkdir("deps") == 0 ||
+        fc_real_dir("src") == 0 || fc_real_dir("tests") == 0 || fc_real_dir("deps") == 0) {
         znc_eprintln(" init: could not create src/, tests/, and deps/");
         return 1;
     }
-    let content: []u8 = _zag_str_concat("name = \"", _zag_str_concat(project_name,
-        "\"\nversion = \"0.1.0\"\nedition = \"2027\"\n"));
     let main_source: []u8 = "script;\n\nprintln(\"Hello from Sylor\");\nreturn 0;\n";
     let smoke_source: []u8 = "script;\n\nif (2 + 2 != 4) { return 1; }\nprintln(\"smoke: ok\");\nreturn 0;\n";
     let command: []u8 = znc_command();
@@ -5357,12 +5392,12 @@ fn znc_init() i32 {
     zagd_text_append(&readme, " fmt --in-place src/main.syl\n");
     zagd_text_append(&readme, command);
     zagd_text_append(&readme, " --help\n```\n\n## Early systems language\n\nSylor is an early systems language. Local and vendored dependencies work, but\nthere is no package registry yet. RAII/destructors, async/await, and full\nmemory safety are not available yet. See `docs/SUPPORT.md` in the Sylor\ndistribution for the exact target and language boundaries.\n");
-    let wrc: i32 = _zag_write_file(modpath, content);
-    if (wrc != 0 || _zag_write_file("src/main.syl", main_source) != 0 ||
-        _zag_write_file("tests/smoke.syl", smoke_source) != 0 ||
-        _zag_write_file("deps/README.md", "# Vendored dependencies\n\nSylor has no package registry or network resolver yet. Vendor reviewed `.syl` source here, pin it with version control, and import it with an explicit relative path. See the compiler support contract for the exact dependency boundary.\n") != 0 ||
-        _zag_write_file("README.md", readme.data[0..readme.len]) != 0 ||
-        _zag_write_file(".gitignore", ".zag-cache/\napp\nsmoke\n") != 0) {
+    if (!znc_init_create_file("src/main.syl", main_source) ||
+        !znc_init_create_file("tests/smoke.syl", smoke_source) ||
+        !znc_init_create_file("deps/README.md", "# Vendored dependencies\n\nSylor has no package registry or network resolver yet. Vendor reviewed `.syl` source here, pin it with version control, and import it with an explicit relative path. See the compiler support contract for the exact dependency boundary.\n") ||
+        !znc_init_create_file("README.md", readme.data[0..readme.len]) ||
+        !znc_init_create_file(".gitignore", ".zag-cache/\napp\nsmoke\n") ||
+        !znc_init_create_file(modpath, znc_init_manifest(project_name))) {
         free[u8](&readme);
         znc_eprintln(" init: failed while writing the project scaffold");
         return 1;
@@ -5374,6 +5409,103 @@ fn znc_init() i32 {
     _zag_print("  Help: "); _zag_print(command); _zag_println(" --help");
     _zag_println("  Note: early systems language - see README.md and docs/SUPPORT.md for boundaries");
     return 0;
+}
+
+fn znc_init_script(directory: []u8, project_name: []u8) i32 {
+    let prefix: []u8 = "";
+    if (directory.len > 0) {
+        let cpath: ArrayList[u8] = fc_cstring(directory);
+        let created: i64 = _zag_raw_syscall(83, _zag_slice_ptr(cpath.data[0..cpath.len]) as i64,
+            493, 0, 0, 0, 0); // mkdir, mode 0755
+        free[u8](&cpath);
+        if (created == (0 - 17)) {
+            znc_eprintln(" init: project directory already exists; no files changed");
+            return 1;
+        }
+        if (created != 0) {
+            znc_eprintln(" init: could not create the project directory");
+            return 1;
+        }
+        prefix = _zag_str_concat(directory, "/");
+    }
+    let manifest: []u8 = _zag_str_concat(prefix, "sylor.mod");
+    let source: []u8 = _zag_str_concat(prefix, "main.syls");
+    let readme: []u8 = _zag_str_concat(prefix, "README.md");
+    let ignore: []u8 = _zag_str_concat(prefix, ".gitignore");
+    if (!znc_init_absent(manifest)) {
+        znc_eprintln(" init: sylor.mod already exists; no files changed");
+        return 1;
+    }
+    if (!znc_init_absent(source) || !znc_init_absent(readme) || !znc_init_absent(ignore)) {
+        znc_eprintln(" init: a scaffold target already exists; no files changed");
+        return 1;
+    }
+    let before: []u8 = "# Inferred decimals keep the threshold exact.\ncleared = 0.59\nunlock_at = 0.60\nif cleared >= unlock_at:\n    return 1\n\nprint(\"Locked at 59%\")\n";
+    let after: []u8 = "cleared += 0.06\ncleared -= 0.05\nif cleared == unlock_at:\n    print(\"Unlocked at 60%\")\nelse:\n    return 1\n";
+    let run: []u8 = "\n\nRun the compact Script from this directory.\n\n```sh\narchimedes main.syls -o app --no-zagd --run\n```\n\nThe decimal variables are inferred. The exact expression `0.59 + 0.06 - 0.05` reaches the 60% threshold.\n";
+    let package: []u8 = "\nPack the project for offline preparation on a supported target.\n\n```sh\narchimedes pack main.syls -o app.sylor\narchimedes prepare app.sylor -o prepared\n./prepared\n```\n";
+    let main: []u8 = _zag_str_concat(before, after);
+    let guide: []u8 = _zag_str_concat("# ", _zag_str_concat(project_name, _zag_str_concat(run, package)));
+    if (!znc_init_create_file(source, main) || !znc_init_create_file(readme, guide) ||
+        !znc_init_create_file(ignore, ".zag-cache/\napp\napp.sylor\nprepared\n") ||
+        !znc_init_create_file(manifest, znc_init_manifest(project_name))) {
+        znc_eprintln(" init: failed while writing the Script scaffold");
+        return 1;
+    }
+    _zag_println(_zag_str_concat("Initialized Sylor Script project `", _zag_str_concat(project_name, "`.")));
+    if (directory.len > 0) { _zag_println(_zag_str_concat("  Directory: ", directory)); }
+    _zag_println("  Run from the project directory: archimedes main.syls -o app --no-zagd --run");
+    return 0;
+}
+
+fn znc_init() i32 {
+    let script: bool = false;
+    let directory: []u8 = "";
+    let project_name: []u8 = "";
+    let i: i32 = 2;
+    while (i < _zag_argc()) {
+        let arg: []u8 = _zag_arg(i);
+        if (@strEq(arg, "--script") && !script) {
+            script = true;
+        } else if (@strEq(arg, "--name") && project_name.len == 0) {
+            i = i + 1;
+            if (i >= _zag_argc()) {
+                znc_eprintln(" init: --name requires a project name");
+                return 2;
+            }
+            project_name = _zag_arg(i);
+            if (!znc_init_text_valid(project_name, true) || project_name[0] == '-') {
+                znc_eprintln(" init: --name requires a nonempty name without quotes, backslashes, or control characters");
+                return 2;
+            }
+        } else if (arg.len > 0 && arg[0] == '-') {
+            znc_eprintln(_zag_str_concat(" init: unsupported or repeated option ", arg));
+            return 2;
+        } else if (directory.len == 0 && znc_init_text_valid(arg, false)) {
+            let end: i32 = arg.len;
+            while (end > 1 && arg[end - 1] == '/') { end = end - 1; }
+            directory = arg[0..end];
+        } else {
+            znc_eprintln(" init: expected one nonempty project directory");
+            return 2;
+        }
+        i = i + 1;
+    }
+    if (!script && directory.len > 0) {
+        znc_eprintln(" init: a project directory requires --script");
+        return 2;
+    }
+    if (project_name.len == 0) {
+        if (directory.len == 0) { project_name = stem_of(znc_cwd()); }
+        else { project_name = stem_of(directory); }
+        if (project_name.len == 0) { project_name = "myproject"; }
+        if (!znc_init_text_valid(project_name, true)) {
+            znc_eprintln(" init: directory name cannot be written to the manifest; supply --name");
+            return 2;
+        }
+    }
+    if (script) { return znc_init_script(directory, project_name); }
+    return znc_init_default(project_name);
 }
 
 // First non-flag argv entry at or after `start` ("" if none).
@@ -6907,6 +7039,7 @@ fn znc_print_help() void {
         znc_usage_line(command, " hot-patch <source.syl>                (stage a live code patch)");
         znc_usage_line(command, " fmt [--in-place] <source.syl>");
         znc_usage_line(command, " init [--name project-name]");
+        znc_usage_line(command, " init --script [directory] [--name project-name]");
         znc_usage_line(command, " version");
         _zag_println("  analyzer (leak + efficiency + bloat + agent-bug lints) runs by default:");
         _zag_println("    --no-analyze        disable the analyzer");

@@ -38,14 +38,44 @@ There are currently two exact arithmetic paths for inferred values.
   operations, it repeats the analysis until the remaining group is closed.
   Comparisons yield Boolean values and printing yields canonical text.
 
-The second path uses a uniform decimal scale for the selected group. The
-compiler represents a small signed coefficient `c` as `2c`. A low bit of
+The second path uses a uniform decimal scale for the selected group. When
+every intermediate coefficient provably fits a signed word, the compiler
+uses ordinary `i64` addition, subtraction and comparison. For example, this
+loop can run without allocating on Apple Silicon.
+
+```syl
+fn paid() bool @noalloc {
+    let balance = 0.0;
+    for (0..3) |i| { balance = balance + 0.1; }
+    return balance == 0.3;
+}
+```
+
+The proof tracks closed intervals of coefficients. It requires a counter
+that advances by at least `s > 0` on every back edge. For a strict increasing
+guard with initial gap at most `g > 0`, at most `floor((g-1)/s)` iterations
+can precede a body entry. An inclusive guard uses `floor(g/s)`. Decreasing
+guards reverse the gap. Each accumulator update must add or subtract an
+invariant amount. The sum of the update intervals, each widened to include
+zero for skipped branches, encloses one iteration's change. By induction,
+adding that interval times the bound to the initial interval encloses every
+body entry. One more walk checks each intermediate, keeping both old and new
+values at each write. This includes early exits, zero trips and the last
+guard. The proof checks its own arithmetic for overflow and excludes the
+most negative signed value to make negation safe.
+
+If the proof fails, the compiler represents a small signed coefficient
+`c` as `2c`. A low bit of
 one identifies an aligned, reference-counted decimal block. Addition and
 subtraction promote to a larger block when a signed coefficient no longer
 fits. Assignment replaces the previous value. A scope cleanup releases the
 last owned value on every exit. The runtime reports E2705 on unavailable
 storage or a coefficient beyond 4,096 digits. An operation that may allocate
 also produces a compile-time E2705 under `@noalloc` or `@realtime`.
+Decimal printing still uses allocating storage even with proven arithmetic.
+The independent front-end restrictions on real-time loops remain in effect.
+Use `--archimedes-report` to find `exact_decimal_i64` functions. Run
+`bash tests/run_archimedes_decimal_bounds.sh` to check the proof and fallback.
 
 **Current boundary.** This is a subset of the intended exact default.
 Pointer use, calls with ordinary numeric parameters, capture, records,

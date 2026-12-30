@@ -1,0 +1,299 @@
+// A sufficient induction proof for closed decimal groups. No machine float
+// or guessed loop count participates. Failure leaves tagged promotion intact.
+@import("adecimal.syl")
+@import("areduce.syl")
+
+struct ADSpan { lo: i64, hi: i64 }
+
+struct ADProof {
+    vars: ArrayList[ExactDecimalBinding],
+    scale: i32,
+    values: ArrayList[ADSpan],
+    drift: ArrayList[ADSpan],
+    writes: ArrayList[i32],
+    ok: bool,
+    loop: bool,
+    counter: []u8,
+    descending: bool,
+    progress: i64,
+}
+
+fn ad27_point(x: i64) ADSpan { return ADSpan{.lo=x, .hi=x}; }
+
+// Exclude INT64_MIN so negation of either endpoint is itself representable.
+fn ad27_max() i64 { return 9223372036854775807; }
+
+// Parse a normalized nonnegative literal at the group's scale. Negative
+// source numbers are unary expressions. -1 denotes a failed certificate.
+fn ad27_coefficient(v: *Decimal, scale: i32) i64 {
+    if (v.*.status != 0 || v.*.sign < 0 || v.*.scale > scale) { return 0 - 1; }
+    if (v.*.sign == 0) { return 0; }
+    let width: i32 = v.*.length + scale - v.*.scale;
+    if (width > 19) { return 0 - 1; }
+    let value: i64 = 0;
+    let i: i32 = 0;
+    while (i < width) {
+        let digit: i64 = 0;
+        if (i < v.*.length) { digit = v.*.digits[v.*.length - i - 1] as i64; }
+        if (value > (ad27_max() - digit) / 10) { return 0 - 1; }
+        value = value * 10 + digit;
+        i = i + 1;
+    }
+    return value;
+}
+
+fn ad27_sum(q: *ADProof, a: i64, b: i64) i64 {
+    if ((b > 0 && a > ad27_max() - b) || (b < 0 && a < (0 - ad27_max()) - b)) {
+        q.*.ok = false;
+        return 0;
+    }
+    return a + b;
+}
+
+fn ad27_plus(q: *ADProof, a: ADSpan, b: ADSpan) ADSpan {
+    return ADSpan{.lo=ad27_sum(q,a.lo,b.lo), .hi=ad27_sum(q,a.hi,b.hi)};
+}
+
+fn ad27_flip(a: ADSpan) ADSpan { return ADSpan{.lo=0-a.hi, .hi=0-a.lo}; }
+
+fn ad27_hull(a: ADSpan, b: ADSpan) ADSpan {
+    let r: ADSpan = a;
+    if (b.lo < r.lo) { r.lo = b.lo; }
+    if (b.hi > r.hi) { r.hi = b.hi; }
+    return r;
+}
+
+// 'invariant' additionally forbids any name written anywhere in this loop.
+fn ad27_span(q: *ADProof, n: *Node, invariant: bool) ADSpan {
+    if (!q.*.ok) { return ad27_point(0); }
+    switch (n.*) {
+        .ilit => |x| {
+            let v: Decimal = decimal_parse(x.text, decimal_max_digits());
+            let value: i64 = ad27_coefficient(&v,q.*.scale);
+            decimal_free(&v);
+            if (value < 0) { q.*.ok = false; }
+            return ad27_point(value);
+        }
+        .id => |id| {
+            let i: i32 = exact_decimal_find(q.*.vars,id.name);
+            if (i >= 0 && (!invariant || q.*.writes.data[i] == 0)) {
+                return q.*.values.data[i];
+            }
+        }
+        .un => |u| {
+            if (@strEq(u.op,"-")) { return ad27_flip(ad27_span(q,u.e,invariant)); }
+        }
+        .bin => |b| {
+            let l: ADSpan = ad27_span(q,b.l,invariant);
+            let r: ADSpan = ad27_span(q,b.r,invariant);
+            if (@strEq(b.op,"-")) { return ad27_plus(q,l,ad27_flip(r)); }
+            if (@strEq(b.op,"+")) { return ad27_plus(q,l,r); }
+        }
+        else => {}
+    }
+    q.*.ok = false;
+    return ad27_point(0);
+}
+
+// One loop traversal can execute each assignment at most once. Sum each
+// optional change's hull with zero, even for mutually exclusive branches.
+// The induction variable itself needs exactly one unconditional update.
+fn ad27_delta(q: *ADProof, a: Assign, index: i32) ADSpan {
+    let name: []u8 = q.*.vars.data[index].name;
+    switch (a.expr.*) {
+        .bin => |b| {
+            if (@strEq(areduce_name(b.l),name)) {
+                let step: ADSpan = ad27_span(q,b.r,true);
+                if (@strEq(b.op,"-")) { return ad27_flip(step); }
+                if (@strEq(b.op,"+")) { return step; }
+            } else if (@strEq(b.op,"+") && @strEq(areduce_name(b.r),name)) {
+                return ad27_span(q,b.l,true);
+            }
+        }
+        else => {}
+    }
+    q.*.ok = false;
+    return ad27_point(0);
+}
+
+fn ad27_changes(q: *ADProof, body: ArrayList[*Node], top: bool, collect: bool) void {
+    let i: i32 = 0;
+    while (i < body.len && q.*.ok) {
+        let n: *Node = body.data[i];
+        switch (n.*) {
+            .let_ => |l| { if (@strEq(l.name,q.*.counter)) { q.*.ok = false; } }
+            .assign => |a| {
+                let name: []u8 = "";
+                switch (a.target.*) {
+                    .id => |id| { name = id.name; }
+                    else => {}
+                }
+                let index: i32 = exact_decimal_find(q.*.vars,name);
+                let counter: bool = @strEq(name,q.*.counter);
+                if (counter && !top) { q.*.ok = false; }
+                if (index >= 0) {
+                    if (collect) { q.*.writes.data[index] = q.*.writes.data[index] + 1; }
+                    else {
+                        let d: ADSpan = ad27_delta(q,a,index);
+                        if (counter) {
+                            if (q.*.writes.data[index] != 1) { q.*.ok = false; }
+                            if (q.*.descending) { q.*.progress = 0 - d.hi; }
+                            else { q.*.progress = d.lo; }
+                        }
+                        q.*.drift.data[index] = ad27_plus(q,q.*.drift.data[index],ad27_hull(ad27_point(0),d));
+                    }
+                } else if (counter && collect) {
+                    if (q.*.progress != 0) { q.*.ok = false; }
+                    q.*.progress = ad27_step(q,a);
+                    if (q.*.progress <= 0) { q.*.ok = false; }
+                }
+            }
+            .if_ => |b| {
+                ad27_changes(q,b.then_body,false,collect);
+                ad27_changes(q,b.els_body,false,collect);
+            }
+            .continue_ => |_x| { q.*.ok = false; }
+            .while_ => |_x| { q.*.ok = false; }
+            else => {}
+        }
+        i = i + 1;
+    }
+}
+
+fn ad27_natural(n: *Node) i64 {
+    switch (n.*) {
+        .ilit => |x| {
+            if (x.text.len == 0 || x.text.len > 19) { return 0 - 1; }
+            let v: i64 = 0;
+            let i: i32 = 0;
+            while (i < x.text.len) {
+                let c: i64 = x.text[i] as i64;
+                if (c < 48 || c > 57 || v > (ad27_max() - (c - 48)) / 10) { return 0 - 1; }
+                v = v * 10 + (c - 48);
+                i = i + 1;
+            }
+            return v;
+        }
+        else => { return 0 - 1; }
+    }
+}
+
+fn ad27_step(q: *ADProof, a: Assign) i64 {
+    switch (a.expr.*) {
+        .bin => |b| {
+            if (!@strEq(areduce_name(b.l),q.*.counter)) { return 0; }
+            if ((q.*.descending && @strEq(b.op,"-")) ||
+                (!q.*.descending && @strEq(b.op,"+"))) { return ad27_natural(b.r); }
+        }
+        else => {}
+    }
+    return 0;
+}
+
+// A true conjunction implies either conjunct. Keep both tests and their
+// original order in the result, including calls and short-circuit effects.
+fn ad27_guard(q: *ADProof, n: *Node) *Node {
+    switch (n.*) {
+        .bin => |b| {
+            if (@strEq(b.op,"&&")) {
+                let guard: *Node = ad27_guard(q,b.l);
+                if (guard != null as *Node) { return guard; }
+                return ad27_guard(q,b.r);
+            }
+            if (@strEq(b.op,"<") || @strEq(b.op,"<=") ||
+                @strEq(b.op,">") || @strEq(b.op,">=")) {
+                let name: []u8 = areduce_name(b.l);
+                if (name.len > 0 && (ad27_natural(b.r) >= 0 ||
+                    exact_decimal_find(q.*.vars,name) >= 0)) { return n; }
+            }
+        }
+        else => {}
+    }
+    return null as *Node;
+}
+
+// Number of completed iterations before any body entry, not the trip count.
+// A break or return can stop execution earlier. A continue could skip the
+// progress update, and an address could expose the counter, so refuse both.
+fn ad27_prior(q: *ADProof, before: *Node, guard: Bin) i64 {
+    let index: i32 = exact_decimal_find(q.*.vars,q.*.counter);
+    let gap: i64 = 0;
+    let inclusive: bool = @strEq(guard.op,"<=") || @strEq(guard.op,">=");
+    if (index >= 0) {
+        let limit: ADSpan = ad27_span(q,guard.r,true);
+        if (q.*.descending) { gap = ad27_sum(q,q.*.values.data[index].hi,0 - limit.lo); }
+        else { gap = ad27_sum(q,limit.hi,0 - q.*.values.data[index].lo); }
+    } else {
+        switch (before.*) {
+            .let_ => |l| {
+                if (!@strEq(l.name,q.*.counter) || l.has_init != 1 || l.has_dty != 1 ||
+                    (!@strEq(l.dty,"i32") && !@strEq(l.dty,"i64"))) { return 0 - 1; }
+                let first: i64 = ad27_natural(l.expr);
+                let end: i64 = ad27_natural(guard.r);
+                let cap: i64 = ad27_max();
+                if (@strEq(l.dty,"i32")) { cap = 2147483647; }
+                if (first < 0 || end < 0 || first > cap || end > cap || q.*.progress > cap) {
+                    return 0 - 1;
+                }
+                // Check the final update too. A decreasing nonnegative
+                // counter can overshoot zero by at most one step.
+                if (q.*.descending) { gap = first - end; }
+                else {
+                    let last: i64 = end;
+                    if (!inclusive) { last = last - 1; }
+                    if (last > cap - q.*.progress) { return 0 - 1; }
+                    gap = end - first;
+                }
+            }
+            else => { return 0 - 1; }
+        }
+    }
+    if (q.*.progress <= 0) { return 0 - 1; }
+    if (gap <= 0) { return 0; }
+    if (inclusive) { return gap / q.*.progress; }
+    return (gap - 1) / q.*.progress;
+}
+
+fn ad27_repeat(q: *ADProof, change: i64, count: i64) i64 {
+    if (count == 0) { return 0; }
+    let cap: i64 = ad27_max() / count;
+    if (change > cap || change < 0 - cap) { q.*.ok = false; return 0; }
+    return change * count;
+}
+
+// The values entering the body are enclosed by entry + [0,N-1]*drift.
+// The regular visitor subsequently checks every actual intermediate with
+// these bounds, widening on each assignment. This also retains all zero-trip,
+// early exit, last-guard and branch fallthrough possibilities.
+fn ad27_prepare_loop(q: *ADProof, before: *Node, w: While) void {
+    if (q.*.loop || !q.*.ok) { q.*.ok = false; return; }
+    q.*.loop = true;
+    q.*.progress = 0;
+    let guard: *Node = ad27_guard(q,w.cond);
+    if (guard == null as *Node) { q.*.ok = false; return; }
+    switch (guard.*) {
+        .bin => |b| {
+            q.*.counter = areduce_name(b.l);
+            q.*.descending = @strEq(b.op,">") || @strEq(b.op,">=");
+            let i: i32 = 0;
+            while (i < q.*.vars.len) {
+                q.*.drift.data[i] = ad27_point(0);
+                q.*.writes.data[i] = 0;
+                i = i + 1;
+            }
+            ad27_changes(q,w.body,true,true);
+            ad27_changes(q,w.body,true,false);
+            if (!q.*.ok) { return; }
+            let prior: i64 = ad27_prior(q,before,b);
+            if (prior < 0) { q.*.ok = false; return; }
+            i = 0;
+            while (i < q.*.vars.len && q.*.ok) {
+                let d: ADSpan = q.*.drift.data[i];
+                let total: ADSpan = ADSpan{.lo=ad27_repeat(q,d.lo,prior), .hi=ad27_repeat(q,d.hi,prior)};
+                q.*.values.data[i] = ad27_plus(q,q.*.values.data[i],total);
+                i = i + 1;
+            }
+        }
+        else => { q.*.ok = false; }
+    }
+}
