@@ -1,0 +1,40 @@
+# Shared typed recurrence: independent checker and real compiler map transfer
+
+Pin b287e04fe118595f577f877fae29f70bb87a8133. Supporting proof and judgments reviewed independently by two Astra agents. This is a focused prototype, not general production admission. Actual pinned compiler AST JSON driver provides structural whole-function recognition after alpha-renaming unique local/formal names; exact constructor/type/operation patterns, no source-name selector. AST JSON is a lossy diagnostic projection, **not** complete type/effect authority. Native admission still binds exact independently recaptured raw body (normalized labels, exact role-validated div0 call), full physical-region provenance, ABI/extent, CFG ingress/exit, and actual source-family contract. A future typed origin bridge must replace that raw-coordinate manifest, not broaden it by guessing. No ordinary CLI, self-host, or Freedom claim, no default change.
+
+## Shared dataflow idea
+
+All three source families carry one affine accumulator and one monotonic byte-slice iteration. The index serves only to address the byte and test the end. Once valid readonly nonvolatile slice bounds and initialization are established, carry **cursor and end pointer** instead of index plus length plus repeated address arithmetic, compare equality, advance exactly one byte, materialize only observed live-out. No numerical ordering of pointers. Valid object extent must not wrap; no forged pointer or external mutation, and no inferred safety for unknown source effects. Existing prefix, exit and cold result stores remain. Old exact machine boundary proof prevents accidental admission on an incomplete AST view.
+
+- Post-check producer: same source as prior experiment, now the shared emitter uses cursor/end. 852 original producer/checker full fixture outputs unchanged. No new producer timing.
+- Independent pre-check checker: retain pre-update mathematical rule. For L=10q+r, d in [0,9], L>=d, positive division trunc equals floor. Reject iff value>q OR value==q AND d>r; limits share q=214748364 and residues 7/8. Compute residue once, not a hardware divide per digit. This preserves independent precheck vs producer postmultiply. Three original byte reads collapse to one under immutable valid input; valid result/order preserved, not physical read-count parity. Source QR-only stock backend also tested separately. Distinct normalized exact helper is nonreturning div0 (division by exactly ten in original); other calls remain refused. Tentative multiplication bound and sign endpoints unchanged.
+- Real nonparser transfer: pinned std/map.syl hash_key, djb2 exact i32 modular recurrence. x86 64-bit wrapping projection onto low31 commutes with multiply/add (not arbitrary signed overflow in C/C++); final source mask observes only low31; no repeated i32 canonicalization. Valid length/index 0..INT32_MAX; check extent once and retain intact old loop fallback outside range. No effects, byte order preserved. Native source has old hash body identical in extracted and imported actual map modules. The actual caller still grows, probes, borrows keys and checks duplicates the same way. No arbitrary effectful loop admission.
+
+Model: 2,041,060 quotient/remainder comparisons, 100,000 modular projection comparisons, 26,403 cursor steps. L=0,d=1 rejects generalized floor-vs-trunc shortcut. Nine abstract refusal controls, no malformed executable. Two actual renamed source variants (including function/formal/local names) pass structural recognition, raw binding, native output. Seven native modules (clock/diagnostic/upstream map/runtime map) selected other function arrays byte-identical, same callee-saves. The shared lowered checker provider 523→368 selected records; hash 127→150 because legacy fallback retained.
+
+Full independent value/status output diagnostics: 2,632,975 checker strings in each of stock, shared native, QR source (15,797,850 scalar comparisons), and 796,672 hash keys in each of stock/shared native (1,593,344 outputs). Upstream actual stdlib map growth/update/miss outputs 6,1,22,6,0,100,0 on both. Actual map caller workload: 32,768 compiler identifier records (2,748 distinct) and 2,048 long keys; every lookup and final count in separate native diagnostic compared against independent dictionary, 69,632 lookup outputs plus four counts. Compiler identifiers are regex-extracted from five pinned source files, not an exact parser token trace.
+
+## Measured work and runtime
+
+Static actual x86 successful continued path (not retired counters): checker 133→15 below q /17 at q, 28 push/pop→0,17 frame refs→0, 3 byte loads→1, hardware IDIV→0. Hash 69→7 machine instructions (8 push/pop→0,4 frame refs→0), unchanged legacy fallback kept cold. Optimized GCC C++ hash loop 8 instructions using shift/add, checker old uses reciprocal multiply/shift instead of hardware divide (17 instructions) and QR 13/15, so the algorithm-only gain is not attributed as novel compiler speed. Actual path excerpts saved.
+
+CPU0 AMD EPYC 9V74, GCC14.2 -O3 -march=native C17/C++20. Same algorithm, runtime data. Primary unrestricted inlined C++ and separate noinline slice/out ABI diagnostic (not identical custom R10 ABI). Integer monotonic ms after read before print; setup-inclusive wall recorded separately. 19 randomized paired blocks with identical-image A/A. Checker and hash 1292 measured+68 warm all exact value and status/count checks, independent full wire diagnostic above. The C++ short-case clocks are coarse. No general throughput claim.
+
+| Workload | Sylor off ms | Shared native ms | paired on/off | matched C++ ms |
+|---|---:|---:|---:|---:|
+| Checker short | 28 | 20 | .645 | 6 |
+| Checker mixed | 64 | 24 | .379 | 13 |
+| Checker boundary | 54 | 17 | .300 | 7 |
+| Checker long invalid | 51 | 17 | .353 | 7 |
+| Checker fixed9 | 62 | 17 | .280 | 7 |
+| Hash compiler identifiers | 29 | 17 | .567 | 6 |
+| Hash arbitrary bytes | 28 | 11 | .375 | 5 |
+| Hash long keys | 107 | 30 | .284 | 24 |
+
+Paired gains 1.55–3.57x on checker, 1.76–3.52x on actual hash. All 19 pairs except checker short 18/19, separated from A/A intervals. Source-only QR overlaps A/A; GCC old/QR similarly overlap, compiler lowering is causal distinction. C++ still ahead overall. For hash long keys, paired native/C++ 1.273 [1.0,1.579], 4/19 wins, not a general tie. Short and mixed caller overhead remains material.
+
+Actual map caller, matched C17/C++ borrowed-key open-addressing table (32-byte Entry, grow-before-insert 70%, same hash/linear probes, duplicate update, no unordered_map). C/C++ uses malloc/memcmp, Sylor own runtime and strEq. 190 timed+10 warm all exact final count/hits/sum. Long-key workload insert+lookup medians off101→on32ms vs C++20ms, paired on/off .330 [.257,.372] all19, A/A .915 [.755,1.125]; on/C++1.667 [1.3,2.056], 1/19 wins. Insert .279 and lookup .385 on/off; C++ remains 1.33x ahead insert,2.4x lookup. Identifier map 5/5/2ms off/on/C++; coarse timing overlaps A/A, no clear gain. Whole-map evidence validates actual transfer, not just the toy loop. No default acceptance because source authority is still exact-family prototype.
+
+Next causal target: actual native map equality routine cg_emit_streq compares lengths then loops byte-by-byte even on identical valid borrowed slice pointers. Long-key map repeatedly looks up the exact stored input views. Investigate proof of same owner/range identity before rereading contents; compare identical and distinct-view workloads, exact lengths/bounds, mutation/volatile restrictions, C/C++ same-plan controls. Do not claim general string equality or indiscriminately relax aliasing. Also continue reusable typed source-to-machine origin mapping and distinct nested read-only CRC transfer, then effectful depth only with its own ordered effects proof. No endless parser/ranking tuning.
+
+Replay constituent commands executed. Assembled replay not rerun. Source templates generated from actual pinned AST JSON; template projection cannot replace full authority. Main untouched.

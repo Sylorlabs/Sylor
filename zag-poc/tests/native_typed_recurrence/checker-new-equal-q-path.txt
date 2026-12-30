@@ -1,0 +1,17 @@
+696: cmp    r8,rdx
+699: je     0x6f3
+69f: movzx  r11,BYTE PTR [r8+0x0]
+6a7: sub    r11,0x30
+6ae: cmp    r11,0x0
+6b5: jl     0x6ff
+6bb: cmp    r11,0x9
+6c2: jg     0x6ff
+6c8: cmp    rax,r10
+6cb: jg     0x6ff
+6d1: jl     0x6e0
+6d7: cmp    r11,r9
+6da: jg     0x6ff
+6e0: imul   rax,rdi
+6e4: add    rax,r11
+6e7: add    r8,0x1
+6ee: jmp    0x696

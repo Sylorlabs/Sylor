@@ -1,0 +1,8 @@
+    1220:	89 c1                	mov    ecx,eax
+    1222:	48 ff c2             	inc    rdx
+    1225:	c1 e1 05             	shl    ecx,0x5
+    1228:	01 c8                	add    eax,ecx
+    122a:	0f b6 4a 01          	movzx  ecx,BYTE PTR [rdx+0x1]
+    122e:	01 c8                	add    eax,ecx
+    1230:	4c 39 ca             	cmp    rdx,r9
+    1233:	75 eb                	jne    1220 <main+0x140>

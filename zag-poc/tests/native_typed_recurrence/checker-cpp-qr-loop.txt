@@ -1,0 +1,15 @@
+    1220:	48 83 ea 30          	sub    rdx,0x30
+    1224:	48 81 f9 cc cc cc 0c 	cmp    rcx,0xccccccc
+    122b:	7f 29                	jg     1256 <main+0x176>
+    122d:	75 05                	jne    1234 <main+0x154>
+    122f:	4c 39 d2             	cmp    rdx,r10
+    1232:	7f 22                	jg     1256 <main+0x176>
+    1234:	48 8d 0c 89          	lea    rcx,[rcx+rcx*4]
+    1238:	48 ff c0             	inc    rax
+    123b:	48 8d 0c 4a          	lea    rcx,[rdx+rcx*2]
+    123f:	48 39 c7             	cmp    rdi,rax
+    1242:	0f 8e c9 00 00 00    	jle    1311 <main+0x231>
+    1248:	0f b6 14 06          	movzx  edx,BYTE PTR [rsi+rax*1]
+    124c:	44 8d 5a d0          	lea    r11d,[rdx-0x30]
+    1250:	41 80 fb 09          	cmp    r11b,0x9
+    1254:	76 ca                	jbe    1220 <main+0x140>

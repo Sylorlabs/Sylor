@@ -1,0 +1,373 @@
+{
+  "cpu": 0,
+  "measured": 190,
+  "warm": 10,
+  "exact": 200,
+  "cases": {
+    "identifiers": {
+      "insert_ms": {
+        "medians": {
+          "off": 3.0,
+          "repeat": 3.0,
+          "on": 3.0,
+          "c": 1.0,
+          "cpp": 1.0
+        },
+        "pairs": {
+          "repeat/off": {
+            "wins": 7,
+            "nonzero_pairs": 19,
+            "median": 1.0,
+            "order_interval": [
+              0.6666666666666666,
+              1.5
+            ]
+          },
+          "on/off": {
+            "wins": 11,
+            "nonzero_pairs": 19,
+            "median": 0.75,
+            "order_interval": [
+              0.5,
+              1.0
+            ]
+          },
+          "on/cpp": {
+            "wins": 0,
+            "nonzero_pairs": 19,
+            "median": 3.0,
+            "order_interval": [
+              1.0,
+              3.0
+            ]
+          },
+          "on/c": {
+            "wins": 2,
+            "nonzero_pairs": 17
+          }
+        }
+      },
+      "lookup_ms": {
+        "medians": {
+          "off": 2.0,
+          "repeat": 3.0,
+          "on": 2.0,
+          "c": 0.0,
+          "cpp": 1.0
+        },
+        "pairs": {
+          "repeat/off": {
+            "wins": 3,
+            "nonzero_pairs": 19,
+            "median": 1.5,
+            "order_interval": [
+              1.0,
+              1.5
+            ]
+          },
+          "on/off": {
+            "wins": 11,
+            "nonzero_pairs": 19,
+            "median": 0.75,
+            "order_interval": [
+              0.5,
+              1.0
+            ]
+          },
+          "on/cpp": {
+            "wins": 1,
+            "nonzero_pairs": 12
+          },
+          "on/c": {
+            "wins": 0,
+            "nonzero_pairs": 9
+          }
+        }
+      },
+      "kernel_ms": {
+        "medians": {
+          "off": 5.0,
+          "repeat": 6.0,
+          "on": 5.0,
+          "c": 2.0,
+          "cpp": 2.0
+        },
+        "pairs": {
+          "repeat/off": {
+            "wins": 7,
+            "nonzero_pairs": 19,
+            "median": 1.25,
+            "order_interval": [
+              0.8333333333333334,
+              1.5714285714285714
+            ]
+          },
+          "on/off": {
+            "wins": 14,
+            "nonzero_pairs": 19,
+            "median": 0.75,
+            "order_interval": [
+              0.625,
+              1.0
+            ]
+          },
+          "on/cpp": {
+            "wins": 1,
+            "nonzero_pairs": 19,
+            "median": 2.5,
+            "order_interval": [
+              1.6666666666666667,
+              3.5
+            ]
+          },
+          "on/c": {
+            "wins": 1,
+            "nonzero_pairs": 19,
+            "median": 3.0,
+            "order_interval": [
+              1.6666666666666667,
+              4.0
+            ]
+          }
+        }
+      },
+      "process_wall_ms": {
+        "medians": {
+          "off": 6.79493,
+          "repeat": 6.933845,
+          "on": 5.698625,
+          "c": 4.154945,
+          "cpp": 4.419756
+        },
+        "pairs": {
+          "repeat/off": {
+            "wins": 10,
+            "nonzero_pairs": 19,
+            "median": 0.962099599662556,
+            "order_interval": [
+              0.8162164179793037,
+              1.5073578589030976
+            ]
+          },
+          "on/off": {
+            "wins": 14,
+            "nonzero_pairs": 19,
+            "median": 0.739400988397346,
+            "order_interval": [
+              0.71488334491244,
+              1.0851720326773049
+            ]
+          },
+          "on/cpp": {
+            "wins": 3,
+            "nonzero_pairs": 19,
+            "median": 1.3508253614133487,
+            "order_interval": [
+              1.0196560289259304,
+              1.6644850561873699
+            ]
+          },
+          "on/c": {
+            "wins": 5,
+            "nonzero_pairs": 19,
+            "median": 1.5504337897063027,
+            "order_interval": [
+              0.8900634175304613,
+              1.7172613966989554
+            ]
+          }
+        }
+      }
+    },
+    "longkeys": {
+      "insert_ms": {
+        "medians": {
+          "off": 64.0,
+          "repeat": 63.0,
+          "on": 19.0,
+          "c": 14.0,
+          "cpp": 14.0
+        },
+        "pairs": {
+          "repeat/off": {
+            "wins": 12,
+            "nonzero_pairs": 19,
+            "median": 0.9315068493150684,
+            "order_interval": [
+              0.7662337662337663,
+              1.125
+            ]
+          },
+          "on/off": {
+            "wins": 19,
+            "nonzero_pairs": 19,
+            "median": 0.2786885245901639,
+            "order_interval": [
+              0.2077922077922078,
+              0.36666666666666664
+            ]
+          },
+          "on/cpp": {
+            "wins": 2,
+            "nonzero_pairs": 19,
+            "median": 1.3333333333333333,
+            "order_interval": [
+              1.1333333333333333,
+              1.6923076923076923
+            ]
+          },
+          "on/c": {
+            "wins": 4,
+            "nonzero_pairs": 19,
+            "median": 1.3076923076923077,
+            "order_interval": [
+              1.0,
+              1.8333333333333333
+            ]
+          }
+        }
+      },
+      "lookup_ms": {
+        "medians": {
+          "off": 32.0,
+          "repeat": 31.0,
+          "on": 14.0,
+          "c": 6.0,
+          "cpp": 5.0
+        },
+        "pairs": {
+          "repeat/off": {
+            "wins": 10,
+            "nonzero_pairs": 19,
+            "median": 0.9583333333333334,
+            "order_interval": [
+              0.6486486486486487,
+              1.25
+            ]
+          },
+          "on/off": {
+            "wins": 19,
+            "nonzero_pairs": 19,
+            "median": 0.38461538461538464,
+            "order_interval": [
+              0.30434782608695654,
+              0.4583333333333333
+            ]
+          },
+          "on/cpp": {
+            "wins": 0,
+            "nonzero_pairs": 19,
+            "median": 2.4,
+            "order_interval": [
+              2.0,
+              3.0
+            ]
+          },
+          "on/c": {
+            "wins": 0,
+            "nonzero_pairs": 19,
+            "median": 2.4,
+            "order_interval": [
+              1.4285714285714286,
+              3.0
+            ]
+          }
+        }
+      },
+      "kernel_ms": {
+        "medians": {
+          "off": 101.0,
+          "repeat": 96.0,
+          "on": 32.0,
+          "c": 20.0,
+          "cpp": 20.0
+        },
+        "pairs": {
+          "repeat/off": {
+            "wins": 12,
+            "nonzero_pairs": 19,
+            "median": 0.9150943396226415,
+            "order_interval": [
+              0.7547169811320755,
+              1.125
+            ]
+          },
+          "on/off": {
+            "wins": 19,
+            "nonzero_pairs": 19,
+            "median": 0.330188679245283,
+            "order_interval": [
+              0.25742574257425743,
+              0.37209302325581395
+            ]
+          },
+          "on/cpp": {
+            "wins": 1,
+            "nonzero_pairs": 19,
+            "median": 1.6666666666666667,
+            "order_interval": [
+              1.3,
+              2.0555555555555554
+            ]
+          },
+          "on/c": {
+            "wins": 1,
+            "nonzero_pairs": 19,
+            "median": 1.5555555555555556,
+            "order_interval": [
+              1.2857142857142858,
+              2.1875
+            ]
+          }
+        }
+      },
+      "process_wall_ms": {
+        "medians": {
+          "off": 113.834089,
+          "repeat": 105.311356,
+          "on": 42.952315,
+          "c": 24.379803,
+          "cpp": 25.807068
+        },
+        "pairs": {
+          "repeat/off": {
+            "wins": 11,
+            "nonzero_pairs": 19,
+            "median": 0.9312951774310703,
+            "order_interval": [
+              0.781148377978241,
+              1.0507720761164518
+            ]
+          },
+          "on/off": {
+            "wins": 19,
+            "nonzero_pairs": 19,
+            "median": 0.35304225582681636,
+            "order_interval": [
+              0.3077106718691573,
+              0.443350049877547
+            ]
+          },
+          "on/cpp": {
+            "wins": 1,
+            "nonzero_pairs": 19,
+            "median": 1.8136158081450682,
+            "order_interval": [
+              1.3562909929517433,
+              2.028505856949876
+            ]
+          },
+          "on/c": {
+            "wins": 0,
+            "nonzero_pairs": 19,
+            "median": 1.6767023167401833,
+            "order_interval": [
+              1.3320957183285156,
+              2.1770346137777814
+            ]
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,7 @@
+1b4: cmp    r8,rdx
+1b7: je     0x1d8
+1bd: movzx  r11,BYTE PTR [r8+0x0]
+1c5: imul   rax,rdi
+1c9: add    rax,r11
+1cc: add    r8,0x1
+1d3: jmp    0x1b4

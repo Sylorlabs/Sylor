@@ -1,0 +1,133 @@
+651: mov    rax,QWORD PTR [rbp-0x58]
+658: push   rax
+659: mov    rax,QWORD PTR [rbp-0x18]
+660: mov    rax,QWORD PTR [rax+0x8]
+667: mov    rcx,rax
+66a: pop    rax
+66b: cmp    rax,rcx
+66e: rex setl al
+672: movzx  rax,al
+676: cmp    rax,0x0
+67d: je     0x9f4
+683: mov    rax,QWORD PTR [rbp-0x18]
+68a: mov    r8,rax
+68d: mov    rdx,QWORD PTR [r8+0x8]
+694: mov    rax,QWORD PTR [r8+0x0]
+69b: push   rax
+69c: push   rdx
+69d: mov    rax,QWORD PTR [rbp-0x58]
+6a4: mov    rcx,rax
+6a7: pop    rdx
+6a8: cmp    rcx,0x0
+6af: jl     0x6c3
+6b5: cmp    rcx,rdx
+6b8: jge    0x6c3
+6be: jmp    0x6f1
+6f1: pop    rax
+6f2: add    rax,rcx
+6f5: movzx  rax,BYTE PTR [rax+0x0]
+6fd: push   rax
+6fe: mov    rcx,0x30
+705: pop    rax
+706: cmp    rax,rcx
+709: rex setl al
+70d: movzx  rax,al
+711: cmp    rax,0x0
+718: jne    0x7c5
+71e: mov    rax,QWORD PTR [rbp-0x18]
+725: mov    r8,rax
+728: mov    rdx,QWORD PTR [r8+0x8]
+72f: mov    rax,QWORD PTR [r8+0x0]
+736: push   rax
+737: push   rdx
+738: mov    rax,QWORD PTR [rbp-0x58]
+73f: mov    rcx,rax
+742: pop    rdx
+743: cmp    rcx,0x0
+74a: jl     0x75e
+750: cmp    rcx,rdx
+753: jge    0x75e
+759: jmp    0x78c
+78c: pop    rax
+78d: add    rax,rcx
+790: movzx  rax,BYTE PTR [rax+0x0]
+798: push   rax
+799: mov    rcx,0x39
+7a0: pop    rax
+7a1: cmp    rax,rcx
+7a4: rex setg al
+7a8: movzx  rax,al
+7ac: cmp    rax,0x0
+7b3: jne    0x7c5
+7b9: mov    rax,0x0
+7c0: jmp    0x7cc
+7cc: cmp    rax,0x0
+7d3: je     0x82c
+82c: mov    rax,QWORD PTR [rbp-0x18]
+833: mov    r8,rax
+836: mov    rdx,QWORD PTR [r8+0x8]
+83d: mov    rax,QWORD PTR [r8+0x0]
+844: push   rax
+845: push   rdx
+846: mov    rax,QWORD PTR [rbp-0x58]
+84d: mov    rcx,rax
+850: pop    rdx
+851: cmp    rcx,0x0
+858: jl     0x86c
+85e: cmp    rcx,rdx
+861: jge    0x86c
+867: jmp    0x89a
+89a: pop    rax
+89b: add    rax,rcx
+89e: movzx  rax,BYTE PTR [rax+0x0]
+8a6: sub    rax,0x30
+8ad: mov    QWORD PTR [rbp-0x60],rax
+8b4: mov    rax,QWORD PTR [rbp-0x50]
+8bb: push   rax
+8bc: mov    rax,QWORD PTR [rbp-0x48]
+8c3: push   rax
+8c4: mov    rax,QWORD PTR [rbp-0x60]
+8cb: mov    rcx,rax
+8ce: pop    rax
+8cf: sub    rax,rcx
+8d2: push   rax
+8d3: mov    rcx,0xa
+8da: pop    rax
+8db: cmp    rcx,0x0
+8e2: jne    0x8ed
+8ed: cmp    rcx,0xffffffffffffffff
+8f4: jne    0x902
+902: cqo
+904: idiv   rcx
+907: mov    rcx,rax
+90a: pop    rax
+90b: cmp    rax,rcx
+90e: rex setg al
+912: movzx  rax,al
+916: cmp    rax,0x0
+91d: je     0x976
+976: mov    rax,QWORD PTR [rbp-0x50]
+97d: push   rax
+97e: mov    rcx,0xa
+985: pop    rax
+986: imul   rax,rcx
+98a: push   rax
+98b: mov    rax,QWORD PTR [rbp-0x60]
+992: mov    rcx,rax
+995: pop    rax
+996: add    rax,rcx
+999: mov    QWORD PTR [rbp-0x50],rax
+9a0: mov    rax,QWORD PTR [rbp-0x58]
+9a7: add    rax,0x1
+9ae: movabs rcx,0xffffffff
+9b8: and    rax,rcx
+9bb: movabs rcx,0x80000000
+9c5: xor    rax,rcx
+9c8: sub    rax,rcx
+9cb: movabs rcx,0xffffffff
+9d5: and    rax,rcx
+9d8: movabs rcx,0x80000000
+9e2: xor    rax,rcx
+9e5: sub    rax,rcx
+9e8: mov    QWORD PTR [rbp-0x58],rax
+9ef: jmp    0x651

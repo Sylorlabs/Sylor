@@ -1,0 +1,7 @@
+@import("astjson.syl")
+fn main() i32 {
+ if(_zag_argc()!=3){return 2;}
+ let src:[]u8=_zag_read_file(_zag_arg(1));
+ let js:ArrayList[u8]=ast_json(src);
+ return _zag_write_file(_zag_arg(2),js.data[0..js.len]);
+}
