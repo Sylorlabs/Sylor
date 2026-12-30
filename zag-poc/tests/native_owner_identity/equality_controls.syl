@@ -1,0 +1,15 @@
+fn check(a:[]u8,b:[]u8) void {
+ if(@strEq(a,b)){print_i32(1);}else{print_i32(0);}
+}
+fn main() i32 {
+ let a:[]u8="aaaa";let b:[]u8="aaab";
+ check(a,a);check(a[0..2],a[0..3]);check(a[0..3],a[1..4]);check(b[0..3],b[1..4]);
+ check(a[0..0],b[0..0]);check(a[0..0],a[0..1]);
+ let d:[]u8=_zag_read_file(_zag_arg(1));let q:[]u8=_zag_read_file(_zag_arg(1));
+ if(d.len!=256 || q.len!=256 || &d[0]==&q[0]){return 2;}
+ check(d,q);check(d,d); check(d[255..256],q[255..256]);check(d[254..255],q[255..256]);
+ let i:i32=0;
+ while(i<256){check(d[i..i+1],q[i..i+1]);check(d[i..i+1],d[i..i+1]);i=i+1;}
+ q[0]=255;check(d,q);check(q,q);q[0]=0;check(d,q);
+ return 0;
+}

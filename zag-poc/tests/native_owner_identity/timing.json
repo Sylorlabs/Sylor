@@ -1,0 +1,1007 @@
+{
+  "cpu": 0,
+  "measured": 532,
+  "warm": 28,
+  "cases": {
+    "identifiers/same": {
+      "insert_ms": {
+        "medians": {
+          "off": 2.0,
+          "repeat": 2.0,
+          "on": 2.0,
+          "c": 1.0,
+          "cpp": 1.0,
+          "c_on": 1.0,
+          "cpp_on": 1.0
+        },
+        "pairs": {
+          "repeat/off": {
+            "wins": 5,
+            "nonzero": 19,
+            "median": 1.0,
+            "interval": [
+              0.75,
+              1.0
+            ]
+          },
+          "on/off": {
+            "wins": 6,
+            "nonzero": 19,
+            "median": 1.0,
+            "interval": [
+              0.5,
+              1.5
+            ]
+          },
+          "on/cpp": {
+            "wins": 0,
+            "nonzero": 18
+          },
+          "on/cpp_on": {
+            "wins": 0,
+            "nonzero": 17
+          },
+          "cpp_on/cpp": {
+            "wins": 6,
+            "nonzero": 18
+          },
+          "c_on/c": {
+            "wins": 2,
+            "nonzero": 18
+          }
+        }
+      },
+      "lookup_ms": {
+        "medians": {
+          "off": 2.0,
+          "repeat": 2.0,
+          "on": 2.0,
+          "c": 1.0,
+          "cpp": 1.0,
+          "c_on": 1.0,
+          "cpp_on": 1.0
+        },
+        "pairs": {
+          "repeat/off": {
+            "wins": 5,
+            "nonzero": 19,
+            "median": 1.0,
+            "interval": [
+              0.6666666666666666,
+              1.0
+            ]
+          },
+          "on/off": {
+            "wins": 5,
+            "nonzero": 19,
+            "median": 1.0,
+            "interval": [
+              0.6666666666666666,
+              1.0
+            ]
+          },
+          "on/cpp": {
+            "wins": 0,
+            "nonzero": 12
+          },
+          "on/cpp_on": {
+            "wins": 0,
+            "nonzero": 17
+          },
+          "cpp_on/cpp": {
+            "wins": 2,
+            "nonzero": 12
+          },
+          "c_on/c": {
+            "wins": 2,
+            "nonzero": 12
+          }
+        }
+      },
+      "kernel_ms": {
+        "medians": {
+          "off": 4.0,
+          "repeat": 4.0,
+          "on": 4.0,
+          "c": 2.0,
+          "cpp": 2.0,
+          "c_on": 2.0,
+          "cpp_on": 2.0
+        },
+        "pairs": {
+          "repeat/off": {
+            "wins": 8,
+            "nonzero": 19,
+            "median": 1.0,
+            "interval": [
+              0.8,
+              1.3333333333333333
+            ]
+          },
+          "on/off": {
+            "wins": 8,
+            "nonzero": 19,
+            "median": 1.0,
+            "interval": [
+              0.75,
+              1.1666666666666667
+            ]
+          },
+          "on/cpp": {
+            "wins": 0,
+            "nonzero": 19,
+            "median": 2.0,
+            "interval": [
+              1.5,
+              3.5
+            ]
+          },
+          "on/cpp_on": {
+            "wins": 0,
+            "nonzero": 19,
+            "median": 2.0,
+            "interval": [
+              1.5,
+              3.5
+            ]
+          },
+          "cpp_on/cpp": {
+            "wins": 6,
+            "nonzero": 19,
+            "median": 1.0,
+            "interval": [
+              0.6666666666666666,
+              1.5
+            ]
+          },
+          "c_on/c": {
+            "wins": 3,
+            "nonzero": 19,
+            "median": 1.0,
+            "interval": [
+              1.0,
+              2.0
+            ]
+          }
+        }
+      },
+      "wall_ms": {
+        "medians": {
+          "off": 5.152168,
+          "repeat": 5.591868,
+          "on": 5.319666,
+          "c": 4.142663,
+          "cpp": 3.876787,
+          "c_on": 4.096524,
+          "cpp_on": 4.371562
+        },
+        "pairs": {
+          "repeat/off": {
+            "wins": 9,
+            "nonzero": 19,
+            "median": 1.0737221346070398,
+            "interval": [
+              0.8260181820997915,
+              1.2261984907762107
+            ]
+          },
+          "on/off": {
+            "wins": 8,
+            "nonzero": 19,
+            "median": 1.0116625933785954,
+            "interval": [
+              0.8552054861167568,
+              1.2664996824716683
+            ]
+          },
+          "on/cpp": {
+            "wins": 5,
+            "nonzero": 19,
+            "median": 1.3779946711898172,
+            "interval": [
+              0.8549524435869874,
+              2.056177653457305
+            ]
+          },
+          "on/cpp_on": {
+            "wins": 5,
+            "nonzero": 19,
+            "median": 1.1504409766212562,
+            "interval": [
+              0.9770763682922601,
+              1.6165529781973609
+            ]
+          },
+          "cpp_on/cpp": {
+            "wins": 6,
+            "nonzero": 19,
+            "median": 1.1989283909588018,
+            "interval": [
+              0.8971699360928352,
+              1.3915334565634316
+            ]
+          },
+          "c_on/c": {
+            "wins": 9,
+            "nonzero": 19,
+            "median": 1.0627263209754896,
+            "interval": [
+              0.7529755581844998,
+              1.4425665347258836
+            ]
+          }
+        }
+      }
+    },
+    "identifiers/copy": {
+      "insert_ms": {
+        "medians": {
+          "off": 2.0,
+          "repeat": 2.0,
+          "on": 2.0,
+          "c": 1.0,
+          "cpp": 1.0,
+          "c_on": 1.0,
+          "cpp_on": 1.0
+        },
+        "pairs": {
+          "repeat/off": {
+            "wins": 7,
+            "nonzero": 19,
+            "median": 1.0,
+            "interval": [
+              0.6,
+              1.5
+            ]
+          },
+          "on/off": {
+            "wins": 4,
+            "nonzero": 19,
+            "median": 1.0,
+            "interval": [
+              1.0,
+              1.3333333333333333
+            ]
+          },
+          "on/cpp": {
+            "wins": 1,
+            "nonzero": 17
+          },
+          "on/cpp_on": {
+            "wins": 0,
+            "nonzero": 18
+          },
+          "cpp_on/cpp": {
+            "wins": 3,
+            "nonzero": 17
+          },
+          "c_on/c": {
+            "wins": 2,
+            "nonzero": 16
+          }
+        }
+      },
+      "lookup_ms": {
+        "medians": {
+          "off": 2.0,
+          "repeat": 2.0,
+          "on": 2.0,
+          "c": 1.0,
+          "cpp": 1.0,
+          "c_on": 1.0,
+          "cpp_on": 1.0
+        },
+        "pairs": {
+          "repeat/off": {
+            "wins": 5,
+            "nonzero": 19,
+            "median": 1.0,
+            "interval": [
+              0.5,
+              1.0
+            ]
+          },
+          "on/off": {
+            "wins": 5,
+            "nonzero": 19,
+            "median": 1.0,
+            "interval": [
+              0.6666666666666666,
+              1.3333333333333333
+            ]
+          },
+          "on/cpp": {
+            "wins": 0,
+            "nonzero": 13
+          },
+          "on/cpp_on": {
+            "wins": 0,
+            "nonzero": 11
+          },
+          "cpp_on/cpp": {
+            "wins": 4,
+            "nonzero": 13
+          },
+          "c_on/c": {
+            "wins": 1,
+            "nonzero": 14
+          }
+        }
+      },
+      "kernel_ms": {
+        "medians": {
+          "off": 4.0,
+          "repeat": 4.0,
+          "on": 4.0,
+          "c": 2.0,
+          "cpp": 2.0,
+          "c_on": 2.0,
+          "cpp_on": 2.0
+        },
+        "pairs": {
+          "repeat/off": {
+            "wins": 9,
+            "nonzero": 19,
+            "median": 1.0,
+            "interval": [
+              0.75,
+              1.3333333333333333
+            ]
+          },
+          "on/off": {
+            "wins": 7,
+            "nonzero": 19,
+            "median": 1.0,
+            "interval": [
+              0.75,
+              1.25
+            ]
+          },
+          "on/cpp": {
+            "wins": 0,
+            "nonzero": 19,
+            "median": 2.0,
+            "interval": [
+              1.5,
+              4.0
+            ]
+          },
+          "on/cpp_on": {
+            "wins": 0,
+            "nonzero": 19,
+            "median": 2.5,
+            "interval": [
+              1.5,
+              4.0
+            ]
+          },
+          "cpp_on/cpp": {
+            "wins": 7,
+            "nonzero": 19,
+            "median": 1.0,
+            "interval": [
+              0.5,
+              1.5
+            ]
+          },
+          "c_on/c": {
+            "wins": 2,
+            "nonzero": 19,
+            "median": 1.5,
+            "interval": [
+              1.0,
+              2.0
+            ]
+          }
+        }
+      },
+      "wall_ms": {
+        "medians": {
+          "off": 5.809712,
+          "repeat": 5.817783,
+          "on": 5.542803,
+          "c": 3.581892,
+          "cpp": 4.345762,
+          "c_on": 5.016246,
+          "cpp_on": 4.556116
+        },
+        "pairs": {
+          "repeat/off": {
+            "wins": 11,
+            "nonzero": 19,
+            "median": 0.9760951482238915,
+            "interval": [
+              0.7608944357468881,
+              1.2069121012359123
+            ]
+          },
+          "on/off": {
+            "wins": 10,
+            "nonzero": 19,
+            "median": 0.9806085812025966,
+            "interval": [
+              0.82435305629148,
+              1.3174911161440965
+            ]
+          },
+          "on/cpp": {
+            "wins": 5,
+            "nonzero": 19,
+            "median": 1.3550171244031555,
+            "interval": [
+              0.9129777802861067,
+              1.6378785546079184
+            ]
+          },
+          "on/cpp_on": {
+            "wins": 4,
+            "nonzero": 19,
+            "median": 1.2725735639848026,
+            "interval": [
+              1.0362714598281317,
+              1.5775885926046633
+            ]
+          },
+          "cpp_on/cpp": {
+            "wins": 9,
+            "nonzero": 19,
+            "median": 1.0228303110824444,
+            "interval": [
+              0.8828937731294563,
+              1.2985276230037448
+            ]
+          },
+          "c_on/c": {
+            "wins": 7,
+            "nonzero": 19,
+            "median": 1.1514706568509698,
+            "interval": [
+              0.9413207495404537,
+              1.6941418977073779
+            ]
+          }
+        }
+      }
+    },
+    "longkeys/same": {
+      "insert_ms": {
+        "medians": {
+          "off": 18.0,
+          "repeat": 17.0,
+          "on": 19.0,
+          "c": 13.0,
+          "cpp": 13.0,
+          "c_on": 13.0,
+          "cpp_on": 13.0
+        },
+        "pairs": {
+          "repeat/off": {
+            "wins": 13,
+            "nonzero": 19,
+            "median": 0.9411764705882353,
+            "interval": [
+              0.7692307692307693,
+              1.0
+            ]
+          },
+          "on/off": {
+            "wins": 10,
+            "nonzero": 19,
+            "median": 0.9655172413793104,
+            "interval": [
+              0.8333333333333334,
+              1.1875
+            ]
+          },
+          "on/cpp": {
+            "wins": 1,
+            "nonzero": 19,
+            "median": 1.3571428571428572,
+            "interval": [
+              1.2307692307692308,
+              1.6666666666666667
+            ]
+          },
+          "on/cpp_on": {
+            "wins": 2,
+            "nonzero": 19,
+            "median": 1.3076923076923077,
+            "interval": [
+              1.0666666666666667,
+              1.6363636363636365
+            ]
+          },
+          "cpp_on/cpp": {
+            "wins": 9,
+            "nonzero": 19,
+            "median": 1.0,
+            "interval": [
+              0.8571428571428571,
+              1.2307692307692308
+            ]
+          },
+          "c_on/c": {
+            "wins": 10,
+            "nonzero": 19,
+            "median": 0.9285714285714286,
+            "interval": [
+              0.875,
+              1.2142857142857142
+            ]
+          }
+        }
+      },
+      "lookup_ms": {
+        "medians": {
+          "off": 11.0,
+          "repeat": 11.0,
+          "on": 7.0,
+          "c": 6.0,
+          "cpp": 6.0,
+          "c_on": 5.0,
+          "cpp_on": 6.0
+        },
+        "pairs": {
+          "repeat/off": {
+            "wins": 8,
+            "nonzero": 19,
+            "median": 1.0,
+            "interval": [
+              0.8461538461538461,
+              1.1111111111111112
+            ]
+          },
+          "on/off": {
+            "wins": 17,
+            "nonzero": 19,
+            "median": 0.7,
+            "interval": [
+              0.5454545454545454,
+              0.8333333333333334
+            ]
+          },
+          "on/cpp": {
+            "wins": 2,
+            "nonzero": 19,
+            "median": 1.3333333333333333,
+            "interval": [
+              1.1428571428571428,
+              1.6666666666666667
+            ]
+          },
+          "on/cpp_on": {
+            "wins": 2,
+            "nonzero": 19,
+            "median": 1.2,
+            "interval": [
+              1.0,
+              1.6
+            ]
+          },
+          "cpp_on/cpp": {
+            "wins": 5,
+            "nonzero": 19,
+            "median": 1.0,
+            "interval": [
+              0.8333333333333334,
+              1.3333333333333333
+            ]
+          },
+          "c_on/c": {
+            "wins": 9,
+            "nonzero": 19,
+            "median": 1.0,
+            "interval": [
+              0.7142857142857143,
+              1.2
+            ]
+          }
+        }
+      },
+      "kernel_ms": {
+        "medians": {
+          "off": 29.0,
+          "repeat": 28.0,
+          "on": 26.0,
+          "c": 19.0,
+          "cpp": 20.0,
+          "c_on": 18.0,
+          "cpp_on": 19.0
+        },
+        "pairs": {
+          "repeat/off": {
+            "wins": 12,
+            "nonzero": 19,
+            "median": 0.9285714285714286,
+            "interval": [
+              0.8,
+              1.0740740740740742
+            ]
+          },
+          "on/off": {
+            "wins": 14,
+            "nonzero": 19,
+            "median": 0.8275862068965517,
+            "interval": [
+              0.7777777777777778,
+              1.08
+            ]
+          },
+          "on/cpp": {
+            "wins": 0,
+            "nonzero": 19,
+            "median": 1.3157894736842106,
+            "interval": [
+              1.1428571428571428,
+              1.6111111111111112
+            ]
+          },
+          "on/cpp_on": {
+            "wins": 2,
+            "nonzero": 19,
+            "median": 1.35,
+            "interval": [
+              1.0952380952380953,
+              1.4736842105263157
+            ]
+          },
+          "cpp_on/cpp": {
+            "wins": 10,
+            "nonzero": 19,
+            "median": 0.9090909090909091,
+            "interval": [
+              0.8636363636363636,
+              1.1666666666666667
+            ]
+          },
+          "c_on/c": {
+            "wins": 10,
+            "nonzero": 19,
+            "median": 0.95,
+            "interval": [
+              0.85,
+              1.1578947368421053
+            ]
+          }
+        }
+      },
+      "wall_ms": {
+        "medians": {
+          "off": 38.929443,
+          "repeat": 37.827863,
+          "on": 36.910941,
+          "c": 23.835418,
+          "cpp": 25.457218,
+          "c_on": 25.139729,
+          "cpp_on": 24.919914
+        },
+        "pairs": {
+          "repeat/off": {
+            "wins": 13,
+            "nonzero": 19,
+            "median": 0.9758718887833778,
+            "interval": [
+              0.8038783193796748,
+              1.069888223254878
+            ]
+          },
+          "on/off": {
+            "wins": 12,
+            "nonzero": 19,
+            "median": 0.9312132909724324,
+            "interval": [
+              0.7934237037648929,
+              1.0867831254081508
+            ]
+          },
+          "on/cpp": {
+            "wins": 0,
+            "nonzero": 19,
+            "median": 1.40414686938237,
+            "interval": [
+              1.2356923386011518,
+              1.6493325596559942
+            ]
+          },
+          "on/cpp_on": {
+            "wins": 2,
+            "nonzero": 19,
+            "median": 1.4369825285471378,
+            "interval": [
+              1.1628940583484142,
+              1.5971899952076867
+            ]
+          },
+          "cpp_on/cpp": {
+            "wins": 10,
+            "nonzero": 19,
+            "median": 0.9329587788238284,
+            "interval": [
+              0.8599216163403876,
+              1.202582777084079
+            ]
+          },
+          "c_on/c": {
+            "wins": 10,
+            "nonzero": 19,
+            "median": 0.9784735716164884,
+            "interval": [
+              0.8836923453388814,
+              1.1817840828070174
+            ]
+          }
+        }
+      }
+    },
+    "longkeys/copy": {
+      "insert_ms": {
+        "medians": {
+          "off": 18.0,
+          "repeat": 18.0,
+          "on": 18.0,
+          "c": 14.0,
+          "cpp": 14.0,
+          "c_on": 14.0,
+          "cpp_on": 13.0
+        },
+        "pairs": {
+          "repeat/off": {
+            "wins": 9,
+            "nonzero": 19,
+            "median": 1.0,
+            "interval": [
+              0.8235294117647058,
+              1.1333333333333333
+            ]
+          },
+          "on/off": {
+            "wins": 8,
+            "nonzero": 19,
+            "median": 1.0,
+            "interval": [
+              0.8333333333333334,
+              1.15
+            ]
+          },
+          "on/cpp": {
+            "wins": 4,
+            "nonzero": 19,
+            "median": 1.2307692307692308,
+            "interval": [
+              1.0,
+              1.4545454545454546
+            ]
+          },
+          "on/cpp_on": {
+            "wins": 2,
+            "nonzero": 19,
+            "median": 1.375,
+            "interval": [
+              1.1764705882352942,
+              1.5
+            ]
+          },
+          "cpp_on/cpp": {
+            "wins": 12,
+            "nonzero": 19,
+            "median": 0.9230769230769231,
+            "interval": [
+              0.6666666666666666,
+              1.3636363636363635
+            ]
+          },
+          "c_on/c": {
+            "wins": 9,
+            "nonzero": 19,
+            "median": 1.0,
+            "interval": [
+              0.7857142857142857,
+              1.2
+            ]
+          }
+        }
+      },
+      "lookup_ms": {
+        "medians": {
+          "off": 11.0,
+          "repeat": 12.0,
+          "on": 11.0,
+          "c": 6.0,
+          "cpp": 6.0,
+          "c_on": 6.0,
+          "cpp_on": 6.0
+        },
+        "pairs": {
+          "repeat/off": {
+            "wins": 8,
+            "nonzero": 19,
+            "median": 1.0,
+            "interval": [
+              0.8,
+              1.1
+            ]
+          },
+          "on/off": {
+            "wins": 9,
+            "nonzero": 19,
+            "median": 1.0,
+            "interval": [
+              0.75,
+              1.1
+            ]
+          },
+          "on/cpp": {
+            "wins": 0,
+            "nonzero": 19,
+            "median": 2.0,
+            "interval": [
+              1.6666666666666667,
+              2.142857142857143
+            ]
+          },
+          "on/cpp_on": {
+            "wins": 1,
+            "nonzero": 19,
+            "median": 2.0,
+            "interval": [
+              1.5714285714285714,
+              2.5
+            ]
+          },
+          "cpp_on/cpp": {
+            "wins": 9,
+            "nonzero": 19,
+            "median": 1.0,
+            "interval": [
+              0.8,
+              1.0
+            ]
+          },
+          "c_on/c": {
+            "wins": 7,
+            "nonzero": 19,
+            "median": 1.0,
+            "interval": [
+              0.8333333333333334,
+              1.2
+            ]
+          }
+        }
+      },
+      "kernel_ms": {
+        "medians": {
+          "off": 29.0,
+          "repeat": 30.0,
+          "on": 28.0,
+          "c": 20.0,
+          "cpp": 21.0,
+          "c_on": 20.0,
+          "cpp_on": 20.0
+        },
+        "pairs": {
+          "repeat/off": {
+            "wins": 10,
+            "nonzero": 19,
+            "median": 0.9736842105263158,
+            "interval": [
+              0.8333333333333334,
+              1.0909090909090908
+            ]
+          },
+          "on/off": {
+            "wins": 11,
+            "nonzero": 19,
+            "median": 0.9655172413793104,
+            "interval": [
+              0.8235294117647058,
+              1.0689655172413792
+            ]
+          },
+          "on/cpp": {
+            "wins": 2,
+            "nonzero": 19,
+            "median": 1.4736842105263157,
+            "interval": [
+              1.2,
+              1.6470588235294117
+            ]
+          },
+          "on/cpp_on": {
+            "wins": 2,
+            "nonzero": 19,
+            "median": 1.55,
+            "interval": [
+              1.263157894736842,
+              1.8
+            ]
+          },
+          "cpp_on/cpp": {
+            "wins": 12,
+            "nonzero": 19,
+            "median": 0.9090909090909091,
+            "interval": [
+              0.75,
+              1.1875
+            ]
+          },
+          "c_on/c": {
+            "wins": 7,
+            "nonzero": 19,
+            "median": 1.05,
+            "interval": [
+              0.8235294117647058,
+              1.2
+            ]
+          }
+        }
+      },
+      "wall_ms": {
+        "medians": {
+          "off": 46.395959,
+          "repeat": 45.624051,
+          "on": 52.419847,
+          "c": 27.102599,
+          "cpp": 30.247559,
+          "c_on": 27.959795,
+          "cpp_on": 26.436304
+        },
+        "pairs": {
+          "repeat/off": {
+            "wins": 10,
+            "nonzero": 19,
+            "median": 0.9660599751801661,
+            "interval": [
+              0.9278774576731124,
+              1.2151749219517023
+            ]
+          },
+          "on/off": {
+            "wins": 7,
+            "nonzero": 19,
+            "median": 1.0717156235930958,
+            "interval": [
+              0.9072324649583797,
+              1.2187528534246168
+            ]
+          },
+          "on/cpp": {
+            "wins": 2,
+            "nonzero": 19,
+            "median": 1.7563314932310232,
+            "interval": [
+              1.3443665714020498,
+              2.0806265665728887
+            ]
+          },
+          "on/cpp_on": {
+            "wins": 0,
+            "nonzero": 19,
+            "median": 1.7771768567734114,
+            "interval": [
+              1.5947897512063125,
+              1.9377285061121798
+            ]
+          },
+          "cpp_on/cpp": {
+            "wins": 12,
+            "nonzero": 19,
+            "median": 0.9230487605424693,
+            "interval": [
+              0.7564618941993433,
+              1.2700019856906957
+            ]
+          },
+          "c_on/c": {
+            "wins": 9,
+            "nonzero": 19,
+            "median": 1.0394795532340249,
+            "interval": [
+              0.8630470684473267,
+              1.2015844070911685
+            ]
+          }
+        }
+      }
+    }
+  }
+}

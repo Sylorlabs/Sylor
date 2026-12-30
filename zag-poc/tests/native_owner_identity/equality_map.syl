@@ -1,0 +1,28 @@
+@import("std/map.syl") as map
+extern fn _zag_clock_monotonic_ms() i64
+fn main() i32 {
+ if(_zag_argc()!=2 && _zag_argc()!=3){return 2;}
+ let data:[]u8=_zag_read_file(_zag_arg(1));
+ let query:[]u8=data;
+ if(_zag_argc()==3){query=_zag_read_file(_zag_arg(2));if(query.len!=data.len){return 3;}if(&query[0]==&data[0]){return 4;}}
+ let m:map.StringMap[i64]=map.make[i64](4);
+ let i:i32=0;let ordinal:i64=0;
+ let start:i64=_zag_clock_monotonic_ms();
+ while(i<data.len){
+  let n:i32=(data[i] as i32)+((data[i+1] as i32)*256);
+  map.put[i64](&m,data[i+2..i+2+n],ordinal);
+  ordinal=ordinal+1;i=i+2+n;
+ }
+ let mid:i64=_zag_clock_monotonic_ms();
+ i=0;let total:i64=0;let hits:i64=0;
+ while(i<query.len){
+  let n:i32=(query[i] as i32)+((query[i+1] as i32)*256);
+  let got:i64=map.get[i64](m,query[i+2..i+2+n]) orelse (0-1);
+  if(got>=0){hits=hits+1;total=total+got;}
+  i=i+2+n;
+ }
+ let finish:i64=_zag_clock_monotonic_ms();
+ print_i64(total);print_i64(hits);print_i32(map.count[i64](m));
+ print_i64(mid-start);print_i64(finish-mid);
+ map.free[i64](&m);return 0;
+}
