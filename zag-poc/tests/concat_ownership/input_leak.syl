@@ -1,0 +1,6 @@
+fn main() i32 {
+    let input: []u8 = _zag_str_concat("a", "b");
+    let copy: []u8 = _zag_str_concat(input, "");
+    _zag_str_free(copy);
+    return 0;
+}

@@ -2,11 +2,56 @@
 // a package can never supply a destination, absolute path, or compiler flag.
 @import("universal_graph.syl")
 @import("foreground_cache.syl")
+@import("archimedes_options.syl")
 @import("../host_cwd.syl")
 @import("../v2_edition.syl")
 
 struct UniversalCli { input: []u8, output: []u8, target: []u8, error: []u8 }
 struct UniversalStage { root: []u8, dirs: ArrayList[[]u8], files: ArrayList[[]u8] }
+struct UniversalPolicy { level: i32, math: i32, binary: i32, checked: i32, error: []u8 }
+
+fn universal_policy_argument(arg: []u8) bool {
+    return v2_starts_with(arg, "--archimedes=") == 1 ||
+        v2_starts_with(arg, "--archimedes-math=") == 1 ||
+        v2_starts_with(arg, "--inferred-decimal=") == 1 ||
+        v2_starts_with(arg, "--safety=") == 1;
+}
+
+// Resolve the compiler's own CLI selections only after the package parser
+// has accepted all options. An explicit default has the same identity as
+// an omitted option. Selections past the application separator are ignored.
+fn universal_policy(target: []u8) UniversalPolicy {
+    let mode: i32 = archimedes_selection();
+    let math: i32 = archimedes_math_selection();
+    let decimal: i32 = inferred_decimal_selection();
+    let safety: i32 = archimedes_choice("--safety", "checked", "", "");
+    let policy: UniversalPolicy = UniversalPolicy{.level=archimedes_level(),
+        .math=(math == 2) as i32, .binary=(decimal == 2) as i32,
+        .checked=(safety == 1) as i32, .error=""};
+    if (mode < 0) { policy.error = "choose one --archimedes=off|performance|balanced"; }
+    else if (math < 0) { policy.error = "choose one --archimedes-math=off|on"; }
+    else if (decimal < 0) { policy.error = "choose one --inferred-decimal=exact|binary"; }
+    else if (safety < 0 || safety > 1) { policy.error = "choose --safety=checked at most once"; }
+    else if (!@strEq(target, "macos-arm64") && (mode > 0 || math > 0)) {
+        policy.error = "--archimedes and --archimedes-math require macos-arm64";
+    } else if (mode == 1 && math == 2) {
+        policy.error = "--archimedes-math=on requires performance or balanced mode";
+    }
+    return policy;
+}
+
+fn universal_policy_forward(argv: *ArrayList[[]u8], policy: UniversalPolicy) void {
+    if (policy.level == 0) { push[[]u8](argv, "--archimedes=off"); }
+    if (policy.level == 1) { push[[]u8](argv, "--archimedes=performance"); }
+    if (policy.math == 1) { push[[]u8](argv, "--archimedes-math=on"); }
+    if (policy.binary == 1) { push[[]u8](argv, "--inferred-decimal=binary"); }
+    if (policy.checked == 1) { push[[]u8](argv, "--safety=checked"); }
+}
+
+// A unique cache identity for each resolved profile. Zero is the default.
+fn universal_policy_id(policy: UniversalPolicy) i32 {
+    return (2 - policy.level) * 8 + policy.math * 4 + policy.binary * 2 + policy.checked;
+}
 
 fn universal_prepare_active() i32 { return @strEq(_zag_arg(1), "prepare") as i32; }
 
@@ -39,6 +84,10 @@ fn universal_args(prepare: i32) UniversalCli {
             }
             if (cli.target.len > 0) { continue; }
         }
+        if (prepare == 1 && universal_policy_argument(flag)) {
+            i = i + 1;
+            continue;
+        }
         cli.error = "unsupported or repeated package command option";
         return cli;
     }
@@ -48,6 +97,11 @@ fn universal_args(prepare: i32) UniversalCli {
 
 fn universal_host_macos() i32 {
     return _zag_file_exists("/System/Library/CoreServices/SystemVersion.plist");
+}
+
+fn universal_default_target() []u8 {
+    if (universal_host_macos() == 1) { return "macos-arm64"; }
+    return "linux-x86_64";
 }
 
 // The descriptor is checked against the host file ABI, never the requested
@@ -360,13 +414,15 @@ fn universal_stage_end(stage: *UniversalStage) void {
 
 fn universal_prepare(cli: UniversalCli) i32 {
     let target: []u8 = cli.target;
-    if (target.len == 0) {
-        target = "linux-x86_64";
-        if (universal_host_macos() == 1) { target = "macos-arm64"; }
-    }
+    if (target.len == 0) { target = universal_default_target(); }
     if (!@strEq(target, "macos-arm64") && !@strEq(target, "linux-x86_64") &&
         !@strEq(target, "x86_64-linux")) {
         universal_report("prepare supports macos-arm64 and linux-x86_64", target);
+        return 1;
+    }
+    let policy: UniversalPolicy = universal_policy(target);
+    if (policy.error.len > 0) {
+        universal_report(policy.error, target);
         return 1;
     }
     let read: ForegroundBoundedRead = universal_read(cli.input, universal_max_package());
@@ -439,7 +495,7 @@ fn universal_pack_command() i32 {
 fn universal_prepare_command() i32 {
     let cli: UniversalCli = universal_args(1);
     if (cli.error.len > 0) {
-        universal_report(cli.error, "usage: archimedes prepare app.sylor -o app [--target target]");
+        universal_report(cli.error, "usage: archimedes prepare app.sylor -o app [--target target] [compiler options]");
         return 1;
     }
     return universal_prepare(cli);

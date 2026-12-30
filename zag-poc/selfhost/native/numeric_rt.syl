@@ -772,7 +772,7 @@ fn znrt_quire_to_p32(q: ZnrtQuire) i64 {
     return nrt_encode(val, 32, 2);
 }
 
-// numeric-runtime: sat-fixed-and-rns
+// numeric-runtime: sat-fixed
 // ╔══════════════════════════════════════════════════════════════════════════╗
 // ║ ROUND 2 — SATURATING, FIXED-POINT (the runtime side).                      ║
 // ║ Arbitrary-width uN/iN is masked INLINE by ncodegen (no runtime call), so   ║
@@ -913,6 +913,7 @@ fn znrt_pow2(f: i64) i64 {
 }
 fn znrt_fixed_mul(a: i64, b: i64, f: i64) i64 { return (a * b) / znrt_pow2(f); }
 
+// numeric-runtime: rns
 // ╔══════════════════════════════════════════════════════════════════════════╗
 // ║ ROUND 3 — RESIDUE NUMBER SYSTEM (rns_N) and the 512-bit QUIRE.              ║
 // ║ Both are AGGREGATES (Sylor structs); ncodegen sizes/passes them with the     ║

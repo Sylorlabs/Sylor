@@ -1,0 +1,8 @@
+fn retain(input: @retained_by_return []u8) []u8 { return input; }
+
+fn main() i32 {
+    let owner: []u8 = _zag_str_concat("a", "b");
+    let view: []u8 = retain(owner);
+    _zag_str_free(owner);
+    return view.len;
+}

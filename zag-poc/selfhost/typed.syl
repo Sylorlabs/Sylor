@@ -2950,9 +2950,14 @@ fn zt_machine_volatile_value_in(scope_index: *DeclLookup, n: *Node, env: ArrayLi
     return 1;
 }
 
-fn zt_machine_error(rule: []u8, context: []u8) i32 {
-    _zag_eprintln(_zag_str_concat(_zag_str_concat("error[E0204]: ", rule),
-                                  _zag_str_concat(" in ", context)));
+fn zt_machine_error(rule: @borrows []u8, context: @borrows []u8) i32 {
+    let description: []u8 = _zag_str_concat("error[E0204]: ", rule);
+    let location: []u8 = _zag_str_concat(" in ", context);
+    let message: []u8 = _zag_str_concat(description, location);
+    _zag_eprintln(message);
+    _zag_str_free(message);
+    _zag_str_free(location);
+    _zag_str_free(description);
     return 1;
 }
 
@@ -3788,13 +3793,28 @@ fn zt_check_embedded_terminal_call(scope_index: *DeclLookup, n:*Node,decls:Array
         else=>{}
     }return 0;
 }
-// These compiler-reserved output bridges synchronously consume their byte
-// arguments and never retain a pointer.  Treating them as an unknown external
-// call would reject generated Script diagnostics and ordinary output after an
-// owned helper result is formed.  Keep this deliberately narrow: user calls
-// and every other `_zag_*` bridge remain uncontracted unless they declare a
-// normal ownership/borrow annotation.
-fn zt_compiler_nonretaining_call(name:[]u8)i32{
+// These compiler-reserved operations synchronously borrow their inputs
+// without retaining them. Match direct intrinsic names only. An allocating
+// result still enters the ordinary owner flow in zt_owned_acquire_name.
+fn zt_compiler_nonretaining_call(scope_index: *DeclLookup, decls: ArrayList[*Node],
+                                 name: []u8, c: Call) i32 {
+    if (@strEq(name, "_zag_str_concat")) {
+        if (c.args.len != 2 || c.targs.len != 0) { return 0; }
+        // The native intrinsic always allocates its own buffer, including
+        // for empty inputs. A same-spelled definition can be an ordinary
+        // function on other targets, so it does not establish this proof.
+        let i: i32 = decl_lookup_first(scope_index, name);
+        while (i < decls.len) {
+            switch (decls.data[i].*) {
+                .fn_decl => |f| {
+                    if (@strEq(f.name, name) && f.is_extern == 0) { return 0; }
+                }
+                else => {}
+            }
+            i = decl_lookup_next(scope_index, i);
+        }
+        return 1;
+    }
     return (@strEq(name,"@strEq")||@strEq(name,"_zag_strcmp")||@strEq(name,"_zag_strcmp_ord")||
         @strEq(name,"_zag_strlen")||@strEq(name,"_zag_str_to_i64")||
         @strEq(name,"_zag_print")||@strEq(name,"_zag_println")||@strEq(name,"_zag_eprintln")||
@@ -4106,7 +4126,7 @@ fn zt_owned_scalar_snapshot(scope_index: *DeclLookup, n:*Node,root:[]u8,root_ty:
 fn zt_check_owned_call(scope_index: *DeclLookup, n:*Node,owned:ArrayList[[]u8],aliases:ArrayList[ZTOwnAlias],env:ArrayList[ZTBind],decls:ArrayList[*Node],context:[]u8)i32{
     let errors:i32=0;
     switch(n.*){
-        .call=>|c|{let name:[]u8=zt_direct_name(c.callee);let allocator_consume:i32=0;switch(c.callee.*){.fld=>|f|{if((@strEq(f.fname,"deallocate")&&c.args.len==1)||(@strEq(f.fname,"resize")&&c.args.len==3)){allocator_consume=1;}}else=>{}}let ai:i32=0;while(ai<c.args.len){let contracted:i32=(((zt_owned_release_name(name)==1&&ai==0)||(allocator_consume==1&&ai==0)||@strEq(name,"_zag_realloc")||@strEq(name,"_zag_slice_ptr")||zt_compiler_nonretaining_call(name)==1||zt_param_borrow_mode_in(scope_index, decls,name,ai)>0||zt_consumes_param_in(scope_index, decls,name,ai)==1) as i32);let oi:i32=0;while(oi<owned.len){let root:[]u8=owned.data[oi];if(contracted==0&&zt_expr_uses_name(c.args.data[ai],root,aliases)==1&&zt_owned_scalar_snapshot(scope_index, c.args.data[ai],root,zt_env_get(env,root),aliases,decls)==0){let shown:[]u8=name;if(shown.len==0){shown="<indirect>";}errors=errors+zt_machine_error(_zag_str_concat("owned allocation escapes through uncontracted call `",_zag_str_concat(shown,_zag_str_concat("` (root `",_zag_str_concat(root,"`)")))),context);}oi=oi+1;}errors=errors+zt_check_owned_call(scope_index, c.args.data[ai],owned,aliases,env,decls,context);ai=ai+1;}}
+        .call=>|c|{let name:[]u8=zt_direct_name(c.callee);let allocator_consume:i32=0;switch(c.callee.*){.fld=>|f|{if((@strEq(f.fname,"deallocate")&&c.args.len==1)||(@strEq(f.fname,"resize")&&c.args.len==3)){allocator_consume=1;}}else=>{}}let ai:i32=0;while(ai<c.args.len){let contracted:i32=(((zt_owned_release_name(name)==1&&ai==0)||(allocator_consume==1&&ai==0)||@strEq(name,"_zag_realloc")||@strEq(name,"_zag_slice_ptr")||zt_compiler_nonretaining_call(scope_index, decls, name, c)==1||zt_param_borrow_mode_in(scope_index, decls,name,ai)>0||zt_consumes_param_in(scope_index, decls,name,ai)==1) as i32);let oi:i32=0;while(oi<owned.len){let root:[]u8=owned.data[oi];if(contracted==0&&zt_expr_uses_name(c.args.data[ai],root,aliases)==1&&zt_owned_scalar_snapshot(scope_index, c.args.data[ai],root,zt_env_get(env,root),aliases,decls)==0){let shown:[]u8=name;if(shown.len==0){shown="<indirect>";}errors=errors+zt_machine_error(_zag_str_concat("owned allocation escapes through uncontracted call `",_zag_str_concat(shown,_zag_str_concat("` (root `",_zag_str_concat(root,"`)")))),context);}oi=oi+1;}errors=errors+zt_check_owned_call(scope_index, c.args.data[ai],owned,aliases,env,decls,context);ai=ai+1;}}
         .bin=>|x|{errors=errors+zt_check_owned_call(scope_index, x.l,owned,aliases,env,decls,context)+zt_check_owned_call(scope_index, x.r,owned,aliases,env,decls,context);}
         .un=>|x|{errors=errors+zt_check_owned_call(scope_index, x.e,owned,aliases,env,decls,context);}
         .idx=>|x|{errors=errors+zt_check_owned_call(scope_index, x.base,owned,aliases,env,decls,context)+zt_check_owned_call(scope_index, x.idx,owned,aliases,env,decls,context);}
@@ -4956,7 +4976,7 @@ fn zt_agg_check_calls(scope_index: *DeclLookup, n:*Node,flow:*ZTAggFlow,decls:Ar
     switch(n.*){
         .call=>|c|{
             let ai:i32=0;while(ai<c.args.len){errors=errors+zt_agg_check_calls(scope_index, c.args.data[ai],flow,decls,context,arena);ai=ai+1;}
-            let name:[]u8=zt_direct_name(c.callee);let nonretaining:i32=(zt_compiler_nonretaining_call(name)==1||@strEq(name,"_zag_realloc")||@strEq(name,"_zag_slice_ptr")) as i32;let allocator_consume:i32=0;switch(c.callee.*){.fld=>|f|{
+            let name:[]u8=zt_direct_name(c.callee);let nonretaining:i32=(zt_compiler_nonretaining_call(scope_index, decls, name, c)==1||@strEq(name,"_zag_realloc")||@strEq(name,"_zag_slice_ptr")) as i32;let allocator_consume:i32=0;switch(c.callee.*){.fld=>|f|{
                 if((@strEq(f.fname,"deallocate")&&c.args.len==1)||(@strEq(f.fname,"resize")&&c.args.len==3)){allocator_consume=1;}
             }else=>{}}
             ai=0;while(ai<c.args.len){
@@ -5603,7 +5623,7 @@ fn zt_res_call(scope_index: *DeclLookup, n:*Node,flow:*ZTResFlow,decls:ArrayList
                 // `flex_has_duplicate_id` and made the caller's later release
                 // look like a use-after-move.
                 let scalar_only:i32=zt_callee_param_scalar_only_in(scope_index, decls,name,ai);
-                if(loans.len>0&&mode==0&&zt_compiler_nonretaining_call(name)==0&&!@strEq(name,"_zag_slice_ptr")&&!(store.matched==1&&store.source==ai)&&!@strEq(contract,"@retained_by_return")&&!@strEq(contract,"@consumes")){let shown:[]u8=name;if(shown.len==0){shown="<indirect>";}errors=errors+zt_machine_error(_zag_str_concat("resource-backed view escapes through uncontracted call `",_zag_str_concat(shown,"`")),context);}
+                if(loans.len>0&&mode==0&&zt_compiler_nonretaining_call(scope_index, decls, name, c)==0&&!@strEq(name,"_zag_slice_ptr")&&!(store.matched==1&&store.source==ai)&&!@strEq(contract,"@retained_by_return")&&!@strEq(contract,"@consumes")){let shown:[]u8=name;if(shown.len==0){shown="<indirect>";}errors=errors+zt_machine_error(_zag_str_concat("resource-backed view escapes through uncontracted call `",_zag_str_concat(shown,"`")),context);}
                 free[ZTResLoan](&loans);
                 if(consuming_contract==1){
                     let tracked:i32=zt_res_path_state(flow.*,arg_path,arena.*);
@@ -6232,7 +6252,7 @@ fn zt_check_borrow_call(scope_index: *DeclLookup, n:*Node,decls:ArrayList[*Node]
                     let scalar_only:i32=zt_callee_param_scalar_only_in(scope_index, decls,name,argi);
                     let consuming:i32=(((zt_owned_release_name(name)==1&&argi==0)||zt_consumes_param_in(scope_index, decls,name,argi)==1) as i32);
                     if(consuming==1){if(zt_borrow_root_mode(borrows,borrowed_root)!=2){errors=errors+zt_machine_error(_zag_str_concat("cannot pass a borrow to a consuming call (root `",_zag_str_concat(borrowed_root,"`)")),context);}}
-                    else if(mode==0&&zt_compiler_nonretaining_call(name)==0&&!@strEq(name,"_zag_slice_ptr")){let shown:[]u8=name;if(shown.len==0){shown="<indirect>";}errors=errors+zt_machine_error(_zag_str_concat("borrowed value `",_zag_str_concat(borrowed_root,_zag_str_concat("` escapes through uncontracted call `",_zag_str_concat(shown,"`")))),context);}
+                    else if(mode==0&&zt_compiler_nonretaining_call(scope_index, decls, name, c)==0&&!@strEq(name,"_zag_slice_ptr")){let shown:[]u8=name;if(shown.len==0){shown="<indirect>";}errors=errors+zt_machine_error(_zag_str_concat("borrowed value `",_zag_str_concat(borrowed_root,_zag_str_concat("` escapes through uncontracted call `",_zag_str_concat(shown,"`")))),context);}
                 }
                 // A retained-return parameter borrows the owner through the
                 // result value, not for the remainder of the caller's

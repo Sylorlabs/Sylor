@@ -44,13 +44,15 @@ archimedes run app.sylor --no-cache --report -- --user-option "two words"
 disable, or unavailable cache. A missing or unsuitable home directory
 permits preparation without persistent reuse.
 
-The cache holds up to 16 reusable records under a user-owned, mode-0700
+The cache holds up to 32 reusable records under a user-owned, mode-0700
 `~/.sylor-apps`. Its mode-0600 files contain exact package bytes, the host
-target, the fixed preparation profile, and the compiler's native file
+target, the effective compiler options, and the compiler's native file
 identity. Archimedes checks the complete record length, checksum and native
 image before use. Compiler updates, changed packages, slot collisions and
-damaged records trigger preparation again. Only images at most 8 MiB are
-retained. Every launch materializes the checked image in a fresh private
+damaged records trigger preparation again. Different option profiles can
+reuse separate images of the same package. An explicitly chosen default
+uses the same record as the omitted option. Only images at most 8 MiB
+are retained. Every launch materializes the checked image in a fresh private
 directory. Archimedes removes that directory on normal completion.
 
 `run` executes the package with the caller's permissions. Use it for source
@@ -58,6 +60,37 @@ you trust. Package and cache checksums detect integrity errors.
 
 ```sh
 ZNC=/path/to/archimedes bash tests/run_universal_launch.sh
+```
+
+## Developer compiler options
+
+Both `prepare` and `run` accept these options before any application argument
+separator. They apply to the generated image for that invocation. Package
+contents stay the same.
+
+| Option | Default | Native targets |
+| --- | --- | --- |
+| `--archimedes=off\|performance\|balanced` | `balanced` | macOS arm64 |
+| `--archimedes-math=off\|on` | `off` | macOS arm64 |
+| `--inferred-decimal=exact\|binary` | `exact` | macOS arm64 and Linux x86-64 |
+| `--safety=checked` | Standard native access mode | macOS arm64 and Linux x86-64 |
+
+Math optimization requires performance or balanced mode. Archimedes rejects
+invalid values, repeated options, unsupported target combinations and math
+optimization with `--archimedes=off`. Native optimization mode and inferred
+decimal arithmetic are independent settings. See the [numeric guide](REAL_NUMBERS.md)
+for exact and binary arithmetic and the [target support contract](SUPPORT.md)
+for checked access.
+
+```sh
+archimedes prepare app.sylor -o app --target macos-arm64 --archimedes-math=on
+archimedes run app.sylor --inferred-decimal=binary --safety=checked -- --archimedes=off
+```
+
+The last `--archimedes=off` is an application argument.
+
+```sh
+ZNC=/path/to/archimedes bash tests/run_universal_options.sh
 ```
 
 ## Closed project inputs

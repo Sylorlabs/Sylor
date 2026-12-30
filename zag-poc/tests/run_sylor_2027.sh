@@ -17,7 +17,7 @@ trap 'exit 130' HUP INT TERM
 "$ZNC" --version
 shasum -a 256 "$ZNC"
 suites=(
-    2027_edition archimedes_frontend prepare typed_lookup param_contracts borrow_callers owner_summary_fixpoint
+    2027_edition archimedes_frontend prepare typed_lookup param_contracts borrow_callers owner_summary_fixpoint concat_ownership
     resource_contract_syntax resource_affine callback_borrow
     v2_edition v2_edition_diagnostics v2_effect_adversarial
     v2_aggregate_provenance v2_try_borrow typed_authority semantics
@@ -30,7 +30,7 @@ suites=(
     script_allocation_accounting script_process_boundary process_platform
     manifest_diagnostic package_resolution foreground_cache_integration
     archimedes_nearest archimedes_policy archimedes_history archimedes_settings
-    archimedes_device archimedes_adapt optimizer_demo archimedes_universal launch_process universal_launch
+    archimedes_device archimedes_adapt optimizer_demo archimedes_universal launch_process universal_launch universal_options
     native_wasm hostbridge_scalar hostbridge archimedes_study macos_devkit
 )
 if [[ $# -gt 0 ]]; then

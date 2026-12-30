@@ -5,8 +5,8 @@
 fn universal_launch_image_limit() i32 { return 67108864; }
 fn universal_launch_cache_image_limit() i32 { return 8388608; }
 
-// The frame version includes the fixed prepare options used below.
-fn universal_launch_frame() []u8 { return "SYLOR-NATIVE-LAUNCH-1\n"; }
+// The version covers the interpretation of the resolved preparation policy.
+fn universal_launch_frame() []u8 { return "SYLOR-NATIVE-LAUNCH-2\n"; }
 
 fn universal_launch_open(path: []u8, flags: i64) i64 {
     let cpath: ArrayList[u8] = fc_cstring(path);
@@ -126,7 +126,7 @@ fn universal_launch_dir(path: []u8, uid: i64, macos: i32, policy: i32) bool {
     return (mode & 18) == 0 || (owner == 0 && (mode & 512) != 0);
 }
 
-fn universal_launch_cache_path(source: []u8, uid: i64, macos: i32) []u8 {
+fn universal_launch_cache_path(source: []u8, uid: i64, macos: i32, policy_id: i32) []u8 {
     let home: []u8 = _zag_getenv("HOME");
     if (uid < 0 || home.len < 2 || home.len > 2048 || smp_valid_startup_cwd(home) == 0) {
         return "";
@@ -144,8 +144,15 @@ fn universal_launch_cache_path(source: []u8, uid: i64, macos: i32) []u8 {
     let _created: i32 = universal_mkdir(dir);
     let path: []u8 = "";
     if (universal_launch_dir(dir, uid, macos, 2)) {
-        // A slot collision is decided by exact package bytes, never by the slot.
-        path = package_import_join(dir, source[source.len - 1..]);
+        // The hexadecimal package footer is already validated. Mixing its
+        // low digit with the policy keeps every profile of a package in its
+        // own slot. The complete record still decides whether a slot matches.
+        let digit: i32 = source[source.len - 1] as i32;
+        let package_slot: i32 = digit - 48;
+        if (digit >= 97) { package_slot = digit - 87; }
+        let slot: i32 = package_slot ^ policy_id;
+        let names: []u8 = "0123456789abcdefghijklmnopqrstuv";
+        path = package_import_join(dir, names[slot..slot + 1]);
     }
     _zag_str_free(dir);
     return path;
@@ -180,18 +187,19 @@ fn universal_launch_record_read(path: []u8, uid: i64, macos: i32) ForegroundBoun
 }
 
 fn universal_launch_record_image(frame: []u8, source: []u8, compiler: []u8,
-        target: []u8, macos: i32) []u8 {
+        target: []u8, macos: i32, policy_id: i32) []u8 {
     let reader: UniversalReader = UniversalReader{.bytes=frame, .pos=0, .valid=1};
     let magic: []u8 = universal_take_n(&reader, universal_launch_frame().len);
     let format: []u8 = universal_take_field(&reader, 32);
     let identity: []u8 = universal_take_field(&reader, 56);
+    let profile: i32 = universal_take_u32(&reader, 23);
     let package: []u8 = universal_take_field(&reader, universal_max_package());
     let image: []u8 = universal_take_field(&reader, universal_launch_cache_image_limit());
     let check_at: i32 = reader.pos;
     let checksum: []u8 = universal_take_field(&reader, 96);
     if (reader.valid == 0 || reader.pos != frame.len ||
         !@strEq(magic, universal_launch_frame()) || !@strEq(format, target) ||
-        !universal_launch_equal(identity, compiler) || !universal_launch_equal(package, source) ||
+        profile != policy_id || !universal_launch_equal(identity, compiler) || !universal_launch_equal(package, source) ||
         !universal_launch_native(image, image.len as i64, macos)) {
         return "";
     }
@@ -211,12 +219,14 @@ fn universal_launch_append(out: *ArrayList[u8], bytes: []u8) void {
     out.*.len = end;
 }
 
-fn universal_launch_store(path: []u8, source: []u8, compiler: []u8, target: []u8, image: []u8) void {
+fn universal_launch_store(path: []u8, source: []u8, compiler: []u8,
+        target: []u8, policy_id: i32, image: []u8) void {
     if (image.len > universal_launch_cache_image_limit()) { return; }
     let record: ArrayList[u8] = make[u8](source.len + image.len + 256);
     sc_append(&record, universal_launch_frame());
     universal_put_field(&record, target);
     universal_put_field(&record, compiler);
+    universal_put_u32(&record, policy_id);
     universal_launch_append(&record, source);
     universal_launch_append(&record, image);
     let checksum: []u8 = fc_fields(zagd_content_hash(record.data[0..record.len]));
@@ -230,7 +240,8 @@ fn universal_launch_store(path: []u8, source: []u8, compiler: []u8, target: []u8
     free[u8](&record);
 }
 
-fn universal_launch_prepare(stage: *UniversalStage, executable: []u8, target: []u8, source: []u8) i32 {
+fn universal_launch_prepare(stage: *UniversalStage, executable: []u8,
+        target: []u8, source: []u8, policy: UniversalPolicy) i32 {
     if (universal_stage_add(stage, "app.sylor", source) == 0) {
         universal_report("cannot stage package snapshot", "");
         return 0;
@@ -238,13 +249,14 @@ fn universal_launch_prepare(stage: *UniversalStage, executable: []u8, target: []
     let input: []u8 = package_import_join(stage.*.root, "app.sylor");
     let output: []u8 = package_import_join(stage.*.root, "prepared");
     push[[]u8](&stage.*.files, output);
-    let argv: ArrayList[[]u8] = make[[]u8](6);
+    let argv: ArrayList[[]u8] = make[[]u8](10);
     push[[]u8](&argv, "prepare");
     push[[]u8](&argv, input);
     push[[]u8](&argv, "-o");
     push[[]u8](&argv, output);
     push[[]u8](&argv, "--target");
     push[[]u8](&argv, target);
+    universal_policy_forward(&argv, policy);
     let status: i32 = launch_process(executable, argv, true);
     free[[]u8](&argv);
     _zag_str_free(input);
@@ -272,20 +284,21 @@ fn universal_launch_exec(stage: *UniversalStage, args: ArrayList[[]u8], image: [
 }
 
 fn universal_launch_staged(stage: *UniversalStage, source: []u8, args: ArrayList[[]u8],
-        executable: []u8, identity: []u8, uid: i64, macos: i32, cache: bool, report: bool) i32 {
-    let target: []u8 = "linux-x86_64";
-    if (macos == 1) { target = "macos-arm64"; }
+        executable: []u8, identity: []u8, uid: i64, target: []u8,
+        policy: UniversalPolicy, cache: bool, report: bool) i32 {
+    let macos: i32 = @strEq(target, "macos-arm64") as i32;
+    let policy_id: i32 = universal_policy_id(policy);
     let path: []u8 = "";
     let mode: []u8 = "cache=disabled";
     if (cache) {
         mode = "cache=unavailable";
-        path = universal_launch_cache_path(source, uid, macos);
+        path = universal_launch_cache_path(source, uid, macos, policy_id);
         if (path.len > 0) {
             let record: ForegroundBoundedRead = universal_launch_record_read(path, uid, macos);
             let image: []u8 = "";
             if (record.ok == 1) {
                 image = universal_launch_record_image(record.bytes.data[0..record.bytes.len],
-                    source, identity, target, macos);
+                    source, identity, target, macos, policy_id);
             }
             if (image.len > 0) {
                 if (report) { universal_report("run cache=hit", target); }
@@ -304,7 +317,7 @@ fn universal_launch_staged(stage: *UniversalStage, source: []u8, args: ArrayList
         _zag_str_free(message);
     }
     let result: i32 = 1;
-    if (universal_launch_prepare(stage, executable, target, source) == 1) {
+    if (universal_launch_prepare(stage, executable, target, source, policy) == 1) {
         let output: []u8 = stage.*.files.data[stage.*.files.len - 1];
         let prepared: ForegroundBoundedRead = universal_read(output, universal_launch_image_limit());
         let image: []u8 = prepared.bytes.data[0..prepared.bytes.len];
@@ -312,7 +325,7 @@ fn universal_launch_staged(stage: *UniversalStage, source: []u8, args: ArrayList
             if (path.len > 0) {
                 let current: ArrayList[u8] = universal_launch_compiler(executable, macos);
                 if (universal_launch_equal(current.data[0..current.len], identity)) {
-                    universal_launch_store(path, source, identity, target, image);
+                    universal_launch_store(path, source, identity, target, policy_id, image);
                 }
                 free[u8](&current);
             }
@@ -324,7 +337,8 @@ fn universal_launch_staged(stage: *UniversalStage, source: []u8, args: ArrayList
     return result;
 }
 
-fn universal_launch_run(path: []u8, args: ArrayList[[]u8], cache: bool, report: bool) i32 {
+fn universal_launch_run(path: []u8, args: ArrayList[[]u8], target: []u8,
+        policy: UniversalPolicy, cache: bool, report: bool) i32 {
     let read: ForegroundBoundedRead = universal_read(path, universal_max_package());
     let source: []u8 = read.bytes.data[0..read.bytes.len];
     if (read.ok == 0) {
@@ -342,7 +356,7 @@ fn universal_launch_run(path: []u8, args: ArrayList[[]u8], cache: bool, report: 
         return 1;
     }
 
-    let macos: i32 = universal_host_macos();
+    let macos: i32 = @strEq(target, "macos-arm64") as i32;
     let executable: []u8 = "/proc/self/exe";
     if (macos == 1) { executable = _zag_current_executable_path(); }
     let result: i32 = 1;
@@ -353,7 +367,7 @@ fn universal_launch_run(path: []u8, args: ArrayList[[]u8], cache: bool, report: 
             if (stage.root.len > 0) {
                 let uid: i64 = _zag_raw_syscall(107, 0, 0, 0, 0, 0, 0); // geteuid
                 result = universal_launch_staged(&stage, source, args, executable,
-                    compiler.data[0..compiler.len], uid, macos, cache, report);
+                    compiler.data[0..compiler.len], uid, target, policy, cache, report);
             } else { universal_report("cannot create private launch directory", ""); }
             universal_stage_end(&stage);
         } else {
@@ -380,10 +394,16 @@ fn universal_launch_command() i32 {
         if (@strEq(flag, "--")) { break; }
         if (@strEq(flag, "--no-cache") && cache) { cache = false; }
         else if (@strEq(flag, "--report") && !report) { report = true; }
-        else { valid = false; }
+        else if (!universal_policy_argument(flag)) { valid = false; }
     }
     if (!valid) {
-        universal_report("usage: archimedes run app.sylor [--no-cache] [--report] [-- args...]", "");
+        universal_report("usage: archimedes run app.sylor [--no-cache] [--report] [compiler options] [-- args...]", "");
+        return 2;
+    }
+    let target: []u8 = universal_default_target();
+    let policy: UniversalPolicy = universal_policy(target);
+    if (policy.error.len > 0) {
+        universal_report(policy.error, target);
         return 2;
     }
     let args: ArrayList[[]u8] = make[[]u8](count - at);
@@ -391,7 +411,7 @@ fn universal_launch_command() i32 {
         push[[]u8](&args, _zag_arg(at));
         at = at + 1;
     }
-    let rc: i32 = universal_launch_run(path, args, cache, report);
+    let rc: i32 = universal_launch_run(path, args, target, policy, cache, report);
     free[[]u8](&args);
     return rc;
 }

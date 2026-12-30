@@ -1,0 +1,7 @@
+fn _zag_str_concat(a: []u8, b: []u8) []u8 { return a; }
+
+fn copy(input: @borrows []u8) []u8 {
+    return _zag_str_concat("", input);
+}
+
+fn main() i32 { return 0; }

@@ -1,0 +1,20 @@
+fn copy_with_empty(input: @borrows []u8, empty_first: bool) []u8 {
+    if (empty_first) { return _zag_str_concat("", input); }
+    return _zag_str_concat(input, "");
+}
+
+fn main() i32 {
+    let first: []u8 = _zag_str_concat("a", "bc");
+    let left: []u8 = copy_with_empty(first, true);
+    let right: []u8 = copy_with_empty(first, false);
+    let joined: []u8 = _zag_str_concat(left[1..], right);
+    let empty: []u8 = _zag_str_concat("", "");
+    _zag_str_free(left);
+    _zag_str_free(right);
+    _zag_str_free(first);
+    let correct: bool = @strEq(joined, "bcabc") && empty.len == 0;
+    _zag_str_free(empty);
+    _zag_str_free(joined);
+    if (correct) { return 0; }
+    return 1;
+}

@@ -35,6 +35,22 @@ records. It prints a weighted total of 287 and a peak reading of 250.
 Move just `readings.sylor` and run the same command with its new path.
 The original project in `examples/readings` is included for inspection.
 
+## Try the same swipe with two number settings
+
+A player has cleared 59% of a frosted control. A swipe clears six percentage
+points and five settle back. The control unlocks when at least 60% is clear.
+
+```sh
+"$kit/archimedes" run "$kit/examples/gesture.sylor" --report
+"$kit/archimedes" run "$kit/examples/gesture.sylor" --inferred-decimal=binary --report
+"$kit/archimedes" run "$kit/examples/gesture.sylor" --report
+```
+
+The default gives `0.6` and `Unlocked`. The binary override gives
+`0.5999999999999999` and `Locked`. The final run returns to the default
+and can reuse the first native program. Open `examples/script27/gesture.syls`
+to inspect the calculation. Both runs start from the same package bytes.
+
 ## Start a project
 
 Run these commands from a writable directory that has no existing

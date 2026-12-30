@@ -10929,11 +10929,9 @@ fn cg_emit_native_rt(out: *ArrayList[Instr], cg: *Cg) void {
 // the encoded result has entry_off = 0. ALSO appends every string-constant byte
 // to `dataout` (in the order the emitted code's DATA_VBASE()+off references
 // assume), so the caller can map it as the read-only data segment.
-// The posit and quire declarations occupy one prefix of the canonical
-// resource. Keep the other runtime declarations behind the partition marker.
-fn cg_numeric_rt_src() []u8 {
-    let source: []u8 = #embed("numeric_rt.syl");
-    let marker: []u8 = "// numeric-runtime: sat-fixed-and-rns";
+// The embedded source holds three independent declaration blocks. Each
+// backend still parses only the blocks used by the application.
+fn cg_numeric_rt_boundary(source: []u8, marker: []u8) i32 {
     let limit: i32 = source.len - marker.len + 1;
     let position: i32 = 0;
     let boundary: i32 = -1;
@@ -10954,165 +10952,25 @@ fn cg_numeric_rt_src() []u8 {
         _zag_eprintln("archimedes: missing embedded numeric runtime partition");
         _zag_exit(1);
     }
-    return source[0..boundary];
+    return boundary;
 }
 
-// ── ROUND 2 numeric runtime source (sat / fixed-point), as a Sylor string ──────
-// Comment-stripped copy of the round-2 block of numeric_rt.syl (the znrt_sat_* /
-// znrt_fixed_mul fns + their helpers). Auto-included by lower_program when a
-// program uses a sat/fixed type. Self-contained: defines its own znrt_pow2 and
-// shares no fn name with the posit runtime, so both may be prepended together.
-// The compiler's OWN source never names these (it only manipulates the type
-// STRINGS as values), so the native self-hosting fixpoint stays exact.
-fn cg_numeric_rt2_src() []u8 {
-    let s: []u8 = "";
-    s = _zag_str_concat(s, "fn znrt_clamp(r: i64, lo: i64, hi: i64) i64 {\n");
-    s = _zag_str_concat(s, "    if (r > hi) { return hi; }\n");
-    s = _zag_str_concat(s, "    if (r < lo) { return lo; }\n");
-    s = _zag_str_concat(s, "    return r;\n");
-    s = _zag_str_concat(s, "}\n");
-    s = _zag_str_concat(s, "fn znrt_sat_i8_add(a: i64, b: i64) i64 { return znrt_clamp(a + b, 0 - 128, 127); }\n");
-    s = _zag_str_concat(s, "fn znrt_sat_i8_sub(a: i64, b: i64) i64 { return znrt_clamp(a - b, 0 - 128, 127); }\n");
-    s = _zag_str_concat(s, "fn znrt_sat_i8_mul(a: i64, b: i64) i64 { return znrt_clamp(a * b, 0 - 128, 127); }\n");
-    s = _zag_str_concat(s, "fn znrt_sat_i16_add(a: i64, b: i64) i64 { return znrt_clamp(a + b, 0 - 32768, 32767); }\n");
-    s = _zag_str_concat(s, "fn znrt_sat_i16_sub(a: i64, b: i64) i64 { return znrt_clamp(a - b, 0 - 32768, 32767); }\n");
-    s = _zag_str_concat(s, "fn znrt_sat_i16_mul(a: i64, b: i64) i64 { return znrt_clamp(a * b, 0 - 32768, 32767); }\n");
-    s = _zag_str_concat(s, "fn znrt_sat_i32_add(a: i64, b: i64) i64 { return znrt_clamp(a + b, 0 - 2147483648, 2147483647); }\n");
-    s = _zag_str_concat(s, "fn znrt_sat_i32_sub(a: i64, b: i64) i64 { return znrt_clamp(a - b, 0 - 2147483648, 2147483647); }\n");
-    s = _zag_str_concat(s, "fn znrt_sat_i32_mul(a: i64, b: i64) i64 { return znrt_clamp(a * b, 0 - 2147483648, 2147483647); }\n");
-    s = _zag_str_concat(s, "fn znrt_sat_u8_add(a: i64, b: i64) i64 { return znrt_clamp(a + b, 0, 255); }\n");
-    s = _zag_str_concat(s, "fn znrt_sat_u8_sub(a: i64, b: i64) i64 { if (a > b) { return a - b; } return 0; }\n");
-    s = _zag_str_concat(s, "fn znrt_sat_u8_mul(a: i64, b: i64) i64 { return znrt_clamp(a * b, 0, 255); }\n");
-    s = _zag_str_concat(s, "fn znrt_sat_u16_add(a: i64, b: i64) i64 { return znrt_clamp(a + b, 0, 65535); }\n");
-    s = _zag_str_concat(s, "fn znrt_sat_u16_sub(a: i64, b: i64) i64 { if (a > b) { return a - b; } return 0; }\n");
-    s = _zag_str_concat(s, "fn znrt_sat_u16_mul(a: i64, b: i64) i64 { return znrt_clamp(a * b, 0, 65535); }\n");
-    s = _zag_str_concat(s, "fn znrt_sat_u32_add(a: i64, b: i64) i64 { return znrt_clamp(a + b, 0, 4294967295); }\n");
-    s = _zag_str_concat(s, "fn znrt_sat_u32_sub(a: i64, b: i64) i64 { if (a > b) { return a - b; } return 0; }\n");
-    s = _zag_str_concat(s, "fn znrt_sat_u32_mul(a: i64, b: i64) i64 { return znrt_clamp(a * b, 0, 4294967295); }\n");
-    s = _zag_str_concat(s, "fn znrt_i64_max() i64 { return 9223372036854775807; }\n");
-    s = _zag_str_concat(s, "fn znrt_i64_min() i64 { return 0 - 9223372036854775807 - 1; }\n");
-    s = _zag_str_concat(s, "fn znrt_sat_i64_add(a: i64, b: i64) i64 {\n");
-    s = _zag_str_concat(s, "    let r: i64 = a + b;\n");
-    s = _zag_str_concat(s, "    if (b > 0) { if (r < a) { return znrt_i64_max(); } }\n");
-    s = _zag_str_concat(s, "    if (b < 0) { if (r > a) { return znrt_i64_min(); } }\n");
-    s = _zag_str_concat(s, "    return r;\n");
-    s = _zag_str_concat(s, "}\n");
-    s = _zag_str_concat(s, "fn znrt_sat_i64_sub(a: i64, b: i64) i64 {\n");
-    s = _zag_str_concat(s, "    let r: i64 = a - b;\n");
-    s = _zag_str_concat(s, "    if (b < 0) { if (r < a) { return znrt_i64_max(); } }\n");
-    s = _zag_str_concat(s, "    if (b > 0) { if (r > a) { return znrt_i64_min(); } }\n");
-    s = _zag_str_concat(s, "    return r;\n");
-    s = _zag_str_concat(s, "}\n");
-    s = _zag_str_concat(s, "fn znrt_sat_i64_mul(a: i64, b: i64) i64 {\n");
-    s = _zag_str_concat(s, "    if (a == 0) { return 0; }\n");
-    s = _zag_str_concat(s, "    if (b == 0) { return 0; }\n");
-    s = _zag_str_concat(s, "    let r: i64 = a * b;\n");
-    s = _zag_str_concat(s, "    let neg: i32 = 0;\n");
-    s = _zag_str_concat(s, "    if (a < 0) { neg = 1 - neg; }\n");
-    s = _zag_str_concat(s, "    if (b < 0) { neg = 1 - neg; }\n");
-    s = _zag_str_concat(s, "    if (r / b == a) {\n");
-    s = _zag_str_concat(s, "        if (a == znrt_i64_min()) { if (b == 0 - 1) { return znrt_i64_max(); } }\n");
-    s = _zag_str_concat(s, "        if (b == znrt_i64_min()) { if (a == 0 - 1) { return znrt_i64_max(); } }\n");
-    s = _zag_str_concat(s, "        return r;\n");
-    s = _zag_str_concat(s, "    }\n");
-    s = _zag_str_concat(s, "    if (neg == 1) { return znrt_i64_min(); }\n");
-    s = _zag_str_concat(s, "    return znrt_i64_max();\n");
-    s = _zag_str_concat(s, "}\n");
-    s = _zag_str_concat(s, "fn znrt_u64_max() i64 { return 0 - 1; }\n");
-    s = _zag_str_concat(s, "fn znrt_ult(a: i64, b: i64) i32 {\n");
-    s = _zag_str_concat(s, "    let sa: i64 = a + znrt_i64_min();\n");
-    s = _zag_str_concat(s, "    let sb: i64 = b + znrt_i64_min();\n");
-    s = _zag_str_concat(s, "    if (sa < sb) { return 1; }\n");
-    s = _zag_str_concat(s, "    return 0;\n");
-    s = _zag_str_concat(s, "}\n");
-    s = _zag_str_concat(s, "fn znrt_sat_u64_add(a: i64, b: i64) i64 {\n");
-    s = _zag_str_concat(s, "    let r: i64 = a + b;\n");
-    s = _zag_str_concat(s, "    if (znrt_ult(r, a) == 1) { return znrt_u64_max(); }\n");
-    s = _zag_str_concat(s, "    return r;\n");
-    s = _zag_str_concat(s, "}\n");
-    s = _zag_str_concat(s, "fn znrt_sat_u64_sub(a: i64, b: i64) i64 {\n");
-    s = _zag_str_concat(s, "    if (znrt_ult(a, b) == 1) { return 0; }\n");
-    s = _zag_str_concat(s, "    return a - b;\n");
-    s = _zag_str_concat(s, "}\n");
-    s = _zag_str_concat(s, "fn znrt_ugt(a: i64, b: i64) i32 { return znrt_ult(b, a); }\n");
-    s = _zag_str_concat(s, "fn znrt_udiv(a: i64, b: i64) i64 {\n");
-    s = _zag_str_concat(s, "    if (znrt_ult(a, b) == 1) { return 0; }\n");
-    s = _zag_str_concat(s, "    let q: i64 = 0;\n");
-    s = _zag_str_concat(s, "    let rem: i64 = 0;\n");
-    s = _zag_str_concat(s, "    let p: i64 = 63;\n");
-    s = _zag_str_concat(s, "    let done: i32 = 0;\n");
-    s = _zag_str_concat(s, "    while (done == 0) {\n");
-    s = _zag_str_concat(s, "        let bit: i64 = 0;\n");
-    s = _zag_str_concat(s, "        if (p == 63) {\n");
-    s = _zag_str_concat(s, "            if (a < 0) { bit = 1; }\n");
-    s = _zag_str_concat(s, "        } else {\n");
-    s = _zag_str_concat(s, "            let pw: i64 = znrt_pow2(p);\n");
-    s = _zag_str_concat(s, "            if ((a & pw) != 0) { bit = 1; }\n");
-    s = _zag_str_concat(s, "        }\n");
-    s = _zag_str_concat(s, "        rem = rem * 2 + bit;\n");
-    s = _zag_str_concat(s, "        q = q * 2;\n");
-    s = _zag_str_concat(s, "        if (znrt_ult(rem, b) == 0) { rem = rem - b; q = q + 1; }\n");
-    s = _zag_str_concat(s, "        if (p == 0) { done = 1; } else { p = p - 1; }\n");
-    s = _zag_str_concat(s, "    }\n");
-    s = _zag_str_concat(s, "    return q;\n");
-    s = _zag_str_concat(s, "}\n");
-    s = _zag_str_concat(s, "fn znrt_sat_u64_mul(a: i64, b: i64) i64 {\n");
-    s = _zag_str_concat(s, "    if (a == 0) { return 0; }\n");
-    s = _zag_str_concat(s, "    if (b == 0) { return 0; }\n");
-    s = _zag_str_concat(s, "    if (znrt_ugt(a, znrt_udiv(znrt_u64_max(), b)) == 1) { return znrt_u64_max(); }\n");
-    s = _zag_str_concat(s, "    return a * b;\n");
-    s = _zag_str_concat(s, "}\n");
-    s = _zag_str_concat(s, "fn znrt_pow2(f: i64) i64 {\n");
-    s = _zag_str_concat(s, "    let r: i64 = 1;\n");
-    s = _zag_str_concat(s, "    let i: i64 = 0;\n");
-    s = _zag_str_concat(s, "    while (i < f) { r = r * 2; i = i + 1; }\n");
-    s = _zag_str_concat(s, "    return r;\n");
-    s = _zag_str_concat(s, "}\n");
-    s = _zag_str_concat(s, "fn znrt_fixed_mul(a: i64, b: i64, f: i64) i64 { return (a * b) / znrt_pow2(f); }\n");
-    return s;
+fn cg_numeric_rt_partition(part: i32) []u8 {
+    let source: []u8 = #embed("numeric_rt.syl");
+    let sat: i32 = cg_numeric_rt_boundary(source, "// numeric-runtime: sat-fixed");
+    let rns: i32 = cg_numeric_rt_boundary(source, "// numeric-runtime: rns");
+    if (rns <= sat) {
+        _zag_eprintln("archimedes: misordered embedded numeric runtime partitions");
+        _zag_exit(1);
+    }
+    if (part == 1) { return source[0..sat]; }
+    if (part == 2) { return source[sat..rns]; }
+    return source[rns..];
 }
 
-// ── ROUND 3 numeric runtime source (RNS, rns_3) as a Sylor string ──────────────
-// Comment-stripped copy of the RNS block of numeric_rt.syl (struct ZnrtRns +
-// znrt_rns_* fns). Auto-included by lower_program when a program uses rns_3.
-// Self-contained pure-integer modular arithmetic — depends on no other runtime,
-// shares no fn name with the posit/round-2 runtimes, so all may be prepended.
-// The compiler's OWN source never names rns_3 (only the type STRING as a value),
-// so the native self-hosting fixpoint stays exact.
-fn cg_numeric_rt3_src() []u8 {
-    let s: []u8 = "";
-    s = _zag_str_concat(s, "struct ZnrtRns { r1: i64, r2: i64, r3: i64 }\n");
-    s = _zag_str_concat(s, "fn znrt_rns_m1() i64 { return 65521; }\n");
-    s = _zag_str_concat(s, "fn znrt_rns_m2() i64 { return 65531; }\n");
-    s = _zag_str_concat(s, "fn znrt_rns_m3() i64 { return 65533; }\n");
-    s = _zag_str_concat(s, "fn znrt_rns_mod(x: i64, m: i64) i64 {\n");
-    s = _zag_str_concat(s, "    let r: i64 = x - ((x / m) * m);\n");
-    s = _zag_str_concat(s, "    if (r < 0) { r = r + m; }\n");
-    s = _zag_str_concat(s, "    return r;\n");
-    s = _zag_str_concat(s, "}\n");
-    s = _zag_str_concat(s, "fn znrt_rns_from_i64(x: i64) ZnrtRns {\n");
-    s = _zag_str_concat(s, "    return ZnrtRns{ .r1 = znrt_rns_mod(x, znrt_rns_m1()),\n");
-    s = _zag_str_concat(s, "                  .r2 = znrt_rns_mod(x, znrt_rns_m2()),\n");
-    s = _zag_str_concat(s, "                  .r3 = znrt_rns_mod(x, znrt_rns_m3()) };\n");
-    s = _zag_str_concat(s, "}\n");
-    s = _zag_str_concat(s, "fn znrt_rns_add(a: ZnrtRns, b: ZnrtRns) ZnrtRns {\n");
-    s = _zag_str_concat(s, "    return ZnrtRns{ .r1 = (a.r1 + b.r1) - (((a.r1 + b.r1) / znrt_rns_m1()) * znrt_rns_m1()),\n");
-    s = _zag_str_concat(s, "                  .r2 = (a.r2 + b.r2) - (((a.r2 + b.r2) / znrt_rns_m2()) * znrt_rns_m2()),\n");
-    s = _zag_str_concat(s, "                  .r3 = (a.r3 + b.r3) - (((a.r3 + b.r3) / znrt_rns_m3()) * znrt_rns_m3()) };\n");
-    s = _zag_str_concat(s, "}\n");
-    s = _zag_str_concat(s, "fn znrt_rns_sub(a: ZnrtRns, b: ZnrtRns) ZnrtRns {\n");
-    s = _zag_str_concat(s, "    let m1: i64 = znrt_rns_m1(); let m2: i64 = znrt_rns_m2(); let m3: i64 = znrt_rns_m3();\n");
-    s = _zag_str_concat(s, "    return ZnrtRns{ .r1 = ((a.r1 + m1) - b.r1) - ((((a.r1 + m1) - b.r1) / m1) * m1),\n");
-    s = _zag_str_concat(s, "                  .r2 = ((a.r2 + m2) - b.r2) - ((((a.r2 + m2) - b.r2) / m2) * m2),\n");
-    s = _zag_str_concat(s, "                  .r3 = ((a.r3 + m3) - b.r3) - ((((a.r3 + m3) - b.r3) / m3) * m3) };\n");
-    s = _zag_str_concat(s, "}\n");
-    s = _zag_str_concat(s, "fn znrt_rns_mul(a: ZnrtRns, b: ZnrtRns) ZnrtRns {\n");
-    s = _zag_str_concat(s, "    return ZnrtRns{ .r1 = (a.r1 * b.r1) - (((a.r1 * b.r1) / znrt_rns_m1()) * znrt_rns_m1()),\n");
-    s = _zag_str_concat(s, "                  .r2 = (a.r2 * b.r2) - (((a.r2 * b.r2) / znrt_rns_m2()) * znrt_rns_m2()),\n");
-    s = _zag_str_concat(s, "                  .r3 = (a.r3 * b.r3) - (((a.r3 * b.r3) / znrt_rns_m3()) * znrt_rns_m3()) };\n");
-    s = _zag_str_concat(s, "}\n");
-    return s;
-}
+fn cg_numeric_rt_src() []u8 { return cg_numeric_rt_partition(1); }
+fn cg_numeric_rt2_src() []u8 { return cg_numeric_rt_partition(2); }
+fn cg_numeric_rt3_src() []u8 { return cg_numeric_rt_partition(3); }
 
 fn lower_program_mode_cpu(decls0in: ArrayList[*Node], errout: *i32, dataout: *ArrayList[u8], dynamic_mode: i32,allow_popcnt:i32,allow_bmi1:i32,allow_avx2:i32,safety_checked:i32,sanitize_memory:i32,v2_edition:i32,object_mode:i32) ArrayList[Instr] {
     let out: ArrayList[Instr] = make[Instr](128);

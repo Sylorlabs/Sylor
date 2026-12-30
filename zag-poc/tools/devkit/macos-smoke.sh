@@ -143,6 +143,25 @@ printf 'reading count\n4\nweighted total\n287\npeak reading\n250\n' >"$work/read
 cmp "$work/readings.expected" "$work/readings.actual"
 printf 'Ran the standalone readings app with its original embedded records\n'
 
+# Two policies for identical package bytes must retain distinct native images.
+cp "$kit/examples/gesture.sylor" "$work/Package receiver/gesture.sylor"
+gesture() {
+    local label=$1 cache=$2 expected=$3
+    shift 3
+    offline "$kit/archimedes" run "$work/Package receiver/gesture.sylor" --report "$@" \
+        >"$work/$label.stdout" 2>"$work/$label.stderr"
+    grep -Fq "run cache=$cache" "$work/$label.stderr"
+    cmp "$work/gesture-$expected.expected" "$work/$label.stdout"
+}
+printf '0.6\nUnlocked\n' >"$work/gesture-exact.expected"
+printf '0.5999999999999999\nLocked\n' >"$work/gesture-binary.expected"
+gesture exact-first miss exact
+gesture binary-first miss binary --inferred-decimal=binary
+gesture exact-return hit exact --inferred-decimal=exact
+gesture binary-return hit binary --inferred-decimal=binary
+cmp "$kit/examples/gesture.sylor" "$work/Package receiver/gesture.sylor"
+printf 'Verified the 60%% threshold and separate exact and binary cache entries\n'
+
 device_project="$work/Device project"
 mkdir -p "$device_project/examples"
 cp -R "$kit/examples/archimedes_device" "$device_project/examples/"

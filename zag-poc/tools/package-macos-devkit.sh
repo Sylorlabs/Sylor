@@ -131,6 +131,13 @@ printf '\123\001\004\000\005\002\011\003\372\001\000\004' >"$kit/examples/readin
         -o "$kit/examples/readings.sylor"
 ) >"$work/pack.log" 2>&1 || { cat "$work/pack.log" >&2; fail 'Could not package the readings app'; }
 
+(
+    cd "$kit/examples/script27"
+    ulimit -t 30
+    /usr/bin/env -i PATH="$work/empty-path" "$kit/archimedes" pack gesture.syls \
+        -o "$kit/examples/gesture.sylor"
+) >"$work/gesture.log" 2>&1 || { cat "$work/gesture.log" >&2; fail 'Could not package the gesture demo'; }
+
 kit_checksums() {
     (cd "$kit"; find . -type f ! -path './SHA256SUMS' -print0 |
         zag_sort_nul | xargs -0 /usr/bin/shasum -a 256)

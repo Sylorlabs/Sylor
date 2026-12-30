@@ -71,3 +71,31 @@ source between builds. Set `BASE_ZNC` to a second native compiler to also
 compare every diagnostic byte in order, including repeated messages.
 The optional `SYLOR_AUDIT_CPU` bounds each run in CPU seconds. Keep the
 source and both compilers fixed for a comparison.
+
+## Native string copies
+
+The direct native `_zag_str_concat(a, b)` intrinsic reads both byte
+slices synchronously and allocates its own result buffer. This holds
+when either or both inputs are empty. A successful call creates a new
+owner and leaves both input lifetimes unchanged. The borrow checker uses
+this fact for a two-argument non-generic intrinsic call when the
+declaration set contains no same-spelled function body. Ordinary functions,
+including calls through local callbacks, use their own contracts.
+
+Bind the result and release it with `_zag_str_free`, or return it to
+transfer ownership. The edition 2027 ownership check verifies named
+allocations. The optional analyzer covers discarded or nested unbound
+string results with L0011 and L0012. `--analyze-strict` makes these findings
+build errors.
+
+```sh
+ZNC="$PWD/archimedes-macos-arm64" bash tests/run_concat_ownership.sh
+BASE_ZNC=/path/to/previous ZNC="$PWD/archimedes-macos-arm64" bash tests/run_numeric_runtime_embed.sh
+```
+
+The numeric test compares native images across macOS ARM64, Linux
+AArch64 and Linux x86-64, and executes the macOS outputs. The compiler
+embeds the canonical `selfhost/native/numeric_rt.syl` at build time.
+The posit/quire, saturating/fixed-point and residue blocks have distinct
+selection gates. Applications can compile with the compiler executable
+alone in a directory without those sources.

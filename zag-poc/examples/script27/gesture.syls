@@ -1,0 +1,9 @@
+# A swipe clears six points of frost. Five points settle back.
+cleared = 0.59
+cleared += 0.06
+cleared -= 0.05
+print(cleared)
+if cleared >= 0.60:
+    print("Unlocked")
+else:
+    print("Locked")

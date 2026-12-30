@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Compare a compiler before the posit/quire embed with the rebuilt compiler.
+# Compare numeric runtime output with and without the embedded source partitions.
 set -euo pipefail
 export LC_ALL=C
 root=$(cd "$(dirname "$0")/.." && pwd -P)
@@ -60,6 +60,37 @@ fn main() i32 {
     return 0;
 }
 SYL
+cat >"$work/project/sat_fixed.syl" <<'SYL'
+fn main() i32 {
+    let high: sat_i8 = 120;
+    let increment: sat_i8 = 10;
+    let saturated: sat_i8 = high + increment;
+    let left: fixed_16_16 = 65536;
+    let right: fixed_16_16 = 196608;
+    let product: fixed_16_16 = left * right;
+    print_i32(saturated);
+    print_i64(product as i64);
+    return 0;
+}
+SYL
+cat >"$work/project/residue.syl" <<'SYL'
+fn main() i32 {
+    let left: rns_3 = 65520;
+    let right: rns_3 = 3;
+    let sum: rns_3 = left + right;
+    let difference: rns_3 = right - left;
+    let product: rns_3 = difference * right;
+    print_i32(sum.r1);
+    print_i32(sum.r2);
+    print_i32(sum.r3);
+    print_i32(product.r1);
+    print_i32(product.r2);
+    print_i32(product.r3);
+    return 0;
+}
+SYL
+printf '%s\n' 127 196608 >"$work/sat_fixed.expected"
+printf '%s\n' 2 65523 65523 12 42 48 >"$work/residue.expected"
 printf '%s\n' 1073741824 1207959552 1342177280 1275068416 939524096 4 3 0.5 >"$work/posit32.expected"
 printf '%s\n' 64 104 112 16384 22528 24576 1275068416 3 4 >"$work/posit_multi.expected"
 printf '%s\n' 26 1 0 >"$work/quire.expected"
@@ -67,7 +98,7 @@ printf '%s\n' 2432902008176640000 9900 >"$work/numeric.expected"
 printf '%s\n' 1342177280 127 2 65523 65523 >"$work/mixed.expected"
 
 for target in macos-arm64 linux-x86_64 arm64; do
-    for fixture in posit32 posit_multi quire numeric mixed; do
+    for fixture in posit32 posit_multi quire numeric sat_fixed residue mixed; do
         label="$work/results/$fixture.$target"
         for side in "${drivers[@]}"; do
             if ! (
@@ -94,4 +125,4 @@ for target in macos-arm64 linux-x86_64 arm64; do
         printf 'Verified %s image for %s\n' "$target" "$fixture"
     done
 done
-printf 'Native posit, quire, mixed numeric, and non-posit output matched the expected values\n'
+printf 'Native posit, quire, saturating, fixed-point, residue, mixed and non-posit output matched\n'
