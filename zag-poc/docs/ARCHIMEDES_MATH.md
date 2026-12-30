@@ -175,6 +175,44 @@ unproven cases, retaining its original behavior and a single evaluation
 of the bound. Run `tests/run_archimedes_range_sum.sh` for the dynamic
 boundary, overflow, shadowing and side-effect cases.
 
+### Constant loops with signed steps
+
+With the same math option a fresh literal `i64` accumulator and literal
+bounds can also use a nonzero start, a negative stride or an interval
+that crosses zero. A successful proof removes the loop and emits its
+constant result. The compiler reports `constant-i64-range-sum`.
+
+```sylor
+total: i64 = -17
+for tick in range(-4000000000, 4000000001):
+    total += tick
+print(total)
+```
+
+The answer is `-17`. Checking only that answer would be unsound. For
+example, changing the endpoints to `-4300000000` and `4300000001`
+leaves the mathematical answer unchanged but overflows on the way.
+
+The smallest and largest partial sums of an arithmetic progression occur
+at its initial value, its end or where its terms change sign. Split a
+crossing progression just before its first nonnegative or nonpositive
+term, depending on direction. Each piece then has monotone partial sums.
+Use the distance formula above to obtain the last included point, divide
+an even factor before multiplying, and check the product and its addition
+to the preceding endpoint. Empty ranges preserve the initial value.
+
+This proof accepts decimal literals of at most 18 digits plus optional
+unary minus. Differences, pair sums, and the span to the last term then
+fit signed 64 bits. A product whose magnitude exceeds the positive signed
+limit declines the proof, even if adding an opposite-sign seed could
+bring it back into range. Calls, extra statements, nonlocal writes and
+operator overrides retain their original behavior. The dynamic zero-based
+guard remains available independently.
+
+Run `tests/run_archimedes_constant_range.sh` for a differential check on
+23,534 small ranges, checked and default builds at both signed limits,
+rejected intermediate overflows and a portable package replay.
+
 ### Variable sampling intervals
 
 The [window example](../examples/script27/range_windows.syls) changes both

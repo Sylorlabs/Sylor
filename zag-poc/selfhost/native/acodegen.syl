@@ -7572,6 +7572,14 @@ fn ac_lower_range_sum(out: *ArrayList[AInstr], body: ArrayList[*Node], index: i3
     let seed: i32 = ac_slot_find(env,seed_name);
     if (!asum_range_fresh_slot(seed,previous_frame_words,ac_slot_type(env,seed_name),
         ac_slot_byref(env,seed_name))) { return 0; }
+    let exact: ASumConstant = asum_constant_range(body.data[index-1],r);
+    if (exact.proved) {
+        push[AInstr](out,ai_mov_imm(A_X0(),exact.value));
+        push[AInstr](out,ai_store(A_X29(),seed,A_X0()));
+        asum_constant_report();
+        return r.*.lowered.len;
+    }
+    if (!asum_range_literal(r.*.first,"0") || !asum_range_literal(r.*.stride,"1")) { return 0; }
     let count: []u8 = asum_range_name(r.*.last);
     if (count.len != 0) {
         if (!asum_range_i64_slot(ac_slot_type(env,count),ac_slot_byref(env,count))) { return 0; }

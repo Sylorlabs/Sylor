@@ -1,0 +1,49 @@
+// Independent repeated additions for every small positive and negative step.
+// This fixture imports the same arithmetic proof both native emitters use.
+@import("../selfhost/native/asum_range.syl")
+
+fn walk(seed: i64, start: i64, stop: i64, step: i64) i64 {
+    let cursor: i64 = start;
+    let total: i64 = seed;
+    while ((step > 0 && cursor < stop) || (step < 0 && cursor > stop)) {
+        total = total + cursor;
+        cursor = cursor + step;
+    }
+    return total;
+}
+
+fn main() i32 {
+    let cases: i32 = 0;
+    let first: i64 = -20;
+    while (first <= 20) {
+        let stop: i64 = -20;
+        while (stop <= 20) {
+            let step: i64 = -7;
+            while (step <= 7) {
+                if (step != 0) {
+                    let input: i64 = first*step - stop;
+                    let proof: ASumConstant = asum_evaluate(input,first,stop,step);
+                    if (!proof.proved || proof.value != walk(input,first,stop,step)) { return 1; }
+                    cases = cases + 1;
+                }
+                step = step+1;
+            }
+            stop = stop+1;
+        }
+        first = first+1;
+    }
+    if (asum_evaluate(1,3,8,0).proved) { return 2; }
+    let max: i64 = 9223372036854775807;
+    let min: i64 = -9223372036854775807 - 1;
+    if (asum_evaluate(max-1,2,-3,-1).proved) { return 3; }
+    if (asum_evaluate(min+1,-2,3,1).proved) { return 4; }
+    if (asum_evaluate(0,-4300000000,4300000001,1).proved) { return 5; }
+    if (asum_evaluate(0,4300000000,-4300000001,-1).proved) { return 6; }
+    let positive: ASumConstant = asum_evaluate(2147483647,0,4294967296,1);
+    let negative: ASumConstant = asum_evaluate(-2147483648,0,-4294967296,-1);
+    if (!positive.proved || positive.value != max) { return 7; }
+    if (!negative.proved || negative.value != min) { return 8; }
+    if (asum_evaluate(0,0,999999999999999999,1).proved) { return 9; }
+    print_i32(cases);
+    return 0;
+}

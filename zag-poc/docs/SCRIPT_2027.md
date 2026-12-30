@@ -107,9 +107,14 @@ literal and a loop body consisting of the single update. It reads the bound
 once. Counts of one or less leave the accumulator alone. Through a count of
 `4294967296`, the guarded path computes the triangular total when every
 addition fits in signed 64 bits. The original loop handles counts or seeds
-outside the guard with its ordinary arithmetic behavior. Small literal
-loops keep their ordinary lowering. Use `--archimedes-report` to see the
-`guarded-i64-range-sum` witness when the compiler emits this path.
+outside the guard with its ordinary arithmetic behavior. Use
+`--archimedes-report` to see `guarded-i64-range-sum` when emitted.
+
+When the initial total and each bound are short decimal integer literals,
+the compiler can also remove a loop with a nonzero start or a negative
+step. It first proves that every intermediate addition fits. The report
+then shows `constant-i64-range-sum`. That proof also works for short
+loops. See [constant loops with signed steps](ARCHIMEDES_MATH.md#constant-loops-with-signed-steps).
 
 Use `import "helpers.syl" as helpers` or `import "std:decimal" as decimal` at
 the top level. Call a public function as `helpers.name(...)`. Import paths

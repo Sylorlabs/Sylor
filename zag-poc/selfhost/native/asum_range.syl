@@ -39,8 +39,7 @@ fn asum_range_literal(n: *Node, text: []u8) bool {
 // backend verifies that the preceding declaration actually allocated its slot.
 fn asum_range_seed(body: ArrayList[*Node], index: i32, r: *CompactRange) []u8 {
     if (index == 0 || r.*.body.len != 1 || r.*.capture.len == 0 ||
-        @strEq(r.*.capture,"_") || !asum_range_literal(r.*.first,"0") ||
-        !asum_range_literal(r.*.stride,"1")) { return ""; }
+        @strEq(r.*.capture,"_")) { return ""; }
     let seed: []u8 = "";
     switch (body.data[index-1].*) {
         .let_ => |l| {
@@ -55,7 +54,7 @@ fn asum_range_seed(body: ArrayList[*Node], index: i32, r: *CompactRange) []u8 {
     // statement without replacing the outer nodes carrying the range record.
     let update: *Node = r.*.body.data[0];
     let update_index: i32 = 2;
-    if (parse_range_short_bound(r.*.last)) { update_index = 1; }
+    if (asum_range_literal(r.*.stride,"1") && parse_range_short_bound(r.*.last)) { update_index = 1; }
     switch (r.*.lowered.data[r.*.lowered.len - 1].*) {
         .while_ => |w| { if (w.body.len != 3 || w.body.data[update_index] != update) { return ""; } }
         else => { return ""; }
@@ -120,5 +119,99 @@ fn asum_range_fallback_loop(r: *CompactRange, stop: []u8) ArrayList[*Node] {
 fn asum_range_report() void {
     if (archimedes_report_enabled() == 1) {
         _zag_eprintln("Archimedes reduction=guarded-i64-range-sum");
+    }
+}
+
+// At the first change of sign, split the progression into two pieces.
+// Each piece has monotone partial sums. Checking its end and the previous
+// endpoint proves every original update fits. A proved zero is significant.
+struct ASumConstant {
+    proved: bool,
+    value: i64,
+}
+
+fn asum_constant_none() ASumConstant {
+    return ASumConstant{.proved=false,.value=0};
+}
+
+// Requires parse_range_short_bound. Each literal magnitude has at most
+// 18 decimal digits. Differences, pair sums and the negated step all fit.
+fn asum_small(n: *Node) i64 {
+    switch (n.*) {
+        .ilit => |x| {
+            let value: i64 = 0;
+            let i: i32 = 0;
+            while (i < x.text.len) {
+                value = value*10 + (x.text[i] as i64) - 48;
+                i = i+1;
+            }
+            return value;
+        }
+        .un => |u| { return -asum_small(u.e); }
+        else => { return 0; }
+    }
+}
+
+fn asum_same_sign(input: i64, first: i64, last: i64, count: i64) ASumConstant {
+    let pair: i64 = first+last;
+    let factor: i64 = count;
+    if ((factor & 1) == 0) { factor = factor / 2; }
+    else { pair = pair / 2; }
+    let abs_pair: i64 = pair;
+    if (abs_pair < 0) { abs_pair = -abs_pair; }
+    // Reject even a representable sum if our proof would need a product
+    // wider than signed i64. Fall back before any compiler arithmetic wraps.
+    let max: i64 = 9223372036854775807;
+    let min: i64 = -9223372036854775807 - 1;
+    if (abs_pair != 0 && factor > max / abs_pair) { return asum_constant_none(); }
+    let delta: i64 = factor * pair;
+    if ((delta > 0 && input > max-delta) ||
+        (delta < 0 && input < min-delta)) { return asum_constant_none(); }
+    return ASumConstant{.proved=true,.value=input+delta};
+}
+
+fn asum_evaluate(input: i64, first: i64, stop: i64, step: i64) ASumConstant {
+    if (step == 0) { return asum_constant_none(); }
+    if ((step > 0 && first >= stop) || (step < 0 && first <= stop)) {
+        return ASumConstant{.proved=true,.value=input};
+    }
+    let distance: i64 = stop - first;
+    let stride: i64 = step;
+    if (step < 0) { distance = -distance; stride = -step; }
+    let hops: i64 = (distance - 1) / stride;
+    // The span is less than the distance. The last point lies in the
+    // interval, even if the stride does not divide the distance.
+    let last: i64 = first + hops*step;
+    let count: i64 = hops + 1;
+    if ((first >= 0 && last >= 0) || (first <= 0 && last <= 0)) {
+        return asum_same_sign(input,first,last,count);
+    }
+    let magnitude: i64 = first;
+    if (first < 0) { magnitude = -first; }
+    let cut: i64 = 1 + (magnitude-1) / stride;
+    let second: i64 = first + cut*step;
+    let prefix: ASumConstant = asum_same_sign(input,first,second-step,cut);
+    if (!prefix.proved) { return prefix; }
+    return asum_same_sign(prefix.value,second,last,count-cut);
+}
+
+// Requires a fresh direct i64 slot for the preceding declaration. Its
+// initialization is still emitted. Only pure literal bounds are removed.
+fn asum_constant_range(declaration: *Node, r: *CompactRange) ASumConstant {
+    if (!parse_range_short_bound(r.*.first) || !parse_range_short_bound(r.*.last) ||
+        !parse_range_short_bound(r.*.stride)) { return asum_constant_none(); }
+    switch (declaration.*) {
+        .let_ => |l| {
+            if (!parse_range_short_bound(l.expr)) { return asum_constant_none(); }
+            return asum_evaluate(asum_small(l.expr),asum_small(r.*.first),asum_small(r.*.last),
+                asum_small(r.*.stride));
+        }
+        else => { return asum_constant_none(); }
+    }
+}
+
+fn asum_constant_report() void {
+    if (archimedes_report_enabled() == 1) {
+        _zag_eprintln("Archimedes reduction=constant-i64-range-sum");
     }
 }
