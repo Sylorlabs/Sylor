@@ -441,6 +441,7 @@ struct Cg {
     has_interfaces: bool,
     fn_index: ArrayList[CgFnName],
     pi_lbl: i32,
+    print_unsigned_lbl: i32,
     ps_lbl: i32,
     al_lbl: i32,
     se_lbl: i32,    // label of the __streq support routine (@strEq)
@@ -3254,10 +3255,7 @@ fn cg_is_print_int(name: []u8) i32 {
     if (@strEq(name, "_zag_print_i32")) { return 1; }
     return 0;
 }
-// print_u64 / print_i64 print a 64-bit value as decimal FOLLOWED BY '\n', exactly
-// like the C backend's `printf("%llu\n", ..)` / `%lld\n`. The posit examples print
-// bit patterns (always < 2^63 in range) with these; we reuse the signed decimal
-// routine (identical output for that range) and append a newline at the call site.
+// The 64-bit print builtins append a newline after formatting the value.
 fn cg_is_print_int_nl(name: []u8) i32 {
     if (@strEq(name, "print_u64"))     { return 1; }
     if (@strEq(name, "print_i64"))     { return 1; }
@@ -3296,6 +3294,16 @@ fn cg_is_print_float(name: []u8) i32 {
     return 0;
 }
 
+fn cg_emit_print_word_call(out: *ArrayList[Instr], cg: *Cg, unsigned: bool) void {
+    if (unsigned) {
+        if (cg.*.print_unsigned_lbl == 0) { cg.*.print_unsigned_lbl = cg_fresh(cg); }
+        push[Instr](out, i_call(cg.*.print_unsigned_lbl));
+    } else {
+        cg.*.use_pi = 1;
+        push[Instr](out, i_call(cg.*.pi_lbl));
+    }
+}
+
 fn cg_lower_print(out: *ArrayList[Instr], fname: []u8, c: Call, env: *Env, syms: ArrayList[FnSym], cg: *Cg) i32 {
     let nargs: i32 = len[*Node](c.args);
 
@@ -3327,8 +3335,8 @@ fn cg_lower_print(out: *ArrayList[Instr], fname: []u8, c: Call, env: *Env, syms:
                 push[Instr](out, i_push(R_RAX()));
                 return 1;
             }
-            cg.*.use_pi = 1;
-            push[Instr](out, i_call(cg.*.pi_lbl));
+            cg_emit_print_word_call(out, cg, cg.*.v2_edition == 1 &&
+                (@strEq(script_ty, "u64") || @strEq(script_ty, "usize")));
             let nloff: i32 = cg_intern_str(cg, "", 1);
             push[Instr](out, cg_data_address(R_RSI(), nloff as i64, cg.*.static_pie));
             push[Instr](out, i_mov_imm(R_RDX(), 1));
@@ -3378,8 +3386,8 @@ fn cg_lower_print(out: *ArrayList[Instr], fname: []u8, c: Call, env: *Env, syms:
             push[Instr](out, i_mov_imm(R_RCX(), 4294967295));      // zero-extend low 32
             push[Instr](out, i_and(R_RDI(), R_RCX()));
         }
-        cg.*.use_pi = 1;
-        push[Instr](out, i_call(cg.*.pi_lbl));                     // decimal digits
+        cg_emit_print_word_call(out, cg, cg.*.v2_edition == 1 &&
+            (@strEq(fname, "print_u64") || @strEq(fname, "_zag_print_u64")));
         // trailing '\n' (matches the C backend's "%llu\n") via __print_str.
         let nloff: i32 = cg_intern_str(cg, "", 1);                 // interns just '\n'
         push[Instr](out, cg_data_address(R_RSI(), nloff as i64, cg.*.static_pie));
@@ -8287,7 +8295,7 @@ fn cg_emit_print_str(out: *ArrayList[Instr], lbl: i32) void {
 // We never negate the full magnitude (we abs each remainder instead), so
 // INT64_MIN prints correctly. Uses callee-clobberable regs only; restores rsp
 // via mov rsp,rbp so the pushed-digit scratch is reclaimed.
-fn cg_emit_print_int(out: *ArrayList[Instr], lbl: i32, cg: *Cg) void {
+fn cg_emit_print_int(out: *ArrayList[Instr], lbl: i32, cg: *Cg, unsigned: bool) void {
     let l_pos:   i32 = cg_fresh(cg);   // skip neg-flag set when n >= 0
     let l_loop:  i32 = cg_fresh(cg);   // digit-peel loop top
     let l_zero:  i32 = cg_fresh(cg);   // n == 0 special case
@@ -8302,11 +8310,13 @@ fn cg_emit_print_int(out: *ArrayList[Instr], lbl: i32, cg: *Cg) void {
     push[Instr](out, i_sub_imm(R_RSP(), 64));        // 64-byte digit buffer
 
     push[Instr](out, i_mov_rr(R_RAX(), R_RDI()));    // rax = working value n
-    push[Instr](out, i_mov_imm(R_R10(), 0));         // r10 = sign flag (0)
-    push[Instr](out, i_cmp_imm(R_RAX(), 0));
-    push[Instr](out, i_jge(l_pos));
-    push[Instr](out, i_mov_imm(R_R10(), 1));         // n < 0 → sign = 1
-    push[Instr](out, i_label(l_pos));
+    if (!unsigned) {
+        push[Instr](out, i_mov_imm(R_R10(), 0));     // r10 = sign flag (0)
+        push[Instr](out, i_cmp_imm(R_RAX(), 0));
+        push[Instr](out, i_jge(l_pos));
+        push[Instr](out, i_mov_imm(R_R10(), 1));     // n < 0 → sign = 1
+        push[Instr](out, i_label(l_pos));
+    }
 
     push[Instr](out, i_mov_imm(R_R9(), 0));          // r9 = digit count
     push[Instr](out, i_cmp_imm(R_RAX(), 0));
@@ -8318,13 +8328,16 @@ fn cg_emit_print_int(out: *ArrayList[Instr], lbl: i32, cg: *Cg) void {
     push[Instr](out, i_cmp_imm(R_RAX(), 0));
     push[Instr](out, i_je(l_after));
     push[Instr](out, i_mov_imm(R_RCX(), 10));
-    push[Instr](out, i_idiv(R_RCX()));               // rax=quotient, rdx=remainder
+    if (unsigned) { push[Instr](out, i_udiv_rcx()); }
+    else { push[Instr](out, i_idiv(R_RCX())); }     // rax=quotient, rdx=remainder
     push[Instr](out, i_mov_rr(R_R8(), R_RDX()));     // r8 = remainder
-    let l_pdig: i32 = cg_fresh(cg);
-    push[Instr](out, i_cmp_imm(R_R8(), 0));
-    push[Instr](out, i_jge(l_pdig));
-    push[Instr](out, i_neg(R_R8()));                 // abs(remainder)
-    push[Instr](out, i_label(l_pdig));
+    if (!unsigned) {
+        let l_pdig: i32 = cg_fresh(cg);
+        push[Instr](out, i_cmp_imm(R_R8(), 0));
+        push[Instr](out, i_jge(l_pdig));
+        push[Instr](out, i_neg(R_R8()));             // abs(remainder)
+        push[Instr](out, i_label(l_pdig));
+    }
     push[Instr](out, i_add_imm(R_R8(), 48));         // + '0'
     push[Instr](out, i_push(R_R8()));                // push digit char
     push[Instr](out, i_add_imm(R_R9(), 1));          // r9++
@@ -8337,12 +8350,14 @@ fn cg_emit_print_int(out: *ArrayList[Instr], lbl: i32, cg: *Cg) void {
 
     push[Instr](out, i_label(l_after));
     // if negative, push '-' (45) LAST so it pops FIRST (leftmost char)
-    push[Instr](out, i_cmp_imm(R_R10(), 0));
-    push[Instr](out, i_je(l_nosign));
-    push[Instr](out, i_mov_imm(R_R8(), 45));         // '-'
-    push[Instr](out, i_push(R_R8()));
-    push[Instr](out, i_add_imm(R_R9(), 1));
-    push[Instr](out, i_label(l_nosign));
+    if (!unsigned) {
+        push[Instr](out, i_cmp_imm(R_R10(), 0));
+        push[Instr](out, i_je(l_nosign));
+        push[Instr](out, i_mov_imm(R_R8(), 45));     // '-'
+        push[Instr](out, i_push(R_R8()));
+        push[Instr](out, i_add_imm(R_R9(), 1));
+        push[Instr](out, i_label(l_nosign));
+    }
 
     // pop r9 chars into buffer at [rbp-64], increasing addresses. The buffer
     // start is the fixed displacement -64, so we re-`lea` it for the syscall
@@ -10089,12 +10104,8 @@ fn cg_rt_emit_store_byte(out: *ArrayList[Instr], cg: *Cg) void {
 }
 
 // ── _zag_i64_to_str(rdi=v) / _zag_u64_to_str(rdi=v) -> rax = &{ptr,len} ───────
-// Convert to decimal in a malloc'd buffer, return {buf,len}. `is_signed`=1 emits
-// a leading '-' for negatives (i64); =0 treats v as unsigned magnitude (u64) —
-// but since we lack unsigned division here, u64 reuses the signed peel which is
-// correct for non-negative values (the common case); negative-as-u64 is rare and
-// would need unsigned idiv — documented limitation, still byte-correct decimal.
-fn cg_emit_rt_int_to_str(out: *ArrayList[Instr], cg: *Cg, lbl: i32) void {
+// Convert to decimal in an owned buffer and return {buf,len}.
+fn cg_emit_rt_int_to_str(out: *ArrayList[Instr], cg: *Cg, lbl: i32, unsigned: bool) void {
     let l_pos:   i32 = cg_fresh(cg);
     let l_loop:  i32 = cg_fresh(cg);
     let l_zero:  i32 = cg_fresh(cg);
@@ -10109,11 +10120,13 @@ fn cg_emit_rt_int_to_str(out: *ArrayList[Instr], cg: *Cg, lbl: i32) void {
     push[Instr](out, i_mov_rr(R_RBP(), R_RSP()));
     push[Instr](out, i_sub_imm(R_RSP(), 64));         // digit stack buffer @ rbp-64
     push[Instr](out, i_mov_rr(R_RAX(), R_RDI()));     // rax = v
-    push[Instr](out, i_mov_imm(R_R10(), 0));          // r10 = sign flag
-    push[Instr](out, i_cmp_imm(R_RAX(), 0));
-    push[Instr](out, i_jge(l_pos));
-    push[Instr](out, i_mov_imm(R_R10(), 1));          // negative
-    push[Instr](out, i_label(l_pos));
+    if (!unsigned) {
+        push[Instr](out, i_mov_imm(R_R10(), 0));      // r10 = sign flag
+        push[Instr](out, i_cmp_imm(R_RAX(), 0));
+        push[Instr](out, i_jge(l_pos));
+        push[Instr](out, i_mov_imm(R_R10(), 1));      // negative
+        push[Instr](out, i_label(l_pos));
+    }
     push[Instr](out, i_mov_imm(R_R9(), 0));           // r9 = digit count
     push[Instr](out, i_cmp_imm(R_RAX(), 0));
     push[Instr](out, i_je(l_zero));
@@ -10121,12 +10134,15 @@ fn cg_emit_rt_int_to_str(out: *ArrayList[Instr], cg: *Cg, lbl: i32) void {
     push[Instr](out, i_cmp_imm(R_RAX(), 0));
     push[Instr](out, i_je(l_after));
     push[Instr](out, i_mov_imm(R_RCX(), 10));
-    push[Instr](out, i_idiv(R_RCX()));                // rax=quot, rdx=rem
+    if (unsigned) { push[Instr](out, i_udiv_rcx()); }
+    else { push[Instr](out, i_idiv(R_RCX())); }      // rax=quot, rdx=rem
     push[Instr](out, i_mov_rr(R_R8(), R_RDX()));      // r8 = rem
-    push[Instr](out, i_cmp_imm(R_R8(), 0));
-    push[Instr](out, i_jge(l_pdig));
-    push[Instr](out, i_neg(R_R8()));                  // abs(rem)
-    push[Instr](out, i_label(l_pdig));
+    if (!unsigned) {
+        push[Instr](out, i_cmp_imm(R_R8(), 0));
+        push[Instr](out, i_jge(l_pdig));
+        push[Instr](out, i_neg(R_R8()));             // abs(rem)
+        push[Instr](out, i_label(l_pdig));
+    }
     push[Instr](out, i_add_imm(R_R8(), 48));          // + '0'
     push[Instr](out, i_push(R_R8()));                 // push digit
     push[Instr](out, i_add_imm(R_R9(), 1));
@@ -10136,12 +10152,14 @@ fn cg_emit_rt_int_to_str(out: *ArrayList[Instr], cg: *Cg, lbl: i32) void {
     push[Instr](out, i_push(R_R8()));
     push[Instr](out, i_mov_imm(R_R9(), 1));
     push[Instr](out, i_label(l_after));
-    push[Instr](out, i_cmp_imm(R_R10(), 0));
-    push[Instr](out, i_je(l_nosign));
-    push[Instr](out, i_mov_imm(R_R8(), 45));          // '-'
-    push[Instr](out, i_push(R_R8()));
-    push[Instr](out, i_add_imm(R_R9(), 1));
-    push[Instr](out, i_label(l_nosign));
+    if (!unsigned) {
+        push[Instr](out, i_cmp_imm(R_R10(), 0));
+        push[Instr](out, i_je(l_nosign));
+        push[Instr](out, i_mov_imm(R_R8(), 45));     // '-'
+        push[Instr](out, i_push(R_R8()));
+        push[Instr](out, i_add_imm(R_R9(), 1));
+        push[Instr](out, i_label(l_nosign));
+    }
     // r9 = length. malloc(r9) → buf. Save r9 across the call.
     push[Instr](out, i_push(R_R9()));
     push[Instr](out, i_mov_rr(R_RDI(), R_R9()));
@@ -11087,8 +11105,8 @@ fn cg_rt_close_deps(cg: *Cg) void {
 fn cg_emit_native_rt(out: *ArrayList[Instr], cg: *Cg) void {
     if (cg_rt_is_used(cg, RT_WRITELN()) == 1) { cg_emit_rt_writeln(out, cg); }
     if (cg_rt_is_used(cg, RT_CONCAT()) == 1)  { cg_emit_rt_concat(out, cg); }
-    if (cg_rt_is_used(cg, RT_I2S()) == 1)     { cg_emit_rt_int_to_str(out, cg, cg_rt_lbl(cg, RT_I2S())); }
-    if (cg_rt_is_used(cg, RT_U2S()) == 1)     { cg_emit_rt_int_to_str(out, cg, cg_rt_lbl(cg, RT_U2S())); }
+    if (cg_rt_is_used(cg, RT_I2S()) == 1)     { cg_emit_rt_int_to_str(out, cg, cg_rt_lbl(cg, RT_I2S()), false); }
+    if (cg_rt_is_used(cg, RT_U2S()) == 1)     { cg_emit_rt_int_to_str(out, cg, cg_rt_lbl(cg, RT_U2S()), cg.*.v2_edition == 1); }
     if (cg_rt_is_used(cg, RT_PATHBUF()) == 1) { cg_emit_rt_pathbuf(out, cg); }
     if (cg_rt_is_used(cg, RT_READF()) == 1)   { cg_emit_rt_read_file(out, cg); }
     if (cg_rt_is_used(cg, RT_WRITEF()) == 1)  { cg_emit_rt_write_file(out, cg, cg_rt_lbl(cg, RT_WRITEF()), 0); }
@@ -11355,6 +11373,7 @@ fn lower_x86_ast_mode(decls0in: ArrayList[*Node], errout: *i32, dataout: *ArrayL
         .has_interfaces = has_interfaces,
         .fn_index = cg_build_fn_index(syms),
         .pi_lbl = pi_lbl,
+        .print_unsigned_lbl = 0,
         .ps_lbl = ps_lbl,
         .al_lbl = al_lbl,
         .se_lbl = se_lbl,
@@ -11486,7 +11505,8 @@ fn lower_x86_ast_mode(decls0in: ArrayList[*Node], errout: *i32, dataout: *ArrayL
     cg_rt_close_deps(&cg);
     if (cg.use_rl == 1) { cg.use_ml = 1; cg.use_fr = 1; }   // realloc = malloc+copy+free
     if (cg.use_ml == 1) { cg.use_al = 1; }
-    if (cg.use_pi == 1) { cg_emit_print_int(&out, cg.pi_lbl, &cg); }
+    if (cg.use_pi == 1) { cg_emit_print_int(&out, cg.pi_lbl, &cg, false); }
+    if (cg.print_unsigned_lbl != 0) { cg_emit_print_int(&out, cg.print_unsigned_lbl, &cg, true); }
     if (cg.use_pf == 1) { cg_emit_print_f64(&out, cg.pf_lbl, &cg); }
     if (cg.use_ps == 1) { cg_emit_print_str(&out, cg.ps_lbl); }
     if (cg.use_al == 1) { cg_emit_alloc(&out, cg.al_lbl, &cg); }

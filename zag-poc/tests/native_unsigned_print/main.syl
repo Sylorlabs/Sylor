@@ -1,0 +1,39 @@
+extern fn _zag_u64_to_str(v: u64) []u8 @alloc;
+extern fn _zag_i64_to_str(v: i64) []u8 @alloc;
+extern fn _zag_print_u64(v: u64) void @io;
+
+global let calls: i32;
+
+fn high_word() u64 {
+    calls = calls + 1;
+    // The second command-line argument is supplied by the test harness.
+    return 0x8000000000000000 + (_zag_str_to_i64(_zag_arg(1)) as u64);
+}
+
+fn print_converted(word: u64) void {
+    let text: []u8 = _zag_u64_to_str(word);
+    _zag_println(text);
+    _zag_str_free(text);
+}
+
+fn main() i32 {
+    let high: u64 = 9223372036854775808;
+    let max: u64 = 18446744073709551615;
+    let machine: usize = max as usize;
+    let signed_min: i64 = 0x8000000000000000 as i64;
+
+    print_u64(0);
+    print_u64(9223372036854775807);
+    print_u64(high);
+    print_u64(machine as u64);
+    _zag_print_u64(high_word());
+    print_converted(0);
+    print_converted(high);
+    print_converted(high_word());
+    print_converted(max);
+    print_i64(signed_min);
+    let signed_text: []u8 = _zag_i64_to_str(signed_min);
+    _zag_println(signed_text);
+    _zag_str_free(signed_text);
+    return (calls != 2) as i32;
+}

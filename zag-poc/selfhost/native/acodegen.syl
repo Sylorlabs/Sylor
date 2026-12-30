@@ -253,6 +253,7 @@ struct ACg {
     inside_allocator: i32,
     data: *ArrayList[u8],
     pi_lbl: i32,
+    print_unsigned_lbl: i32,
     print_real_lbl: i32,
     print_real_temp: i32,
     ps_lbl: i32,
@@ -4741,6 +4742,16 @@ fn ac_is_print_str(name: []u8) i32 {
     return 0;
 }
 
+fn ac_emit_print_word_call(out: *ArrayList[AInstr], cg: *ACg, unsigned: bool) void {
+    if (unsigned) {
+        if (cg.*.print_unsigned_lbl == 0) { cg.*.print_unsigned_lbl = ac_fresh(cg); }
+        push[AInstr](out, ai_call(cg.*.print_unsigned_lbl));
+    } else {
+        cg.*.use_pi = 1;
+        push[AInstr](out, ai_call(cg.*.pi_lbl));
+    }
+}
+
 // Runtime slice helpers return a temporary heap {ptr,len} descriptor because
 // they cannot participate in the ordinary source-function sret ABI. Mirror the
 // x86 lowering: copy that descriptor into caller-owned frame scratch, retire
@@ -5058,8 +5069,8 @@ fn ac_lower_builtin(out: *ArrayList[AInstr], fname: []u8, c: Call, env: *AEnv, s
                 push[AInstr](out, ai_push(A_X0()));
                 return 1;
             }
-            cg.*.use_pi = 1;
-            push[AInstr](out, ai_call(cg.*.pi_lbl));
+            ac_emit_print_word_call(out, cg, cg.*.v2_edition == 1 &&
+                (@strEq(script_ty, "u64") || @strEq(script_ty, "usize")));
             let nl: i32 = ac_intern_nl(cg);
             push[AInstr](out, ai_data_addr(A_X1(), nl));
             push[AInstr](out, ai_mov_imm(A_X2(), 1));
@@ -5079,8 +5090,8 @@ fn ac_lower_builtin(out: *ArrayList[AInstr], fname: []u8, c: Call, env: *AEnv, s
         } else if (@strEq(fname, "print_u32")) {
             push[AInstr](out, ai_and_imm(A_X0(), 4294967295));
         }
-        cg.*.use_pi = 1;
-        push[AInstr](out, ai_call(cg.*.pi_lbl));
+        ac_emit_print_word_call(out, cg, cg.*.v2_edition == 1 &&
+            (@strEq(fname, "print_u64") || @strEq(fname, "_zag_print_u64")));
         if (ac_is_print_int_nl(fname) == 1) {
             let nl: i32 = ac_intern_nl(cg);
             push[AInstr](out, ai_data_addr(A_X1(), nl));
@@ -7976,7 +7987,7 @@ fn ac_lower_fn(out: *ArrayList[AInstr], f: FnDecl, lbl: i32, syms: *AFnSymbols, 
 }
 
 // __print_int(x0=n): decimal + write(1,buf,len)  syscall write=64
-fn ac_emit_print_int(out: *ArrayList[AInstr], lbl: i32, cg: *ACg) void {
+fn ac_emit_print_int(out: *ArrayList[AInstr], lbl: i32, cg: *ACg, unsigned: bool) void {
     let l_pos: i32 = ac_fresh(cg);
     let l_loop: i32 = ac_fresh(cg);
     let l_zero: i32 = ac_fresh(cg);
@@ -7997,11 +8008,13 @@ fn ac_emit_print_int(out: *ArrayList[AInstr], lbl: i32, cg: *ACg) void {
     push[AInstr](out, ai_add_imm(A_X28(), 64));
 
     push[AInstr](out, ai_mov_rr(A_X9(), A_X0()));
-    push[AInstr](out, ai_mov_imm(A_X10(), 0));
-    push[AInstr](out, ai_cmp_imm(A_X9(), 0));
-    push[AInstr](out, ai_jge(l_pos));
-    push[AInstr](out, ai_mov_imm(A_X10(), 1));
-    push[AInstr](out, ai_label(l_pos));
+    if (!unsigned) {
+        push[AInstr](out, ai_mov_imm(A_X10(), 0));
+        push[AInstr](out, ai_cmp_imm(A_X9(), 0));
+        push[AInstr](out, ai_jge(l_pos));
+        push[AInstr](out, ai_mov_imm(A_X10(), 1));
+        push[AInstr](out, ai_label(l_pos));
+    }
 
     push[AInstr](out, ai_mov_imm(A_X11(), 0));
     push[AInstr](out, ai_cmp_imm(A_X9(), 0));
@@ -8011,15 +8024,22 @@ fn ac_emit_print_int(out: *ArrayList[AInstr], lbl: i32, cg: *ACg) void {
     push[AInstr](out, ai_cmp_imm(A_X9(), 0));
     push[AInstr](out, ai_je(l_after));
     push[AInstr](out, ai_mov_imm(A_X12(), 10));
-    push[AInstr](out, ai_sdiv(A_X13(), A_X9(), A_X12()));
-    push[AInstr](out, ai_mul(A_X14(), A_X13(), A_X12()));
-    push[AInstr](out, ai_sub(A_X14(), A_X9()));
+    if (unsigned) {
+        push[AInstr](out, ai_udiv(A_X13(), A_X9(), A_X12()));
+        push[AInstr](out, ai_msub(A_X14(), A_X13(), A_X12(), A_X9())); // n - quotient * 10
+    } else {
+        push[AInstr](out, ai_sdiv(A_X13(), A_X9(), A_X12()));
+        push[AInstr](out, ai_mul(A_X14(), A_X13(), A_X12()));
+        push[AInstr](out, ai_sub(A_X14(), A_X9()));
+    }
     push[AInstr](out, ai_mov_rr(A_X9(), A_X13()));
-    push[AInstr](out, ai_cmp_imm(A_X14(), 0));
-    let l_pdig: i32 = ac_fresh(cg);
-    push[AInstr](out, ai_jge(l_pdig));
-    push[AInstr](out, ai_neg(A_X14(), A_X14()));
-    push[AInstr](out, ai_label(l_pdig));
+    if (!unsigned) {
+        push[AInstr](out, ai_cmp_imm(A_X14(), 0));
+        let l_pdig: i32 = ac_fresh(cg);
+        push[AInstr](out, ai_jge(l_pdig));
+        push[AInstr](out, ai_neg(A_X14(), A_X14()));
+        push[AInstr](out, ai_label(l_pdig));
+    }
     push[AInstr](out, ai_add_imm(A_X14(), 48));
     push[AInstr](out, ai_push(A_X14()));
     push[AInstr](out, ai_add_imm(A_X11(), 1));
@@ -8031,12 +8051,14 @@ fn ac_emit_print_int(out: *ArrayList[AInstr], lbl: i32, cg: *ACg) void {
     push[AInstr](out, ai_mov_imm(A_X11(), 1));
 
     push[AInstr](out, ai_label(l_after));
-    push[AInstr](out, ai_cmp_imm(A_X10(), 0));
-    push[AInstr](out, ai_je(l_nosign));
-    push[AInstr](out, ai_mov_imm(A_X14(), 45));
-    push[AInstr](out, ai_push(A_X14()));
-    push[AInstr](out, ai_add_imm(A_X11(), 1));
-    push[AInstr](out, ai_label(l_nosign));
+    if (!unsigned) {
+        push[AInstr](out, ai_cmp_imm(A_X10(), 0));
+        push[AInstr](out, ai_je(l_nosign));
+        push[AInstr](out, ai_mov_imm(A_X14(), 45));
+        push[AInstr](out, ai_push(A_X14()));
+        push[AInstr](out, ai_add_imm(A_X11(), 1));
+        push[AInstr](out, ai_label(l_nosign));
+    }
 
     push[AInstr](out, ai_mov_rr(A_X1(), A_SP()));
     push[AInstr](out, ai_mov_rr(A_X12(), A_X11()));
@@ -9313,11 +9335,10 @@ fn ac_emit_i64s(out: *ArrayList[AInstr], lbl: i32, cg: *ACg) void {
     push[AInstr](out, ai_ret());
 }
 
-// __u64_to_str(x0=v) -> x0=&{ptr,len}. This intentionally mirrors the current
-// x86 RT_U2S body exactly, including its signed division/sign interpretation
-// for values with bit 63 set. The buffer is sized to the emitted byte count;
-// __make_slice adds the temporary descriptor retired by ac_finish_rt_slice.
+// __u64_to_str(x0=v) -> x0=&{ptr,len}. Edition 2027 uses unsigned digits.
+// The buffer holds the emitted bytes; ac_finish_rt_slice retires the descriptor.
 fn ac_emit_u64s(out: *ArrayList[AInstr], lbl: i32, cg: *ACg) void {
+    let unsigned: bool = cg.*.v2_edition == 1;
     let l_pos: i32 = ac_fresh(cg);
     let l_loop: i32 = ac_fresh(cg);
     let l_zero: i32 = ac_fresh(cg);
@@ -9336,11 +9357,13 @@ fn ac_emit_u64s(out: *ArrayList[AInstr], lbl: i32, cg: *ACg) void {
     push[AInstr](out, ai_mov_rr(A_X28(), A_SP()));
     push[AInstr](out, ai_add_imm(A_X28(), 64));
     push[AInstr](out, ai_mov_rr(A_X9(), A_X0()));
-    push[AInstr](out, ai_mov_imm(A_X10(), 0));
-    push[AInstr](out, ai_cmp_imm(A_X9(), 0));
-    push[AInstr](out, ai_jge(l_pos));
-    push[AInstr](out, ai_mov_imm(A_X10(), 1));
-    push[AInstr](out, ai_label(l_pos));
+    if (!unsigned) {
+        push[AInstr](out, ai_mov_imm(A_X10(), 0));
+        push[AInstr](out, ai_cmp_imm(A_X9(), 0));
+        push[AInstr](out, ai_jge(l_pos));
+        push[AInstr](out, ai_mov_imm(A_X10(), 1));
+        push[AInstr](out, ai_label(l_pos));
+    }
     push[AInstr](out, ai_mov_imm(A_X11(), 0));
     push[AInstr](out, ai_cmp_imm(A_X9(), 0));
     push[AInstr](out, ai_je(l_zero));
@@ -9348,14 +9371,21 @@ fn ac_emit_u64s(out: *ArrayList[AInstr], lbl: i32, cg: *ACg) void {
     push[AInstr](out, ai_cmp_imm(A_X9(), 0));
     push[AInstr](out, ai_je(l_after));
     push[AInstr](out, ai_mov_imm(A_X12(), 10));
-    push[AInstr](out, ai_sdiv(A_X13(), A_X9(), A_X12()));
-    push[AInstr](out, ai_mul(A_X14(), A_X13(), A_X12()));
-    push[AInstr](out, ai_sub(A_X14(), A_X9()));
+    if (unsigned) {
+        push[AInstr](out, ai_udiv(A_X13(), A_X9(), A_X12()));
+        push[AInstr](out, ai_msub(A_X14(), A_X13(), A_X12(), A_X9())); // n - quotient * 10
+    } else {
+        push[AInstr](out, ai_sdiv(A_X13(), A_X9(), A_X12()));
+        push[AInstr](out, ai_mul(A_X14(), A_X13(), A_X12()));
+        push[AInstr](out, ai_sub(A_X14(), A_X9()));
+    }
     push[AInstr](out, ai_mov_rr(A_X9(), A_X13()));
-    push[AInstr](out, ai_cmp_imm(A_X14(), 0));
-    push[AInstr](out, ai_jge(l_pdig));
-    push[AInstr](out, ai_neg(A_X14(), A_X14()));
-    push[AInstr](out, ai_label(l_pdig));
+    if (!unsigned) {
+        push[AInstr](out, ai_cmp_imm(A_X14(), 0));
+        push[AInstr](out, ai_jge(l_pdig));
+        push[AInstr](out, ai_neg(A_X14(), A_X14()));
+        push[AInstr](out, ai_label(l_pdig));
+    }
     push[AInstr](out, ai_add_imm(A_X14(), 48));
     push[AInstr](out, ai_push(A_X14()));
     push[AInstr](out, ai_add_imm(A_X11(), 1));
@@ -9365,12 +9395,14 @@ fn ac_emit_u64s(out: *ArrayList[AInstr], lbl: i32, cg: *ACg) void {
     push[AInstr](out, ai_push(A_X14()));
     push[AInstr](out, ai_mov_imm(A_X11(), 1));
     push[AInstr](out, ai_label(l_after));
-    push[AInstr](out, ai_cmp_imm(A_X10(), 0));
-    push[AInstr](out, ai_je(l_nosign));
-    push[AInstr](out, ai_mov_imm(A_X14(), 45));
-    push[AInstr](out, ai_push(A_X14()));
-    push[AInstr](out, ai_add_imm(A_X11(), 1));
-    push[AInstr](out, ai_label(l_nosign));
+    if (!unsigned) {
+        push[AInstr](out, ai_cmp_imm(A_X10(), 0));
+        push[AInstr](out, ai_je(l_nosign));
+        push[AInstr](out, ai_mov_imm(A_X14(), 45));
+        push[AInstr](out, ai_push(A_X14()));
+        push[AInstr](out, ai_add_imm(A_X11(), 1));
+        push[AInstr](out, ai_label(l_nosign));
+    }
     push[AInstr](out, ai_store(A_SP(), 8, A_X11()));
     push[AInstr](out, ai_mov_rr(A_X0(), A_X11()));
     push[AInstr](out, ai_call(cg.*.al_lbl));
@@ -10798,6 +10830,7 @@ fn aload_program_target_metadata(decls0: ArrayList[*Node], errout: *i32, dataout
         .inside_allocator = 0,
         .data = dataout,
         .pi_lbl = pi_lbl,
+        .print_unsigned_lbl = 0,
         .print_real_lbl = 0, .print_real_temp = 0,
         .ps_lbl = ps_lbl,
         .al_lbl = al_lbl,
@@ -10955,7 +10988,8 @@ fn aload_program_target_metadata(decls0: ArrayList[*Node], errout: *i32, dataout
     if (cg.use_rf == 1 || cg.use_wf == 1 || cg.use_wx == 1 || cg.use_fe == 1 || cg.use_ex == 1 || cg.use_ec == 1) { cg.use_pb = 1; }
     if (cg.use_rf == 1 || cg.use_ec == 1) { cg.use_rl = 1; }
 
-    if (cg.use_pi == 1) { ac_emit_print_int(&out, cg.pi_lbl, &cg); }
+    if (cg.use_pi == 1) { ac_emit_print_int(&out, cg.pi_lbl, &cg, false); }
+    if (cg.print_unsigned_lbl != 0) { ac_emit_print_int(&out, cg.print_unsigned_lbl, &cg, true); }
     if (cg.use_ps == 1) { ac_emit_print_str(&out, cg.ps_lbl); }
     if (cg.use_al == 1 || cg.use_rl == 1 || cg.use_is == 1 || cg.use_ms == 1 || cg.use_pb == 1 || cg.use_cc == 1) { ac_emit_alloc(&out, cg.al_lbl, &cg); }
     if (cg.use_se == 1) { ac_emit_streq(&out, cg.se_lbl, &cg); }
