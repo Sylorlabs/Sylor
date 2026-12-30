@@ -9,10 +9,10 @@ struct MdDependency {
     format: i32
 }
 struct MdTrieVisit { offset: i32, path_length: i32 }
-fn mdep_range(bytes: []u8, offset: i64, size: i64) i32 {
+fn mdep_range(bytes: @borrows []u8, offset: i64, size: i64) i32 {
     return (offset >= 0 && size >= 0 && offset <= (bytes.len as i64) && size <= (bytes.len as i64)-offset) as i32;
 }
-fn mdep_uint(bytes: []u8, offset: i32, width: i32, big: i32) i64 {
+fn mdep_uint(bytes: @borrows []u8, offset: i32, width: i32, big: i32) i64 {
     if (mdep_range(bytes,offset as i64,width as i64) == 0 || width > 8) { return -1; }
     let value: i64 = 0; let i: i32 = 0;
     while (i < width) {
@@ -22,19 +22,19 @@ fn mdep_uint(bytes: []u8, offset: i32, width: i32, big: i32) i64 {
     }
     return value;
 }
-fn mdep_end_string(bytes: []u8, offset: i32, end: i32) i32 {
+fn mdep_end_string(bytes: @borrows []u8, offset: i32, end: i32) i32 {
     if (offset < 0 || end < offset || end > bytes.len) { return -1; }
     while (offset < end) { if (bytes[offset] == 0) { return offset; } offset = offset+1; }
     return -1;
 }
 
-fn mdep_text_starts(bytes: []u8, at: i32, needle: []u8) i32 {
+fn mdep_text_starts(bytes: @borrows []u8, at: i32, needle: @borrows []u8) i32 {
     if (at < 0 || needle.len > bytes.len-at) { return 0; }
     let i: i32 = 0;
     while (i < needle.len) { if (bytes[at+i] != needle[i]) { return 0; } i = i+1; }
     return 1;
 }
-fn mdep_text_has(bytes: []u8, needle: []u8) i32 {
+fn mdep_text_has(bytes: @borrows []u8, needle: @borrows []u8) i32 {
     if (needle.len == 0) { return 1; }
     let i: i32 = 0;
     while (i <= bytes.len-needle.len) {
@@ -43,11 +43,11 @@ fn mdep_text_has(bytes: []u8, needle: []u8) i32 {
     }
     return 0;
 }
-fn mdep_line_end(bytes: []u8, at: i32) i32 {
+fn mdep_line_end(bytes: @borrows []u8, at: i32) i32 {
     while (at < bytes.len && bytes[at] != '\n') { at = at+1; }
     return at;
 }
-fn mdep_tbd_value(bytes: []u8, key: []u8) []u8 {
+fn mdep_tbd_value(bytes: @retained_by_return []u8, key: @borrows []u8) []u8 {
     let at: i32 = 0;
     while (at < bytes.len) {
         let end: i32 = mdep_line_end(bytes,at);
@@ -75,7 +75,7 @@ fn mdep_tbd_value(bytes: []u8, key: []u8) []u8 {
     }
     return "";
 }
-fn mdep_tbd_export_has(bytes: []u8, name: []u8) i32 {
+fn mdep_tbd_export_has(bytes: @borrows []u8, name: @borrows []u8) i32 {
     let at: i32 = 0; let in_exports: i32 = 0; let block_arm64: i32 = 0;
     while (at < bytes.len) {
         let end: i32 = mdep_line_end(bytes,at);
@@ -145,7 +145,7 @@ fn mdep_parse_tbd(bytes: []u8) MdDependency {
     if (mdep_tbd_export_has(bytes,"__zag_tbd_validation_probe__") < 0) { return result; }
     result.image = bytes; result.install_name = install; result.valid = 1; return result;
 }
-fn mdep_uleb(bytes: []u8, position: *i32, end: i32) i64 {
+fn mdep_uleb(bytes: @borrows []u8, position: *i32, end: i32) i64 {
     let value: i64 = 0; let scale: i64 = 1; let count: i32 = 0;
     while (position.* >= 0 && position.* < end && end <= bytes.len && count < 9) {
         let byte: i64 = bytes[position.*] as i64; position.* = position.*+1;
@@ -186,7 +186,7 @@ fn mdep_arm64_slice(bytes: []u8) []u8 {
     }
     return answer;
 }
-fn mdep_terminal_valid(trie: []u8, begin: i32, end: i32) i32 {
+fn mdep_terminal_valid(trie: @borrows []u8, begin: i32, end: i32) i32 {
     let pos: i32 = begin;
     let flags: i64 = mdep_uleb(trie,&pos,end);
     if (flags < 0 || flags > 63 || (flags & 3) == 3 || mdep_uleb(trie,&pos,end) < 0) { return 0; }
@@ -318,7 +318,7 @@ fn mdep_parse(bytes: []u8) MdDependency {
 
 // Return 1 for an exported symbol, 0 for an absent symbol, -1 for malformed
 // metadata. A malformed dependency can never be treated as a search miss.
-fn mdep_has_export(dependency: MdDependency, name: []u8) i32 {
+fn mdep_has_export(dependency: @borrows MdDependency, name: @borrows []u8) i32 {
     if (dependency.valid == 0 || name.len == 0) { return -1; }
     if (dependency.format == 2) { return mdep_tbd_export_has(dependency.image,name); }
     let trie: []u8 = dependency.exports;

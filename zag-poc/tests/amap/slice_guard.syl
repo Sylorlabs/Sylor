@@ -1,0 +1,185 @@
+// All actual kernels use only ordinary, typed slice operations.
+fn map32(dst: @borrows_mut []f32, src: @borrows []f32, i: i32, n: i32, gain: f32) i32 {
+    while (i < n) {
+        dst[i] = dst[i] + src[i] * gain;
+        i = i + 1;
+    }
+    return i;
+}
+
+fn map64(dst: @borrows_mut []f64, src: @borrows []f64, i: i64, gain: f64) i64 {
+    while (i < dst.len) {
+        dst[i] = dst[i] - src[i] * gain;
+        i = i + 1;
+    }
+    return i;
+}
+
+fn reference32(dst: @borrows_mut []f32, src: @borrows []f32, i: i32, n: i32, gain: f32) void {
+    while (i < n) {
+        let next: f32 = dst[i] + src[i] * gain;
+        dst[i] = next;
+        i = i + 1;
+    }
+}
+
+fn reference64(dst: @borrows_mut []f64, src: @borrows []f64, i: i64, gain: f64) void {
+    while (i < dst.len) {
+        let next: f64 = dst[i] - src[i] * gain;
+        dst[i] = next;
+        i = i + 1;
+    }
+}
+
+fn compare32(got: @borrows_mut []f32, want: @borrows_mut []f32, d: i32, s: i32, n: i32, start: i32) bool {
+    let j: i32 = 0;
+    while (j < 32) {
+        let value: f32 = (j + 1) as f32;
+        got[j] = value;
+        want[j] = value;
+        j = j + 1;
+    }
+    // Distinct descriptors intentionally share the same backing allocation,
+    // spanning exact in-place, forward/backward dependence, and disjointness.
+    let result: i32 = map32(got[d..d+n], got[s..s+n+1], start, n, 0.5);
+    reference32(want[d..d+n], want[s..s+n+1], start, n, 0.5);
+    let expected_index = n;
+    if (start > n) { expected_index = start; }
+    if (result != expected_index) { return false; }
+    j = 0;
+    while (j < 32) {
+        if (got[j] != want[j]) { return false; }
+        j = j + 1;
+    }
+    return true;
+}
+
+fn compare64(got: @borrows_mut []f64, want: @borrows_mut []f64, d: i64, s: i64, n: i64, start: i64) bool {
+    let j: i64 = 0;
+    while (j < 32) {
+        let value: f64 = (j + 1) as f64;
+        got[j] = value;
+        want[j] = value;
+        j = j + 1;
+    }
+    let result: i64 = map64(got[d..d+n], got[s..s+n+1], start, 0.5);
+    reference64(want[d..d+n], want[s..s+n+1], start, 0.5);
+    let expected_index = n;
+    if (start > n) { expected_index = start; }
+    if (result != expected_index) { return false; }
+    j = 0;
+    while (j < 32) {
+        if (got[j] != want[j]) { return false; }
+        j = j + 1;
+    }
+    return true;
+}
+
+fn compare_all(got32: @borrows_mut []f32, want32: @borrows_mut []f32, got64: @borrows_mut []f64, want64: @borrows_mut []f64) i32 {
+    let count: i32 = 0;
+    let d: i32 = 0;
+    while (d < 8) {
+        let s: i32 = 0;
+        while (s < 8) {
+            let n: i32 = 0;
+            while (n < 16) {
+                let start: i32 = 0;
+                while (start < 6) {
+                    if (!compare32(got32,want32,d,s,n,start)) { return 4; }
+                    if (!compare64(got64,want64,d as i64,s as i64,n as i64,start as i64)) { return 5; }
+                    count = count + 2;
+                    start = start + 1;
+                }
+                n = n + 1;
+            }
+            s = s + 1;
+        }
+        d = d + 1;
+    }
+    print_i32(count);
+    return 0;
+}
+
+fn negative_empty(dst: @borrows_mut []f32, src: @borrows []f32) i32 {
+    return map32(dst, src, -1, -1, 0.5);
+}
+
+fn work32(dst: @borrows_mut []f32, src: @borrows_mut []f32, n: i32, passes: i32) bool {
+    let i: i32 = 0;
+    while (i < n) {
+        dst[i] = (i & 63) as f32;
+        src[i] = ((3 * i + 11) & 63) as f32;
+        i = i + 1;
+    }
+    let pass: i32 = 0;
+    while (pass < passes) {
+        if (map32(dst, src, 0, n, 0.125) != n) { return false; }
+        pass = pass + 1;
+    }
+    i = 0;
+    while (i < n) {
+        let expected: f32 = (8 * (i & 63) + passes * ((3 * i + 11) & 63)) as f32;
+        if (dst[i] * (8.0 as f32) != expected) { return false; }
+        i = i + 1;
+    }
+    return true;
+}
+
+fn work64(dst: @borrows_mut []f64, src: @borrows_mut []f64, n: i64, passes: i64) bool {
+    let i: i64 = 0;
+    while (i < n) {
+        dst[i] = (i & 63) as f64;
+        src[i] = ((3 * i + 11) & 63) as f64;
+        i = i + 1;
+    }
+    let pass: i64 = 0;
+    while (pass < passes) {
+        if (map64(dst, src, 0, 0.125) != n) { return false; }
+        pass = pass + 1;
+    }
+    i = 0;
+    while (i < n) {
+        let expected: f64 = (8 * (i & 63) - passes * ((3 * i + 11) & 63)) as f64;
+        if (dst[i] * 8.0 != expected) { return false; }
+        i = i + 1;
+    }
+    return true;
+}
+
+fn work(family: []u8) i32 {
+    let n: i32 = 16381;
+    let passes: i32 = 2048;
+    let ok: bool = false;
+    if (@strEq(family, "f32")) {
+        let dst: []f32 = zalloc(n);
+        let src: []f32 = zalloc(n);
+        ok = work32(dst, src, n, passes);
+        zfree(src);
+        zfree(dst);
+    } else if (@strEq(family, "f64")) {
+        let dst: []f64 = zalloc(n);
+        let src: []f64 = zalloc(n);
+        ok = work64(dst, src, n as i64, passes as i64);
+        zfree(src);
+        zfree(dst);
+    }
+    if (!ok) { return 7; }
+    print_i32(n * passes);
+    return 0;
+}
+
+fn main() i32 {
+    if (_zag_argc() == 2) { return work(_zag_arg(1)); }
+    let got32: []f32 = zalloc(32);
+    let want32: []f32 = zalloc(32);
+    let got64: []f64 = zalloc(32);
+    let want64: []f64 = zalloc(32);
+    let empty_index: i32 = negative_empty(got32,want32);
+    let result: i32 = compare_all(got32,want32,got64,want64);
+    zfree(want64);
+    zfree(got64);
+    zfree(want32);
+    zfree(got32);
+    if (empty_index != -1) { return 6; }
+    return result;
+}

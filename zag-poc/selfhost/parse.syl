@@ -1738,7 +1738,7 @@ fn qpref(qual: []u8, name: []u8) []u8 {
 }
 
 // ── generic type-string helpers (shared with codegen via the flat import) ─────
-fn index_of(s: []u8, c: i32) i32 {
+fn index_of(s: @borrows []u8, c: i32) i32 {
     let i: i32 = 0;
     while (i < s.len) {
         if ((s[i] as i32) == c) { return i; }

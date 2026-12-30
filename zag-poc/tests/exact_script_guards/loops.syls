@@ -1,0 +1,63 @@
+def above(value, limit):
+    distance = value - limit
+    return distance > 0.0
+
+def within(value, minimum, maximum):
+    return above(value, minimum) and not above(value, maximum)
+
+def equal(a, b):
+    return a == b
+
+def forward(x):
+    return x
+
+def forward_ieee(x: float) -> float:
+    return x
+
+def phase(frame: i64) -> bool:
+    _zag_println(frame)
+    return frame < 7
+
+def note(label: str, value: bool) -> bool:
+    _zag_println(label)
+    return value
+
+print(equal(0.1 + 0.2, 0.3))
+print(equal(forward(forward(0.1 + 0.2)), 0.3))
+print(equal(forward_ieee(0.1 + 0.2), 0.3))
+print(forward(0.1 * 0.2))
+score = 0.0
+distance = 4.0
+frame = 0
+while phase(frame) and not above(score, 0.3):
+    frame += 1
+    score += 0.1
+    if frame == 2:
+        continue
+    print(score)
+print(distance)
+print(frame)
+if note("first", False) or (within(0.1 + 0.2, 0.15, 0.3) and note("second", True)):
+    print("committed")
+elif note("fallback", True) and above(0.4, 0.3):
+    print("after")
+if within(0.3, 0.15, 0.3) == above(0.4, 0.3):
+    print("nested")
+if equal(0.1 + 0.2, 0.3) == above(score, 0.3):
+    print("match")
+else:
+    print("mismatch")
+binary: float = 0.1 + 0.2
+if above(forward(binary), 0.3):
+    print("ieee")
+outer = 0.0
+while not above(outer, 0.1):
+    inner = 0.0
+    while not above(inner, 0.1):
+        inner += 0.1
+        if inner == 0.1:
+            continue
+        print(inner)
+    outer += 0.1
+while note("zero-check", False) and above(0.40, 0.3):
+    print("should not run")

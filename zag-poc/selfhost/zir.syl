@@ -791,30 +791,30 @@ fn zir_transform_policy_const_i32_add_allowed(p:ZirTransformPolicy)i32{
         p.safety_checked==0&&p.sanitize_memory==0&&p.automatic_selection==1) as i32;
 }
 
-fn zir_origin_equal(a:ZOrigin,b:ZOrigin)i32{
+fn zir_origin_equal(a:@borrows ZOrigin,b:@borrows ZOrigin)i32{
     return (@strEq(a.module,b.module)&&a.line==b.line&&a.byte_start==b.byte_start&&
         a.byte_end==b.byte_end&&a.stable_id==b.stable_id&&a.complete==b.complete&&
         a.exact==b.exact) as i32;
 }
-fn zir_value_equal(a:ZVal,b:ZVal)i32{
+fn zir_value_equal(a:@borrows ZVal,b:@borrows ZVal)i32{
     return (@strEq(a.name,b.name)&&@strEq(a.ty,b.ty)&&@strEq(a.ownership,b.ownership)&&
         @strEq(a.alias_region,b.alias_region)&&@strEq(a.lifetime,b.lifetime)&&
         @strEq(a.layout,b.layout)&&zir_origin_equal(a.origin,b.origin)==1) as i32;
 }
-fn zir_attr_equal(a:ZAttr,b:ZAttr)i32{
+fn zir_attr_equal(a:@borrows ZAttr,b:@borrows ZAttr)i32{
     return (@strEq(a.key,b.key)&&@strEq(a.val,b.val)) as i32;
 }
-fn zir_block_equal(a:ZBlock,b:ZBlock)i32{
+fn zir_block_equal(a:@borrows ZBlock,b:@borrows ZBlock)i32{
     if(a.ops.len!=b.ops.len){return 0;}let i:i32=0;
     while(i<a.ops.len){if(zir_op_equal(a.ops.data[i],b.ops.data[i])==0){return 0;}i=i+1;}
     return 1;
 }
-fn zir_region_equal(a:ZRegion,b:ZRegion)i32{
+fn zir_region_equal(a:@borrows ZRegion,b:@borrows ZRegion)i32{
     if(a.blocks.len!=b.blocks.len){return 0;}let i:i32=0;
     while(i<a.blocks.len){if(zir_block_equal(a.blocks.data[i],b.blocks.data[i])==0){return 0;}i=i+1;}
     return 1;
 }
-fn zir_op_equal(a:ZOp,b:ZOp)i32{
+fn zir_op_equal(a:@borrows ZOp,b:@borrows ZOp)i32{
     if(!@strEq(a.name,b.name)||a.effects!=b.effects||!@strEq(a.reads,b.reads)||
        !@strEq(a.writes,b.writes)||zir_origin_equal(a.origin,b.origin)==0||
        a.results.len!=b.results.len||a.operands.len!=b.operands.len||
@@ -825,17 +825,17 @@ fn zir_op_equal(a:ZOp,b:ZOp)i32{
     i=0;while(i<a.regions.len){if(zir_region_equal(a.regions.data[i],b.regions.data[i])==0){return 0;}i=i+1;}
     return 1;
 }
-fn zir_function_meta_equal(a:ZFunc,b:ZFunc)i32{
+fn zir_function_meta_equal(a:@borrows ZFunc,b:@borrows ZFunc)i32{
     if(!@strEq(a.name,b.name)||!@strEq(a.ret,b.ret)||a.effects!=b.effects||
        zir_origin_equal(a.origin,b.origin)==0||a.coverage_complete!=b.coverage_complete||
        a.coverage_errors!=b.coverage_errors||a.params.len!=b.params.len){return 0;}
     let i:i32=0;while(i<a.params.len){if(zir_value_equal(a.params.data[i],b.params.data[i])==0){return 0;}i=i+1;}
     return 1;
 }
-fn zir_function_equal(a:ZFunc,b:ZFunc)i32{
+fn zir_function_equal(a:@borrows ZFunc,b:@borrows ZFunc)i32{
     return (zir_function_meta_equal(a,b)==1&&zir_block_equal(a.body,b.body)==1) as i32;
 }
-fn zir_module_equal(a:ZModule,b:ZModule)i32{
+fn zir_module_equal(a:@borrows ZModule,b:@borrows ZModule)i32{
     if(!@strEq(a.schema_version,b.schema_version)||!@strEq(a.transform_version,b.transform_version)||
        a.coverage_complete!=b.coverage_complete||a.coverage_errors!=b.coverage_errors||
        a.origin_complete!=b.origin_complete||a.origin_exact!=b.origin_exact||
@@ -843,7 +843,7 @@ fn zir_module_equal(a:ZModule,b:ZModule)i32{
     let i:i32=0;while(i<a.funcs.len){if(zir_function_equal(a.funcs.data[i],b.funcs.data[i])==0){return 0;}i=i+1;}
     return 1;
 }
-fn zir_module_equal_except_top_op(a:ZModule,b:ZModule,fi:i32,oi:i32)i32{
+fn zir_module_equal_except_top_op(a:@borrows ZModule,b:@borrows ZModule,fi:i32,oi:i32)i32{
     if(!@strEq(a.schema_version,b.schema_version)||!@strEq(a.transform_version,b.transform_version)||
        a.coverage_complete!=b.coverage_complete||a.coverage_errors!=b.coverage_errors||
        a.origin_complete!=b.origin_complete||a.origin_exact!=b.origin_exact||
@@ -1491,7 +1491,7 @@ fn fold_module(m: ZModule) ZModule {
 
 // ── printer: MLIR text ───────────────────────────────────────────────────────
 fn pad(buf: *ArrayList[u8], n: i32) void { let i: i32 = 0; while (i < n) { emit_z(buf, "  "); i = i + 1; } }
-fn emit_z(buf: *ArrayList[u8], s: []u8) void { let i: i32 = 0; while (i < s.len) { push[u8](buf, s[i]); i = i + 1; } }
+fn emit_z(buf: @borrows_mut *ArrayList[u8], s: @borrows []u8) void { let i: i32 = 0; while (i < s.len) { push[u8](buf, s[i]); i = i + 1; } }
 
 fn print_mlir(m: ZModule) ArrayList[u8] {
     let buf: ArrayList[u8] = make[u8](256);

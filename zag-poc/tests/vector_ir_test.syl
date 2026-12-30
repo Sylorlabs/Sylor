@@ -8,6 +8,8 @@
 
 @import("../selfhost/zir_vector.syl")
 
+extern fn _zag_allocator_live_bytes() i64;
+
 // A `let` at top level is immutable here and mutable globals need a v2 contract
 // the language does not have, so the running totals travel as an out-parameter.
 struct VC { checks: i32, failures: i32 }
@@ -62,6 +64,10 @@ fn test_contract(vc: *VC) void {
     ck(vc, zvec_lanes(zvec_ty("f32", 16)) == 16, "16-lane count parses");
     ck(vc, @strEq(zvec_elem_ty(zvec_ty("f64", 4)), "f64"), "element type parses");
     ck(vc, zvec_lanes("i32") == 0, "a scalar type has no lanes");
+    ck(vc, zvec_same_shape("vector<i32,04>", "vector<i32,4>") == 1,
+        "shape comparison parses lane counts with leading zeros");
+    ck(vc, zvec_ty_valid("vector<i32,4,4>") == 0,
+        "last delimiter does not hide a malformed element spelling");
     ck(vc, zvec_is_vector_ty("i32") == 0, "a scalar type is not a vector type");
     ck(vc, zvec_ty_valid(zvec_ty("i32", 0)) == 0, "zero lanes is rejected");
     ck(vc, zvec_ty_valid(zvec_ty("i32", 32)) == 0, "32 lanes exceeds the ladder");
@@ -440,6 +446,7 @@ fn main() i32 {
     let vc: VC = VC{ .checks = 0, .failures = 0 };
     test_contract(&vc);
     test_verifier(&vc);
+    test_name_lifetime(&vc);
     test_dce(&vc);
     test_printer(&vc);
     test_stats(&vc);
@@ -453,4 +460,21 @@ fn main() i32 {
     _zag_print(" FAILURES=");
     _zag_println(_zag_i64_to_str(vc.failures as i64));
     return 1;
+}
+
+fn test_name_lifetime(vc: *VC) void {
+    let builder: ZV = vec_fresh();
+    let block: ZBlock = zvec_block();
+    let scalar: ZVal = zvb_value("%source", "i32", zir_unknown_origin());
+    zvec_splat(&builder, &block, "i32", 4, scalar);
+    zvec_splat(&builder, &block, "i32", 4, scalar);
+    let module: ZModule = module_of(block);
+    let bytes: i64 = _zag_allocator_live_bytes();
+    let valid: i32 = zvec_verify_module(module);
+    ck(vc, valid == 0 && _zag_allocator_live_bytes() == bytes,
+        "unique names verify and release the name index");
+    block.ops.data[1].results.data[0].name = block.ops.data[0].results.data[0].name;
+    let invalid: i32 = zvec_verify_module(module);
+    ck(vc, invalid == ZVERR_UNKNOWN() && _zag_allocator_live_bytes() == bytes,
+        "duplicate names fail and release the name index");
 }

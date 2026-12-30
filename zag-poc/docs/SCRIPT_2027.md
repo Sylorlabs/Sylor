@@ -102,14 +102,29 @@ print(score(binary, 0.10, 7))  # 0.6000000000000002
 ```
 
 Explicit binary annotations and explicitly binary inputs use IEEE
-arithmetic. Exact helpers with intermediate bindings can run where their
-bindings can be evaluated at the call site, including in a loop body. A
-loop condition, the right side of a short-circuit operator, or a deferred
-expression still requires the simple single-return form that uses each
-parameter once in declaration order. The compiler reports E2706 when
-control flow, effects, expansion limits or other unsupported operations
-prevent the exact substitution. Both `fmt` and `expand --to explicit`
-preserve the signature information used by these native arithmetic checks.
+arithmetic. An unannotated one-parameter helper that returns its argument
+can pass through an exact value without rounding it. Exact helpers also
+work in ordinary `if` and `while` conditions.
+The right side of `and` or `or` runs only when needed, including inside a
+pure helper. A `while` condition runs before the first iteration and again
+after each iteration or `continue`.
+
+```syl
+def within(score, target):
+    remaining = target - score
+    return remaining >= 0.0
+
+balance = 0.0
+while within(balance, 0.2):
+    print(balance)  # 0.0, 0.1, then 0.2
+    balance += 0.1
+```
+
+A deferred expression and other positions that cannot introduce local
+bindings still require the simple single-return form. The compiler reports
+E2706 when control flow inside a helper, effects, expansion limits or other
+unsupported operations prevent exact lowering. Both `fmt` and
+`expand --to explicit` preserve these native arithmetic choices.
 
 See [decimal arithmetic and floating-point output](REAL_NUMBERS.md) for
 typed conversions, limits, and the `--inferred-decimal=binary` build option.

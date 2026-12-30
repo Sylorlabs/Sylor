@@ -20,7 +20,7 @@ fn fmt_ch(out: *ArrayList[u8], c: i32) void {
     push[u8](out, c as u8);
 }
 
-fn fmt_app(out: *ArrayList[u8], s: []u8) void {
+fn fmt_app(out: @borrows_mut *ArrayList[u8], s: @borrows []u8) void {
     let i: i32 = 0;
     while (i < s.len) { push[u8](out, s[i]); i = i + 1; }
 }

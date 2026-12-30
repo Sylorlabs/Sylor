@@ -83,7 +83,8 @@ def repeat(a):
     return twice
 print(False and repeat(0.15) == 0.3)
 ZAG
-reject guard.syls 'E2706: cannot preserve inferred decimal arithmetic for repeat'
+build guard.syls
+expect_output conditional.expected
 build guard.syls --inferred-decimal=binary
 expect_output conditional.expected
 

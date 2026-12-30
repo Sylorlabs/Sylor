@@ -21,8 +21,8 @@ suites=(
     resource_contract_syntax resource_affine callback_borrow
     v2_edition v2_edition_diagnostics v2_effect_adversarial
     v2_aggregate_provenance v2_try_borrow typed_authority semantics
-    decimal inferred_decimal exact_script_helpers numeric_runtime_embed archimedes_decimal_flow archimedes_decimal_bounds archimedes_layout archimedes_numeric
-    archimedes_records archimedes_text archimedes_text_oracle archimedes_defer owner_exits x86_2027_layout x86_decimal x86_index x86_builder_memory x86_capture_copy
+    decimal inferred_decimal exact_script_helpers exact_script_guards numeric_runtime_embed archimedes_decimal_flow archimedes_decimal_bounds archimedes_layout archimedes_numeric
+    archimedes_records archimedes_text archimedes_text_oracle archimedes_defer owner_exits owned_scalar_projection x86_2027_layout x86_decimal x86_index x86_builder_memory x86_capture_copy
     arm64_decl_index archimedes_modes archimedes_zero_fill
     abyte aloop aloop_bias aloop_math acall alibcall afields adivide areach areduce adot amap
     archimedes_outputs macos_checked_safety macos_heap_provenance macos_hot_reload

@@ -1,0 +1,24 @@
+fn apply(values: @borrows_mut []f32, increments: @borrows []f32, gain: f32) void {
+    let i: i64 = 0;
+    while (i < values.len) {
+        values[i] = values[i] + increments[i] * gain;
+        i = i + 1;
+    }
+}
+
+fn main() i32 {
+    let values: []f32 = zalloc(5);
+    let increments: []f32 = zalloc(5);
+    let i: i64 = 0;
+    while (i < values.len) {
+        values[i] = i as f32;
+        increments[i] = 2.0;
+        i = i + 1;
+    }
+    apply(values, increments, 0.5);
+    let last: i64 = values[4] as i64;
+    print_i64(last);
+    zfree(increments);
+    zfree(values);
+    return 0;
+}

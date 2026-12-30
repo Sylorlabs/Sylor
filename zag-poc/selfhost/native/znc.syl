@@ -2744,6 +2744,7 @@ fn build_macos_arm64_output(path: []u8, output: []u8) i32 {
     _zag_print(" bytes text, ");
     _zag_print(_zag_i64_to_str(data.len as i64));
     _zag_println(" bytes data, 0 external build tools)");
+    if (has_flag("--hot") == 1) { znc_report_hot_metadata(); }
 
     if (has_flag("--run") == 1) {
         let runcmd: []u8 = out;
@@ -6862,9 +6863,12 @@ fn znc_write_hot_metadata(clen: i32, dlen: i32, layout: []u8) i32 {
     _zag_str_free(data_len);
     if (data_ok == 0) { return 0; }
     if (layout.len > 0 && znc_publish_hot_file(".zag_hotlayout", layout) == 0) { return 0; }
+    return 1;
+}
+
+fn znc_report_hot_metadata() void {
     znc_println(_zag_str_concat(": [--hot] recorded layout in .zag_hotlen — after edits run `",
         znc_label(" hot-patch <src>`; the running program swaps it in live")));
-    return 1;
 }
 
 // Version the assumptions that make a macOS page replacement safe, and bind
@@ -7831,6 +7835,7 @@ fn build_linux_x86_64(path: []u8, output: []u8) i32 {
         _zag_print(" bytes libs");
     }
     _zag_println(", 0 external tools)");
+    if (has_flag("--hot") == 1) { znc_report_hot_metadata(); }
 
     if (has_flag("--run") == 1) {
         let runcmd: []u8 = out;

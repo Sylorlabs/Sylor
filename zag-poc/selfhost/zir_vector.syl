@@ -448,14 +448,14 @@ fn zvec_value_is_live_in_block(blk: ZBlock, name: []u8) i32 {
 // A value that must BE a data vector: right shape, packable element, a lane
 // count the width ladder can express. Codes 4 then 6, in that order, so the
 // message distinguishes "not a vector" from "a vector we cannot lower".
-fn zvec_check_vec_result(v: ZVal) i32 {
+fn zvec_check_vec_result(v: @borrows ZVal) i32 {
     if (zvec_is_vector_ty(v.ty) == 0) { return ZVERR_RESULT_TYPE(); }
     if (zvec_ty_valid(v.ty) == 0) { return ZVERR_ELEM_TYPE(); }
     return 0;
 }
 // A value that must BE a data vector, in operand position. Code 5 rather than 4
 // because the RESULT being wrong is what code 4 is about.
-fn zvec_check_vec_operand(v: ZVal) i32 {
+fn zvec_check_vec_operand(v: @borrows ZVal) i32 {
     if (zvec_is_vector_ty(v.ty) == 0) { return ZVERR_SHAPE(); }
     if (zvec_ty_valid(v.ty) == 0) { return ZVERR_ELEM_TYPE(); }
     return 0;
@@ -859,15 +859,18 @@ fn zvec_verify_function(f: ZFunc) i32 {
     if (e != 0) { return e; }
     let names: ArrayList[[]u8] = make[[]u8](16);
     zvec_block_result_names(f.body, &names);
-    let seen: ArrayList[[]u8] = make[[]u8](16);
     let i: i32 = 0;
-    while (i < len[[]u8](names)) {
-        let n: []u8 = get[[]u8](names, i);
-        if (zvec_name_in(seen, n) == 1) { return ZVERR_UNKNOWN(); }
-        push[[]u8](&seen, n);
+    let result: i32 = 0;
+    while (i < names.len && result == 0) {
+        let j: i32 = 0;
+        while (j < i && result == 0) {
+            if (@strEq(names.data[i], names.data[j])) { result = ZVERR_UNKNOWN(); }
+            j = j + 1;
+        }
         i = i + 1;
     }
-    return 0;
+    free[[]u8](&names);
+    return result;
 }
 
 // 0 when every function in the module verifies, otherwise the first error code.
@@ -990,7 +993,7 @@ fn zvec_block_dce(blk: ZBlock) ZBlock {
 //  `vector<elem,lanes>` spelling is always printed: dropping the lane count would
 //  make the text lose the one fact a reader cannot recover from the op name.
 // ═══════════════════════════════════════════════════════════════════════════
-fn zvec_emit(buf: *ArrayList[u8], s: []u8) void {
+fn zvec_emit(buf: @borrows_mut *ArrayList[u8], s: @borrows []u8) void {
     let i: i32 = 0;
     while (i < s.len) { push[u8](buf, s[i]); i = i + 1; }
 }

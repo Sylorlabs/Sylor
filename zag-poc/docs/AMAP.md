@@ -7,13 +7,17 @@ to four leaves connected by `+`, `-`, and `*`. Leaves are indexed elements
 or invariant scalar locals of the same precision.
 
 ```syl
-unsafe {
-    while (i < count) {
+fn apply(values: @borrows_mut []f32, increments: @borrows []f32, gain: f32) void {
+    let i: i64 = 0;
+    while (i < values.len) {
         values[i] = values[i] + increments[i] * gain;
         i = i + 1;
     }
 }
 ```
+
+The [complete example](../examples/ordered_slice_map.syl) prints `5`
+when compiled in an edition-2027 project.
 
 NEON evaluates four `f32` or two `f64` elements per full group. The gain
 is broadcast when its tree position permits. The two-input multiply/add
@@ -26,8 +30,13 @@ The code uses separate multiply and add or subtract instructions.
 
 The loop has a private, uncapped induction local and a representable
 invariant end. The frame scan rejects address exposure and enclosing loops.
-The operands are raw `*f32` or `*f64` pointers and locals of the exact
-element type. Slices, mixed widths, calls, pending cleanups, and other
+The streams are either all raw `*f32` or `*f64` pointers, or all
+`[]f32` or `[]f64` parameters. Invariant locals must have the exact
+element type. A slice map uses the induction variable directly as
+every subscript. Its end can be a supported invariant integer or a
+numeric slice parameter's `.len` with an `i64` induction variable.
+Displaced slice indices, local slice constructions, mixed pointer and
+slice streams, mixed widths, calls, pending cleanups, and other
 statement shapes keep ordinary lowering. Checked, memory-sanitized,
 debug, hot, and edition-2026 builds also keep ordinary lowering.
 
@@ -37,6 +46,17 @@ The unsigned runtime count is the end minus the start. A displaced
 executed subscript can wrap, the compiler runs the original scalar loop.
 Complete groups determine the vector trip count. The ordered scalar tail
 accesses exactly the elements left over.
+
+For a nonempty slice map, the guard proves that the start is
+nonnegative and the end is at most each accessed slice's length.
+Every iteration then has `0 <= i < end <= length`, including the
+scalar tail. Each by-value parameter has a caller-copied descriptor
+with separate data and length words. The loop only writes numeric
+elements, so ordinary well-typed storage keeps those descriptors
+stable. If a bounds proof fails, execution starts the original loop
+with the original induction value. Any writes before its first bounds
+panic still occur in source order. Slice loops with no full group also
+use the original loop.
 
 Within a group, the vector loads happen before its store. For a read from
 lane `b` to need the result of an earlier store from lane `a < b`, their
@@ -50,8 +70,11 @@ mappings of the same memory. The guard supports in-place updates and
 backward or forward overlaps when a full group can preserve their ordering.
 Each group's store happens before the next group's loads.
 
-The vector loop requires zero FPCR. Other control modes use the ordered
-scalar widening, arithmetic, and narrowing sequence. Under zero FPCR,
+Slice maps use the original loop when this dependence guard rejects a
+stream, including distinct slice descriptors that alias. The vector
+loop requires zero FPCR. Other control modes also use the original
+slice loop. Raw-pointer maps use their ordered scalar widening,
+arithmetic, and narrowing sequence for these fallbacks. Under zero FPCR,
 binary32 scalar transport quiets signaling NaNs. The vector path quiets
 a raw right input before arithmetic so a signaling right NaN has the same
 priority as its scalar counterpart. Scalar invariant leaves are normalized
@@ -59,7 +82,7 @@ during broadcast. For other finite values right-input normalization by
 multiplication by `+1` is exact. Binary64 needs no such transport
 adjustment.
 
-The proof assumes each executed raw access is valid and addresses ordinary
+The proof assumes each executed in-bounds access is valid and addresses ordinary
 nonvolatile memory. Racing mutation and device I/O are outside this proof.
 
 ## Verify and measure
@@ -70,8 +93,11 @@ ZNC=/path/to/new/archimedes BASE_ZNC=/path/to/prior/archimedes \
 ```
 
 The gate checks native instruction bodies and guarded branches, byte
-identity for refused loops, all 14,245 guarded buffer comparisons,
-displaced index wrap, and policy exclusions. It tests an explicitly
+identity for refused loops, all 14,245 guarded raw buffer comparisons,
+12,288 slice alias and length comparisons, displaced index wrap, and
+policy exclusions. Shared file mappings verify completed stores before
+both source and destination bounds panics, plus the negative-start case.
+The gate tests an explicitly
 specialized generic function and a separately built dylib called by an
 application. The dylib probes change FPCR with a small object emitted by
 Sylor's own Mach-O writer. They check rounding and flushing, exact result
@@ -83,7 +109,10 @@ pairs after warmup. The executable workloads validate every output element
 and the harness verifies their stdout against an integer oracle. The timing
 cells are f32 and f64 in-place runs of 16,381 elements for 2,048 passes, a
 three-element f32 tail for 131,072 passes, and a cold foreground build of
-the workload. Timings include process startup, validation, and output.
+the workload. Two additional cells use regular slice parameters for
+16,381 elements and 2,048 passes in each precision. Their executable checks
+every output element against an exact integer formula and reports the
+number of validated updates. Timings include process startup, validation, and output.
 
 On the Apple M5, the [first seven pairs](../benchmarks/apple-silicon-2027/ordered-map.tsv)
 compared the compiler at `62c5466` with that same source and the ordered
@@ -113,10 +142,22 @@ measured 9 ms and 7 ms. Median build time was 26 ms and 25 ms, and median
 compiler peak residency rose by 65,536 bytes. These small differences
 need more samples before drawing a conclusion about build cost.
 
-All four pairs of medians compare versions of Sylor. The compiler image
+All these medians compare versions of Sylor. The compiler image
 identifiers below are the first 16 hexadecimal digits of each SHA-256.
 
 | Pair set | Prior | Ordered map |
 | --- | --- | --- |
-| First | `Warning: truncat` | `6789472e59ce92c6` |
+| First | `e59866927a3cf49e` | `6789472e59ce92c6` |
 | Integrated | `6d490bfd0aeebe1e` | `a7526a5e258f1a69` |
+
+### Integrated slice check
+
+A second [seven-pair run](../benchmarks/apple-silicon-2027/ordered-slices-integrated.tsv)
+on the Apple M5 compared `31d34aa0a10d7583` and `5e3174818f5777f0` using
+the same typed slice workload. The f32 median fell from 169 ms to 6 ms
+and the f64 median from 179 ms to 9 ms. Median retired instructions fell
+from 4,544,064,657 to 73,565,154 and from 3,872,353,885 to 131,519,374
+respectively. Median peak residency was unchanged for each precision
+(1,589,248 and 1,703,936 bytes). These results cover this loop and input
+size. They do not establish a general performance advantage over other
+languages.

@@ -902,7 +902,9 @@ fn ad27_program(decls: ArrayList[*Node], err: *i32) ArrayList[*Node] {
     while (i < decls.len) {
         switch (decls.data[i].*) {
             .fn_decl => |f| {
-                if (cg_fn_has_annot(f,"@inferred_decimal") == 1) { push[FnDecl](&recipes,f); }
+                if (cg_fn_has_annot(f,"@inferred_decimal") == 1 || ad27_passthrough(f)) {
+                    push[FnDecl](&recipes,f);
+                }
             }
             else => {}
         }

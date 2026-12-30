@@ -404,7 +404,7 @@ fn package_import_vendor_table_valid(raw: []u8) i32 {
     return (pair_count == 2 && path_count == 1 && mode_count == 1) as i32;
 }
 
-fn package_raw_checksum(data: []u8) PackageRawChecksum {
+fn package_raw_checksum(data: @borrows []u8) PackageRawChecksum {
     let a: i64 = 216613626;
     let b: i64 = 131542391;
     let i: i32 = 0;
@@ -829,16 +829,18 @@ fn package_manifest_path_normalize(path: []u8) []u8 {
         }
         i = i + 1;
     }
-    let out: []u8 = "";
-    if (absolute == 1) { out = _zag_str_concat("", "/"); }
+    let out: ArrayList[u8] = make[u8](64);
+    if (absolute == 1) { push[u8](&out, '/'); }
     i = 0;
     while (i < parts.len) {
-        if (out.len > 0 && !(absolute == 1 && i == 0)) { package_closure_append(&out, "/"); }
-        package_closure_append(&out, parts.data[i]); i = i + 1;
+        if (out.len > 0 && !(absolute == 1 && i == 0)) { push[u8](&out, '/'); }
+        package_closure_append_bytes(&out, parts.data[i]); i = i + 1;
     }
     free[[]u8](&parts);
-    if (out.len == 0) { return _zag_str_concat("", "."); }
-    return out;
+    if (out.len == 0) { push[u8](&out, '.'); }
+    let normalized: []u8 = _zag_str_concat("", out.data[0..out.len]);
+    free[u8](&out);
+    return normalized;
 }
 
 fn package_closure_node_index(closure: PackageManifestClosure, path: []u8) i32 {
@@ -987,16 +989,26 @@ fn package_closure_append(out: *[]u8, text: []u8) void {
     out.* = next;
 }
 
+fn package_closure_append_bytes(out: @borrows_mut *ArrayList[u8], text: @borrows []u8) void {
+    let i: i32 = 0;
+    while (i < text.len) {
+        push[u8](out, text[i]);
+        i = i + 1;
+    }
+}
+
 fn package_closure_checksum_text(sum: PackageRawChecksum) []u8 {
     let first: []u8 = _zag_i64_to_str(sum.first);
     let second: []u8 = _zag_i64_to_str(sum.second);
     let bytes: []u8 = _zag_i64_to_str(sum.bytes);
-    let out: []u8 = "";
-    package_closure_append(&out, first); package_closure_append(&out, ",");
-    package_closure_append(&out, second); package_closure_append(&out, ",");
-    package_closure_append(&out, bytes);
+    let out: ArrayList[u8] = make[u8](32);
+    package_closure_append_bytes(&out, first); package_closure_append_bytes(&out, ",");
+    package_closure_append_bytes(&out, second); package_closure_append_bytes(&out, ",");
+    package_closure_append_bytes(&out, bytes);
     _zag_str_free(first); _zag_str_free(second); _zag_str_free(bytes);
-    return out;
+    let checksum_text: []u8 = _zag_str_concat("", out.data[0..out.len]);
+    free[u8](&out);
+    return checksum_text;
 }
 
 // Canonical closure API: the root is followed by a deterministic depth-first
@@ -1005,32 +1017,35 @@ fn package_closure_checksum_text(sum: PackageRawChecksum) []u8 {
 // compare it byte-for-byte without reproducing filesystem traversal order.
 fn package_manifest_closure_render(closure: PackageManifestClosure) []u8 {
     if (closure.valid == 0) { return ""; }
-    let out: []u8 = _zag_str_concat("", "format=zag-dependency-closure-v1\n");
-    package_closure_append(&out, "root="); package_closure_append(&out, closure.root);
-    package_closure_append(&out, "\n");
+    let out: ArrayList[u8] = make[u8](256);
+    package_closure_append_bytes(&out, "format=zag-dependency-closure-v1\n");
+    package_closure_append_bytes(&out, "root="); package_closure_append_bytes(&out, closure.root);
+    package_closure_append_bytes(&out, "\n");
     let i: i32 = 0;
     while (i < closure.nodes.len) {
         let node: PackageClosureNode = closure.nodes.data[i];
         let sum: []u8 = package_closure_checksum_text(node.checksum);
-        package_closure_append(&out, "node="); package_closure_append(&out, node.manifest);
-        package_closure_append(&out, "\t"); package_closure_append(&out, node.name);
-        package_closure_append(&out, "\t"); package_closure_append(&out, node.version);
-        package_closure_append(&out, "\t"); package_closure_append(&out, node.compiler_pin);
-        package_closure_append(&out, "\t"); package_closure_append(&out, sum);
-        package_closure_append(&out, "\n"); _zag_str_free(sum);
+        package_closure_append_bytes(&out, "node="); package_closure_append_bytes(&out, node.manifest);
+        package_closure_append_bytes(&out, "\t"); package_closure_append_bytes(&out, node.name);
+        package_closure_append_bytes(&out, "\t"); package_closure_append_bytes(&out, node.version);
+        package_closure_append_bytes(&out, "\t"); package_closure_append_bytes(&out, node.compiler_pin);
+        package_closure_append_bytes(&out, "\t"); package_closure_append_bytes(&out, sum);
+        package_closure_append_bytes(&out, "\n"); _zag_str_free(sum);
         i = i + 1;
     }
     i = 0;
     while (i < closure.edges.len) {
         let current_edge: PackageClosureEdge = closure.edges.data[i];
-        package_closure_append(&out, "edge="); package_closure_append(&out, current_edge.from);
-        package_closure_append(&out, "\t"); package_closure_append(&out, current_edge.alias);
-        package_closure_append(&out, "\t"); package_closure_append(&out, current_edge.path);
-        package_closure_append(&out, "\t"); package_closure_append(&out, current_edge.mode);
-        package_closure_append(&out, "\t"); package_closure_append(&out, current_edge.to);
-        package_closure_append(&out, "\n"); i = i + 1;
+        package_closure_append_bytes(&out, "edge="); package_closure_append_bytes(&out, current_edge.from);
+        package_closure_append_bytes(&out, "\t"); package_closure_append_bytes(&out, current_edge.alias);
+        package_closure_append_bytes(&out, "\t"); package_closure_append_bytes(&out, current_edge.path);
+        package_closure_append_bytes(&out, "\t"); package_closure_append_bytes(&out, current_edge.mode);
+        package_closure_append_bytes(&out, "\t"); package_closure_append_bytes(&out, current_edge.to);
+        package_closure_append_bytes(&out, "\n"); i = i + 1;
     }
-    return out;
+    let rendered: []u8 = _zag_str_concat("", out.data[0..out.len]);
+    free[u8](&out);
+    return rendered;
 }
 
 fn package_lock_validate(lock: []u8, manifest_source: []u8,

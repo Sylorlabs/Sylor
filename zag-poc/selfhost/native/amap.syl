@@ -6,12 +6,12 @@
 
 struct AMapTerm {
     kind: i32, l: i32, r: i32, slot: i32, offset: i32,
-    invariant: bool, rhs: bool,
+    invariant: bool, rhs: bool, slice: bool,
 }
 struct AMap {
     s: AReduce, index: []u8, ty: []u8, dst: AMapTerm,
     terms: ArrayList[AMapTerm], leaves: i32, streams: i32,
-    low: i32, high: i32, quiet: bool,
+    low: i32, high: i32, quiet: bool, length: bool,
 }
 
 // Accept the exact induction slot, optionally displaced by a small integer.
@@ -44,12 +44,22 @@ fn amap_stream(p: *AMap, a: *AMapTerm, n: *Node, env: *AEnv) bool {
     switch (n.*) {
         .idx => |ix| {
             let base: []u8 = areduce_name(ix.base);
-            if (base.len == 0 || ac_slot_byref(env,base) != 0) { return false; }
+            if (base.len == 0) { return false; }
             a.*.slot = ac_slot_find(env,base);
+            if (a.*.slot >= 0) { return false; }
             let ty: []u8 = ac_slot_type(env,base);
-            if (a.*.slot >= 0 || (!@strEq(ty,"*f32") && !@strEq(ty,"*f64"))) { return false; }
-            if (p.*.ty.len == 0) { p.*.ty = ty[1..]; }
-            return @strEq(p.*.ty,ty[1..]) && amap_index(p,a,ix.idx);
+            let elem: []u8 = "";
+            let indirect: bool = ac_slot_byref(env,base) != 0;
+            if (indirect && (@strEq(ty,"[]f32") || @strEq(ty,"[]f64"))) {
+                a.*.slice = true;
+                elem = ac_slice_elem(ty);
+            } else if (!indirect && (@strEq(ty,"*f32") || @strEq(ty,"*f64"))) {
+                elem = ty[1..];
+            } else { return false; }
+            if (p.*.ty.len == 0) { p.*.ty = elem; }
+            if (!@strEq(p.*.ty,elem)) { return false; }
+            if (a.*.slice) { return @strEq(areduce_name(ix.idx),p.*.index); }
+            return amap_index(p,a,ix.idx);
         }
         else => { return false; }
     }
@@ -74,7 +84,7 @@ fn amap_expr(p: *AMap, n: *Node, env: *AEnv, depth: i32, rhs: bool) i32 {
             if (t.r < 0) { return -1; }
         }
         .idx => |_ix| {
-            if (!amap_stream(p,&t,n,env)) { return -1; }
+            if (!amap_stream(p,&t,n,env) || t.slice != p.*.dst.slice) { return -1; }
             if (rhs && p.*.s.stride == 4) { p.*.quiet = true; }
             p.*.streams = p.*.streams+1;
             p.*.leaves = p.*.leaves+1;
@@ -93,6 +103,23 @@ fn amap_expr(p: *AMap, n: *Node, env: *AEnv, depth: i32, rhs: bool) i32 {
     return t.l;
 }
 
+fn amap_limit(p: *AMap, n: *Node, env: *AEnv) bool {
+    switch (n.*) {
+        .fld => |f| {
+            if (!@strEq(f.fname,"len") || p.*.s.index_width != 8) { return false; }
+            let base: []u8 = areduce_name(f.base);
+            let ty: []u8 = ac_slot_type(env,base);
+            if (ac_slot_byref(env,base) != 1 ||
+                (!@strEq(ty,"[]f32") && !@strEq(ty,"[]f64"))) { return false; }
+            p.*.s.limit = ac_slot_find(env,base);
+            if (p.*.s.limit >= 0) { return false; }
+            p.*.length = true;
+            return true;
+        }
+        else => { return areduce_limit(&p.*.s,n,env); }
+    }
+}
+
 fn amap_match(p: *AMap, cond: *Node, body: ArrayList[*Node], env: *AEnv, cg: *ACg) bool {
     switch (cond.*) {
         .bin => |b| {
@@ -100,14 +127,15 @@ fn amap_match(p: *AMap, cond: *Node, body: ArrayList[*Node], env: *AEnv, cg: *AC
             p.*.index = areduce_name(b.l);
             p.*.s.index_width = areduce_width(env,p.*.index);
             p.*.s.index = ac_slot_find(env,p.*.index);
-            if (p.*.s.index_width == 0 || !areduce_limit(&p.*.s,b.r,env) ||
+            if (p.*.s.index_width == 0 || !amap_limit(p,b.r,env) ||
                 !areduce_unit_step(body.data[1],p.*.index)) { return false; }
         }
         else => { return false; }
     }
     switch (body.data[0].*) {
         .assign => |a| {
-            if (!amap_stream(p,&p.*.dst,a.target,env)) { return false; }
+            if (!amap_stream(p,&p.*.dst,a.target,env) ||
+                (p.*.length && !p.*.dst.slice)) { return false; }
             p.*.s.stride = ac_elem_stride(cg,p.*.ty);
             if (p.*.s.stride != ac_scalar_bytes(cg,p.*.ty) ||
                 (p.*.s.stride != 4 && p.*.s.stride != 8)) { return false; }
@@ -117,10 +145,25 @@ fn amap_match(p: *AMap, cond: *Node, body: ArrayList[*Node], env: *AEnv, cg: *AC
     }
 }
 
+// A slice parameter's slot points to the caller's descriptor copy. Its
+// data pointer and signed length are separate 64-bit words.
+fn amap_slice_word(out: *ArrayList[AInstr], reg: i32, slot: i32, word: i32) void {
+    push[AInstr](out,ai_load(reg,A_X29(),slot));
+    push[AInstr](out,ai_load(reg,reg,word));
+}
+
+fn amap_bounds(out: *ArrayList[AInstr], slot: i32, length_slot: i32, original: i32) void {
+    if (slot == length_slot) { return; }
+    amap_slice_word(out,6,slot,8);
+    push[AInstr](out,ai_cmp(12,6));
+    push[AInstr](out,ai_jg(original));
+}
+
 fn amap_address(out: *ArrayList[AInstr], t: AMapTerm, reg: i32, size: i32) void {
     let shift: i32 = 2;
     if (size == 8) { shift = 3; }
-    push[AInstr](out,ai_load(reg,A_X29(),t.slot));
+    if (t.slice) { amap_slice_word(out,reg,t.slot,0); }
+    else { push[AInstr](out,ai_load(reg,A_X29(),t.slot)); }
     push[AInstr](out,ai_add_shifted(reg,11,shift));
     if (t.offset > 0) { push[AInstr](out,ai_add_imm(reg,(t.offset*size) as i64)); }
     if (t.offset < 0) { push[AInstr](out,ai_sub_imm(reg,(0-t.offset*size) as i64)); }
@@ -203,11 +246,30 @@ fn amap_emit(out: *ArrayList[AInstr], p: AMap, cg: *ACg) i32 {
     let done: i32 = ac_fresh(cg);
     let original: i32 = 0;
     areduce_load(out,11,A_X29(),s.index,s.index_width);
-    if (s.limit == 0) { push[AInstr](out,ai_mov_imm(12,s.literal)); }
+    if (p.length) { amap_slice_word(out,12,s.limit,8); }
+    else if (s.limit == 0) { push[AInstr](out,ai_mov_imm(12,s.literal)); }
     else { areduce_load(out,12,A_X29(),s.limit,s.limit_width); }
     push[AInstr](out,ai_cmp(11,12));
     push[AInstr](out,ai_jge(done));
-    if (s.index_width == 4 && (p.low < 0 || p.high > 1)) {
+    let i: i32 = 0;
+    if (p.dst.slice) {
+        // For a nonempty exact-index loop, start >= 0 and end <= every
+        // length prove all bounds checks. A failed proof must execute the
+        // original loop: earlier writes may precede the first panic.
+        original = ac_fresh(cg);
+        push[AInstr](out,ai_cmp_imm(11,0));
+        push[AInstr](out,ai_jl(original));
+        let length_slot: i32 = 0;
+        if (p.length) { length_slot = s.limit; }
+        amap_bounds(out,p.dst.slot,length_slot,original);
+        while (i < p.terms.len) {
+            let t: AMapTerm = p.terms.data[i];
+            if (t.kind == 0 && !t.invariant && t.slot != p.dst.slot) {
+                amap_bounds(out,t.slot,length_slot,original);
+            }
+            i = i+1;
+        }
+    } else if (s.index_width == 4 && (p.low < 0 || p.high > 1)) {
         original = ac_fresh(cg);
         if (p.low < 0) {
             push[AInstr](out,ai_cmp_imm(11,-2147483648-(p.low as i64)));
@@ -219,7 +281,7 @@ fn amap_emit(out: *ArrayList[AInstr], p: AMap, cg: *ACg) i32 {
         }
     }
     amap_address(out,p.dst,0,size);
-    let i: i32 = 0;
+    i = 0;
     while (i < p.terms.len) {
         let t: AMapTerm = p.terms.data[i];
         if (t.kind == 0 && !t.invariant) { amap_address(out,t,t.l+1,size); }
@@ -232,17 +294,19 @@ fn amap_emit(out: *ArrayList[AInstr], p: AMap, cg: *ACg) i32 {
     push[AInstr](out,ai_mov_rr(13,11));
     push[AInstr](out,ai_mov_imm(6,shift as i64));
     push[AInstr](out,ai_lshr(13,6));
+    let guarded: i32 = scalar;
+    if (p.dst.slice) { guarded = original; }
     push[AInstr](out,ai_cmp_imm(13,0));
-    push[AInstr](out,ai_je(scalar));
+    push[AInstr](out,ai_je(guarded));
     push[AInstr](out,ai_mrs_fpcr(6));
     push[AInstr](out,ai_cmp_imm(6,0));
-    push[AInstr](out,ai_jne(scalar));
+    push[AInstr](out,ai_jne(guarded));
     i = 0;
     while (i < p.terms.len) {
         let t: AMapTerm = p.terms.data[i];
         if (t.kind == 0 && !t.invariant &&
             (t.slot != p.dst.slot || t.offset != p.dst.offset)) {
-            amap_dependence(out,t.l+1,scalar);
+            amap_dependence(out,t.l+1,guarded);
         }
         i = i+1;
     }
@@ -297,8 +361,8 @@ fn amap_emit(out: *ArrayList[AInstr], p: AMap, cg: *ACg) i32 {
     return 0;
 }
 
-// Same join contract as afields_try. Only offsets that might wrap a signed
-// i32 subscript need the ordinary loop appended as a dynamic fallback.
+// Same join contract as afields_try. Slice proofs and raw offsets that
+// might wrap append the ordinary loop as a dynamic fallback.
 fn amap_try(out: *ArrayList[AInstr], cond: *Node, body: ArrayList[*Node], env: *AEnv, cg: *ACg) i32 {
     if (body.len != 2 || !acall_enabled(cg) || cg.*.compact_scalars != 1 ||
         env.*.cleanups.len != 0) { return -1; }

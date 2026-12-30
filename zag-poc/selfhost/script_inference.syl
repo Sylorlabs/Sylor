@@ -10,7 +10,7 @@ struct ZsiDecimalUse { owner: i32, slot: i32, callee: i32, comparison: bool }
 struct ZsiFn {
     name:[]u8, line_index:i32, end_index:i32,
     params:ArrayList[ZsiParam], annotation:[]u8, result:i32,
-    returns:i32, decimal: bool,
+    returns:i32, decimal: bool, decimal_identity: bool,
 }
 struct ZsiState {
     src:[]u8, cst:ZsCst, slots:ArrayList[ZsiSlot],
@@ -434,9 +434,37 @@ fn zsi_decimal_signature(st: *ZsiState, f: ZsiFn, components: ArrayList[i32], ro
     return inferred;
 }
 
+// A one-parameter identity need not introduce an IEEE rounding boundary
+// simply because compact signature inference spells its type f64.
+fn zsi_decimal_identity(st: *ZsiState, f: ZsiFn) bool {
+    if (f.params.len != 1 || f.annotation.len != 0 || f.params.data[0].annotation.len != 0 ||
+        !@strEq(st.*.slots.data[f.result].ty,"f64")) { return false; }
+    let seen: bool = false;
+    let i: i32 = f.line_index + 1;
+    while (i < f.end_index) {
+        let line: ZsCstLine = st.*.cst.lines.data[i];
+        let start: i32 = line.token_start;
+        let end: i32 = line.token_end;
+        if (end > start && zsi_is(st,end-1,";") == 1) { end = end - 1; }
+        if (end > start) {
+            if (seen || end != start + 2 || zsi_is(st,start,"return") == 0 ||
+                zsi_is(st,start+1,f.params.data[0].name) == 0) { return false; }
+            seen = true;
+        }
+        i = i + 1;
+    }
+    return seen;
+}
+
 // Use the solved numeric slots that touch the inferred interface. An
 // integer counter or unrelated token in a floating helper is no evidence.
 fn zsi_mark_decimal_recipes(st: *ZsiState) void {
+    if (!st.*.lexical) { return; }
+    let identity: i32 = 0;
+    while (identity < st.*.funcs.len) {
+        st.*.funcs.data[identity].decimal_identity = zsi_decimal_identity(st,st.*.funcs.data[identity]);
+        identity = identity + 1;
+    }
     if (st.*.decimal_uses.len == 0) { return; }
     let components: ArrayList[i32] = make[i32](st.*.slots.len);
     let i: i32 = 0;
@@ -501,7 +529,8 @@ fn zs_emit_inferred_def(out:*ArrayList[u8],st:*ZsiState,line_index:i32)void{
                 zs_app(out,p.name);zs_ch(out,':');zs_app(out,zsi_resolved(st,p.slot));pi=pi+1;
             }
             zs_app(out,") ");zs_app(out,zsi_resolved(st,f.result));
-            if(f.decimal){zs_app(out," @inferred_decimal");}
+            if(f.decimal_identity){zs_app(out," @inferred_decimal_identity");}
+            else if(f.decimal){zs_app(out," @inferred_decimal");}
             zs_app(out," {\n");return;
         }i=i+1;
     }

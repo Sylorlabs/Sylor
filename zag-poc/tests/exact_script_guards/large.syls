@@ -1,0 +1,13 @@
+def overflowing(x):
+    twice = x + x
+    return twice > x
+
+def guarded(flag, x):
+    return flag and overflowing(x)
+
+print(False and overflowing(9e4095))
+print(True or overflowing(9e4095))
+print(guarded(False, 9e4095))
+while False and overflowing(9e4095):
+    print("should not run")
+print("finished")

@@ -29,7 +29,7 @@
 @import("vsa_type.syl")
 
 // ── minimal buffer / type helpers (duplicated from codegen.syl, not the backend) ─
-fn emit(buf: *ArrayList[u8], s: []u8) void {
+fn emit(buf: @borrows_mut *ArrayList[u8], s: @borrows []u8) void {
     let i: i32 = 0;
     while (i < s.len) { push[u8](buf, s[i]); i = i + 1; }
 }
