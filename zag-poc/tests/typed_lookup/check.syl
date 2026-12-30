@@ -21,6 +21,50 @@ fn query(table: *DeclLookup, name: []u8) bool {
     return true;
 }
 
+fn scalar(table: *DeclLookup, name: []u8, arg: i32, depth: i32, expected: i32) bool {
+    let nodes: ArrayList[*Node] = table.*.nodes;
+    let got: i32 = zt_callee_param_scalar_only_depth(table,nodes,name,arg,depth);
+    let plain: i32 = zt_callee_param_scalar_only_depth(null as *DeclLookup,nodes,name,arg,depth);
+    if (got != plain || got != expected) {
+        _zag_eprintln(name);
+        return false;
+    }
+    return true;
+}
+
+fn scalar_checks(table: *DeclLookup) i32 {
+    if (table.*.scalar_heads.len != 0) { return 11; }
+    if (!scalar(table,"missing",0,0,0) || table.*.scalar_heads.len != 0) { return 12; }
+    if (!scalar(table,"read_leaf",-1,0,0) || !scalar(table,"read_leaf",0,65,0)) { return 13; }
+    if (!scalar(table,"read_twice",0,64,0) || !scalar(table,"read_twice",0,63,1)) { return 14; }
+    if (!scalar(table,"read_twice",0,64,0) || !scalar(table,"duplicate",0,0,0)) { return 15; }
+    if (!scalar(table,"choice",0,0,1) || !scalar(table,"choice",1,0,0)) { return 16; }
+    if (!scalar(table,"cycle",0,60,0) || !scalar(table,"absent_body",0,0,0)) { return 17; }
+    let before: i32 = table.*.scalar_rows.len;
+    if (zt_callee_param_scalar_only_in(table,table.*.nodes,"fan_47",0) != 1) { return 18; }
+    let size: i32 = table.*.scalar_rows.len;
+    if (size - before != 49) { return 19; }
+    if (zt_callee_param_scalar_only_in(table,table.*.nodes,"fan_47",0) != 1 ||
+        size != table.*.scalar_rows.len) { return 20; }
+    return 0;
+}
+
+fn check_summaries() i32 {
+    let rows: ArrayList[ZTOwnSummary] = make[ZTOwnSummary](4);
+    if (zt_owner_summary_returns(rows,"x") != 0 || zt_owner_summary_return_param(rows,"x") != -1) { return 21; }
+    // x, | and a second x hit the same bucket modulo four.
+    push[ZTOwnSummary](&rows,ZTOwnSummary{.name="x",.returns_owned=1,.return_param=2,.bucket_head=-1,.next_row=-1});
+    push[ZTOwnSummary](&rows,ZTOwnSummary{.name="|",.returns_owned=0,.return_param=3,.bucket_head=-1,.next_row=-1});
+    push[ZTOwnSummary](&rows,ZTOwnSummary{.name="x",.returns_owned=0,.return_param=1,.bucket_head=-1,.next_row=-1});
+    push[ZTOwnSummary](&rows,ZTOwnSummary{.name="y",.returns_owned=1,.return_param=4,.bucket_head=-1,.next_row=-1});
+    zt_owner_index(rows);
+    if (zt_owner_first(rows,"x") != 0 || rows.data[0].next_row != 1 || rows.data[1].next_row != 2) { return 22; }
+    if (zt_owner_summary_returns(rows,"x") != 1 || zt_owner_summary_return_param(rows,"x") != 2 ||
+        zt_owner_summary_return_param(rows,"|") != 3 || zt_owner_summary_return_param(rows,"t") != -1) { return 23; }
+    free[ZTOwnSummary](&rows);
+    return 0;
+}
+
 fn main() i32 {
     let nodes: ArrayList[*Node] = parse_program(#embed("names.syl"));
     if (nodes.len < 100) { return 2; }
@@ -44,6 +88,8 @@ fn main() i32 {
         i = i + 1;
     }
     if (table.prefix_rows.len <= table.prefix_heads.len) { return 10; }
+    let result: i32 = scalar_checks(&table);
     decl_lookup_free(&table);
-    return 0;
+    if (result != 0) { return result; }
+    return check_summaries();
 }

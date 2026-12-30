@@ -19,7 +19,7 @@ fn zt_release_root(freed: *ArrayList[[]u8], root: []u8, message: []u8, context: 
     return 0;
 }
 
-fn zt_apply_terminal(n: *Node, freed: *ArrayList[[]u8], aliases: ArrayList[ZTOwnAlias],
+fn zt_apply_terminal(scope_index: *DeclLookup, n: *Node, freed: *ArrayList[[]u8], aliases: ArrayList[ZTOwnAlias],
                      decls: ArrayList[*Node], context: []u8) i32 {
     let allocator_owner: []u8 = zt_allocator_deallocate_owner(n);
     if (allocator_owner.len > 0) {
@@ -40,12 +40,12 @@ fn zt_apply_terminal(n: *Node, freed: *ArrayList[[]u8], aliases: ArrayList[ZTOwn
                 }
                 return 0;
             }
-            if (zt_fn_has_consumes_contract(decls,name) == 1) {
+            if (zt_fn_has_consumes_contract_in(scope_index, decls,name) == 1) {
                 let errors: i32 = 0;
                 let ai: i32 = 0;
                 while (ai < c.args.len) {
                     let arg: *Node = c.args.data[ai];
-                    if (zt_direct_consumes_param(decls,name,ai) == 1) {
+                    if (zt_direct_consumes_param(scope_index, decls,name,ai) == 1) {
                         let owner: []u8 = zt_expr_transparent_id(arg);
                         if (owner.len > 0) {
                             errors = errors + zt_release_root(freed,zt_alias_root(aliases,owner),
@@ -61,18 +61,18 @@ fn zt_apply_terminal(n: *Node, freed: *ArrayList[[]u8], aliases: ArrayList[ZTOwn
         }
         else => {}
     }
-    return zt_check_embedded_terminal_call(n,decls,1,context) +
+    return zt_check_embedded_terminal_call(scope_index, n,decls,1,context) +
         zt_check_freed_expr(n,freed.*,aliases,context);
 }
 
-fn zt_cleanup_run(flow: *ZTDropFlow, base: i32, failed: bool, freed: *ArrayList[[]u8]) i32 {
+fn zt_cleanup_run(scope_index: *DeclLookup, flow: *ZTDropFlow, base: i32, failed: bool, freed: *ArrayList[[]u8]) i32 {
     let errors: i32 = 0;
     let i: i32 = flow.*.items.len;
     while (i > base) {
         i = i - 1;
         let action: ZTDelayedAction = flow.*.items.data[i];
         if (failed || action.conditional == 0) {
-            errors = errors + zt_apply_terminal(action.expr,freed,action.aliases,
+            errors = errors + zt_apply_terminal(scope_index, action.expr,freed,action.aliases,
                 flow.*.facts.decls,flow.*.context);
         }
     }
@@ -81,16 +81,16 @@ fn zt_cleanup_run(flow: *ZTDropFlow, base: i32, failed: bool, freed: *ArrayList[
 
 // Early exits use a fresh set. Nothing released by that edge may pollute
 // a live sibling. Only a normal fallthrough writes back to the caller.
-fn zt_cleanup_return(flow: *ZTDropFlow, failed: bool, value: *Node,
+fn zt_cleanup_return(scope_index: *DeclLookup, flow: *ZTDropFlow, failed: bool, value: *Node,
                      freed: ArrayList[[]u8], aliases: ArrayList[ZTOwnAlias]) i32 {
     let outgoing: ArrayList[[]u8] = zt_names_clone(freed);
-    let errors: i32 = zt_cleanup_run(flow,0,failed,&outgoing);
+    let errors: i32 = zt_cleanup_run(scope_index, flow,0,failed,&outgoing);
     if (!failed && value != null as *Node) {
         let fact: ZTExitContext = flow.*.facts;
         let i: i32 = freed.len;
         while (i < outgoing.len) {
             fact.root = outgoing.data[i];
-            if (zt_exit_returned(value,fact.result_type,aliases,&fact)) {
+            if (zt_exit_returned(scope_index, value,fact.result_type,aliases,&fact)) {
                 errors = errors + zt_machine_error("returned owner is released by defer",flow.*.context);
             }
             i = i + 1;
@@ -100,32 +100,32 @@ fn zt_cleanup_return(flow: *ZTDropFlow, failed: bool, value: *Node,
     return errors;
 }
 
-fn zt_cleanup_tries(flow: *ZTDropFlow, n: *Node, freed: ArrayList[[]u8],
+fn zt_cleanup_tries(scope_index: *DeclLookup, flow: *ZTDropFlow, n: *Node, freed: ArrayList[[]u8],
                     aliases: ArrayList[ZTOwnAlias]) i32 {
-    if (!zt_exit_tries(n) || zt_exit_always_success(n,&flow.*.facts)) { return 0; }
-    return zt_cleanup_return(flow,true,null as *Node,freed,aliases);
+    if (!zt_exit_tries(n) || zt_exit_always_success(scope_index, n,&flow.*.facts)) { return 0; }
+    return zt_cleanup_return(scope_index, flow,true,null as *Node,freed,aliases);
 }
 
-fn zt_cleanup_check_edge(n: *Node, flow: *ZTDropFlow, freed: ArrayList[[]u8],
+fn zt_cleanup_check_edge(scope_index: *DeclLookup, n: *Node, flow: *ZTDropFlow, freed: ArrayList[[]u8],
                         aliases: ArrayList[ZTOwnAlias]) i32 {
     switch (n.*) {
         .ret => |r| {
-            if (r.has_expr == 0) { return zt_cleanup_return(flow,false,null as *Node,freed,aliases); }
+            if (r.has_expr == 0) { return zt_cleanup_return(scope_index, flow,false,null as *Node,freed,aliases); }
             let failed: bool = false;
             switch (r.expr.*) {
                 .fld => |f| { failed = @strEq(zt_direct_name(f.base),"error"); }
                 else => {}
             }
-            return zt_cleanup_tries(flow,r.expr,freed,aliases) +
-                zt_cleanup_return(flow,failed,r.expr,freed,aliases);
+            return zt_cleanup_tries(scope_index, flow,r.expr,freed,aliases) +
+                zt_cleanup_return(scope_index, flow,failed,r.expr,freed,aliases);
         }
         .let_ => |l| {
-            if (l.has_init == 1) { return zt_cleanup_tries(flow,l.expr,freed,aliases); }
+            if (l.has_init == 1) { return zt_cleanup_tries(scope_index, flow,l.expr,freed,aliases); }
         }
-        .estmt => |e| { return zt_cleanup_tries(flow,e.expr,freed,aliases); }
-        .if_ => |x| { return zt_cleanup_tries(flow,x.cond,freed,aliases); }
-        .while_ => |x| { return zt_cleanup_tries(flow,x.cond,freed,aliases); }
-        .switch_ => |x| { return zt_cleanup_tries(flow,x.subject,freed,aliases); }
+        .estmt => |e| { return zt_cleanup_tries(scope_index, flow,e.expr,freed,aliases); }
+        .if_ => |x| { return zt_cleanup_tries(scope_index, flow,x.cond,freed,aliases); }
+        .while_ => |x| { return zt_cleanup_tries(scope_index, flow,x.cond,freed,aliases); }
+        .switch_ => |x| { return zt_cleanup_tries(scope_index, flow,x.subject,freed,aliases); }
         .assign => |a| {
             // A deferred release must keep referring to the original
             // owner. Writes through the pointer leave that identity intact.
@@ -138,14 +138,14 @@ fn zt_cleanup_check_edge(n: *Node, flow: *ZTDropFlow, freed: ArrayList[[]u8],
                     fact.root = target;
                     let no_alias: ArrayList[ZTOwnAlias] = item.aliases;
                     no_alias.len = 0;
-                    if (zt_exit_releases(item.expr,no_alias,&fact)) {
+                    if (zt_exit_releases(scope_index, item.expr,no_alias,&fact)) {
                         return zt_machine_error("cannot reassign an owner scheduled for deferred release",flow.*.context);
                     }
                     i = i + 1;
                 }
             }
-            return zt_cleanup_tries(flow,a.target,freed,aliases) +
-                zt_cleanup_tries(flow,a.expr,freed,aliases);
+            return zt_cleanup_tries(scope_index, flow,a.target,freed,aliases) +
+                zt_cleanup_tries(scope_index, flow,a.expr,freed,aliases);
         }
         else => {}
     }
@@ -164,7 +164,7 @@ fn zt_cleanup_failed(r: Return) bool {
     return false;
 }
 
-fn zt_agg_unwind(actions: ArrayList[Defer], base: i32, failed: bool,
+fn zt_agg_unwind(scope_index: *DeclLookup, actions: ArrayList[Defer], base: i32, failed: bool,
                   flow: *ZTAggFlow, decls: ArrayList[*Node],
                   context: []u8, arena: *ArrayList[ZTAggPathNode]) i32 {
     let errors: i32 = 0;
@@ -174,13 +174,13 @@ fn zt_agg_unwind(actions: ArrayList[Defer], base: i32, failed: bool,
         let d: Defer = actions.data[i];
         if (failed || d.is_err == 0) {
             errors = errors + zt_agg_check_freed_expr(d.expr,flow.*,context,arena);
-            errors = errors + zt_agg_check_calls(d.expr,flow,decls,context,arena);
+            errors = errors + zt_agg_check_calls(scope_index, d.expr,flow,decls,context,arena);
         }
     }
     return errors;
 }
 
-fn zt_res_unwind(actions: ArrayList[Defer], base: i32, failed: bool,
+fn zt_res_unwind(scope_index: *DeclLookup, actions: ArrayList[Defer], base: i32, failed: bool,
                   flow: *ZTResFlow, decls: ArrayList[*Node],
                   context: []u8, arena: *ArrayList[ZTAggPathNode]) i32 {
     let errors: i32 = 0;
@@ -189,7 +189,7 @@ fn zt_res_unwind(actions: ArrayList[Defer], base: i32, failed: bool,
         i = i - 1;
         let d: Defer = actions.data[i];
         if (failed || d.is_err == 0) {
-            errors = errors + zt_res_call(d.expr,flow,decls,context,arena);
+            errors = errors + zt_res_call(scope_index, d.expr,flow,decls,context,arena);
         }
     }
     return errors;

@@ -5,6 +5,13 @@
 // Build once per immutable declaration list. Never reuse across graph edits.
 @import("ast.syl")
 
+// A scalar projection query is a pure function of a fixed program,
+// callee (first matching declaration), parameter position and depth.
+// Keeping depth in the key preserves conservative recursion limits.
+struct DeclScalar {
+    parameter: i32, depth: i32, answer: i32, previous: i32,
+}
+
 struct DeclLookup {
     nodes: ArrayList[*Node], // Borrowed. Remaining lists are owned by this table.
     heads: ArrayList[i32],
@@ -12,6 +19,8 @@ struct DeclLookup {
     globals: ArrayList[*Node],
     prefix_heads: ArrayList[i32],
     prefix_rows: ArrayList[DeclPrefix],
+    scalar_heads: ArrayList[i32],
+    scalar_rows: ArrayList[DeclScalar],
 }
 
 fn decl_bucket(name: []u8, mask: i32) i32 {
@@ -64,6 +73,8 @@ fn decl_lookup_make(decls: ArrayList[*Node]) DeclLookup {
         } else { next.data[i] = decls.len; }
     }
     return DeclLookup{.nodes=decls, .heads=heads, .next=next, .globals=globals,
+        .scalar_heads=ArrayList[i32]{.data=null as *i32,.len=0,.cap=0},
+        .scalar_rows=ArrayList[DeclScalar]{.data=null as *DeclScalar,.len=0,.cap=0},
         .prefix_heads=ArrayList[i32]{.data=null as *i32,.len=0,.cap=0},
         .prefix_rows=ArrayList[DeclPrefix]{.data=null as *DeclPrefix,.len=0,.cap=0}};
 }
@@ -72,6 +83,10 @@ fn decl_lookup_free(table: *DeclLookup) void {
     free[i32](&table.*.heads);
     free[i32](&table.*.next);
     free[*Node](&table.*.globals);
+    if (table.*.scalar_heads.len > 0) {
+        free[i32](&table.*.scalar_heads);
+        free[DeclScalar](&table.*.scalar_rows);
+    }
     if (table.*.prefix_heads.len > 0) {
         free[i32](&table.*.prefix_heads);
         free[DeclPrefix](&table.*.prefix_rows);
@@ -172,4 +187,33 @@ fn decl_prefix_take(table: *DeclLookup, cursor: *i32, width: i32) i32 {
         if (entry.width == width) { return entry.row; }
     }
     return table.*.nodes.len;
+}
+
+// Only allocate on a real query for a visible function. The head array
+// is indexed by its source row. A recursive descent may grow the answer
+// array, so callers never retain a pointer into it.
+fn decl_scalar_answer(table: *DeclLookup, row: i32, param: i32, depth: i32) i32 {
+    if (table.*.scalar_heads.len == 0) { return -1; }
+    let i: i32 = table.*.scalar_heads.data[row];
+    while (i >= 0) {
+        let entry: DeclScalar = table.*.scalar_rows.data[i];
+        if (entry.parameter == param && entry.depth == depth) { return entry.answer; }
+        i = entry.previous;
+    }
+    return -1;
+}
+
+fn decl_scalar_publish(table: *DeclLookup, row: i32, param: i32, depth: i32, answer: i32) void {
+    if (table.*.scalar_heads.len == 0) {
+        table.*.scalar_heads = make[i32](table.*.nodes.len);
+        table.*.scalar_rows = make[DeclScalar](16);
+        while (table.*.scalar_heads.len < table.*.nodes.len) {
+            push[i32](&table.*.scalar_heads,-1);
+        }
+    }
+    let position: i32 = table.*.scalar_rows.len;
+    let previous: i32 = table.*.scalar_heads.data[row];
+    push[DeclScalar](&table.*.scalar_rows, DeclScalar{
+        .parameter=param,.depth=depth,.answer=answer,.previous=previous});
+    table.*.scalar_heads.data[row] = position;
 }

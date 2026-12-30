@@ -24,6 +24,13 @@ fn nested__name_zz(b: @borrows_mut *i32) i32 { return 4; }
 fn _hidden_a(a: @consumes *i8) i32 { return 5; }
 fn m_(t: i32) i32 { return 6; }
 fn m_copy[T](v: T) i32 { return 7; }
+fn read_leaf(p: *i32) i32 { return p.*; }
+fn read_twice(p: *i32) i32 { return read_leaf(p) + read_leaf(p); }
+fn cycle(p: *i32) i32 { return cycle(p) + cycle(p); }
+fn duplicate(p: *i32) i32 { return p.*; }
+fn duplicate(p: *i32) *i32 { return p; }
+fn choice(p: *i32, q: *i32) *i32 { return q; }
+fn absent_body() void { }
 struct shared_name { x: i32 }
 fn shared_name(a: i32, b: *i8) i32 { return a; }
 SYL
@@ -31,6 +38,13 @@ SYL
 # repeated and trailing underscores and qualified spellings.
 for ((i=0;i<108;++i)); do
     printf 'fn inner__item_%d_word_2(a: @borrows *i64,b: i32) i32 { return b; }\n' "$i"
+done >>tests/typed_lookup/names.syl
+# This graph would otherwise duplicate work 2^48 times. Only call
+# the linear oracle on bounded examples.
+for ((i=0;i<48;++i)); do
+    prior=read_leaf
+    if ((i>0)); then prior=fan_$((i-1)); fi
+    printf 'fn fan_%d(p: *i32) i32 { return %s(p) + %s(p); }\n' "$i" "$prior" "$prior"
 done >>tests/typed_lookup/names.syl
 for mode in off balanced; do
     PATH="$work/empty" "$compiler" tests/typed_lookup/check.syl --target macos-arm64 \

@@ -17,8 +17,10 @@ trap 'exit 130' HUP INT TERM
 "$ZNC" --version
 shasum -a 256 "$ZNC"
 suites=(
-    2027_edition archimedes_frontend prepare typed_lookup borrow_callers owner_summary_fixpoint
-    v2_edition v2_aggregate_provenance v2_try_borrow typed_authority semantics
+    2027_edition archimedes_frontend prepare typed_lookup param_contracts borrow_callers owner_summary_fixpoint
+    resource_contract_syntax resource_affine callback_borrow
+    v2_edition v2_edition_diagnostics v2_effect_adversarial
+    v2_aggregate_provenance v2_try_borrow typed_authority semantics
     decimal archimedes_decimal_flow archimedes_layout archimedes_numeric
     archimedes_records archimedes_text archimedes_text_oracle archimedes_defer owner_exits x86_2027_layout
     arm64_decl_index archimedes_modes archimedes_zero_fill
