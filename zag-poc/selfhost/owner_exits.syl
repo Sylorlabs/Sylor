@@ -12,8 +12,9 @@ struct ZTExitPaths {
 
 struct ZTExitContext {
     root: []u8,
-    decls: ArrayList[*Node],
-    summaries: ArrayList[ZTOwnSummary],
+    // The caller owns both lists for the duration of the exit walk.
+    decls: *ArrayList[*Node],
+    summaries: *ArrayList[ZTOwnSummary],
     result_type: []u8,
 }
 
@@ -47,7 +48,7 @@ fn zt_exit_releases(scope_index: *DeclLookup, n: *Node, aliases: ArrayList[ZTOwn
             let i: i32 = 0;
             while (i < call.args.len) {
                 if (zt_exit_alias(aliases, zt_expr_transparent_id(call.args.data[i]), ctx) &&
-                    (release || zt_consumes_param_in(scope_index, ctx.*.decls, name, i) == 1)) { return true; }
+                    (release || zt_consumes_param_in(scope_index, ctx.*.decls.*, name, i) == 1)) { return true; }
                 i = i + 1;
             }
         }
@@ -132,10 +133,10 @@ fn zt_exit_always_success(scope_index: *DeclLookup, n: *Node, ctx: *ZTExitContex
                     let name: []u8 = zt_direct_name(c.callee);
                     if (name.len == 0) { return false; }
                     let i: i32 = decl_lookup_first(scope_index, name);
-                    while (i < ctx.*.decls.len) {
-                        switch (ctx.*.decls.data[i].*) {
+                    while (i < ctx.*.decls.*.len) {
+                        switch (ctx.*.decls.*.data[i].*) {
                             .fn_decl => |f| {
-                                if (@strEq(name,f.name)) { return zt_exit_success_body(scope_index, f,ctx.*.decls); }
+                                if (@strEq(name,f.name)) { return zt_exit_success_body(scope_index, f,ctx.*.decls.*); }
                             }
                             else => {}
                         }
@@ -158,12 +159,12 @@ fn zt_exit_propagate(scope_index: *DeclLookup, paths: *ZTExitPaths, n: *Node, ct
 
 fn zt_exit_assign(scope_index: *DeclLookup, paths: *ZTExitPaths, aliases: *ArrayList[ZTOwnAlias],
                   target: []u8, expr: *Node, ctx: *ZTExitContext) void {
-    let transfer: []u8 = zt_owner_transfer_source_name(expr,ctx.*.summaries);
+    let transfer: []u8 = zt_owner_transfer_source_name(expr,ctx.*.summaries.*);
     let moves: bool = zt_exit_alias(aliases.*, transfer, ctx);
     // A proven owner-return transfer explicitly consumes its input.
     if (!moves) { zt_exit_propagate(scope_index, paths,expr,ctx); }
     if (target.len == 0) { return; }
-    if (zt_legacy_owned_acquire_name(scope_index, expr,ctx.*.summaries,ctx.*.decls).len != 0) {
+    if (zt_legacy_owned_acquire_name(scope_index, expr,ctx.*.summaries.*,ctx.*.decls.*).len != 0) {
         if (moves) { paths.*.open = zt_exit_discharge(paths.*.open); }
         if (@strEq(target,ctx.*.root)) {
             if ((paths.*.open & 10) != 0) { paths.*.returns = paths.*.returns | 2; }
@@ -225,15 +226,15 @@ fn zt_exit_null(cond: *Node, aliases: ArrayList[ZTOwnAlias], ctx: *ZTExitContext
 fn zt_exit_returned(scope_index: *DeclLookup, n: *Node, ty: []u8, aliases: ArrayList[ZTOwnAlias], ctx: *ZTExitContext) bool {
     if (ty.len == 0) { return false; }
     if (ty[0] == '!' || ty[0] == '?') { return zt_exit_returned(scope_index, n,ty[1..],aliases,ctx); }
-    if (zt_type_carries_borrow_in(scope_index, ty,ctx.*.decls,0) == 0) { return false; }
+    if (zt_type_carries_borrow_in(scope_index, ty,ctx.*.decls.*,0) == 0) { return false; }
     if (zt_exit_alias(aliases,zt_expr_transparent_id(n),ctx)) { return true; }
-    if (zt_exit_alias(aliases,zt_owner_transfer_source_name(n,ctx.*.summaries),ctx)) { return true; }
+    if (zt_exit_alias(aliases,zt_owner_transfer_source_name(n,ctx.*.summaries.*),ctx)) { return true; }
     switch (n.*) {
         .slit_ => |record| {
             let i: i32 = 0;
             while (i < record.fields.len) {
                 let field: FieldInit = record.fields.data[i];
-                let field_ty: []u8 = zt_aggregate_field_type_in(scope_index, ty,field.name,ctx.*.decls);
+                let field_ty: []u8 = zt_aggregate_field_type_in(scope_index, ty,field.name,ctx.*.decls.*);
                 if (zt_exit_returned(scope_index, field.val,field_ty,aliases,ctx)) { return true; }
                 i = i + 1;
             }
@@ -281,7 +282,7 @@ fn zt_exit_walk(scope_index: *DeclLookup, body: ArrayList[*Node], initial: i32, 
             }
             .ret => |r| {
                 if (r.has_expr == 1) {
-                    let source: []u8 = zt_owner_transfer_source_name(r.expr,ctx.*.summaries);
+                    let source: []u8 = zt_owner_transfer_source_name(r.expr,ctx.*.summaries.*);
                     if (!zt_exit_alias(aliases.*,source,ctx)) { zt_exit_propagate(scope_index, &out,r.expr,ctx); }
                     if ((out.open & 10) != 0 && zt_exit_returned(scope_index, r.expr,ctx.*.result_type,aliases.*,ctx)) {
                         out.open = zt_exit_discharge(out.open);
@@ -366,7 +367,7 @@ fn zt_exit_walk(scope_index: *DeclLookup, body: ArrayList[*Node], initial: i32, 
 fn zt_owner_terminal_state(scope_index: *DeclLookup, f: FnDecl, root: []u8, aliases: *ArrayList[ZTOwnAlias],
                            decls: ArrayList[*Node], sums: ArrayList[ZTOwnSummary],
                            parameter: bool) i32 {
-    let context: ZTExitContext = ZTExitContext{.root=root,.decls=decls,.summaries=sums,
+    let context: ZTExitContext = ZTExitContext{.root=root,.decls=&decls,.summaries=&sums,
         .result_type=f.ret};
     let initial: i32 = 1;
     if (parameter) { initial = 2; }

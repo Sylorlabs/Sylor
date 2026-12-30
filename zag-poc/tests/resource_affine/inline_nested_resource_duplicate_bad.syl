@@ -1,0 +1,12 @@
+@import("std:list")
+
+struct Samples { values: ArrayList[i32], spare: ArrayList[i32] }
+struct Envelope { samples: Samples }
+
+fn main() i32 {
+    let values: ArrayList[i32] = make[i32](2);
+    let result: Envelope = Envelope{.samples = Samples{.values = values, .spare = values}};
+    free[i32](&result.samples.values);
+    free[i32](&result.samples.spare);
+    return 0;
+}

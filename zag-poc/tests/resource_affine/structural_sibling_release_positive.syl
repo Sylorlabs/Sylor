@@ -13,15 +13,17 @@ fn pair_make() Pair {
     return Pair{ .left = left, .right = right };
 }
 
-fn pair_free(value: @consumes *Pair) i32 {
+fn pair_free(value: @consumes *Pair, result: @borrows_mut *i32) void {
     free[i32](&value.*.left);
     let count: i32 = value.*.right.len;
     let answer: i32 = get[i32](value.*.right, 0);
     free[i32](&value.*.right);
-    return ((count != 1) || (answer != 25)) as i32;
+    result.* = ((count != 1) || (answer != 25)) as i32;
 }
 
 fn main() i32 {
     let value: Pair = pair_make();
-    return pair_free(&value);
+    let result: i32 = 1;
+    pair_free(&value, &result);
+    return result;
 }

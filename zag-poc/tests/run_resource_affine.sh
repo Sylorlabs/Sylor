@@ -20,6 +20,8 @@ check_good() {
 check_good positive
 check_good scalar_list_positive
 check_good structural_wrapper_positive
+check_good inline_nested_resource_positive
+check_good structural_sibling_release_positive
 
 check_bad() {
   local fixture="$1"
@@ -51,6 +53,7 @@ check_bad leak_bad 'is neither released, moved, nor returned'
 check_bad overwrite_live_bad 'live resource is overwritten before release or move'
 check_bad move_revival_bad 'resource move source is unavailable after move or release'
 check_bad post_release_read_bad 'resource read/write is unavailable after move or release'
+check_bad structural_released_sibling_bad 'resource read/write is unavailable after move or release'
 check_bad post_release_write_bad 'resource read/write is unavailable after move or release'
 check_bad pointer_alias_consume_bad 'resource pointer alias escapes exact owner tracking'
 check_bad generic_concrete_wrapper_leak_bad 'resource owned by `box` is neither released, moved, nor returned'
@@ -60,12 +63,14 @@ check_bad resource_list_set_bad 'resource-valued ArrayList element operation req
 check_bad resource_list_get_bad 'resource `frames` cannot be released while a container retains a borrowed view'
 check_bad resource_index_consume_bad '@consumes requires named owner arguments'
 check_bad resource_list_pop_bad 'resource-valued ArrayList element operation requires explicit move semantics'
-check_bad structural_sibling_release_positive 'resource read/write is unavailable after move or release'
 check_bad resource_list_observation_positive '@resource struct requires at least one @owned(release) field'
 check_bad moved_owner_retained_bad 'resource `moved` cannot be released while a container retains a borrowed view'
 check_bad scoped_resource_leak_bad 'is neither released, moved, nor returned before its scope ends'
 check_bad untracked_release_field_bad '@consumes requires named owner arguments'
 check_bad untracked_consume_field_bad '@consumes requires named owner arguments'
+check_bad inline_nested_resource_cast_bad '@resource construction does not initialize every @owned field'
+check_bad inline_nested_resource_missing_bad '@resource construction does not initialize every @owned field'
+check_bad inline_nested_resource_duplicate_bad 'resource move source is unavailable after move or release'
 check_bad structural_wrapper_copy_bad 'resource move source is unavailable after move or release'
 check_bad structural_wrapper_double_free_bad 'resource is released after move, prior release, or only one control-flow path'
 check_bad structural_wrapper_overwrite_bad 'live resource is overwritten before release or move'

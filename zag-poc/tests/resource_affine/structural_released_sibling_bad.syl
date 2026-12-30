@@ -1,0 +1,29 @@
+@import("std:list")
+
+struct Pair {
+    left: ArrayList[i32],
+    right: ArrayList[i32],
+}
+
+fn pair_make() Pair {
+    let left: ArrayList[i32] = make[i32](1);
+    let right: ArrayList[i32] = make[i32](1);
+    push[i32](&left, 17);
+    push[i32](&right, 25);
+    return Pair{ .left = left, .right = right };
+}
+
+fn pair_free(value: @consumes *Pair, result: @borrows_mut *i32) void {
+    free[i32](&value.*.left);
+    let count: i32 = value.*.left.len;
+    let answer: i32 = get[i32](value.*.right, 0);
+    free[i32](&value.*.right);
+    result.* = ((count != 1) || (answer != 25)) as i32;
+}
+
+fn main() i32 {
+    let value: Pair = pair_make();
+    let result: i32 = 1;
+    pair_free(&value, &result);
+    return result;
+}

@@ -4608,7 +4608,7 @@ fn zt_check_v2_direct_frees(scope_index: *DeclLookup, decls:ArrayList[*Node],sum
             if(consumes==1){let owner_params:i32=0;let pi:i32=0;while(pi<f.params.len){if(zt_consumes_param_in(scope_index, decls,f.name,pi)==1){owner_params=owner_params+1;}pi=pi+1;}if(owner_params==0){errors=errors+zt_ownership_error(&diagnostic, null as *Node, "@consumes requires at least one raw-pointer or Allocation owner parameter",context);}}
             let freed:ArrayList[[]u8]=make[[]u8](4);let aliases:ArrayList[ZTOwnAlias]=make[ZTOwnAlias](4);
             let drop_flow: ZTDropFlow = ZTDropFlow{.items=make[ZTDelayedAction](1),.context=context,.diagnostic=&diagnostic,
-                .facts=ZTExitContext{.root="",.decls=decls,.summaries=sums,.result_type=f.ret}};
+                .facts=ZTExitContext{.root="",.decls=&decls,.summaries=&sums,.result_type=f.ret}};
             errors=errors+zt_check_direct_free_body(scope_index, f.body,&freed,&aliases,decls,sums,context,&drop_flow, &diagnostic);
             free[ZTDelayedAction](&drop_flow.items);
             free[[]u8](&freed);free[ZTOwnAlias](&aliases);
@@ -5529,9 +5529,9 @@ fn zt_res_path_state(flow:ZTResFlow,path:ZTAggPath,arena:ArrayList[ZTAggPathNode
 // Reads and writes require every resource slot overlapping the selected path
 // to remain live.  `zt_res_path_state` intentionally returns a join-friendly
 // maximum, which is useful for transfer discovery but could otherwise hide a
-// released sibling behind another live slot.  A scalar field has no slot of
-// its own, so fall back to the resource root before declaring it untracked.
-fn zt_res_access_state(flow:ZTResFlow,path:ZTAggPath,arena:ArrayList[ZTAggPathNode])i32{
+// released sibling behind another live slot. This helper checks overlap
+// without choosing a fallback when the path itself has no slot.
+fn zt_res_exact_access_state(flow:ZTResFlow,path:ZTAggPath,arena:ArrayList[ZTAggPathNode])i32{
     if(path.name.len==0){return -1;}
     let found:i32=0;let i:i32=0;
     while(i<flow.slots.len){let slot:ZTResSlot=flow.slots.data[i];
@@ -5539,11 +5539,23 @@ fn zt_res_access_state(flow:ZTResFlow,path:ZTAggPath,arena:ArrayList[ZTAggPathNo
         i=i+1;
     }
     if(found==1){return 1;}
-    if(path.depth>0){return zt_res_access_state(flow,zt_agg_root_path(path.name),arena);}
     return -1;
 }
+fn zt_res_access_state(flow:ZTResFlow,path:ZTAggPath,arena:ArrayList[ZTAggPathNode])i32{
+    let state:i32=zt_res_exact_access_state(flow,path,arena);
+    if(state<0&&path.depth>0){return zt_res_exact_access_state(flow,zt_agg_root_path(path.name),arena);}
+    return state;
+}
 fn zt_res_check_access_path(flow:ZTResFlow,path:ZTAggPath,context:[]u8,arena:ArrayList[ZTAggPathNode], subject: *Node)i32{
-    let state:i32=zt_res_access_state(flow,path,arena);
+    let enclosing:ZTAggPath=path;
+    let state:i32=zt_res_exact_access_state(flow,enclosing,arena);
+    // Scalar metadata has no owned slot. Check its nearest enclosing
+    // resource so an unrelated released sibling cannot poison the access.
+    while(state<0&&enclosing.depth>0){
+        enclosing.node=arena.data[enclosing.node].parent;
+        enclosing.depth=enclosing.depth-1;
+        state=zt_res_exact_access_state(flow,enclosing,arena);
+    }
     if(state>=0&&state!=1){return zt_ownership_error(flow.diagnostic, subject, "resource read/write is unavailable after move or release",context);}
     return 0;
 }
@@ -5745,11 +5757,11 @@ fn zt_res_raw_call_ret(scope_index: *DeclLookup, decls:ArrayList[*Node],name:[]u
     }i = decl_lookup_next(scope_index, i);}
     return fallback;
 }
-fn zt_res_fresh_resource_expr(scope_index: *DeclLookup, decls:ArrayList[*Node],n:*Node)i32{
+fn zt_res_fresh_resource_expr(scope_index: *DeclLookup, decls:ArrayList[*Node],n:*Node,terminal:bool)i32{
     switch(n.*){
-        .cast_=>|x|{return zt_res_fresh_resource_expr(scope_index, decls,x.expr);}
-        .un=>|x|{if(@strEq(x.op,"try")){return zt_res_fresh_resource_expr(scope_index, decls,x.e);}}
-        .slit_=>|x|{return zt_resource_type_in(scope_index, x.sname,decls);}
+        .cast_=>|x|{return zt_res_fresh_resource_expr(scope_index, decls,x.expr,terminal);}
+        .un=>|x|{if(@strEq(x.op,"try")){return zt_res_fresh_resource_expr(scope_index, decls,x.e,terminal);}}
+        .slit_=>|x|{if(terminal){return zt_resource_type_in(scope_index, x.sname,decls);}}
         .call=>|x|{
             if(zt_res_array_list_resource_operation(scope_index, decls,x)==1){return 0;}
             let name:[]u8=zt_direct_name(x.callee);
@@ -5761,14 +5773,33 @@ fn zt_res_fresh_resource_expr(scope_index: *DeclLookup, decls:ArrayList[*Node],n
     }
     return 0;
 }
-fn zt_res_construct_literal(scope_index: *DeclLookup, flow:*ZTResFlow,target:ZTAggPath,ty:[]u8,n:*Node,decls:ArrayList[*Node],context:[]u8,arena:*ArrayList[ZTAggPathNode])i32{
-    let errors:i32=0;let handled:i32=0;
+fn zt_res_is_inline_literal(n:*Node,ty:[]u8,casted:bool)bool{
     switch(n.*){
+        .slit_=>|s|{return !casted||@strEq(s.sname,ty);}
+        .cast_=>|x|{return @strEq(x.target,ty)&&zt_res_is_inline_literal(x.expr,ty,true);}
+        else=>{return false;}
+    }
+}
+fn zt_res_construct_fields(scope_index: *DeclLookup, flow:*ZTResFlow,target:ZTAggPath,ty:[]u8,n:*Node,decls:ArrayList[*Node],context:[]u8,arena:*ArrayList[ZTAggPathNode])i32{
+    let errors:i32=0;
+    switch(n.*){
+        .cast_=>|x|{return zt_res_construct_fields(scope_index,flow,target,ty,x.expr,decls,context,arena);}
         .slit_=>|x|{
-            handled=1;zt_res_add_type_slots_in(scope_index, flow,target,ty,0,decls,arena);
             let fi:i32=0;while(fi<x.fields.len){let init:FieldInit=x.fields.data[fi];
                 let field_path:ZTAggPath=zt_agg_path_append(arena,target,init.name);
                 if(zt_res_path_state(flow.*,field_path,arena.*)>=0){
+                    // An inline structural field already has exact descendant
+                    // slots. Walk its literal before considering fresh producers,
+                    // so its spelling cannot stand in for initialized leaves.
+                    let terminal:bool=zt_res_slot_has(flow.*.slots,field_path,arena.*)>=0;
+                    if(!terminal){
+                        let field_ty:[]u8=zt_aggregate_field_type_in(scope_index,ty,init.name,decls);
+                        if(zt_res_is_inline_literal(init.val,field_ty,false)){
+                            errors=errors+zt_res_construct_fields(scope_index,flow,field_path,field_ty,init.val,decls,context,arena);
+                            fi=fi+1;
+                            continue;
+                        }
+                    }
                     let source:ZTAggPath=zt_agg_expr_path(init.val,arena);let acquired:i32=0;
                     let tracked:i32=zt_res_path_state(flow.*,source,arena.*);
                     if(source.name.len>0&&tracked>=0){
@@ -5781,7 +5812,7 @@ fn zt_res_construct_literal(scope_index: *DeclLookup, flow:*ZTResFlow,target:ZTA
                         // structural field. The field slot below becomes the
                         // sole affine representation of that ownership.
                         zt_res_raw_remove(flow,source.name);acquired=1;
-                    }else if(zt_res_call_acquire_release(scope_index, decls,init.val).len>0||zt_res_known_acquire_release(init.val).len>0||zt_res_fresh_resource_expr(scope_index, decls,init.val)==1){acquired=1;}
+                    }else if(zt_res_call_acquire_release(scope_index, decls,init.val).len>0||zt_res_known_acquire_release(init.val).len>0||zt_res_fresh_resource_expr(scope_index, decls,init.val,terminal)==1){acquired=1;}
                     // An adapter-owned opaque token is intentionally not a
                     // compiler-known raw allocation. The trusted std:driver
                     // factory has already checked that its @consumes token is
@@ -5792,14 +5823,19 @@ fn zt_res_construct_literal(scope_index: *DeclLookup, flow:*ZTResFlow,target:ZTA
                 }
                 fi=fi+1;
             }
-            let si:i32=0;while(si<flow.*.slots.len){let slot:ZTResSlot=flow.*.slots.data[si];
-                if(zt_agg_path_prefix(arena.*,target,slot.path)==1&&slot.state!=1){errors=errors+zt_ownership_error(flow.*.diagnostic, n, "@resource construction does not initialize every @owned field",context);}
-                si=si+1;
-            }
         }
         else=>{}
     }
-    if(handled==0){return -1;}
+    return errors;
+}
+fn zt_res_construct_literal(scope_index: *DeclLookup, flow:*ZTResFlow,target:ZTAggPath,ty:[]u8,n:*Node,decls:ArrayList[*Node],context:[]u8,arena:*ArrayList[ZTAggPathNode])i32{
+    if(!zt_res_is_inline_literal(n,ty,false)){return -1;}
+    zt_res_add_type_slots_in(scope_index,flow,target,ty,0,decls,arena);
+    let errors:i32=zt_res_construct_fields(scope_index,flow,target,ty,n,decls,context,arena);
+    let si:i32=0;while(si<flow.*.slots.len){let slot:ZTResSlot=flow.*.slots.data[si];
+        if(zt_agg_path_prefix(arena.*,target,slot.path)==1&&slot.state!=1){errors=errors+zt_ownership_error(flow.*.diagnostic,n,"@resource construction does not initialize every @owned field",context);}
+        si=si+1;
+    }
     return errors;
 }
 fn zt_res_release_path(flow:*ZTResFlow,path:ZTAggPath,release:[]u8,whole_resource:i32,context:[]u8,arena:ArrayList[ZTAggPathNode], subject: *Node)i32{
@@ -6010,7 +6046,7 @@ fn zt_res_init_value(scope_index: *DeclLookup, flow:*ZTResFlow,target:ZTAggPath,
             if(zt_res_access_state(flow.*,source,arena.*)!=1){return errors+zt_ownership_error(flow.*.diagnostic, n, "resource move source is unavailable after move or release",context);}
             if(zt_res_remap_slots(flow,source,target,arena)==0){errors=errors+zt_ownership_error(flow.*.diagnostic, n, "resource move has no live owned fields",context);}
             else{zt_res_remap_loans(flow,source,target,arena);}
-        }else if(zt_res_fresh_resource_expr(scope_index, decls,n)==1){zt_res_add_type_slots_in(scope_index, flow,target,ty,1,decls,arena);}
+        }else if(zt_res_fresh_resource_expr(scope_index, decls,n,false)==1){zt_res_add_type_slots_in(scope_index, flow,target,ty,1,decls,arena);}
         else{
             let borrowed:i32=0;let found:ArrayList[ZTResLoan]=make[ZTResLoan](2);zt_res_expr_loans(flow.*,n,target,arena,&found);
             let li:i32=0;while(li<found.len){zt_res_add_loan(flow,found.data[li].holder,found.data[li].owner,arena.*);borrowed=1;li=li+1;}free[ZTResLoan](&found);

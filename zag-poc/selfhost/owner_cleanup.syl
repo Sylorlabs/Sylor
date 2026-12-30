@@ -75,7 +75,7 @@ fn zt_cleanup_run(scope_index: *DeclLookup, flow: *ZTDropFlow, base: i32, failed
         let action: ZTDelayedAction = flow.*.items.data[i];
         if (failed || action.conditional == 0) {
             errors = errors + zt_apply_terminal(scope_index, action.expr,freed,action.aliases,
-                flow.*.facts.decls,flow.*.context,flow.*.diagnostic);
+                flow.*.facts.decls.*,flow.*.context,flow.*.diagnostic);
         }
     }
     return errors;
