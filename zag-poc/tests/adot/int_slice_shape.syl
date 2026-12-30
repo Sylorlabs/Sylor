@@ -1,0 +1,23 @@
+@import("int_slice_kernels.syl")
+
+fn check(a: @borrows_mut []i32, b: @borrows_mut []i32) bool {
+    let i: i64 = 0;
+    while (i < a.len) {
+        a[i] = ((i+1) * -3) as i32;
+        b[i] = 2;
+        i = i+1;
+    }
+    return slice_int_dot(a,b,0,9,1) == -269 &&
+           slice_int_wide(a,b,0,1) == -269 &&
+           slice_int_final(a,b,0,9,1) == (-269 ^ 9);
+}
+
+fn main() i32 {
+    let a: []i32 = zalloc_i(9);
+    let b: []i32 = zalloc_i(9);
+    let ok: bool = check(a,b);
+    zfree_i(b);
+    zfree_i(a);
+    if (!ok) { return 4; }
+    return 0;
+}

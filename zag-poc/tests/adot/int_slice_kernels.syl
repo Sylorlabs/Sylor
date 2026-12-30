@@ -1,0 +1,14 @@
+fn slice_int_dot(a: @borrows []i32, b: @borrows []i32, i: i32, n: i32, score: i32) i32 {
+    while (i < n) { score = score + a[i]*b[i]; i=i+1; }
+    return score;
+}
+
+fn slice_int_wide(a: @borrows []i32, b: @borrows []i32, i: i64, score: i64) i64 {
+    while (i < a.len) { score = score + (a[i] as i64)*(b[i] as i64); i=i+1; }
+    return score;
+}
+
+fn slice_int_final(a: @borrows []i32, b: @borrows []i32, i: i32, n: i32, score: i64) i64 {
+    while (i < n) { score = score + (a[i] as i64)*(b[i] as i64); i=i+1; }
+    return score ^ (i as i64);
+}

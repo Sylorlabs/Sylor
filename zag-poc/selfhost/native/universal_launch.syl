@@ -168,7 +168,7 @@ fn universal_launch_dir(path: []u8, uid: i64, platform: i32, policy: i32) bool {
     return (mode & 18) == 0 || (owner == 0 && (mode & 512) != 0);
 }
 
-fn universal_launch_cache_path(source: []u8, uid: i64, platform: i32, policy_id: i32) []u8 {
+fn universal_launch_cache_directory(uid: i64, platform: i32) []u8 {
     let home: []u8 = _zag_getenv("HOME");
     if (uid < 0 || home.len < 2 || home.len > 2048 || smp_valid_startup_cwd(home) == 0) {
         return "";
@@ -184,20 +184,21 @@ fn universal_launch_cache_path(source: []u8, uid: i64, platform: i32, policy_id:
     if (!universal_launch_dir(home, uid, platform, 1)) { return ""; }
     let dir: []u8 = package_import_join(home, ".sylor-apps");
     let _created: i32 = universal_mkdir(dir);
-    let path: []u8 = "";
-    if (universal_launch_dir(dir, uid, platform, 2)) {
-        // The hexadecimal package footer is already validated. Mixing its
-        // low digit with the policy keeps every profile of a package in its
-        // own slot. The complete record still decides whether a slot matches.
-        let digit: i32 = source[source.len - 1] as i32;
-        let package_slot: i32 = digit - 48;
-        if (digit >= 97) { package_slot = digit - 87; }
-        let slot: i32 = package_slot ^ policy_id;
-        let names: []u8 = "0123456789abcdefghijklmnopqrstuv";
-        path = package_import_join(dir, names[slot..slot + 1]);
-    }
+    if (universal_launch_dir(dir, uid, platform, 2)) { return dir; }
     _zag_str_free(dir);
-    return path;
+    return "";
+}
+
+fn universal_launch_cache_path(dir: []u8, source: []u8, policy_id: i32, way: i32) []u8 {
+    // The package footer has already passed format checks. XOR with the
+    // policy permutes the 32 primary slots. Flipping bit four selects the
+    // other member of the pair. Both require complete frame validation.
+    let digit: i32 = source[source.len - 1] as i32;
+    let package_slot: i32 = digit - 48;
+    if (digit >= 97) { package_slot = digit - 87; }
+    let slot: i32 = package_slot ^ policy_id ^ (way * 16);
+    let names: []u8 = "0123456789abcdefghijklmnopqrstuv";
+    return package_import_join(dir, names[slot..slot + 1]);
 }
 
 fn universal_launch_record_read(path: []u8, uid: i64, platform: i32) ForegroundBoundedRead {
@@ -230,7 +231,7 @@ fn universal_launch_record_read(path: []u8, uid: i64, platform: i32) ForegroundB
 }
 
 fn universal_launch_record_image(frame: []u8, source: []u8, compiler: []u8,
-        target: []u8, platform: i32, policy_id: i32) []u8 {
+        target: []u8, platform: i32, policy_id: i32, occupied: *i32) []u8 {
     let reader: UniversalReader = UniversalReader{.bytes=frame, .pos=0, .valid=1};
     let magic: []u8 = universal_take_n(&reader, universal_launch_frame().len);
     let format: []u8 = universal_take_field(&reader, 32);
@@ -242,8 +243,14 @@ fn universal_launch_record_image(frame: []u8, source: []u8, compiler: []u8,
     let checksum: []u8 = universal_take_field(&reader, 96);
     if (reader.valid == 0 || reader.pos != frame.len ||
         !@strEq(magic, universal_launch_frame()) || !@strEq(format, target) ||
-        profile != policy_id || !universal_launch_equal(identity, compiler) || !universal_launch_equal(package, source) ||
-        !universal_launch_prepared(image, platform, policy_id)) {
+        !universal_launch_equal(identity, compiler) ||
+        !universal_launch_prepared(image, platform, profile)) {
+        return "";
+    }
+    if (profile != policy_id || !universal_launch_equal(package, source)) {
+        // This is solely a replacement hint. A foreign entry can never
+        // produce a hit, even if its checksum happens to match.
+        occupied.* = 1;
         return "";
     }
     let calculated: []u8 = fc_fields(zagd_content_hash(frame[0..check_at]));
@@ -335,24 +342,41 @@ fn universal_launch_staged(stage: *UniversalStage, source: []u8, args: ArrayList
     let mode: []u8 = "cache=disabled";
     if (cache) {
         mode = "cache=unavailable";
-        path = universal_launch_cache_path(source, uid, platform, policy_id);
-        if (path.len > 0) {
-            let record: ForegroundBoundedRead = universal_launch_record_read(path, uid, platform);
+        let dir: []u8 = universal_launch_cache_directory(uid, platform);
+        let way: i32 = 0;
+        let first_busy: i32 = 0;
+        while (dir.len > 0 && way < 2) {
+            let probe: []u8 = universal_launch_cache_path(dir, source, policy_id, way);
+            let record: ForegroundBoundedRead = universal_launch_record_read(probe, uid, platform);
             let image: []u8 = "";
+            let occupied: i32 = 0;
             if (record.ok == 1) {
                 image = universal_launch_record_image(record.bytes.data[0..record.bytes.len],
-                    source, identity, target, platform, policy_id);
+                    source, identity, target, platform, policy_id, &occupied);
             }
             if (image.len > 0) {
                 if (report) { universal_report("run cache=hit", target); }
                 let rc: i32 = universal_launch_exec(stage, args, image);
                 free[u8](&record.bytes);
-                _zag_str_free(path);
+                _zag_str_free(probe);
+                _zag_str_free(dir);
+                if (path.len > 0) { _zag_str_free(path); }
                 return rc;
             }
             free[u8](&record.bytes);
+            // Prefer the first reusable location. If both are occupied
+            // by different programs, replace the requested primary.
+            if (way == 0 || (first_busy == 1 && occupied == 0)) {
+                if (path.len > 0) { _zag_str_free(path); }
+                path = probe;
+                first_busy = occupied;
+            } else {
+                _zag_str_free(probe);
+            }
             mode = "cache=miss";
+            way = way + 1;
         }
+        if (dir.len > 0) { _zag_str_free(dir); }
     }
     if (report) {
         let message: []u8 = _zag_str_concat("run ", mode);

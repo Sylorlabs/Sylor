@@ -1,0 +1,26 @@
+// Multiply each measured sample by its template weight in source order.
+fn correlate(samples: @borrows []f32, weights: @borrows []f32) f64 {
+    let i: i64 = 0;
+    let score: f64 = 0.0;
+    while (i < samples.len) {
+        score = score + (samples[i] as f64) * (weights[i] as f64);
+        i = i + 1;
+    }
+    return score;
+}
+
+pub fn checksum() i64 {
+    let count: i64 = 9;
+    let samples: []f32 = zalloc(count);
+    let weights: []f32 = zalloc(count);
+    let i: i64 = 0;
+    while (i < count) {
+        samples[i] = ((i + 13) - 32) as f32;
+        weights[i] = ((5 * i + 17) - 32) as f32;
+        i = i + 1;
+    }
+    let score: i64 = correlate(samples, weights) as i64;
+    zfree(weights);
+    zfree(samples);
+    return score;
+}

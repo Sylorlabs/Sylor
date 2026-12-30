@@ -14,6 +14,10 @@ struct ADot {
     length: bool, length_indirect: bool, floating: bool,
 }
 
+fn adot_slice_type(ty: []u8) bool {
+    return @strEq(ty,"[]i32") || @strEq(ty,"[]f32") || @strEq(ty,"[]f64");
+}
+
 // Preserve the source's precision. A 32-to-64 promotion must be explicit
 // on *each input*, never inferred on a product or from the result slot.
 fn adot_source(n: *Node, index: []u8, ty: []u8, env: *AEnv, cg: *ACg, p: *ADot) ADotStream {
@@ -38,9 +42,9 @@ fn adot_source(n: *Node, index: []u8, ty: []u8, env: *AEnv, cg: *ACg, p: *ADot) 
             if (base.len == 0 || disp >= 0) { return stream; }
             let base_ty: []u8 = ac_slot_type(env,base);
             let indirect: bool = ac_slot_byref(env,base) != 0;
-            let slice: bool = p.*.floating &&
-                (@strEq(base_ty,"[]f32") || @strEq(base_ty,"[]f64"));
+            let slice: bool = adot_slice_type(base_ty);
             if (slice) {
+                if (!p.*.floating && !@strEq(ty,"i64")) { return stream; }
                 if (!@strEq(ac_slice_elem(base_ty),elem)) { return stream; }
             } else if (indirect || base_ty.len < 2 || base_ty[0] != '*' ||
                        !@strEq(base_ty[1..],elem)) { return stream; }
@@ -62,7 +66,7 @@ fn adot_limit(p: *ADot, rhs: *Node, env: *AEnv) bool {
                 !@strEq(f.fname,"len")) { return false; }
             let base: []u8 = areduce_name(f.base);
             let ty: []u8 = ac_slot_type(env,base);
-            if (!@strEq(ty,"[]f32") && !@strEq(ty,"[]f64")) { return false; }
+            if (!adot_slice_type(ty)) { return false; }
             let slot: i32 = ac_slot_find(env,base);
             if (slot >= 0 || (slot != p.*.left.slot && slot != p.*.right.slot)) { return false; }
             p.*.slots.limit = slot;
@@ -160,6 +164,116 @@ fn adot_four(out: *ArrayList[AInstr], cg: *ACg, width: i32, write: i32) void {
     push[AInstr](out,ai_label(tail));
 }
 
+// X7 (score) and X11 (remaining count) describe the last proven
+// source state. No provisional block updates either register.
+fn adot_slice_blocks(out: *ArrayList[AInstr], cg: *ACg, s: AReduce, original: i32) void {
+    let block: i32 = ac_fresh(cg);
+    let sized: i32 = ac_fresh(cg);
+    let vector: i32 = ac_fresh(cg);
+    let next: i32 = ac_fresh(cg);
+    let retry: i32 = ac_fresh(cg);
+    let scalar: i32 = ac_fresh(cg);
+    let ordered: i32 = ac_fresh(cg);
+    let resume: i32 = ac_fresh(cg);
+    let done: i32 = ac_fresh(cg);
+    let v: i32 = VW_128();
+    let cap: i64 = 1024;
+    let bias: i64 = 67108864; // 2^26; 1024 products have total magnitude <= 2^62
+
+    // Short calls use the exact ordered block without SIMD setup.
+    push[AInstr](out,ai_mov_rr(8,11));
+    push[AInstr](out,ai_cmp_imm(8,4));
+    push[AInstr](out,ai_jl(scalar));
+    push[AInstr](out,ai_mov_imm(3,bias));
+    push[AInstr](out,ai_vdup_gpr(4,3,v,4));
+    push[AInstr](out,ai_mov_imm(10,4294967296-2*bias));
+    push[AInstr](out,ai_add_shifted(10,10,32));
+    push[AInstr](out,ai_mov_imm(4,16));
+
+    push[AInstr](out,ai_label(block));
+    push[AInstr](out,ai_mov_rr(8,11));
+    push[AInstr](out,ai_cmp_imm(8,cap));
+    push[AInstr](out,ai_jle(sized));
+    push[AInstr](out,ai_mov_imm(8,cap));
+    push[AInstr](out,ai_label(sized));
+    push[AInstr](out,ai_cmp_imm(8,4));
+    push[AInstr](out,ai_jl(scalar));
+    push[AInstr](out,ai_and_imm(8,-4));
+    // The seed must leave enough headroom for every ordered prefix.
+    push[AInstr](out,ai_cmp_imm(7,-2305843009213693952));
+    push[AInstr](out,ai_jl(scalar));
+    push[AInstr](out,ai_cmp_imm(7,2305843009213693952));
+    push[AInstr](out,ai_jg(scalar));
+    push[AInstr](out,ai_vzero(0,v,8));
+    push[AInstr](out,ai_vzero(1,v,8));
+    push[AInstr](out,ai_vzero(5,v,4));
+    push[AInstr](out,ai_add_lsr(15,31,8,2));
+    push[AInstr](out,ai_label(vector));
+    push[AInstr](out,ai_vload1(2,13,4,4));
+    push[AInstr](out,ai_vload1(3,14,4,4));
+    push[AInstr](out,ai_vsmlal(0,2,3,0));
+    push[AInstr](out,ai_vsmlal(1,2,3,1));
+    // The biased unsigned word is below 2*B exactly for x in [-B,B).
+    push[AInstr](out,ai_vadd(2,4,v,4));
+    push[AInstr](out,ai_vadd(3,4,v,4));
+    push[AInstr](out,ai_vorr(2,3));
+    push[AInstr](out,ai_vorr(5,2));
+    push[AInstr](out,ai_subs_one(15));
+    push[AInstr](out,ai_jne(vector));
+    push[AInstr](out,ai_vextract(5,5,v,8,0));
+    push[AInstr](out,ai_vextract(2,5,v,8,1));
+    push[AInstr](out,ai_or(5,2));
+    push[AInstr](out,ai_andr(5,10));
+    push[AInstr](out,ai_cmp_imm(5,0));
+    push[AInstr](out,ai_jne(retry));
+    push[AInstr](out,ai_vadd(0,1,v,8));
+    push[AInstr](out,ai_vextract(0,0,v,8,0));
+    push[AInstr](out,ai_add(7,0));
+    push[AInstr](out,ai_vextract(0,0,v,8,1));
+    push[AInstr](out,ai_add(7,0));
+
+    push[AInstr](out,ai_label(next));
+    push[AInstr](out,ai_sub(11,8));
+    push[AInstr](out,ai_cmp_imm(11,0));
+    push[AInstr](out,ai_jne(block));
+    push[AInstr](out,ai_jmp(done));
+
+    // An out-of-envelope block may still fit exactly. Retry only that
+    // block with source-order signed products and overflow detection.
+    push[AInstr](out,ai_label(retry));
+    push[AInstr](out,ai_sub_lsl(13,13,8,2));
+    push[AInstr](out,ai_sub_lsl(14,14,8,2));
+    push[AInstr](out,ai_label(scalar));
+    push[AInstr](out,ai_mov_rr(15,8));
+    push[AInstr](out,ai_mov_rr(6,7));
+    push[AInstr](out,ai_label(ordered));
+    push[AInstr](out,ai_load_next(0,13,4,false));
+    push[AInstr](out,ai_load_next(1,14,4,false));
+    push[AInstr](out,ai_mul(2,0,1));
+    push[AInstr](out,ai_mov_rr(5,6));
+    push[AInstr](out,ai_add(6,2));
+    // Signed addition overflows exactly when the result sign differs
+    // from both operands. Do not publish the tentative score on failure.
+    push[AInstr](out,ai_xor(5,6));
+    push[AInstr](out,ai_xor(2,6));
+    push[AInstr](out,ai_andr(5,2));
+    push[AInstr](out,ai_cmp_imm(5,0));
+    push[AInstr](out,ai_jl(resume));
+    push[AInstr](out,ai_subs_one(15));
+    push[AInstr](out,ai_jne(ordered));
+    push[AInstr](out,ai_mov_rr(7,6));
+    push[AInstr](out,ai_jmp(next));
+
+    // Replay the first unproven block and remainder through original
+    // lowering. Preserve any future overflow diagnostic and its order.
+    push[AInstr](out,ai_label(resume));
+    push[AInstr](out,ai_sub_lsl(6,12,11,0));
+    areduce_store(out,7,s.sum,s.sum_width);
+    areduce_store(out,6,s.index,s.index_width);
+    push[AInstr](out,ai_jmp(original));
+    push[AInstr](out,ai_label(done));
+}
+
 // A binary32 value arrives in a packed frame/element word. Convert it
 // exactly as ac_scalar_read would. The reduction uses D0 for a binary64
 // accumulator or S0 for a packed binary32 accumulator between iterations.
@@ -208,6 +322,7 @@ fn adot_emit(out: *ArrayList[AInstr], p: ADot, cg: *ACg) i32 {
     let top: i32 = ac_fresh(cg);
     let write: i32 = ac_fresh(cg);
     let original: i32 = 0;
+    let bounded_wide: bool = p.left.slice && !p.floating;
     areduce_load(out,11,A_X29(),s.index,s.index_width);
     if (p.length) { adot_word(out,12,s.limit,8,p.length_indirect); }
     else if (s.limit == 0) { push[AInstr](out,ai_mov_imm(12,s.literal)); }
@@ -225,9 +340,11 @@ fn adot_emit(out: *ArrayList[AInstr], p: ADot, cg: *ACg) i32 {
         if (p.length) { skip = s.limit; }
         adot_bound(out,p.left,skip,original);
         if (p.left.slot != p.right.slot) { adot_bound(out,p.right,skip,original); }
-        push[AInstr](out,ai_mrs_fpcr(6));
-        push[AInstr](out,ai_cmp_imm(6,0));
-        push[AInstr](out,ai_jne(original));
+        if (p.floating) {
+            push[AInstr](out,ai_mrs_fpcr(6));
+            push[AInstr](out,ai_cmp_imm(6,0));
+            push[AInstr](out,ai_jne(original));
+        }
     }
     let shift: i32 = 2;
     if (s.stride == 8) { shift = 3; }
@@ -240,33 +357,38 @@ fn adot_emit(out: *ArrayList[AInstr], p: ADot, cg: *ACg) i32 {
     // 0 < bound-start < 2^64 even for a range spanning zero.
     push[AInstr](out,ai_neg(11,11));
     push[AInstr](out,ai_add(11,12));
-    if (p.floating) {
-        if (s.sum_width == 4) {
-            push[AInstr](out,ai_loadw(0,A_X29(),s.sum));
-            push[AInstr](out,ai_fmov_sw(0,0));
-            push[AInstr](out,ai_fcvt_ds(0,0));
-            push[AInstr](out,ai_fcvt_sd(0,0));
-        } else {
-            push[AInstr](out,ai_load(0,A_X29(),s.sum));
-            push[AInstr](out,ai_fmov_dx(0,0));
-        }
-    } else {
+    if (bounded_wide) {
         areduce_load(out,7,A_X29(),s.sum,s.sum_width);
-        if (s.stride == 4) { adot_four(out,cg,s.sum_width,write); }
-    }
-    push[AInstr](out,ai_label(top));
-    if (p.floating) { adot_fp(out,p); }
-    else {
-        push[AInstr](out,ai_load_next(0,13,s.stride,false));
-        push[AInstr](out,ai_load_next(1,14,s.stride,false));
-        push[AInstr](out,ai_madd(7,0,1,7));
-    }
-    push[AInstr](out,ai_subs_one(11));
-    push[AInstr](out,ai_jne(top));
-    if (!p.floating && s.stride == 4) { push[AInstr](out,ai_label(write)); }
-    if (p.floating) {
-        if (s.sum_width == 4) { push[AInstr](out,ai_fmov_ws(7,0)); }
-        else { push[AInstr](out,ai_fmov_xd(7,0)); }
+        adot_slice_blocks(out,cg,s,original);
+    } else {
+        if (p.floating) {
+            if (s.sum_width == 4) {
+                push[AInstr](out,ai_loadw(0,A_X29(),s.sum));
+                push[AInstr](out,ai_fmov_sw(0,0));
+                push[AInstr](out,ai_fcvt_ds(0,0));
+                push[AInstr](out,ai_fcvt_sd(0,0));
+            } else {
+                push[AInstr](out,ai_load(0,A_X29(),s.sum));
+                push[AInstr](out,ai_fmov_dx(0,0));
+            }
+        } else {
+            areduce_load(out,7,A_X29(),s.sum,s.sum_width);
+            if (s.stride == 4) { adot_four(out,cg,s.sum_width,write); }
+        }
+        push[AInstr](out,ai_label(top));
+        if (p.floating) { adot_fp(out,p); }
+        else {
+            push[AInstr](out,ai_load_next(0,13,s.stride,false));
+            push[AInstr](out,ai_load_next(1,14,s.stride,false));
+            push[AInstr](out,ai_madd(7,0,1,7));
+        }
+        push[AInstr](out,ai_subs_one(11));
+        push[AInstr](out,ai_jne(top));
+        if (!p.floating && s.stride == 4) { push[AInstr](out,ai_label(write)); }
+        if (p.floating) {
+            if (s.sum_width == 4) { push[AInstr](out,ai_fmov_ws(7,0)); }
+            else { push[AInstr](out,ai_fmov_xd(7,0)); }
+        }
     }
     areduce_store(out,7,s.sum,s.sum_width);
     areduce_store(out,12,s.index,s.index_width);
@@ -285,6 +407,7 @@ fn adot_try(out: *ArrayList[AInstr], lhs: *Node, rhs: *Node, body: ArrayList[*No
     if (!adot_match(&p,lhs,rhs,body,env,cg)) { return -1; }
     if (archimedes_report_enabled() == 1) {
         if (p.floating) { _zag_eprintln("Archimedes reduction=ordered-fp"); }
+        else if (p.left.slice) { _zag_eprintln("Archimedes reduction=guarded-smlal-i32-i64"); }
         else if (p.slots.stride == 8) { _zag_eprintln("Archimedes reduction=madd-i64"); }
         else if (p.slots.sum_width == 8) { _zag_eprintln("Archimedes reduction=smlal-i32-i64"); }
         else { _zag_eprintln("Archimedes reduction=dot-i32"); }

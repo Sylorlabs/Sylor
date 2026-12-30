@@ -87,7 +87,13 @@ struct FnDecl {
 // source-level static storage explicit rather than treating file-scope `let`
 // as an accidental local. `range_arg` marks generated signed range operands
 // for integer validation by the shared type checker.
-struct Let    { name: []u8, dty: []u8, has_dty: i32, has_init: i32, expr: *Node, eff: []u8, calign: i32, is_global: i32, range_arg: i32 }
+// Only the first statement of a normalized range carries its source
+// header and body. Ordinary statement visitors use the lowered nodes.
+struct CompactRange {
+    first: *Node, last: *Node, stride: *Node, capture: []u8,
+    body: ArrayList[*Node], lowered: ArrayList[*Node],
+}
+struct Let    { name: []u8, dty: []u8, has_dty: i32, has_init: i32, expr: *Node, eff: []u8, calign: i32, is_global: i32, range_arg: i32, compact_range: *CompactRange }
 struct Return { has_expr: i32, expr: *Node }
 struct If     { cond: *Node, then_body: ArrayList[*Node], els_body: ArrayList[*Node], has_els: i32, cap: []u8, has_cap: i32 }
 struct While  { cond: *Node, body: ArrayList[*Node], cap: []u8, has_cap: i32 }
@@ -223,7 +229,7 @@ fn mk_estmt(e: *Node) *Node { return new(Node{ .estmt = ExprStmt{ .expr = e } })
 fn mk_embed(literal: []u8, path: []u8, data: []u8) *Node { return new(Node{ .embed = EmbedLit{ .literal = literal, .path = path, .data = data } }); }
 fn mk_assign(t: *Node, e: *Node) *Node { return new(Node{ .assign = Assign{ .target = t, .expr = e } }); }
 fn mk_let(name: []u8, dty: []u8, has_dty: i32, has_init: i32, expr: *Node) *Node {
-    return new(Node{ .let_ = Let{ .name = name, .dty = dty, .has_dty = has_dty, .has_init = has_init, .expr = expr, .eff = "", .calign = 0, .is_global = 0, .range_arg = 0 } });
+    return new(Node{ .let_ = Let{ .name = name, .dty = dty, .has_dty = has_dty, .has_init = has_init, .expr = expr, .eff = "", .calign = 0, .is_global = 0, .range_arg = 0, .compact_range = null as *CompactRange } });
 }
 fn mk_ret(has_expr: i32, expr: *Node) *Node {
     return new(Node{ .ret = Return{ .has_expr = has_expr, .expr = expr } });
@@ -234,6 +240,25 @@ fn mk_if(cond: *Node, then_body: ArrayList[*Node], els_body: ArrayList[*Node], h
 fn mk_while(cond: *Node, body: ArrayList[*Node]) *Node {
     return new(Node{ .while_ = While{ .cond = cond, .body = body, .cap = "", .has_cap = 0 } });
 }
+// Consumers may reuse the range only while the original lowered sequence
+// is intact. A statement transform can otherwise use the ordinary nodes.
+fn compact_range_at(body: ArrayList[*Node], index: i32) *CompactRange {
+    switch (body.data[index].*) {
+        .let_ => |l| {
+            let r: *CompactRange = l.compact_range;
+            if (r == null as *CompactRange || r.*.lowered.len < 2 ||
+                r.*.lowered.len > body.len-index) { return null as *CompactRange; }
+            let i: i32 = 0;
+            while (i < r.*.lowered.len) {
+                if (body.data[index+i] != r.*.lowered.data[i]) { return null as *CompactRange; }
+                i = i + 1;
+            }
+            return r;
+        }
+        else => { return null as *CompactRange; }
+    }
+}
+
 fn mk_break() *Node { return new(Node{ .break_ = Break{} }); }
 fn mk_continue() *Node { return new(Node{ .continue_ = Continue{} }); }
 fn mk_unsafe(body: ArrayList[*Node]) *Node { return new(Node{ .unsafe_ = UnsafeBlock{ .body = body } }); }

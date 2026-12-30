@@ -2,6 +2,7 @@
 // computes multiple scalar values in one loop so no reduction can match it.
 @import("kernels.syl")
 @import("slice_kernels.syl")
+@import("int_slice_kernels.syl")
 extern fn _zag_darwin_syscall(num:i64,a1:i64,a2:i64,a3:i64,a4:i64,a5:i64,a6:i64) i64
 
 fn raw32(x: f32) i32 { unsafe { return ((&x) as *i32)[0]; } }
@@ -80,6 +81,12 @@ fn verify32(a: *i32, b: *i32, start: i32, end: i32) i32 {
         }
         if (dot_i32(a,b,start,end,-137) != x) { return 10; }
         if (wide(a,b,start,end,37) != y || results(a,b,start,end) != (y ^ (i as i64))) { return 11; }
+        let int_left: []i32 = a[start-2..end];
+        let int_right: []i32 = b[start-2..end];
+        let int_end: i32 = end-start+2;
+        if (slice_int_dot(int_left,int_right,2,int_end,-137) != x) { return 50; }
+        if (slice_int_wide(int_left,int_right,2,37) != y) { return 51; }
+        if (slice_int_final(int_left,int_right,2,int_end,37) != (y ^ (int_end as i64))) { return 52; }
         if (raw32(dot_f32(c,d,start,end,-1.0 as f32)) != raw32(u)) { return 12; }
         if (raw32(sum_f32(c,start,end,-0.0 as f32)) != raw32(v)) { return 13; }
         if (raw64(precise(c,d,start,end,1.0)) != raw64(w)) { return 14; }

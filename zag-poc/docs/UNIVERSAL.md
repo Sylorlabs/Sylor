@@ -72,8 +72,10 @@ The cache holds up to 32 reusable records under a user-owned, mode-0700
 `~/.sylor-apps`. Its mode-0600 files contain exact package bytes, the host
 target, the effective compiler options, and the compiler's native file
 identity. Archimedes checks the complete record length, checksum and native
-image before use. Compiler updates, changed packages, slot collisions and
-damaged records trigger preparation again. Different option profiles can
+image before use. Each launch checks a primary slot and, if needed, one
+alternate. A valid image in either slot avoids recompilation. If both
+contain other applications, preparation replaces the primary slot.
+An updated compiler or an invalid record cannot produce a cache hit. Different option profiles can
 reuse separate images of the same package. An explicitly chosen default
 uses the same record as the omitted option. Only images at most 8 MiB
 are retained. Every launch materializes the checked image in a fresh private
@@ -89,6 +91,7 @@ you trust. Package and cache checksums detect integrity errors.
 
 ```sh
 ZNC=/path/to/archimedes bash tests/run_universal_launch.sh
+ZNC=/path/to/archimedes bash tests/run_universal_profiles.sh
 ```
 
 ## Developer compiler options
@@ -169,6 +172,36 @@ the project. The packer rejects symlinked files and project-local
 directories on capture, verifies that opened inputs are bounded regular
 files, and checks their size again after reading. Keep the project tree
 stable while packing.
+
+## Borrow numeric slices in a strict module
+
+A strict `.syl` module in a package can declare ordinary function
+parameters such as `samples: @borrows []f32`. The portable borrow profile
+covers `[]i32`, `[]i64`, `[]f32` and `[]f64`. The compiler checks the
+shared borrow when it prepares the native image, so the function cannot
+mutate through the view. The caller owns the allocation and releases it
+after the function returns. Mutable borrow and raw pointer annotations,
+foreign declarations and direct runtime names beginning with `_zag_` or
+`__zag_` remain outside the package contract.
+
+The [portable correlation project](../examples/portable_correlation)
+uses a strict module to compute an ordered dot product with two borrowed
+binary32 slices. Its Script entry prints `Nine-sample correlation` and
+`-375`.
+
+```sh
+compiler="$(pwd -P)/archimedes"
+cd examples/portable_correlation
+"$compiler" pack main.syls -o correlation.sylor
+"$compiler" run correlation.sylor --report
+"$compiler" prepare correlation.sylor --safety=checked -o correlation
+./correlation
+```
+
+On macOS arm64, `run` also accepts `--archimedes=off` and
+`--archimedes=balanced` for this package. Use a compiler with numeric
+slice borrow support to pack and launch this example. The package format
+is unchanged, and earlier readers can refuse the annotation.
 
 ## Format and limits
 

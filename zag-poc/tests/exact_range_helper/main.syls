@@ -1,0 +1,48 @@
+def charge(start, amount, first: i64, stop: i64, step: i64):
+    balance = start
+    for tick in range(first, stop, step):
+        if tick == 3:
+            continue
+        if tick == 1:
+            break
+        balance += amount
+    return balance
+
+def nested(start, amount, count):
+    balance = start
+    for outer in range(count):
+        for inner in range(1, 5, 2):
+            if inner == 3:
+                continue
+            balance += amount
+    return balance
+
+print(charge(0.1 + 0.2, 0.1, 7, 0, -2))
+print(charge(0.1 + 0.2, 0.1, 1, 8, -2))
+print(nested(0.0, 0.1, 3))
+
+def span(balance, delta, first: i64, last: i64, step: i64):
+    for tick in range(first, last, step):
+        balance += delta
+    return balance
+
+def count_down(balance, delta, count: i64, step: i64):
+    for tick in range(count - 1, 0, -step):
+        balance += delta
+    return balance
+
+def repeated(balance, amount, count: i64):
+    for tick in range(count):
+        balance += amount
+    balance -= amount
+    for tick in range(1):
+        balance += amount
+    return balance
+
+print(span(0.1 + 0.2, 0.1, 9223372036854775806, 9223372036854775807, 2))
+print(span(0.1 + 0.2, 0.1, 0, -9223372036854775808, -9223372036854775808))
+print(span(0.25, 0.1, 2, 2, 3))
+print(count_down(0.0, 0.1, 6, 2))
+print(repeated(0.0, 0.1, 3))
+typed: float = 0.0
+print(repeated(typed, 0.1, 3))

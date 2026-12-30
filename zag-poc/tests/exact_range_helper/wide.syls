@@ -1,0 +1,7 @@
+def total(balance, amount, count: i64):
+    for tick in range(count):
+        balance += amount
+    return balance
+
+for sample in range(4):
+    print(total(9007199254740993.25, 0.5, 32))

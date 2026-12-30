@@ -30,6 +30,7 @@ after relocation. Keep the launcher, compiler, and `std` directory together.
 "$kit/archimedes" run "$kit/examples/readings.sylor" --report
 "$kit/archimedes" run "$kit/examples/frost.sylor"
 "$kit/archimedes" run "$kit/examples/starter.sylor"
+"$kit/archimedes" run "$kit/examples/correlation.sylor" --report
 ```
 
 Run it twice to see cache behavior. The app reads four embedded sensor
@@ -38,8 +39,18 @@ Move just `readings.sylor` and run the same command with its new path.
 The original project is in `examples/readings`. Frost shows exact threshold
 updates alongside explicit binary arithmetic. Its source is
 `examples/script27/frost.syls`. The generated project for starter is in
-`examples/starter`. The kit includes expected output for all four
+`examples/starter`. The kit includes expected output for all five
 packages, including both gesture policies.
+
+Correlation prints `Nine-sample correlation` and `-375`. Its source
+project is `examples/portable_correlation`. To run it without retaining a
+local cache, pass `--no-cache`. Use these commands from a writable
+directory to keep and run a checked executable.
+
+```sh
+"$kit/archimedes" prepare "$kit/examples/correlation.sylor" --safety=checked -o "Checked correlation"
+./"Checked correlation"
+```
 
 Use `prepare` in a writable directory to keep a signed native executable.
 

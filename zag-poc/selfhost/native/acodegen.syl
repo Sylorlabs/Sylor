@@ -2240,8 +2240,8 @@ fn ac_materialize_fat_fn(out: *ArrayList[AInstr], name: []u8, lbl: i32, env: *AE
 
 // A plain inline numeric slice can be inspected without forming a frame
 // address. Keep actual address-taking on the ordinary lowering path.
-fn ac_inline_float_slice_slot(n: *Node, ty: []u8, env: *AEnv, cg: *ACg) i32 {
-    if (!acall_enabled(cg) || (!@strEq(ty,"[]f32") && !@strEq(ty,"[]f64"))) { return 0; }
+fn ac_inline_numeric_slice_slot(n: *Node, ty: []u8, env: *AEnv, cg: *ACg) i32 {
+    if (!acall_enabled(cg) || !adot_slice_type(ty)) { return 0; }
     switch (n.*) {
         .id => |id| {
             if (ac_slot_byref(env,id.name) == 0) { return ac_slot_find(env,id.name); }
@@ -2339,7 +2339,7 @@ fn ac_lower_addr(out: *ArrayList[AInstr], n: *Node, env: *AEnv, syms: *AFnSymbol
             if (ac_type_is_slice(bt) == 1) {
                 let elem: []u8 = ac_slice_elem(bt);
                 let stride: i32 = ac_elem_stride(cg, elem);
-                let slot: i32 = ac_inline_float_slice_slot(ix.base,bt,env,cg);
+                let slot: i32 = ac_inline_numeric_slice_slot(ix.base,bt,env,cg);
                 if (slot < 0) {
                     push[AInstr](out, ai_load(A_X2(), A_X29(), slot + 8));
                     push[AInstr](out, ai_load(A_X0(), A_X29(), slot));
@@ -2974,7 +2974,7 @@ fn ac_lower_expr(out: *ArrayList[AInstr], n: *Node, env: *AEnv, syms: *AFnSymbol
             if (@strEq(f.fname, "len") &&
                 (ac_type_is_slice(bt) == 1 ||
                  (bt.len > 1 && bt[0] == '*' && ac_type_is_slice(bt[1..]) == 1))) {
-                let slot: i32 = ac_inline_float_slice_slot(f.base,bt,env,cg);
+                let slot: i32 = ac_inline_numeric_slice_slot(f.base,bt,env,cg);
                 if (slot < 0) {
                     push[AInstr](out, ai_load(A_X0(), A_X29(), slot + 8));
                     push[AInstr](out, ai_push(A_X0()));

@@ -259,13 +259,38 @@ fn fmt_expr(out: *ArrayList[u8], n: *Node, depth: i32) void {
 
 // ── block body (braces + statements) ─────────────────────────────────────────
 
+fn fmt_statements(out: *ArrayList[u8], body: ArrayList[*Node], depth: i32) void {
+    let i: i32 = 0;
+    while (i < body.len) {
+        let range: *CompactRange = compact_range_at(body,i);
+        if (range == null as *CompactRange) {
+            fmt_stmt(out,body.data[i],depth);
+            i = i + 1;
+        } else {
+            fmt_indent(out,depth);
+            fmt_app(out,"for (");
+            fmt_expr(out,range.*.first,depth);
+            fmt_app(out," .. ");
+            fmt_expr(out,range.*.last,depth);
+            fmt_app(out," .. ");
+            fmt_expr(out,range.*.stride,depth);
+            fmt_ch(out,')');
+            if (range.*.capture.len != 0) {
+                fmt_app(out," |");
+                fmt_app(out,range.*.capture);
+                fmt_ch(out,'|');
+            }
+            fmt_ch(out,' ');
+            fmt_block_body(out,range.*.body,depth);
+            fmt_ch(out,10);
+            i = i + range.*.lowered.len;
+        }
+    }
+}
+
 fn fmt_block_body(out: *ArrayList[u8], body: ArrayList[*Node], depth: i32) void {
     fmt_app(out, "{\n");
-    let i: i32 = 0;
-    while (i < len[*Node](body)) {
-        fmt_stmt(out, get[*Node](body, i), depth + 1);
-        i = i + 1;
-    }
+    fmt_statements(out,body,depth+1);
     fmt_indent(out, depth);
     fmt_ch(out, 125);  // }
 }
@@ -862,11 +887,7 @@ fn fmt_program(src: []u8) ArrayList[u8] {
         di = di + 1;
     }
     if (len[*Node](ff.decls) > 0 && len[*Node](ff.script_body) > 0) { fmt_ch(&out, 10); }
-    let si: i32 = 0;
-    while (si < len[*Node](ff.script_body)) {
-        fmt_stmt(&out, get[*Node](ff.script_body, si), 0);
-        si = si + 1;
-    }
+    fmt_statements(&out,ff.script_body,0);
     free[[]u8](&ff.headers);
     free[*Node](&ff.decls);
     free[*Node](&ff.script_body);

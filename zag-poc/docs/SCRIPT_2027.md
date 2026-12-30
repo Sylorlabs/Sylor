@@ -175,6 +175,28 @@ print(post(0.1 + 0.2, 0.1, 0.03, True))  # 0.17
 
 [Shared adjustment example](../examples/script27/conditional_adjustment.syls)
 
+A pure helper can accumulate an exact balance over a compact `range`.
+Range bounds use signed integer literals, names, addition or subtraction.
+They evaluate once in order. Positive and negative steps, empty ranges,
+nested ranges, and loop-local `break` and `continue` use the same rules
+as an ordinary compact range.
+
+```syl
+def total(start, step, count):
+    balance = start
+    for i in range(count):
+        balance += step
+    return balance
+
+print(total(0.0, 0.1, 3))  # 0.3
+```
+
+Bind decimal literals before the range to keep a zero-trip body from
+changing the decimal scale. Return the balance after the range. Arbitrary
+`while` loops, collection iteration, and returns from inside the range
+still require an explicit representation for this kind of helper.
+[Range helper example](../examples/script27/range_total.syls)
+
 A deferred expression and other positions that cannot introduce local
 bindings still require the simple single-return form. The compiler reports
 E2706 when effects, unsupported control flow, expansion limits, or other

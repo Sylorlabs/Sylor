@@ -147,6 +147,12 @@ pack "$script" gesture.syls gesture
 pack "$script" frost.syls frost
 pack "$readings" src/main.syl readings
 pack "$work/projects/Threshold Demo" main.syls starter
+correlation="$work/projects/correlation"
+for asset in sylor.mod main.syls lib/correlation.syl; do
+    copy_file "$root/examples/portable_correlation/$asset" "$correlation/$asset"
+    copy_file "$correlation/$asset" "$kit/examples/portable_correlation/$asset"
+done
+pack "$correlation" main.syls correlation
 for asset in sylor.mod main.syl; do
     copy_file "$root/tools/devkit/record_slices/$asset" "$kit/examples/record_slices/$asset"
 done
@@ -169,6 +175,7 @@ printf 'reading count\n4\nweighted total\n287\npeak reading\n250\n' >"$kit/examp
 printf 'Locked at 59%%\nUnlocked at 60%%\n' >"$kit/examples/starter.expected"
 printf 'Latest readings\n2\nAverage Celsius\n23\nLatest minute\n10\n' >"$kit/examples/record-slices.expected"
 printf '%s\n' -375 >"$kit/examples/slice-correlation.expected"
+printf '%s\n' 'Nine-sample correlation' -375 >"$kit/examples/correlation.expected"
 
 {
     printf 'Format: Sylor Linux developer kit 1\n'

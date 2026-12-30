@@ -94,6 +94,7 @@ for project in archimedes_adapt archimedes_device archimedes_history \
 done
 copy_project "$root/tests/universal/script" "$kit/examples/portable_script"
 copy_project "$root/tools/devkit/record_slices" "$kit/examples/record_slices"
+copy_project "$root/examples/portable_correlation" "$kit/examples/portable_correlation"
 copy_file "$root/examples/slice_correlation.syl" "$kit/examples/slice_correlation.syl"
 copy_file "$root/examples/slice_correlation.syl" "$kit/examples/slice_correlation/main.syl"
 copy_file "$root/tools/devkit/slice_correlation/sylor.mod" "$kit/examples/slice_correlation/sylor.mod"
@@ -152,6 +153,7 @@ pack readings src/main.syl readings
 pack script27 gesture.syls gesture
 pack script27 frost.syls frost
 pack starter main.syls starter
+pack portable_correlation main.syls correlation
 printf '0.6\nUnlocked\n' >"$kit/examples/gesture.expected"
 printf '0.5999999999999999\nLocked\n' >"$kit/examples/gesture-binary.expected"
 printf '0.58\n0.59\nunlocked\n0.6\n0.30000000000000004\n' >"$kit/examples/frost.expected"
@@ -159,6 +161,7 @@ printf 'reading count\n4\nweighted total\n287\npeak reading\n250\n' >"$kit/examp
 printf 'Locked at 59%%\nUnlocked at 60%%\n' >"$kit/examples/starter.expected"
 printf 'Latest readings\n2\nAverage Celsius\n23\nLatest minute\n10\n' >"$kit/examples/record-slices.expected"
 printf '%s\n' -375 >"$kit/examples/slice-correlation.expected"
+printf '%s\n' 'Nine-sample correlation' -375 >"$kit/examples/correlation.expected"
 
 kit_checksums() {
     (cd "$kit"; find . -type f ! -path './SHA256SUMS' -print0 |

@@ -143,6 +143,14 @@ done
 grep -Fxq 'Archimedes reduction=ordered-fp' "$work/correlation-performance.build"
 printf 'Verified ordered correlation of two borrowed binary32 slices\n'
 
+cp -R "$kit/examples/portable_correlation" "$work/Portable correlation"
+(
+    cd "$work/Portable correlation"
+    offline "$kit/archimedes" pack main.syls -o "$work/rebuilt-correlation.sylor"
+)
+cmp "$kit/examples/correlation.sylor" "$work/rebuilt-correlation.sylor"
+mv "$work/Portable correlation" "$work/Moved correlation source"
+
 cp -R "$kit/examples/portable_script" "$work/Package source"
 package="$work/Package receiver/script preview.sylor"
 offline "$kit/archimedes" pack "$work/Package source/main.syls" -o "$package"
@@ -175,13 +183,18 @@ printf 'Launched a moved package cold, warm and without the cache\n'
 
 (
     cd "$work/Package receiver"
-    for example in gesture frost readings starter; do
+    for example in gesture frost readings starter correlation; do
         cp "$kit/examples/$example.sylor" .
     done
     offline "$kit/archimedes" prepare readings.sylor -o 'Prepared readings'
     verify_native './Prepared readings'
     offline './Prepared readings' >"$work/readings.prepared"
     cmp "$kit/examples/readings.expected" "$work/readings.prepared"
+    offline "$kit/archimedes" prepare correlation.sylor --safety=checked -o 'Checked correlation'
+    verify_native './Checked correlation'
+    offline './Checked correlation' >"$work/correlation.prepared"
+    cmp "$kit/examples/correlation.expected" "$work/correlation.prepared"
+    printf 'Prepared and ran the checked correlation package\n'
 
     exercise() {
         local package=$1 label=$2 expected=$3 state
@@ -208,6 +221,23 @@ printf 'Launched a moved package cold, warm and without the cache\n'
         >"$work/gesture.exact.out" 2>"$work/gesture.exact.err"
     cmp "$kit/examples/gesture.expected" "$work/gesture.exact.out"
     grep -Fxq 'archimedes universal: run cache=hit' "$work/gesture.exact.err"
+    exercise correlation correlation correlation
+    # Gesture and correlation deliberately exercise the same primary slot.
+    for example in gesture frost readings starter correlation; do
+        offline "$kit/archimedes" run "$example.sylor" --report >"$work/$example.revisit.out" 2>"$work/$example.revisit.log"
+        cmp "$kit/examples/$example.expected" "$work/$example.revisit.out"
+        grep -Fxq 'archimedes universal: run cache=hit' "$work/$example.revisit.log"
+    done
+    printf 'All five applications reused their prepared images after switching\n'
+    (
+        ulimit -t 60
+        /usr/bin/env -i PATH="$work/empty-path" TMPDIR="$work" "$kit/archimedes" \
+            run correlation.sylor --no-cache --report >"$work/correlation.no-home.out" \
+            2>"$work/correlation.no-home.err"
+    )
+    cmp "$kit/examples/correlation.expected" "$work/correlation.no-home.out"
+    grep -Fxq 'archimedes universal: run cache=disabled' "$work/correlation.no-home.err"
+    printf 'Launched correlation with no home directory or search path\n'
 )
 printf 'Verified the 60%% threshold and separate exact, binary and wider exact cache entries\n'
 

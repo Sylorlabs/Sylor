@@ -2,7 +2,7 @@
 
 Choose the archive for your host. Use `linux-x86_64` on x86-64 and
 `linux-arm64` on AArch64. The kit includes the first-party Archimedes compiler,
-its source library, and four self-contained `.sylor` packages. It needs a Linux
+its source library, and five self-contained `.sylor` packages. It needs a Linux
 host and ordinary shell utilities. Native builds use the bundled compiler
 offline, without a system C toolchain.
 
@@ -24,16 +24,20 @@ Run the bundled apps with this compiler.
 ./archimedes run examples/frost.sylor
 ./archimedes run examples/readings.sylor
 ./archimedes run examples/starter.sylor
+./archimedes run examples/correlation.sylor --report
 ```
 
 Gesture opens the gate at 60% with exact arithmetic. The explicit binary
 run stays below the threshold. Frost shows a sequence of exact updates,
 readings uses embedded sensor records, and starter shows a complete Script
-project. Run trusted packages. A package runs with your ordinary permissions.
+project. Correlation multiplies nine sample pairs through two read-only
+typed slices and prints `-375`. Pass `--no-cache` to run it without retaining
+a local cache. Run trusted packages. A package runs with your ordinary
+permissions.
 
-The original projects are in `examples/script27`, `examples/readings`
-and `examples/starter`. The smoke test
-rebuilds all four packages from their sources and compares their bytes with
+The original projects are in `examples/script27`, `examples/readings`,
+`examples/starter` and `examples/portable_correlation`. The smoke test
+rebuilds all five packages from their sources and compares their bytes with
 the shipped files.
 
 Exact inference has a 4,096-digit default budget. Pass
@@ -60,6 +64,8 @@ mkdir -p "$HOME/sylor-work"
 cd "$HOME/sylor-work"
 "$kit/archimedes" prepare "$kit/examples/readings.sylor" -o readings
 ./readings
+"$kit/archimedes" prepare "$kit/examples/correlation.sylor" --safety=checked -o "Checked correlation"
+./"Checked correlation"
 cp -R "$kit/examples/record_slices" "Recent readings"
 "$kit/archimedes" "Recent readings/main.syl" --safety=checked -o recent
 ./recent
@@ -97,7 +103,7 @@ bash tools/package-linux-devkit.sh linux-x86_64 \
 
 The compiler input must come from the supplied source snapshot. The
 packager verifies the input digest and ELF target and independently records
-the bundled source inventory. It rebuilds all four portable packages from
+the bundled source inventory. It rebuilds all five portable packages from
 first-party sources. Repeated runs using the same inputs and host archive
 tools produce identical archives. The generated archive checksum is for
 distribution integrity. For a cross-assembled archive, run

@@ -1,0 +1,10 @@
+fn total(start: f64, amount: f64) f64 @inferred_decimal {
+    let balance = start;
+    for (0 .. 3 .. 1) |i| { balance = balance + amount; }
+    return balance;
+}
+fn main() i32 @noalloc {
+    let settled = total(0.0, 0.1);
+    if (settled != 0.3) { return 1; }
+    return 0;
+}

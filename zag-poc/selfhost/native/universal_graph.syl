@@ -88,6 +88,23 @@ fn universal_portable_token(t: Token, next: Token, script: bool) i32 {
     return 1;
 }
 
+// The portable parameter profile admits a shared borrow of a built-in numeric
+// slice. The usual ownership checker still verifies use of the parameter.
+fn universal_portable_slice_borrow(tokens: ArrayList[Token], at: i32) bool {
+    if (at < 3 || at + 4 >= tokens.len) { return false; }
+    let token: Token = tokens.data[at];
+    let before_name: Tk = tokens.data[at - 3].kind;
+    let element: Token = tokens.data[at + 3];
+    let after_type: Tk = tokens.data[at + 4].kind;
+    return token.kind == Tk.Annot && @strEq(token.val, "@borrows") &&
+        (before_name == Tk.Lp || before_name == Tk.Comma) &&
+        tokens.data[at - 2].kind == Tk.Ident && tokens.data[at - 1].kind == Tk.Colon &&
+        tokens.data[at + 1].kind == Tk.Lbracket && tokens.data[at + 2].kind == Tk.Rbracket &&
+        element.kind == Tk.Ident && (@strEq(element.val, "i32") || @strEq(element.val, "i64") ||
+            @strEq(element.val, "f32") || @strEq(element.val, "f64")) &&
+        (after_type == Tk.Comma || after_type == Tk.Rp);
+}
+
 fn universal_script_normalize(file: UniversalSource, result: *UniversalSyntax) void {
     let active: []u8 = znc_activate_script_source(file.path, file.source, 0);
     let prefix: i32 = (active.len != file.source.len) as i32;
@@ -128,6 +145,7 @@ fn universal_scan(file: UniversalSource) UniversalSyntax {
     }
     let tokens: ArrayList[Token] = parser_lex(result.source);
     let depth: i32 = 0;
+    let strict_parameters: bool = false;
     i = 0;
     if (script) {
         if (tokens.len < 3 || tokens.data[0].kind != Tk.Ident ||
@@ -161,10 +179,16 @@ fn universal_scan(file: UniversalSource) UniversalSyntax {
             i = i + 5;
             continue;
         }
-        if (universal_portable_token(t, tokens.data[i + 1], script) == 0) {
+        if (universal_portable_token(t, tokens.data[i + 1], script) == 0 &&
+            !(strict_parameters && depth == 1 && universal_portable_slice_borrow(tokens, i))) {
             result.error = "package uses an unsupported Script, resource, foreign, or machine-dependent construct";
             break;
         }
+        if (!script && depth == 0 && t.kind == Tk.Lp && i >= 2 &&
+            tokens.data[i - 2].kind == Tk.KwFn && tokens.data[i - 1].kind == Tk.Ident) {
+            strict_parameters = true;
+        }
+        if (depth == 1 && t.kind == Tk.Rp) { strict_parameters = false; }
         if (t.kind == Tk.Lbrace || t.kind == Tk.Lp || t.kind == Tk.Lbracket) { depth = depth + 1; }
         if (t.kind == Tk.Rbrace || t.kind == Tk.Rp || t.kind == Tk.Rbracket) { depth = depth - 1; }
         if (depth > 128 || depth < 0) { result.error = "invalid or excessive source nesting"; break; }

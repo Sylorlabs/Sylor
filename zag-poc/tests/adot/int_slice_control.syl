@@ -1,0 +1,121 @@
+@import("int_slice_kernels.syl")
+
+fn cast_after(a: @borrows []i32, i: i64, score: i64) i64 {
+    while (i < a.len) { score = score + ((a[i]*a[i]) as i64); i=i+1; }
+    return score;
+}
+
+fn square(a: @borrows []i32, i: i64, score: i64) i64 {
+    while (i < a.len) { score = score + (a[i] as i64)*(a[i] as i64); i=i+1; }
+    return score;
+}
+
+fn empty(a: @borrows []i32) bool {
+    return slice_int_dot(a,a,0,0,-137) == -137 &&
+           slice_int_dot(a,a,-7,-9,-137) == -137 &&
+           slice_int_wide(a,a,0,-509) == -509 &&
+           slice_int_final(a,a,-7,-9,-509) == (-509 ^ -7);
+}
+
+fn verify_edges(values: @borrows_mut []i32) bool {
+    let i: i64 = 0;
+    while (i < values.len) {
+        values[i] = -2147483648;
+        i = i+1;
+    }
+    // Two exact products cross the signed 64-bit midpoint. Four wrap to
+    // zero; the fifth scalar tail still contributes its full product.
+    let pair: []i32 = values[0..2];
+    let group: []i32 = values[0..4];
+    if (slice_int_wide(pair,pair,0,0) != -9223372036854775807-1 ||
+        slice_int_wide(group,group,0,0) != 0 ||
+        square(values,0,0) != 4611686018427387904 ||
+        slice_int_dot(values,values,0,5,-137) != -137 ||
+        slice_int_final(values,values,0,5,0) != (4611686018427387904 ^ 5)) { return false; }
+    values[0] = 65536;
+    let one: []i32 = values[0..1];
+    return cast_after(one,0,0) == 0 && square(one,0,0) == 4294967296;
+}
+
+fn local_input(a: @borrows []i32) i64 {
+    let weights: []i32 = zalloc_i(a.len);
+    let i: i64 = 0;
+    while (i < weights.len) { weights[i] = -2; i=i+1; }
+    i = 0;
+    let score: i64 = 17;
+    while (i < weights.len) {
+        score = score + (a[i] as i64)*(weights[i] as i64);
+        i = i+1;
+    }
+    zfree_i(weights);
+    return score + i;
+}
+
+fn tail_and_seed() bool {
+    let a: []i32 = zalloc_i(5);
+    let i: i64 = 0;
+    while (i < a.len) { a[i] = 1; i=i+1; }
+    // The exact tail uses the same value on either side of zero.
+    a[4] = 67108864;
+    let upper: i64 = slice_int_wide(a,a,0,0);
+    a[4] = -67108864;
+    let lower: i64 = slice_int_wide(a,a,0,0);
+    a[4] = 1;
+    let conservative: i64 = slice_int_wide(a,a,0,2305843009213693963);
+    let seed: i64 = slice_int_wide(a,a,0,9223372036854775806);
+    zfree_i(a);
+    return upper == 4503599627370500 && lower == upper &&
+           conservative == 2305843009213693968 && seed == -9223372036854775805;
+}
+
+fn overflow_at(overflow_index: i32, negative: bool) bool {
+    let n: i32 = 2051;
+    let a: []i32 = zalloc_i(n);
+    let b: []i32 = zalloc_i(n);
+    let i: i32 = 0;
+    while (i < n) { a[i] = 1; b[i] = 1; i=i+1; }
+    let position: i32 = overflow_index - 1;
+    a[position] = -2147483648;
+    a[position+1] = -2147483648;
+    let sign: i32 = -2147483648;
+    let seed: i64 = 37;
+    if (negative) { sign = 2147483647; seed = -5000000000; }
+    b[position] = sign;
+    b[position+1] = sign;
+    // A plain left fold supplies an independent check that the SIMD
+    // frontier retains the exact score and index, even after overflow.
+    let reference: i64 = seed;
+    let first: i32 = -1;
+    i = 0;
+    while (i != n) {
+        let product: i64 = (a[i] as i64)*(b[i] as i64);
+        let next: i64 = reference + product;
+        if (first < 0 && ((next ^ reference) & (next ^ product)) < 0) { first = i; }
+        reference = next;
+        i=i+1;
+    }
+    let expected: i64 = -9223372036854775807-1 + seed + (n as i64)-2;
+    if (negative) { expected = 9223372036854775807 + seed + 4294967296 + (n as i64)-1; }
+    let got: i64 = slice_int_final(a,b,0,n,seed);
+    let offset: i64 = slice_int_wide(a,b,7,seed);
+    zfree_i(b);
+    zfree_i(a);
+    return first == overflow_index && reference == expected &&
+           got == (expected ^ (n as i64)) && offset == expected - 7;
+}
+
+fn main() i32 {
+    let zero: []i32 = zalloc_i(0);
+    let empty_ok: bool = empty(zero);
+    zfree_i(zero);
+    let values: []i32 = zalloc_i(5);
+    let edges_ok: bool = verify_edges(values);
+    let local: i64 = local_input(values);
+    zfree_i(values);
+    if (!empty_ok || !edges_ok || local != 17179738134 || !tail_and_seed() ||
+        !overflow_at(1023,false) || !overflow_at(1024,false) || !overflow_at(1025,false) ||
+        !overflow_at(1023,true) || !overflow_at(1024,true) || !overflow_at(1025,true) ||
+        !overflow_at(1301,false) || !overflow_at(2049,true)) { return 4; }
+    print_i64(local);
+    return 0;
+}

@@ -980,7 +980,7 @@ fn parse_range_name(p: *Parser) []u8 {
 
 fn parse_let_range_arg(name: []u8, expr: *Node) *Node {
     return new(Node{.let_=Let{.name=name,.dty="i64",.has_dty=1,.has_init=1,.expr=expr,
-        .eff="",.calign=0,.is_global=0,.range_arg=1}});
+        .eff="",.calign=0,.is_global=0,.range_arg=1,.compact_range=null as *CompactRange}});
 }
 
 fn parse_range_short_bound(n: *Node) bool {
@@ -1044,9 +1044,8 @@ fn parse_range_overflow(positive: *Node, cursor: *Node, step: *Node) *Node {
         mk_bin("&&",mk_un("!",positive),mk_bin("<",cursor,mk_bin("-",min,step))));
 }
 
-fn parse_compact_range(out: *ArrayList[*Node], p: *Parser, cap: []u8,
+fn lower_compact_range(out: *ArrayList[*Node], key: []u8, cap: []u8,
                        first: *Node, last: *Node, stride: *Node, body: ArrayList[*Node]) void {
-    let key: []u8 = parse_range_name(p);
     let cursor_name: []u8 = _zag_str_concat(key,"cursor");
     let cursor: *Node = mk_ident(cursor_name);
     push[*Node](out,parse_let_range_arg(cursor_name,first));
@@ -1100,6 +1099,28 @@ fn parse_compact_range(out: *ArrayList[*Node], p: *Parser, cap: []u8,
     let i: i32 = 0;
     while (i < body.len) { push[*Node](&loop,body.data[i]); i = i + 1; }
     push[*Node](out,mk_while(active,loop));
+}
+
+fn parse_compact_range(out: *ArrayList[*Node], p: *Parser, cap: []u8,
+                       first: *Node, last: *Node, stride: *Node, body: ArrayList[*Node]) void {
+    let base: i32 = out.*.len;
+    lower_compact_range(out,parse_range_name(p),cap,first,last,stride,body);
+    let lowered: ArrayList[*Node] = make[*Node](out.*.len-base);
+    let i: i32 = base;
+    while (i < out.*.len) {
+        push[*Node](&lowered,out.*.data[i]);
+        i = i + 1;
+    }
+    let anchor: *Node = lowered.data[0];
+    switch (anchor.*) {
+        .let_ => |l| {
+            let tagged: Let = l;
+            tagged.compact_range = new(CompactRange{.first=first,.last=last,.stride=stride,
+                .capture=cap,.body=body,.lowered=lowered});
+            anchor.* = Node{.let_=tagged};
+        }
+        else => {}
+    }
 }
 
 fn parse_range_zero(n: *Node) bool {
@@ -1281,7 +1302,7 @@ fn parse_stmt(p: *Parser) *Node {
             has_init = 1;
         }
         eat_semi(p);
-        return parser_mark(p,new(Node{ .let_ = Let{ .name = name, .dty = dty, .has_dty = has_dty, .has_init = has_init, .expr = e, .eff = leff, .calign = calign, .is_global = 0, .range_arg = 0 } }),start);
+        return parser_mark(p,new(Node{ .let_ = Let{ .name = name, .dty = dty, .has_dty = has_dty, .has_init = has_init, .expr = e, .eff = leff, .calign = calign, .is_global = 0, .range_arg = 0, .compact_range = null as *CompactRange } }),start);
     }
     if (at_k(p, Tk.KwReturn)) {
         let _t: Token = adv(p);
@@ -1401,7 +1422,7 @@ fn parse_global_let(p: *Parser) *Node {
         has_init = 1;
     }
     eat_semi(p);
-    return parser_mark(p,new(Node{ .let_ = Let{ .name = name, .dty = dty, .has_dty = 1, .has_init = has_init, .expr = e, .eff = leff, .calign = 0, .is_global = 1, .range_arg = 0 } }),start);
+    return parser_mark(p,new(Node{ .let_ = Let{ .name = name, .dty = dty, .has_dty = 1, .has_init = has_init, .expr = e, .eff = leff, .calign = 0, .is_global = 1, .range_arg = 0, .compact_range = null as *CompactRange } }),start);
 }
 
 // ── declarations ────────────────────────────────────────────────────────────
@@ -2208,7 +2229,7 @@ fn q_rewrite_stmt(n: *Node, names: ArrayList[[]u8], qual: []u8, locals: *ArrayLi
         .let_ => |l| {
             // the initializer sees the OUTER scope; the binding starts after it.
             q_rewrite_expr(l.expr, names, qual, locals);
-            n.* = Node{ .let_ = Let{ .name = l.name, .dty = q_subst_type(l.dty, names, qual), .has_dty = l.has_dty, .has_init = l.has_init, .expr = l.expr, .eff = l.eff, .calign = l.calign, .is_global = l.is_global, .range_arg = l.range_arg } };
+            n.* = Node{ .let_ = Let{ .name = l.name, .dty = q_subst_type(l.dty, names, qual), .has_dty = l.has_dty, .has_init = l.has_init, .expr = l.expr, .eff = l.eff, .calign = l.calign, .is_global = l.is_global, .range_arg = l.range_arg, .compact_range = l.compact_range } };
             push[[]u8](locals, l.name);
         }
         .ret => |r| { if (r.has_expr == 1) { q_rewrite_expr(r.expr, names, qual, locals); } }

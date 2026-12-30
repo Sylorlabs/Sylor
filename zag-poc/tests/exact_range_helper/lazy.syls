@@ -1,0 +1,7 @@
+def add_ticks(balance, step: i64):
+    for tick in range(10, 11, step):
+        balance += tick
+    return balance
+
+tiny = 1e-4095 + 0.0
+print(add_ticks(tiny, -1) == tiny)

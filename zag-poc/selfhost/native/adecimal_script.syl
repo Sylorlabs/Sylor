@@ -15,6 +15,7 @@ struct ADRecipes {
     failed: []u8,
     pending: ArrayList[*Node],
     arm_depth: i32,
+    loop_depth: i32,
     detail: []u8,
     serial: i32,
     budget: i32,
@@ -195,7 +196,7 @@ fn ad27_recipe_binary_arg(s: *ADRecipes, n: *Node) bool {
 
 // The declaration identity survives assignment while the value changes.
 // A shadowing declaration always has a new identity.
-struct ADRecipeLocal { name: []u8, value: *Node, declaration: *Node }
+struct ADRecipeLocal { name: []u8, value: *Node, declaration: *Node, mutable: bool }
 struct ADRecipeJoin { before: ADRecipeLocal, yes: *Node, no: *Node }
 
 fn ad27_recipe_step(s: *ADRecipes, depth: i32) bool {
@@ -359,7 +360,7 @@ fn ad27_guard_value(s: *ADRecipes, op: []u8, left: *Node, right: *Node,
 
 fn ad27_bound_signature(f: FnDecl, nargs: i32, depth: i32) bool {
     return depth <= 16 && f.params.len == nargs && f.body.len > 0 &&
-        f.body.len <= 32 && f.caps == 0 && f.tparams.len == 0 && f.is_extern == 0 &&
+        f.body.len <= 96 && f.caps == 0 && f.tparams.len == 0 && f.is_extern == 0 &&
         (@strEq(f.ret,"f64") || @strEq(f.ret,"bool"));
 }
 
@@ -399,6 +400,9 @@ fn ad27_bound_expr(s: *ADRecipes, n: *Node, locals: ArrayList[ADRecipeLocal], de
         .ilit => |_x| {
             if (s.*.arm_depth > 0) {
                 s.*.detail = "Bind decimal and whole arithmetic literals before the conditional.";
+                if (s.*.loop_depth > 0) {
+                    s.*.detail = "Bind decimal and whole arithmetic literals before the exact range.";
+                }
                 return null as *Node;
             }
             return n;
@@ -482,7 +486,7 @@ fn ad27_bound_local_stmt(s: *ADRecipes, n: *Node, locals: *ArrayList[ADRecipeLoc
             let expr: *Node = ad27_bound_expr(s,l.expr,locals.*,depth+1);
             let bound: *Node = ad27_bind_value(s,expr,"");
             if (bound == null as *Node) { return false; }
-            push[ADRecipeLocal](locals,ADRecipeLocal{.name=l.name,.value=bound,.declaration=bound});
+            push[ADRecipeLocal](locals,ADRecipeLocal{.name=l.name,.value=bound,.declaration=bound,.mutable=false});
             return true;
         }
         .assign => |a| {
@@ -492,10 +496,20 @@ fn ad27_bound_local_stmt(s: *ADRecipes, n: *Node, locals: *ArrayList[ADRecipeLoc
             let ty: []u8 = ad27_recipe_type(s,prior.value);
             if (exact_decimal_shape(prior.value,s.*.names,0)) { ty = "f64"; }
             let expr: *Node = ad27_bound_expr(s,a.expr,locals.*,depth+1);
+            if (prior.mutable && @strEq(ty,"f64") && expr != null as *Node &&
+                exact_decimal_shape(expr,s.*.names,0)) {
+                if (!ad27_recipe_step(s,depth)) { return false; }
+                push[*Node](&s.*.pending,mk_assign(prior.value,expr));
+                return true;
+            }
             let bound: *Node = ad27_bind_value(s,expr,ty);
             if (bound == null as *Node) { return false; }
-            prior.value = bound;
-            push[ADRecipeLocal](locals,prior);
+            if (prior.mutable) {
+                push[*Node](&s.*.pending,mk_assign(prior.value,bound));
+            } else {
+                prior.value = bound;
+                push[ADRecipeLocal](locals,prior);
+            }
             return true;
         }
         else => { return false; }
@@ -544,6 +558,152 @@ fn ad27_record_joins(locals: ArrayList[ADRecipeLocal], entry: i32,
     }
 }
 
+fn ad27_loop_writes(body: ArrayList[*Node], name: []u8, depth: i32) bool {
+    if (depth > 32) { return true; }
+    let i: i32 = 0;
+    while (i < body.len) {
+        let range: *CompactRange = compact_range_at(body,i);
+        if (range != null as *CompactRange) {
+            if (!@strEq(range.*.capture,name) && ad27_loop_writes(range.*.body,name,depth+1)) { return true; }
+            i = i + range.*.lowered.len;
+        } else {
+            switch (body.data[i].*) {
+                .assign => |a| { if (@strEq(ad27_name(a.target),name)) { return true; } }
+                .if_ => |b| {
+                    if (ad27_loop_writes(b.then_body,name,depth+1) ||
+                        ad27_loop_writes(b.els_body,name,depth+1)) { return true; }
+                }
+                else => {}
+            }
+            i = i + 1;
+        }
+    }
+    return false;
+}
+
+// The source range already passed the signed operand checks. Substitute
+// only ordinary integer reads and additive integer expressions here.
+fn ad27_range_scalar(s: *ADRecipes, n: *Node, locals: ArrayList[ADRecipeLocal], depth: i32) *Node {
+    if (!ad27_recipe_step(s,depth)) { return null as *Node; }
+    switch (n.*) {
+        .ilit => |_x| {
+            if (exact_decimal_kind(n,s.*.names,0) == 1) { return n; }
+        }
+        .id => |id| {
+            let input: *Node = ad27_bound_lookup(locals,id.name);
+            if (input != null as *Node && exact_decimal_integer(s.*.names,ad27_name(input))) { return input; }
+        }
+        .un => |u| {
+            if (!@strEq(u.op,"-")) { return null as *Node; }
+            let input: *Node = ad27_range_scalar(s,u.e,locals,depth+1);
+            if (input != null as *Node) { return mk_un("-",input); }
+        }
+        .bin => |b| {
+            if (!@strEq(b.op,"-") && !@strEq(b.op,"+")) { return null as *Node; }
+            let left: *Node = ad27_range_scalar(s,b.l,locals,depth+1);
+            let right: *Node = ad27_range_scalar(s,b.r,locals,depth+1);
+            if (left != null as *Node && right != null as *Node) { return mk_bin(b.op,left,right); }
+        }
+        else => {}
+    }
+    return null as *Node;
+}
+
+fn ad27_range_operand(s: *ADRecipes, n: *Node, locals: ArrayList[ADRecipeLocal], depth: i32) *Node {
+    let input: *Node = ad27_range_scalar(s,n,locals,depth);
+    if (input == null as *Node || ad27_recipe_integer(input)) { return input; }
+    return ad27_emit_binding(s,input,"i64",false);
+}
+
+// Return the next statement index, or -1 for an unsupported statement.
+fn ad27_bound_effect(s: *ADRecipes, body: ArrayList[*Node], index: i32,
+                     locals: *ArrayList[ADRecipeLocal], depth: i32) i32 {
+    let range: *CompactRange = compact_range_at(body,index);
+    if (range != null as *CompactRange) {
+        if (ad27_bound_range(s,range.*,locals,depth+1)) { return index + range.*.lowered.len; }
+        return 0 - 1;
+    }
+    let n: *Node = body.data[index];
+    switch (n.*) {
+        .if_ => |b| {
+            if (ad27_fallthrough_if(s,b,locals,depth+1)) { return index + 1; }
+        }
+        .continue_ => |_c| {
+            if (s.*.loop_depth > 0) { push[*Node](&s.*.pending,n); return index + 1; }
+        }
+        .break_ => |_b| {
+            if (s.*.loop_depth > 0) { push[*Node](&s.*.pending,n); return index + 1; }
+        }
+        .while_ => |_w| { s.*.detail = "Use a compact range for iteration in an exact helper."; }
+        .ret => |_r| { s.*.detail = "Return after an exact range, rather than from its body."; }
+        else => {
+            if (ad27_bound_local_stmt(s,n,locals,depth)) { return index + 1; }
+        }
+    }
+    return 0 - 1;
+}
+
+fn ad27_bound_range(s: *ADRecipes, r: CompactRange, locals: *ArrayList[ADRecipeLocal], depth: i32) bool {
+    if (depth > 32 || r.body.len > 96) { return false; }
+    let first: *Node = ad27_range_operand(s,r.first,locals.*,depth);
+    let last: *Node = ad27_range_operand(s,r.last,locals.*,depth);
+    let stride: *Node = ad27_range_operand(s,r.stride,locals.*,depth);
+    if (first == null as *Node || last == null as *Node || stride == null as *Node) {
+        s.*.detail = "Use signed bindings, literals, or signed addition and subtraction for exact range bounds.";
+        return false;
+    }
+
+    // A binding written in the loop needs one actual slot across back
+    // edges. Its initializer reads the immutable or outer-loop value once.
+    let i: i32 = locals.*.len;
+    while (i > 0) {
+        i = i - 1;
+        let local: ADRecipeLocal = locals.*.data[i];
+        if (!local.mutable && ad27_bound_local(locals.*,local.name) == i &&
+            !@strEq(local.name,r.capture) && ad27_loop_writes(r.body,local.name,0)) {
+            if (!ad27_recipe_step(s,depth)) { return false; }
+            let ty: []u8 = ad27_recipe_type(s,local.value);
+            let decimal: bool = exact_decimal_shape(local.value,s.*.names,0);
+            local.value = ad27_emit_binding(s,local.value,ty,decimal);
+            local.mutable = true;
+            push[ADRecipeLocal](locals,local);
+        }
+    }
+    let entry: i32 = locals.*.len;
+    let scope: i32 = s.*.names.len;
+    let pending: i32 = s.*.pending.len;
+    let key: []u8 = _zag_str_concat("$decimal_range_",_zag_i64_to_str(s.*.serial as i64));
+    s.*.serial = s.*.serial + 1;
+    let capture: []u8 = "";
+    if (r.capture.len != 0) {
+        capture = _zag_str_concat(key,"capture");
+        ad27_recipe_bind(s,capture,"i64",false);
+        let value: *Node = mk_ident(capture);
+        push[ADRecipeLocal](locals,ADRecipeLocal{.name=r.capture,.value=value,.declaration=value,.mutable=false});
+    }
+    s.*.loop_depth = s.*.loop_depth + 1;
+    s.*.arm_depth = s.*.arm_depth + 1;
+    i = 0;
+    while (i >= 0 && i < r.body.len) {
+        if (!ad27_recipe_step(s,depth)) { i = 0 - 1; break; }
+        i = ad27_bound_effect(s,r.body,i,locals,depth+1);
+    }
+    s.*.arm_depth = s.*.arm_depth - 1;
+    s.*.loop_depth = s.*.loop_depth - 1;
+    locals.*.len = entry;
+    s.*.names.len = scope;
+    s.*.types.len = scope;
+    if (i < 0) {
+        s.*.pending.len = pending;
+        if (s.*.detail.len == 0) { s.*.detail = "Use pure updates and loop-local break or continue in an exact range."; }
+        return false;
+    }
+    let lowered: ArrayList[*Node] = ad27_take_pending(s,pending);
+    lower_compact_range(&s.*.pending,key,capture,first,last,stride,lowered);
+    free[*Node](&lowered);
+    return true;
+}
+
 fn ad27_merge_arm(s: *ADRecipes, body: ArrayList[*Node], locals: *ArrayList[ADRecipeLocal],
                   joins: *ArrayList[ADRecipeJoin], yes: bool, depth: i32,
                   out: *ArrayList[*Node]) bool {
@@ -551,16 +711,12 @@ fn ad27_merge_arm(s: *ADRecipes, body: ArrayList[*Node], locals: *ArrayList[ADRe
     let scope: i32 = s.*.names.len;
     let pending: i32 = s.*.pending.len;
     s.*.arm_depth = s.*.arm_depth + 1;
-    let valid: bool = depth <= 32 && body.len <= 32;
+    let valid: bool = depth <= 32 && body.len <= 96;
     let i: i32 = 0;
     while (valid && i < body.len) {
-        valid = ad27_recipe_step(s,depth);
-        if (!valid) { break; }
-        switch (body.data[i].*) {
-            .if_ => |b| { valid = ad27_fallthrough_if(s,b,locals,depth+1); }
-            else => { valid = ad27_bound_local_stmt(s,body.data[i],locals,depth); }
-        }
-        i = i + 1;
+        if (!ad27_recipe_step(s,depth)) { valid = false; break; }
+        i = ad27_bound_effect(s,body,i,locals,depth+1);
+        valid = i >= 0;
     }
     if (valid) {
         ad27_record_joins(locals.*,entry,joins,yes);
@@ -678,9 +834,9 @@ fn ad27_bound_if(s: *ADRecipes, branch: If, body: ArrayList[*Node], next: i32,
 fn ad27_bound_path(s: *ADRecipes, body: ArrayList[*Node], start: i32,
                    locals: *ArrayList[ADRecipeLocal], expect: []u8, dest: *Node,
                    depth: i32) *Node {
-    if (depth > 32 || body.len-start > 32) { return null as *Node; }
+    if (depth > 32 || body.len-start > 96) { return null as *Node; }
     let i: i32 = start;
-    while (i < body.len && ad27_recipe_step(s,depth)) {
+    while (i >= 0 && i < body.len && ad27_recipe_step(s,depth)) {
         let n: *Node = body.data[i];
         switch (n.*) {
             .ret => |r| {
@@ -695,13 +851,10 @@ fn ad27_bound_path(s: *ADRecipes, body: ArrayList[*Node], start: i32,
                 if (ad27_returning_arm(branch.then_body,0) || ad27_returning_arm(branch.els_body,0)) {
                     return ad27_bound_if(s,branch,body,i+1,locals,expect,dest,depth+1);
                 }
-                if (!ad27_fallthrough_if(s,branch,locals,depth+1)) { return null as *Node; }
+                i = ad27_bound_effect(s,body,i,locals,depth);
             }
-            else => {
-                if (!ad27_bound_local_stmt(s,n,locals,depth)) { return null as *Node; }
-            }
+            else => { i = ad27_bound_effect(s,body,i,locals,depth); }
         }
-        i = i + 1;
     }
     return null as *Node;
 }
@@ -710,10 +863,15 @@ fn ad27_bound_recipe(s: *ADRecipes, f: FnDecl, args: ArrayList[*Node], depth: i3
     let locals: ArrayList[ADRecipeLocal] = make[ADRecipeLocal](args.len);
     let i: i32 = 0;
     while (i < args.len) {
-        push[ADRecipeLocal](&locals,ADRecipeLocal{.name=f.params.data[i].name,.value=args.data[i],.declaration=args.data[i]});
+        push[ADRecipeLocal](&locals,ADRecipeLocal{.name=f.params.data[i].name,.value=args.data[i],.declaration=args.data[i],.mutable=false});
         i = i + 1;
     }
+    // A called helper has its own break/continue targets. Conditional
+    // execution still propagates to it through arm_depth.
+    let outer_loop: i32 = s.*.loop_depth;
+    s.*.loop_depth = 0;
     let result: *Node = ad27_bound_path(s,f.body,0,&locals,f.ret,null as *Node,depth);
+    s.*.loop_depth = outer_loop;
     free[ADRecipeLocal](&locals);
     return result;
 }
@@ -1033,7 +1191,7 @@ fn ad27_expand_calls(n: *Node, f: FnDecl, recipes: ArrayList[FnDecl], decls: Arr
     if (cg_fn_has_annot(f,"@inferred_decimal") == 1) { return n; }
     let s: ADRecipes = ADRecipes{.functions=recipes,.names=make[ExactDecimalBinding](4),
         .types=make[ADTypeBinding](4),.decls=decls,.roots=roots.*,.failed="",
-        .pending=make[*Node](4),.arm_depth=0,.detail="",.serial=0,.budget=8192};
+        .pending=make[*Node](4),.arm_depth=0,.loop_depth=0,.detail="",.serial=0,.budget=8192};
     let w: i32 = 0;
     while (w < widens.len) {
         let name: []u8 = widens.data[w];

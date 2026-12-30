@@ -1,0 +1,37 @@
+@import("int_slice_kernels.syl")
+extern fn _zag_darwin_syscall(num: i64, a: i64, b: i64, c: i64, d: i64, e: i64, f: i64) i64;
+
+fn main() i32 {
+    if (_zag_argc() != 5) { return 2; }
+    let left: i64 = _zag_str_to_i64(_zag_arg(1));
+    let right: i64 = _zag_str_to_i64(_zag_arg(2));
+    let start: i32 = _zag_str_to_i64(_zag_arg(3)) as i32;
+    let width: []u8 = _zag_arg(4);
+    if (left < 0 || left > 8 || right < 0 || right > 8) { return 3; }
+    // mmap two readable 16 KiB pages, each followed by its own inaccessible
+    // page. Both slice endpoints coincide with the next page boundary.
+    let region: i64 = _zag_darwin_syscall(197,0,65536,3,4098,-1,0);
+    if (region <= 0 || _zag_darwin_syscall(74,region+16384,16384,0,0,0,0) != 0 ||
+        _zag_darwin_syscall(74,region+49152,16384,0,0,0,0) != 0) { return 4; }
+    let result: i64 = 0;
+    unsafe {
+        let a: *i32 = (region+16384-4*left) as *i32;
+        let b: *i32 = (region+49152-4*right) as *i32;
+        if (@strEq(width,"left-fault")) {
+            // Deliberately forge the left buffer into a protected page to
+            // observe scalar replay: its first load must fault before the
+            // later right bound would fail. This is not a valid input slice.
+            let protected: *i32 = (region+16384) as *i32;
+            result = slice_int_final(protected[0..left],b[0..right],start,8,0);
+        } else if (@strEq(width,"low")) {
+            result = slice_int_dot(a[0..left],b[0..right],start,8,0) as i64;
+        } else if (@strEq(width,"len")) {
+            result = slice_int_wide(a[0..left],b[0..right],start as i64,0);
+        } else {
+            result = slice_int_final(a[0..left],b[0..right],start,8,0);
+        }
+    }
+    _zag_darwin_syscall(73,region,65536,0,0,0,0);
+    if (result == 0) { return 5; }
+    return 6;
+}

@@ -1,7 +1,7 @@
 // Bounded, monomorphic compact-def signature resolution. Imported by
 // script_syntax.syl: all constraints use its original-source CST token spans.
 // There is no backend-specific type inference or dynamic value representation.
-struct ZsiSlot { ty:[]u8, label:[]u8, line:i32 }
+struct ZsiSlot { ty:[]u8, label:[]u8, line:i32, range_binding: bool }
 struct ZsiEdge { a:i32, b:i32 }
 struct ZsiNumeric {
     left: i32, right: i32, result: i32,
@@ -38,7 +38,7 @@ fn zsi_is(st:*ZsiState,i:i32,s:[]u8)i32{return @strEq(zsi_text(st,i),s) as i32;}
 fn zsi_slot(st:*ZsiState,ty:[]u8,label:[]u8,line:i32)i32{
     if(st.slots.len>=4096){zsi_error(line,"constraint slot limit (4096) exceeded; split the module");}
     let n:i32=st.slots.len;
-    push[ZsiSlot](&st.slots,ZsiSlot{.ty=ty,.label=label,.line=line});return n;
+    push[ZsiSlot](&st.slots,ZsiSlot{.ty=ty,.label=label,.line=line,.range_binding=false});return n;
 }
 fn zsi_edge(st:*ZsiState,a:i32,b:i32)void{
     if(st.edges.len>=8192){zsi_error(1,"constraint edge limit (8192) exceeded; split the module");}
@@ -344,6 +344,7 @@ fn zsi_constraints(st:*ZsiState)void{
                 push[ZsiLexicalScope](&scopes, ZsiLexicalScope{ .indent = n.indent, .id = scope });
                 if (range_capture.len != 0) {
                     let capture: i32 = zsi_local_var(st,scope,range_capture,n.line);
+                    st.*.slots.data[capture].range_binding = true;
                     zsi_known(st,capture,"integer",n.line);
                 }
             } else {
@@ -460,6 +461,14 @@ fn zsi_seed_whole(st: *ZsiState, n: ZsiNumeric) bool {
     return zsi_set(st,n.result,zsi_join(result,ty,n.line,"integer result"));
 }
 
+// Range captures are actual signed i64 locals. Keep their soft integer
+// constraint for ordinary inference, but retain their representation
+// when a mixed operation needs an explicit native IEEE widening.
+fn zsi_numeric_operand(slot: ZsiSlot) []u8 {
+    if (slot.range_binding && @strEq(slot.ty,"integer")) { return "i64"; }
+    return slot.ty;
+}
+
 fn zsi_numeric_step(st: *ZsiState, n: ZsiNumeric, ieee_only: bool) bool {
     let left: []u8 = st.*.slots.data[n.left].ty;
     let right: []u8 = st.*.slots.data[n.right].ty;
@@ -474,6 +483,8 @@ fn zsi_numeric_step(st: *ZsiState, n: ZsiNumeric, ieee_only: bool) bool {
     }
     let changed: bool = false;
     if (ieee.len != 0) {
+        left = zsi_numeric_operand(st.*.slots.data[n.left]);
+        right = zsi_numeric_operand(st.*.slots.data[n.right]);
         if (n.result == n.left && zsi_signed(left)) {
             zsi_error(n.line,"compound assignment would convert a signed integer binding to IEEE");
         }
@@ -553,8 +564,8 @@ fn zsi_collect_widen(st: *ZsiState) void {
     let whole: bool = false;
     while (i < st.*.numeric.len) {
         let n: ZsiNumeric = st.*.numeric.data[i];
-        let left: []u8 = st.*.slots.data[n.left].ty;
-        let right: []u8 = st.*.slots.data[n.right].ty;
+        let left: []u8 = zsi_numeric_operand(st.*.slots.data[n.left]);
+        let right: []u8 = zsi_numeric_operand(st.*.slots.data[n.right]);
         if (zsi_signed(left) && zsi_ieee(right)) {
             zsi_record_widen(st,n.start,n.split,right,n.line);
             if (@strEq(right,"f64")) { whole = true; }

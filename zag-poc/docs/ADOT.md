@@ -22,12 +22,19 @@ The [complete example](../examples/slice_correlation.syl) allocates and
 fills two sample blocks, runs the kernel, prints its checksum, and frees
 both blocks. Its default nine-element correlation prints `-375`.
 
+The [integer sample correlation](../examples/integer_slice_correlation.syl)
+uses ordinary signed slices and prints `-8388607875` for its default
+nine-element input.
+
 ```syl
-unsafe {
-    while (i < n) {
-        score = score + (samples[i] as i64) * (weights[i] as i64);
+fn correlate(samples: @borrows []i32, coefficients: @borrows []i32) i64 {
+    let i: i64 = 0;
+    let score: i64 = 0;
+    while (i < samples.len) {
+        score = score + (samples[i] as i64) * (coefficients[i] as i64);
         i = i + 1;
     }
+    return score;
 }
 ```
 
@@ -35,14 +42,17 @@ unsafe {
 | --- | --- | --- | ---: |
 | Two `*i32` | i32 | Four pairs with NEON MUL and ADD | 6 |
 | Two `*i32`, each cast to i64 | i64 | Four pairs with signed SMLAL and SMLAL2 | 6 |
+| Two `[]i32`, each cast to i64 | i64 | Four pairs with signed SMLAL and SMLAL2 and block range tracking | 10 |
 | Two `*i64` | i64 | One pair with scalar MADD | 5 |
 | Two `*f32` or two `[]f32` | f32 | One pair with FMUL and FADD | 10 |
 | Two `*f64` or two `[]f64` | f64 | One pair with FMUL and FADD | 6 |
 | Two binary32 streams, each cast to f64 | f64 | One widened pair with FMUL and FADD | 8 |
 | One floating stream in those same precisions | f32 or f64 | One element with FADD | 6, 4 or 5 respectively |
 
-Each count includes loads, arithmetic, counter and branch. The two NEON
-cases use five-instruction scalar tails. Setup and final stores are outside
+Each count includes loads, arithmetic, counter and branch. The raw NEON
+cases use five-instruction scalar tails. The integer slice tail uses the
+same exact ordered retry as a block outside the range envelope.
+Setup and final stores are outside
 these counts. The loop uses only caller-saved registers with no calls,
 spills, heap allocation or generated data tables. The input pointers
 remain unchanged.
@@ -54,10 +64,10 @@ statements, no enclosing loop and a private frame. The pre-loop instruction
 scan rejects materialization of the frame address and prefixes over 1,024
 operations. The expression matcher resolves local slots through the native
 frame environment and checks the exact stream types, scalar layouts and byte
-strides. Floating slice streams can use inline local descriptors or
+strides. Slice streams can use inline local descriptors or
 by-value slice parameters. The private index is signed i32 or i64.
 The bound is a distinct stable signed local no wider than the index or a
-nonnegative integer literal that fits. With an i64 index, a floating slice
+nonnegative integer literal that fits. With an i64 index, a slice
 loop can use `.len` of an accessed stream directly. Only a distinct accumulator updated
 on the left of addition and an exact unit step are accepted. Each read
 uses the unmodified index. A cast around a product cannot enable widening.
@@ -85,13 +95,14 @@ one element per read gives base + (start + j) × stride at iteration j.
 
 For a nonempty slice reduction, the entry guards also prove
 `0 <= start` and `bound <= length` for every stream. This keeps each
-executed subscript within its descriptor's length. The emitted body
-reads one element per stream per iteration, including tiny loops.
+executed subscript within its descriptor's length. Floating loops read one
+element per stream per iteration. Integer slice dots process fewer than
+four pairs in an ordered scalar block without SIMD setup.
 A failed bounds proof enters the original loop before reading the
 seed or an element, retaining the first failing access and its
 preceding operations.
 
-For the two four-lane loops, logical shift and masking give N = 4q + r,
+For the four-lane loops, logical shift and masking give N = 4q + r,
 0 ≤ r < 4. The two 16-byte loads for each group cover exactly indices
 4j through 4j + 3 relative to start. The two signed scalar loads per tail
 step cover the final r pairs. With q = 0 the original counter is already r.
@@ -101,7 +112,8 @@ The only visible writes are the final accumulator and index set to bound.
 
 ### Integer precision
 
-Ordinary unchecked signed accumulation stores the low w bits, w = 32
+The existing raw-pointer path matches the current ordinary backend's
+unchecked signed accumulation, which stores the low w bits, w = 32
 or 64. Projection modulo 2ʷ commutes with addition and multiplication,
 so each lane may sum a disjoint subsequence. The final scalar sum adds
 the initial accumulator exactly once. For i32 results every low product
@@ -111,6 +123,30 @@ product fits i64. The merged lanes and scalar MADD therefore agree even
 if the sum wraps or if the product does not fit i32. Signed tail loads
 extend to 64 bits before MADD. For raw i64 inputs MADD directly yields
 the required low 64 bits. No integer term is skipped.
+
+The integer slice path commits a vector block only when all its
+source-order prefixes fit signed i64. A block has at most 1,024
+pairs. Its initial score must satisfy `|score| <= 2^61` and each
+operand must be in `[-2^26, 2^26)`. A signed 32-by-32 product is
+exact in i64. The sum of its block's product magnitudes is at most
+`1024 × (2^26)^2 = 2^62`. Every prefix including the initial
+score fits, as do the lane sums and all the operations merging them.
+
+For a signed i32 operand, adding the bias `2^26` modulo 2³² gives a
+word below `2^27` exactly when the operand is in the allowed range.
+The vector body ORs the biased operands in the block and checks those
+high bits before committing. A failed operand check discards the
+provisional lanes and rewinds just that block's stream cursors. An
+initial score outside the envelope skips directly to the retry.
+
+The retry widens and multiplies each pair in original order. It tests
+whether each addition's result differs in sign from both operands.
+A successful retry commits the result and continues at the next block.
+On actual overflow, the compiler restores the ordinary frame from the
+last proven score and index, then enters the original loop. This
+preserves the current wrapping fallback and leaves any future
+ordinary overflow diagnostics in source order. Bounds failures enter
+ordinary lowering before any block runs.
 
 ### Floating precision
 
@@ -143,6 +179,7 @@ Both executables must be native Apple Silicon builds.
 ZNC=/path/to/after bash tests/run_adot.sh
 ZNC=/path/to/after BASE_ZNC=/path/to/before ADOT_TIMING=1 bash tests/run_adot.sh
 ZNC=/path/to/after BASE_ZNC=/path/to/prior-slices ADOT_TIMING=1 bash tests/run_adot_slices.sh
+ZNC=/path/to/after BASE_ZNC=/path/to/prior-integer-slices ADOT_TIMING=1 bash tests/run_adot_int_slices.sh
 ZNC=/path/to/after bash tests/run_areduce.sh
 ```
 
@@ -180,6 +217,14 @@ flush-to-zero configurations. Its paired application timings cover
 three-element repeated calls, repeated blocks of 16,381 elements, and
 one streaming block of 1,048,576 elements. Each whole-process result
 matches a periodic integer checksum.
+
+The integer slice gate checks both guarded widening instructions,
+ordered block retry, and positive and negative overflow after completed
+blocks. It also checks protected page endpoints, empty results and final
+indices. A deliberately forged descriptor tests that a failed later
+bounds proof still reaches an earlier scalar fault. The timing compares
+tiny and larger repeated calls, a streaming block, and early, middle and
+late sample outliers.
 
 ## Measured example
 
@@ -255,3 +300,35 @@ include instructions and peak resident bytes. The isolated change
 (`885e7e68848698d0` to `a83fe134c67216a6`) took the repeated f32 case
 from 412 to 26 ms, with a 33,152-byte executable on each side. Use
 `ADOT_TIMING=1` with the slice verification command above to repeat the study.
+
+## Bounded integer reduction measurements
+
+The following seven-pair M5 study compared the same widening i32
+correlation program under balanced compilation. The earlier compiler
+was `249c27104a2a4bf7`. The integrated build `af3397785a6a4f0f` also
+includes Script and package-reader changes. All runs matched an
+independent integer oracle. Both sides allocated, initialized and
+released their buffers inside the timed process. Median peak resident
+bytes matched on each row.
+
+| Input | Earlier median | Integrated median | Retired instructions, millions |
+| --- | ---: | ---: | ---: |
+| 3 pairs repeated 131,072 times | 5 ms | 4 ms | 59 → 30 |
+| 16,381 pairs repeated 2,048 times | 153 ms | 9 ms | 3,066 → 98 |
+| 1,048,576 pairs once | 16 ms | 11 ms | 238 → 139 |
+| Early outlier | 149 ms | 10 ms | 3,066 → 123 |
+| Middle outlier | 157 ms | 10 ms | 3,066 → 123 |
+| Late outlier | 155 ms | 10 ms | 3,066 → 123 |
+| One outlier in every block | 149 ms | 23 ms | 3,066 → 500 |
+| Every pair outside the vector bounds | 149 ms | 23 ms | 3,067 → 501 |
+
+The five outlier cases use the repeated 16,381-pair input and retain
+representable i64 partial sums. An earlier design replayed the entire
+loop after a late outlier and raised the median from 152 to 156 ms in
+its separate trial. Only the block-retry implementation is enabled.
+The small-input timings include startup and have millisecond resolution.
+
+See [integrated samples](../benchmarks/apple-silicon-2027/ordered-integer-dot-integrated.tsv)
+and [isolated change](../benchmarks/apple-silicon-2027/ordered-integer-dot.tsv).
+Set `ADOT_TIMING=1` with `BASE_ZNC` and `ZNC` when running
+`tests/run_adot_int_slices.sh` to collect both wall time and instructions.
