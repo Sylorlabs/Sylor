@@ -146,8 +146,8 @@ fn exact_decimal_source(text: []u8, limit: i32) Decimal {
     while (exponent < text.len && text[exponent] != 'e' && text[exponent] != 'E') {
         exponent = exponent + 1;
     }
-    if (exponent == text.len) { return decimal_parse(text,limit); }
-    let value: Decimal = decimal_parse(text[0..exponent],limit);
+    if (exponent == text.len) { return decimal_parse_capacity(text,limit,true); }
+    let value: Decimal = decimal_parse_capacity(text[0..exponent],limit,true);
     if (value.status != decimal_ok() || value.sign == 0) { return value; }
     let i: i32 = exponent + 1;
     let negative: bool = i < text.len && text[i] == '-';
@@ -205,7 +205,7 @@ fn exact_decimal_source(text: []u8, limit: i32) Decimal {
         i = i - 1;
     }
     decimal_free(&value);
-    let result: Decimal = decimal_parse(buf[0..written],limit);
+    let result: Decimal = decimal_parse_capacity(buf[0..written],limit,true);
     _zag_free(buf as *i8);
     return result;
 }
@@ -222,7 +222,7 @@ fn exact_decimal_eval(n: *Node, facts: ArrayList[ExactDecimalBinding], limit: i3
                 if (text.len >= 3 && text[text.len-2] == '.' && text[text.len-1] == '0') {
                     text = text[0..text.len-2];
                 }
-                return decimal_parse(text,limit);
+                return decimal_parse_capacity(text,limit,true);
             }
         }
         .un => |u| {
@@ -234,14 +234,14 @@ fn exact_decimal_eval(n: *Node, facts: ArrayList[ExactDecimalBinding], limit: i3
             let a: Decimal = exact_decimal_eval(b.l, facts, limit);
             let z: Decimal = exact_decimal_eval(b.r, facts, limit);
             if (@strEq(b.op, "-")) { z.sign = 0 - z.sign; }
-            let result: Decimal = decimal_add(&a, &z, limit);
+            let result: Decimal = decimal_merge(&a,&z,1,limit,true);
             decimal_free(&a);
             decimal_free(&z);
             return result;
         }
         else => { }
     }
-    return decimal_parse("", limit);
+    return decimal_parse_capacity("",limit,true);
 }
 
 fn exact_decimal_predicate(op: []u8, order: i32) i32 {

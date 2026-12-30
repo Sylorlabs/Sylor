@@ -52,11 +52,22 @@ fn decimal_max(left: i32, right: i32) i32 {
     return right;
 }
 
+// Native inference can opt in to the expanded capacity with a validated
+// compiler policy. Public Decimal operations retain the ordinary ceiling.
+fn decimal_capacity(expanded: bool) i32 {
+    if (expanded) { return 16384; }
+    return decimal_max_digits();
+}
+
 // Grammar: an optional + or -, digits and at most one point, and at least one
 // digit. Leading and trailing zeros are accepted. Exponents, separators and
 // surrounding whitespace are outside the grammar.
 pub fn decimal_parse(text: @borrows []u8, limit: i32) Decimal {
-    if (limit < 1 || limit > decimal_max_digits() || text.len > limit + 2) {
+    return decimal_parse_capacity(text,limit,false);
+}
+
+fn decimal_parse_capacity(text: @borrows []u8, limit: i32, expanded: bool) Decimal {
+    if (limit < 1 || limit > decimal_capacity(expanded) || text.len > limit + 2) {
         return decimal_empty(decimal_limit());
     }
     if (text.len < 1) { return decimal_empty(decimal_invalid()); }
@@ -177,14 +188,14 @@ fn decimal_has_final_carry(left: @borrows *Decimal, right: @borrows *Decimal,
 }
 
 fn decimal_merge(left: @borrows *Decimal, right: @borrows *Decimal,
-    right_direction: i32, limit: i32) Decimal {
+    right_direction: i32, limit: i32, expanded: bool) Decimal {
     if (left.*.status != decimal_ok()) { return decimal_empty(left.*.status); }
     if (right.*.status != decimal_ok()) { return decimal_empty(right.*.status); }
     let scale: i32 = decimal_max(left.*.scale, right.*.scale);
     let left_shift: i32 = scale - left.*.scale;
     let right_shift: i32 = scale - right.*.scale;
     let span: i32 = decimal_max(left.*.length + left_shift, right.*.length + right_shift);
-    if (limit < 1 || limit > decimal_max_digits() || scale > limit || span > limit) {
+    if (limit < 1 || limit > decimal_capacity(expanded) || scale > limit || span > limit) {
         return decimal_empty(decimal_limit());
     }
     if (span == 0) { return decimal_empty(decimal_ok()); }
@@ -261,11 +272,11 @@ fn decimal_merge(left: @borrows *Decimal, right: @borrows *Decimal,
 }
 
 pub fn decimal_add(left: @borrows *Decimal, right: @borrows *Decimal, limit: i32) Decimal {
-    return decimal_merge(left, right, 1, limit);
+    return decimal_merge(left, right, 1, limit,false);
 }
 
 pub fn decimal_sub(left: @borrows *Decimal, right: @borrows *Decimal, limit: i32) Decimal {
-    return decimal_merge(left, right, 0 - 1, limit);
+    return decimal_merge(left, right, 0 - 1, limit,false);
 }
 
 pub fn decimal_format_size(value: @borrows *Decimal) i32 {

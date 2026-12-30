@@ -7,7 +7,7 @@ fn universal_launch_image_limit() i32 { return 67108864; }
 fn universal_launch_cache_image_limit() i32 { return 8388608; }
 
 // The version covers the interpretation of the resolved preparation policy.
-fn universal_launch_frame() []u8 { return "SYLOR-NATIVE-LAUNCH-2\n"; }
+fn universal_launch_frame() []u8 { return "SYLOR-NATIVE-LAUNCH-3\n"; }
 
 fn universal_launch_open(path: []u8, flags: i64) i64 {
     let cpath: ArrayList[u8] = fc_cstring(path);
@@ -235,7 +235,7 @@ fn universal_launch_record_image(frame: []u8, source: []u8, compiler: []u8,
     let magic: []u8 = universal_take_n(&reader, universal_launch_frame().len);
     let format: []u8 = universal_take_field(&reader, 32);
     let identity: []u8 = universal_take_field(&reader, 56);
-    let profile: i32 = universal_take_u32(&reader, 27);
+    let profile: i32 = universal_take_u32(&reader, 29);
     let package: []u8 = universal_take_field(&reader, universal_max_package());
     let image: []u8 = universal_take_field(&reader, universal_launch_cache_image_limit());
     let check_at: i32 = reader.pos;

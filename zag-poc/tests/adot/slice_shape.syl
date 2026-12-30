@@ -1,0 +1,26 @@
+@import("slice_kernels.syl")
+
+fn check(a: @borrows_mut []f32, b: @borrows_mut []f64) bool {
+    let i: i32 = 0;
+    while (i < 9) {
+        a[i] = (i+1) as f32;
+        b[i] = (i+1) as f64;
+        i = i + 1;
+    }
+    return slice_dot32(a,a,0,9,1.0) == (286.0 as f32) &&
+           slice_dot64(b,b,0,1.0) == 286.0 &&
+           slice_dot_wide(a,a,0,1.0) == 286.0 &&
+           slice_sum32(a,0,1.0) == (46.0 as f32) &&
+           slice_sum64(b,0,9,1.0) == 46.0 &&
+           slice_sum_wide(a,0,1.0) == 46.0;
+}
+
+fn main() i32 {
+    let a: []f32 = zalloc(9);
+    let b: []f64 = zalloc(9);
+    let good: bool = check(a,b);
+    zfree(b);
+    zfree(a);
+    if (!good) { return 4; }
+    return 0;
+}

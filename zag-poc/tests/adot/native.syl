@@ -80,7 +80,23 @@ fn body(s: @borrows []u8, start: i32, p: i32) i32 {
         word(s,p-16) == 0xbc4045a1) { return 512; }
     return 0;
 }
-fn inspect(s: @borrows []u8, active: bool) i32 {
+fn fp_guard(s: @borrows []u8, start: i32, p: i32, end: i32) bool {
+    let i: i32 = p-160;
+    if (i < start) { i = start; }
+    while (i+12 <= p) {
+        if (word(s,i) == 0xd53b4406 && word(s,i+4) == 0xf10000df) {
+            let branch: i64 = word(s,i+8);
+            let dest: i64 = (i+8) as i64 + ((branch >> 5) & 0x7ffff)*4;
+            if ((branch & 0xff00001f) == 0x54000001 && dest > p as i64 && dest < end as i64) {
+                return true;
+            }
+        }
+        i=i+4;
+    }
+    return false;
+}
+
+fn inspect(s: @borrows []u8, active: bool, slices: bool) i32 {
     if (s.len < 256 || word(s,0) != 0xfeedfacf || word(s,4) != 0x100000c ||
         !@strEq(s[176..182],"__text")) { return 3; }
     let start: i64 = word(s,224);
@@ -93,19 +109,25 @@ fn inspect(s: @borrows []u8, active: bool) i32 {
         let op: i64 = word(s,p);
         if ((op & 0xff80001f) == 0x54800001) {
             let code: i32 = body(s,start as i32,p);
-            if (code != 0) { seen = seen | code; total = total+1; }
+            if (code != 0) {
+                if (slices && !fp_guard(s,start as i32,p,end as i32)) { return 8; }
+                seen = seen | code;
+                total = total+1;
+            }
         }
         p=p+4;
     }
     // Two distinct i32 product loops each have the same scalar tail.
-    if (active && (seen != 1023 || total != 11)) { return 5; }
+    if (active && !slices && (seen != 1023 || total != 11)) { return 5; }
+    if (slices && (seen != 1008 || total != 6)) { return 7; }
     if (!active && total != 0) { return 6; }
     return 0;
 }
 fn main() i32 {
     if (_zag_argc() != 3) { return 2; }
     let data: []u8 = _zag_read_file(_zag_arg(1));
-    let status: i32 = inspect(data,@strEq(_zag_arg(2),"yes"));
+    let slices: bool = @strEq(_zag_arg(2),"slices");
+    let status: i32 = inspect(data,@strEq(_zag_arg(2),"yes") || slices,slices);
     unsafe { _zag_free(_zag_slice_ptr(data)); }
     return status;
 }

@@ -146,3 +146,21 @@ names are borrowed from the AST; the pass never frees that text.
 `tests/check_optimizer_memory_hygiene.sh` statically guards these ownership
 boundaries. The heavy regression harness remains the only evidence for actual
 RSS behavior; static guards cannot certify peak memory or absence of leaks.
+
+## Repeated Mach-O emission
+
+The Apple Silicon writer now frees temporary signing, UUID, bind and final
+image buffers after their last use. A separate process can exercise this
+writer directly, independent of parsing and lowering.
+
+```sh
+MACHO_WRITER_TIMING=1 ZNC=./archimedes bash tests/run_macho_debug_writer.sh
+```
+
+On an M5, two runs of 40 signed images from one process (256 KiB of
+instructions and 8 KiB of data per image) reached 51,658,752 resident
+bytes before the change and 2,162,688 after. Elapsed times were 1.94
+and 1.92 seconds before, 1.94 and 1.93 after. The final images had the
+same SHA-256 digest, `7f48b7efbe061bfc638746e21411b044ef8dc5362cf59ae7754f6458e57aed5f`.
+This measures buffer retention across repeated emissions. Whole-compiler
+peak memory also depends on the source and earlier compiler stages.

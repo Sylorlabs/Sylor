@@ -102,7 +102,7 @@ for mode in "${modes[@]}"; do
         app="$work/$mode.guard"
         compile "$tool" guard "$app" "${args[@]}"
         run "$app"
-        if [[ $active == yes ]]; then grep -q 'promoted_loops=11 ' "$app.log"; fi
+        if [[ $active == yes ]]; then grep -q 'promoted_loops=17 ' "$app.log"; fi
         app="$work/$mode.work"
         compile "$tool" work "$app" "${args[@]}"
         for family in 1 2 3 4 5 6; do

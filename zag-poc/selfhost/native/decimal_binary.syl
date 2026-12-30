@@ -1,6 +1,7 @@
 // An exact local crossing an explicitly typed IEEE boundary is rounded once.
 // Copies of a wide coefficient can still be live. Work on private digits.
-// n is at most 4097, with one extra digit for a doubled remainder or divisor.
+// The compiler bounds the coefficient and scale. The working span adds
+// room for a doubled remainder or divisor.
 fn __ad27_twice(d: *u8, n: i64) void {
     let carry: i64 = 0;
     let i: i64 = 0;

@@ -1,0 +1,9 @@
+def stable() -> bool:
+    total = 9e5000 + 0.0
+    for i in range(32):
+        total += 1e5000
+        total -= 1e5000
+    return total == 9e5000
+
+for repetition in range(4):
+    print(stable())

@@ -1,6 +1,7 @@
 // The two inputs can both end exactly at no-access pages. The reference
 // computes multiple scalar values in one loop so no reduction can match it.
 @import("kernels.syl")
+@import("slice_kernels.syl")
 extern fn _zag_darwin_syscall(num:i64,a1:i64,a2:i64,a3:i64,a4:i64,a5:i64,a6:i64) i64
 
 fn raw32(x: f32) i32 { unsafe { return ((&x) as *i32)[0]; } }
@@ -83,6 +84,14 @@ fn verify32(a: *i32, b: *i32, start: i32, end: i32) i32 {
         if (raw32(sum_f32(c,start,end,-0.0 as f32)) != raw32(v)) { return 13; }
         if (raw64(precise(c,d,start,end,1.0)) != raw64(w)) { return 14; }
         if (raw64(sum_precise(c,start,end,-0.0)) != raw64(z)) { return 15; }
+        // Leave two unused elements at the front of each descriptor. The
+        // upper endpoint is still the last valid byte before the guard page.
+        let left: []f32 = c[start-2..end];
+        let right: []f32 = d[start-2..end];
+        if (raw32(slice_dot32(left,right,2,end-start+2,-1.0 as f32)) != raw32(u)) { return 40; }
+        if (raw32(slice_sum32(left,2,-0.0 as f32)) != raw32(v)) { return 41; }
+        if (raw64(slice_dot_wide(left,right,2,1.0)) != raw64(w)) { return 42; }
+        if (raw64(slice_sum_wide(left,2,-0.0)) != raw64(z)) { return 43; }
         return 0;
     }
 }
@@ -103,6 +112,10 @@ fn verify64(a: *i64, b: *i64, start: i32, end: i32) i32 {
         if (dot_i64(a,b,start as i64,end as i64,-509) != x) { return 20; }
         if (raw64(dot_f64(c,d,start,end,-1.0)) != raw64(u)) { return 21; }
         if (raw64(sum_f64(c,start,end,-0.0)) != raw64(v)) { return 22; }
+        let left: []f64 = c[start-2..end];
+        let right: []f64 = d[start-2..end];
+        if (raw64(slice_dot64(left,right,2,-1.0)) != raw64(u)) { return 44; }
+        if (raw64(slice_sum64(left,2,end-start+2,-0.0)) != raw64(v)) { return 45; }
         return 0;
     }
 }
@@ -157,10 +170,16 @@ fn exercise(region: i64) i32 {
         let bb: *i32 = (q-4) as *i32;
         aa[0] = pattern32(12); bb[0] = pattern32(13);
         if (raw32(dot_f32(aa as *f32,bb as *f32,0,1,-1.0 as f32)) != 0) { return 31; }
+        let ax: *f32 = aa as *f32;
+        let bx: *f32 = bb as *f32;
+        if (raw32(slice_dot32(ax[0..1],bx[0..1],0,1,-1.0 as f32)) != 0) { return 46; }
         let cc: *i64 = (p-8) as *i64;
         let dd: *i64 = (q-8) as *i64;
         cc[0] = pattern64(12); dd[0] = pattern64(13);
         if (raw64(dot_f64(cc as *f64,dd as *f64,0,1,-1.0)) != 0) { return 32; }
+        let cx: *f64 = cc as *f64;
+        let dx: *f64 = dd as *f64;
+        if (raw64(slice_dot64(cx[0..1],dx[0..1],0,-1.0)) != 0) { return 47; }
         let old: *f64 = (p-40) as *f64;
         old[0]=9007199254740992.0; old[1]=1.0; old[2]=-9007199254740992.0;
         old[3]=1.0; old[4]=2.0;

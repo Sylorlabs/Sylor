@@ -189,6 +189,10 @@ fn macho_sha256(src: []u8) ArrayList[u8] {
     let out: ArrayList[u8] = make[u8](32);
     i = 0;
     while (i < 8) { mo_be(&out, get[i64](h,i), 4); i = i + 1; }
+    free[i64](&w);
+    free[i64](&k);
+    free[i64](&h);
+    free[u8](&msg);
     return out;
 }
 
@@ -239,6 +243,7 @@ fn mo_signature(image: []u8, text_limit: i64) ArrayList[u8] {
         if (hi > image.len) { hi = image.len; }
         let digest: ArrayList[u8] = macho_sha256(image[lo..hi]);
         mo_list_bytes(&sig,digest);
+        free[u8](&digest);
         slot = slot + 1;
     }
     mo_pad_to(&sig,sig_len);
@@ -295,12 +300,13 @@ fn build_macho_arm64_data_debug_mode(text: ArrayList[u8], entry_off: i32, data: 
     let super_len: i64 = 20 + cd_len;
     let sig_size: i64 = macho_align(super_len,16);
     let link_size: i64 = macho_align(sig_size,MACHO_PAGE());
-    let buf: ArrayList[u8] = make[u8]((sig_off + sig_size) as i32);
     let uuid_source: ArrayList[u8] = make[u8](text.len + data.len + abbrev.len + info.len + line.len);
     mo_list_bytes(&uuid_source,text);
     mo_list_bytes(&uuid_source,data);
     mo_list_bytes(&uuid_source,abbrev); mo_list_bytes(&uuid_source,info); mo_list_bytes(&uuid_source,line);
     let uuid_hash: ArrayList[u8] = macho_sha256(uuid_source.data[0..uuid_source.len]);
+    free[u8](&uuid_source);
+    let buf: ArrayList[u8] = make[u8]((sig_off + sig_size) as i32);
 
     // mach_header_64
     mo_le(&buf,4277009103,4); mo_le(&buf,16777228,4); mo_le(&buf,0,4); mo_le(&buf,2,4);
@@ -341,6 +347,7 @@ fn build_macho_arm64_data_debug_mode(text: ArrayList[u8], entry_off: i32, data: 
     mo_le(&buf,27,4); mo_le(&buf,24,4);
     let ui: i32 = 0;
     while (ui < 16) { mo_b(&buf,get[u8](uuid_hash,ui) as i64); ui = ui + 1; }
+    free[u8](&uuid_hash);
     mo_le(&buf,2147483688,4); mo_le(&buf,24,4); mo_le(&buf,code_off + (entry_off as i64),8); mo_le(&buf,0,8);
     mo_le(&buf,12,4); mo_le(&buf,56,4); mo_le(&buf,24,4); mo_le(&buf,2,4); mo_le(&buf,0,4); mo_le(&buf,65536,4);
     mo_bytes(&buf,"/usr/lib/libSystem.B.dylib"); mo_b(&buf,0); while ((buf.len % 8) != 0) { mo_b(&buf,0); }
@@ -353,6 +360,7 @@ fn build_macho_arm64_data_debug_mode(text: ArrayList[u8], entry_off: i32, data: 
     mo_pad_to(&buf,sig_off);
     let sig: ArrayList[u8] = mo_signature(buf.data[0..buf.len],text_size);
     mo_list_bytes(&buf,sig);
+    free[u8](&sig);
     return buf;
 }
 
@@ -512,11 +520,12 @@ fn write_macho_arm64_dynamic_debug_mode(path: []u8, text: ArrayList[u8], entry_o
     let nslots: i64 = (sig_off + MACHO_HASH_PAGE() - 1) / MACHO_HASH_PAGE();
     let sig_size: i64 = macho_align(20 + 96 + nslots * 32,16);
     let link_size: i64 = macho_align(sig_off + sig_size - bind_off,MACHO_PAGE());
-    let buf: ArrayList[u8] = make[u8]((sig_off + sig_size) as i32);
     let uuid_source: ArrayList[u8] = make[u8](text.len + data.len + bind.len + abbrev.len + info.len + line.len);
     mo_list_bytes(&uuid_source,text); mo_list_bytes(&uuid_source,data); mo_list_bytes(&uuid_source,bind);
     mo_list_bytes(&uuid_source,abbrev); mo_list_bytes(&uuid_source,info); mo_list_bytes(&uuid_source,line);
     let uuid_hash: ArrayList[u8] = macho_sha256(uuid_source.data[0..uuid_source.len]);
+    free[u8](&uuid_source);
+    let buf: ArrayList[u8] = make[u8]((sig_off + sig_size) as i32);
 
     mo_le(&buf,4277009103,4); mo_le(&buf,16777228,4); mo_le(&buf,0,4); mo_le(&buf,2,4);
     mo_le(&buf,11+needs_metal+needs_objc+needs_sqlite+has_debug,4); mo_le(&buf,616+dylib_bytes+has_debug*312,4); mo_le(&buf,2097285,4); mo_le(&buf,0,4);
@@ -545,6 +554,7 @@ fn write_macho_arm64_dynamic_debug_mode(path: []u8, text: ArrayList[u8], entry_o
     mo_le(&buf,50,4); mo_le(&buf,24,4); mo_le(&buf,1,4); mo_le(&buf,720896,4); mo_le(&buf,720896,4); mo_le(&buf,0,4);
     mo_le(&buf,27,4); mo_le(&buf,24,4);
     let ui: i32 = 0; while (ui < 16) { mo_b(&buf,get[u8](uuid_hash,ui) as i64); ui = ui + 1; }
+    free[u8](&uuid_hash);
     mo_le(&buf,2147483688,4); mo_le(&buf,24,4); mo_le(&buf,code_off + (entry_off as i64),8); mo_le(&buf,0,8);
     mo_load_dylib(&buf,libsystem);
     if(needs_metal==1){mo_load_dylib(&buf,metal);}
@@ -556,16 +566,20 @@ fn write_macho_arm64_dynamic_debug_mode(path: []u8, text: ArrayList[u8], entry_o
     mo_le(&buf,0,4); mo_le(&buf,0,4); mo_le(&buf,bind_off,4); mo_le(&buf,bind.len,4);
     mo_le(&buf,0,4); mo_le(&buf,0,4); mo_le(&buf,0,4); mo_le(&buf,0,4); mo_le(&buf,0,4); mo_le(&buf,0,4);
     mo_le(&buf,29,4); mo_le(&buf,16,4); mo_le(&buf,sig_off,4); mo_le(&buf,sig_size,4);
-    if (buf.len > code_off) { return 1; }
+    if (buf.len > code_off) { free[u8](&bind); free[u8](&buf); return 1; }
     mo_pad_to(&buf,code_off); mo_list_bytes(&buf,text); mo_pad_to(&buf,data_off); mo_list_bytes(&buf,data);
     mo_zero(&buf,import_bytes as i64);
     if (has_debug == 1) {
         mo_pad_to(&buf,debug_off); mo_list_bytes(&buf,abbrev); mo_list_bytes(&buf,info); mo_list_bytes(&buf,line);
     }
     mo_pad_to(&buf,bind_off); mo_list_bytes(&buf,bind); mo_pad_to(&buf,sig_off);
+    free[u8](&bind);
     let sig: ArrayList[u8] = mo_signature(buf.data[0..buf.len],text_size);
     mo_list_bytes(&buf,sig);
-    return _zag_write_exec(path,buf.data[0..buf.len]);
+    free[u8](&sig);
+    let rc: i32 = _zag_write_exec(path,buf.data[0..buf.len]);
+    free[u8](&buf);
+    return rc;
 }
 
 fn write_macho_arm64_dynamic_mode(path: []u8, text: ArrayList[u8], entry_off: i32,

@@ -452,7 +452,7 @@ struct Cg {
     use_pi: i32,    // 1 if __print_int is referenced
     use_pf: i32,    // 1 if __print_f64 is referenced
     print_real_lbl: i32, // private 2027 shortest-roundtrip IEEE renderer
-    exact_decimal: bool,
+    decimal_digits: i32,
     use_ps: i32,    // 1 if __print_str is referenced
     use_al: i32,    // 1 if __alloc is referenced
     use_se: i32,    // 1 if __streq is referenced
@@ -7852,12 +7852,12 @@ fn cg_lower_stmt(out: *ArrayList[Instr], n: *Node, env: *Env, syms: ArrayList[Fn
 fn cg_lower_block(out: *ArrayList[Instr], body: ArrayList[*Node], env: *Env, syms: ArrayList[FnSym], cg: *Cg) void {
     let cleanup_base: i32 = env.*.cleanups.len;
     let i: i32 = 0;
-    if (cg.*.exact_decimal) {
+    if (cg.*.decimal_digits > 0) {
         let facts: ArrayList[ExactDecimalBinding] = make[ExactDecimalBinding](2);
         while (i < body.len) {
             let original: *Node = body.data[i];
             let error: []u8 = "";
-            let prepared: *Node = native_decimal_stmt(original, &facts, &error);
+            let prepared: *Node = native_decimal_stmt(original,&facts,cg.*.decimal_digits,&error);
             if (error.len > 0) { cg_err(cg, error); }
             else {
                 if (prepared == original) { exact_decimal_reset(&facts); }
@@ -11171,8 +11171,11 @@ fn lower_x86_ast_mode(decls0in: ArrayList[*Node], errout: *i32, dataout: *ArrayL
     // the backend then only ever sees concrete, mangled names; the layout / fn /
     // type-tracking machinery works unchanged.
     let decls: ArrayList[*Node] = cg_expand_generics(decls0);
-    let exact_decimal: bool = v2_edition == 1 && inferred_decimal_selection() != 2;
-    if (exact_decimal) { decls = ad27_program(decls, &top_err); }
+    let decimal_digits: i32 = 0;
+    if (v2_edition == 1 && inferred_decimal_selection() != 2) {
+        decimal_digits = inferred_decimal_digits();
+        decls = ad27_program(decls,&top_err,decimal_digits);
+    }
 
     // ── pass 1: assign each (non-extern, non-generic-template) FnDecl a label ──
     // A generic TEMPLATE (tparams > 0) emits NO code — only its concrete instances
@@ -11321,7 +11324,7 @@ fn lower_x86_ast_mode(decls0in: ArrayList[*Node], errout: *i32, dataout: *ArrayL
         .use_pi = 0,
         .use_pf = 0,
         .print_real_lbl = 0,
-        .exact_decimal = exact_decimal,
+        .decimal_digits = decimal_digits,
         .use_ps = 0,
         .use_al = 0,
         .use_se = 0,

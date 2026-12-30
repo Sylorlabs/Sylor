@@ -143,3 +143,16 @@ fn archimedes_library_loops() i32 {
 fn inferred_decimal_selection() i32 {
     return archimedes_choice("--inferred-decimal","exact","binary","");
 }
+
+// Both tiers are bounded. The default and its explicit spelling have the
+// same effective policy. This selection is also used by package validation.
+fn inferred_decimal_digits_selection() i32 {
+    return archimedes_choice("--inferred-decimal-digits","4096","16384","");
+}
+
+fn inferred_decimal_digits() i32 {
+    let selection: i32 = inferred_decimal_digits_selection();
+    if (selection == 2) { return 16384; }
+    if (selection < 0) { return 0; }
+    return 4096;
+}

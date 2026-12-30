@@ -16,6 +16,7 @@ struct ADPlan {
     types: ArrayList[ADTypeBinding],
     shadows: bool,
     scale: i32,
+    limit: i32,
     valid: bool,
     emit: bool,
     barrier: bool,
@@ -86,7 +87,7 @@ fn ad27_two(name: []u8, a: *Node, b: *Node) *Node { return ad27_call(name, a, b,
 // The decimal parser strips insignificant leading and fractional zeros.
 // No conversion through a hardware float occurs, even for the largest input.
 fn ad27_literal(p: *ADPlan, n: *Node, text: []u8) *Node {
-    let v: Decimal = exact_decimal_source(text, decimal_max_digits());
+    let v: Decimal = exact_decimal_source(text, p.*.limit);
     if (v.status != 0) {
         p.*.oversized = true;
         decimal_free(&v);
@@ -113,7 +114,7 @@ fn ad27_literal(p: *ADPlan, n: *Node, text: []u8) *Node {
         return mk_int(_zag_i64_to_str(word * 2));
     }
     let width: i32 = v.length + p.*.scale - v.scale;
-    if (width > decimal_max_digits() || p.*.scale < v.scale) {
+    if (width > p.*.limit || p.*.scale < v.scale) {
         p.*.oversized = true;
         decimal_free(&v);
         return n;
@@ -703,7 +704,7 @@ fn ad27_bounded(p: *ADPlan, body: ArrayList[*Node]) bool {
         if (p.*.vars.data[index].slot < 0) { return false; }
         index = index + 1;
     }
-    let q: ADProof = ADProof{.vars=p.*.vars, .scale=p.*.scale, .ok=true, .loop=false,
+    let q: ADProof = ADProof{.vars=p.*.vars, .scale=p.*.scale, .limit=p.*.limit, .ok=true, .loop=false,
         .counter="", .descending=false, .progress=0, .values=make[ADSpan](count),
         .drift=make[ADSpan](count), .writes=make[i32](count)};
     let i: i32 = 0;
@@ -849,11 +850,11 @@ fn ad27_collect(p: *ADPlan, body: ArrayList[*Node]) void {
 }
 
 fn ad27_function(n: *Node, f: FnDecl, err: *i32, runtime: *ADRuntime, decls: ArrayList[*Node],
-                 recipe_roots: ArrayList[*Node], widens: ArrayList[[]u8]) *Node {
+                 recipe_roots: ArrayList[*Node], widens: ArrayList[[]u8], limit: i32) *Node {
     if (f.body.len == 0 || f.tparams.len != 0) { return n; }
     let p: ADPlan = ADPlan{.vars=make[ExactDecimalBinding](2),.locals=make[*Node](2),.recipe_roots=recipe_roots,
         .required=make[i32](2),.facts=make[ExactDecimalBinding](8),.types=make[ADTypeBinding](8),
-        .shadows=false,.scale=0,.valid=true,.emit=false,.barrier=false,.dynamic=false,
+        .shadows=false,.scale=0,.limit=limit,.valid=true,.emit=false,.barrier=false,.dynamic=false,
         .oversized=false,.changed=true,.proof=null as *ADProof,.fixed=false,.prints=false,
         .decls=decls,.ret=f.ret,.binary=false,.recipe_escape=false,.whole_inputs=false};
     let w: i32 = 0;
@@ -908,7 +909,7 @@ fn ad27_function(n: *Node, f: FnDecl, err: *i32, runtime: *ADRuntime, decls: Arr
             let lowered: FnDecl = f;
             lowered.body = ad27_block(&p, f.body, true);
             if (p.oversized || !p.valid) {
-                _zag_eprintln("E2705: exact decimal exceeds the 4096 digit bound or available storage");
+                _zag_eprintln(native_decimal_capacity_error(p.limit));
                 err.* = err.* + 1;
             } else {
                 result = new(Node{.fn_decl = lowered});
@@ -955,9 +956,38 @@ fn ad27_verified_widen(f: FnDecl) bool {
     return false;
 }
 
+// Specialize the private runtime at build time. No policy lookup or
+// extra argument reaches an application, including in wide arithmetic.
+fn ad27_runtime_source(limit: i32) []u8 {
+    let source: []u8 = #embed("decimal_runtime.syl");
+    let digits: []u8 = _zag_i64_to_str(limit as i64);
+    let carry: []u8 = _zag_i64_to_str((limit+1) as i64);
+    let digit_token: []u8 = "__ad27_DIGITS";
+    let carry_token: []u8 = "__ad27_CARRY_DIGITS";
+    let out: ArrayList[u8] = make[u8](source.len);
+    let i: i32 = 0;
+    while (i < source.len) {
+        if (i + digit_token.len <= source.len &&
+            @strEq(source[i..i+digit_token.len],digit_token)) {
+            zs_app(&out,digits);
+            i = i + digit_token.len;
+        } else if (i + carry_token.len <= source.len &&
+                   @strEq(source[i..i+carry_token.len],carry_token)) {
+            zs_app(&out,carry);
+            i = i + carry_token.len;
+        } else {
+            push[u8](&out,source[i]);
+            i = i + 1;
+        }
+    }
+    _zag_str_free(digits);
+    _zag_str_free(carry);
+    return out.data[0..out.len];
+}
+
 // Preserve the original label numbering, including all object exports.
 // Only machine lowering sees the replacement function bodies.
-fn ad27_program(decls: ArrayList[*Node], err: *i32) ArrayList[*Node] {
+fn ad27_program(decls: ArrayList[*Node], err: *i32, limit: i32) ArrayList[*Node] {
     let out: ArrayList[*Node] = make[*Node](decls.len + 16);
     let conflict: bool = false;
     let used: bool = false;
@@ -989,7 +1019,7 @@ fn ad27_program(decls: ArrayList[*Node], err: *i32) ArrayList[*Node] {
                 if (recipes.len != 0) { changed = ad27_expand_calls(node,f,recipes,decls,widens,&roots,err); }
                 if (err.* == errors) {
                     switch (changed.*) {
-                        .fn_decl => |prepared| { changed = ad27_function(changed,prepared,err,&runtime,decls,roots,widens); }
+                        .fn_decl => |prepared| { changed = ad27_function(changed,prepared,err,&runtime,decls,roots,widens,limit); }
                         else => {}
                     }
                 }
@@ -1011,7 +1041,7 @@ fn ad27_program(decls: ArrayList[*Node], err: *i32) ArrayList[*Node] {
         return decls;
     }
     if (!runtime.words) { return out; }
-    let src: []u8 = #embed("decimal_runtime.syl");
+    let src: []u8 = ad27_runtime_source(limit);
     let rt: ArrayList[*Node] = parse_program_dir(src, "");
     i = 0;
     while (i < rt.len) { push[*Node](&out, rt.data[i]); i = i + 1; }

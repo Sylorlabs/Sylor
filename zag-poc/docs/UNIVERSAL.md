@@ -103,6 +103,7 @@ contents stay the same.
 | `--archimedes=off\|performance\|balanced` | `balanced` | macOS arm64 |
 | `--archimedes-math=off\|on` | `off` | macOS arm64 |
 | `--inferred-decimal=exact\|binary` | `exact` | macOS arm64, Linux x86-64 and Linux ARM64 |
+| `--inferred-decimal-digits=4096\|16384` | `4096` | All three native targets with exact arithmetic |
 | `--safety=checked` | Standard native access mode | macOS arm64, Linux x86-64 and Linux ARM64 |
 
 Math optimization requires performance or balanced mode. Archimedes rejects
@@ -114,10 +115,17 @@ for checked access.
 
 ```sh
 archimedes prepare app.sylor -o app --target macos-arm64 --archimedes-math=on
+archimedes run app.sylor --inferred-decimal-digits=16384 --report
 archimedes run app.sylor --inferred-decimal=binary --safety=checked -- --archimedes=off
 ```
 
 The last `--archimedes=off` is an application argument.
+
+Selecting a larger budget lets inferred exact values grow when needed.
+The default and explicit `4096` share a cached image. The `16384` and
+`binary` settings each use separate images. A digit budget with binary
+arithmetic is an error. Exceeding an exact limit produces a diagnostic
+instead of silently rounding the result.
 
 ```sh
 ZNC=/path/to/archimedes bash tests/run_universal_options.sh

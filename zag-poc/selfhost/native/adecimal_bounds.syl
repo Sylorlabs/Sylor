@@ -18,6 +18,7 @@ struct ADSpan { lo: i64, hi: i64 }
 struct ADProof {
     vars: ArrayList[ExactDecimalBinding],
     scale: i32,
+    limit: i32,
     values: ArrayList[ADSpan],
     drift: ArrayList[ADSpan],
     writes: ArrayList[i32],
@@ -78,7 +79,7 @@ fn ad27_span(q: *ADProof, n: *Node, invariant: bool) ADSpan {
     if (!q.*.ok) { return ad27_point(0); }
     switch (n.*) {
         .ilit => |x| {
-            let v: Decimal = exact_decimal_source(x.text, decimal_max_digits());
+            let v: Decimal = exact_decimal_source(x.text,q.*.limit);
             let value: i64 = ad27_coefficient(&v,q.*.scale);
             decimal_free(&v);
             if (value < 0) { q.*.ok = false; }

@@ -4,6 +4,24 @@ The macOS arm64 native backend recognizes these edition 2027 loops under
 balanced or performance mode. The existing integer sum pass has priority.
 No math shortcut, source annotation, runtime helper or extra flag is needed.
 
+A typed slice correlation needs only ordinary Sylor:
+
+```syl
+fn correlate(samples: @borrows []f32, template: @borrows []f32) f64 {
+    let i: i64 = 0;
+    let score: f64 = 0.0;
+    while (i < samples.len) {
+        score = score + (samples[i] as f64) * (template[i] as f64);
+        i = i + 1;
+    }
+    return score;
+}
+```
+
+The [complete example](../examples/slice_correlation.syl) allocates and
+fills two sample blocks, runs the kernel, prints its checksum, and frees
+both blocks. Its default nine-element correlation prints `-375`.
+
 ```syl
 unsafe {
     while (i < n) {
@@ -18,9 +36,9 @@ unsafe {
 | Two `*i32` | i32 | Four pairs with NEON MUL and ADD | 6 |
 | Two `*i32`, each cast to i64 | i64 | Four pairs with signed SMLAL and SMLAL2 | 6 |
 | Two `*i64` | i64 | One pair with scalar MADD | 5 |
-| Two `*f32` | f32 | One pair with FMUL and FADD | 10 |
-| Two `*f64` | f64 | One pair with FMUL and FADD | 6 |
-| Two `*f32`, each cast to f64 | f64 | One widened pair with FMUL and FADD | 8 |
+| Two `*f32` or two `[]f32` | f32 | One pair with FMUL and FADD | 10 |
+| Two `*f64` or two `[]f64` | f64 | One pair with FMUL and FADD | 6 |
+| Two binary32 streams, each cast to f64 | f64 | One widened pair with FMUL and FADD | 8 |
 | One floating stream in those same precisions | f32 or f64 | One element with FADD | 6, 4 or 5 respectively |
 
 Each count includes loads, arithmetic, counter and branch. The two NEON
@@ -35,20 +53,22 @@ The existing loop gate requires an uncapped, strict comparison with two
 statements, no enclosing loop and a private frame. The pre-loop instruction
 scan rejects materialization of the frame address and prefixes over 1,024
 operations. The expression matcher resolves local slots through the native
-frame environment, rejects indirect bindings, and checks the exact pointer
-types, scalar layouts and byte strides. The index is signed i32 or i64.
+frame environment and checks the exact stream types, scalar layouts and byte
+strides. Floating slice streams can use inline local descriptors or
+by-value slice parameters. The private index is signed i32 or i64.
 The bound is a distinct stable signed local no wider than the index or a
-nonnegative integer literal that fits. Only a distinct accumulator updated
+nonnegative integer literal that fits. With an i64 index, a floating slice
+loop can use `.len` of an accessed stream directly. Only a distinct accumulator updated
 on the left of addition and an exact unit step are accepted. Each read
 uses the unmodified index. A cast around a product cannot enable widening.
 
 The fast-call and compact-layout policies must be active. Other targets,
 legacy layout, off, checked, memory sanitizer, debug and hot builds keep
-the ordinary path for these loops. Slices keep their length checks.
-Mismatched widths, changed bounds, shifted indices, calls, address
+the ordinary path for these loops. Mixed slice and raw streams, pending
+slice cleanups, mismatched widths, changed bounds, shifted indices, calls, address
 exposure and extra assignments also fall back. Checked accesses must
 retain the original per-element diagnostics. This optimization assumes
-ordinary valid, stable, readable raw memory for each executed element.
+ordinary valid, stable, readable memory for each executed element.
 Racing writes, device I/O, forged pointers into private frame slots and
 invalid raw buffers are outside this proof.
 
@@ -62,6 +82,14 @@ fits. Even when start is negative, 1 ≤ N ≤ 2⁶⁴ − 1. A 64-bit subtracti
 therefore gives the exact unsigned counter. The initial byte address is
 base + start × stride under ordinary machine address arithmetic. Advancing
 one element per read gives base + (start + j) × stride at iteration j.
+
+For a nonempty slice reduction, the entry guards also prove
+`0 <= start` and `bound <= length` for every stream. This keeps each
+executed subscript within its descriptor's length. The emitted body
+reads one element per stream per iteration, including tiny loops.
+A failed bounds proof enters the original loop before reading the
+seed or an element, retaining the first failing access and its
+preceding operations.
 
 For the two four-lane loops, logical shift and masking give N = 4q + r,
 0 ≤ r < 4. The two 16-byte loads for each group cover exactly indices
@@ -101,7 +129,9 @@ result is quiet and its binary32 payload fits the widened significand
 and survives narrowing. Consequently the intermediate transport of those
 already rounded results through double precision and back is redundant.
 Carrying the result in S0 preserves each subsequent input to FADD by
-induction. No guarantee is made for externally altered FP control or traps.
+induction. Floating slice reductions enter the original loop whenever
+FPCR is nonzero. The raw-pointer pass assumes the ordinary floating
+environment described above.
 
 ## Verification
 
@@ -112,6 +142,7 @@ Both executables must be native Apple Silicon builds.
 ```sh
 ZNC=/path/to/after bash tests/run_adot.sh
 ZNC=/path/to/after BASE_ZNC=/path/to/before ADOT_TIMING=1 bash tests/run_adot.sh
+ZNC=/path/to/after BASE_ZNC=/path/to/prior-slices ADOT_TIMING=1 bash tests/run_adot_slices.sh
 ZNC=/path/to/after bash tests/run_areduce.sh
 ```
 
@@ -128,6 +159,8 @@ checks the following independent properties.
   Protected pages immediately follow the test buffers. Additional cases
   cover null empty loops, literal bounds, wraparound, final indices, NaNs,
   infinities, subnormals, signed zeros, cancellation and fused-rounding traps.
+  Slice comparisons use the same inputs with descriptors ending at those
+  pages, including identical and partially overlapping streams.
 * Ten near misses must have zero promotions. With a baseline their binaries
   must match it byte for byte. Checked and sanitized builds must still exit
   with the allocator bounds diagnostic. Debug, hot and 2026 builds must
@@ -138,6 +171,15 @@ checks the following independent properties.
   wrap and checks the printed result for every run. Every dyadic floating
   product scaled by eight is integral. Even the worst partial sum of those
   integers is bounded by 16,384 × 1,024 = 2²⁴ and is exactly representable.
+
+The typed-slice gate decodes all six floating loops and their FPCR guards.
+It checks empty and short lengths, failed source bounds, negative starts,
+and local slice descriptors. A self-hosted Mach-O helper tests exact
+result bits and FPSR under round-to-nearest, round-toward-positive and
+flush-to-zero configurations. Its paired application timings cover
+three-element repeated calls, repeated blocks of 16,381 elements, and
+one streaming block of 1,048,576 elements. Each whole-process result
+matches a periodic integer checksum.
 
 ## Measured example
 
@@ -184,3 +226,32 @@ of 11.16–12.47 and 11.92–12.86 seconds. Median retired instructions
 rose from 195.99 to 196.51 billion and median peak resident size from
 838,369,280 to 840,515,584 bytes. This small sample does not establish
 a build-time improvement.
+
+## Typed slice measurements
+
+The tables below compare two Sylor builds on Apple M5. The earlier
+compiler (`c87feee8041a90b8`) already optimized slice access. The
+integrated compiler (`72d39c6d7c96c4bd`) added the ordered slice reduction
+alongside other changes. Both used balanced mode on identical source.
+Each cell gives the median of seven alternating pairs, in milliseconds.
+The timer includes launch, allocation, initialization, computation, output
+and release. Each output matched an independent integer oracle.
+
+| Workload | f32 before / after | f64 before / after | f32 widened to f64 before / after |
+| --- | ---: | ---: | ---: |
+| 3 elements × 131,072 calls | 6 / 4 | 6 / 4 | 6 / 4 |
+| 16,381 elements × 2,048 calls | 428 / 26 | 150 / 23 | 152 / 24 |
+| 1,048,576 elements × 1 call | 23 / 11 | 15 / 11 | 15 / 11 |
+
+Peak resident memory medians matched in all nine comparisons. In the
+repeated 16,381-element f32 case, median retired instructions fell from
+3.737 billion to 348 million. Reuse of the same inputs makes that case
+distinct from the one-pass measurement. The shortest timings are close
+to timer resolution.
+
+The [integrated samples](../benchmarks/apple-silicon-2027/ordered-dot-integrated.tsv)
+and [isolated samples](../benchmarks/apple-silicon-2027/ordered-dot.tsv)
+include instructions and peak resident bytes. The isolated change
+(`885e7e68848698d0` to `a83fe134c67216a6`) took the repeated f32 case
+from 412 to 26 ms, with a 33,152-byte executable on each side. Use
+`ADOT_TIMING=1` with the slice verification command above to repeat the study.

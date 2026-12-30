@@ -1153,7 +1153,33 @@ fn _zag_current_executable_path()[]u8{
 }
 
 fn znc_current_compiler_image()[]u8{
-    if(znc_host_is_macos()==0){return _zag_read_file("/proc/self/exe");}
+    if (znc_host_is_macos() == 0) {
+        // On translated Linux, procfs can support readlink while a direct
+        // open or read fails. Use the same kernel-derived absolute path as
+        // the package launcher. Never substitute the caller's argv[0].
+        let limit: i64 = 134217728;
+        let direct: ForegroundBoundedRead = fc_read_bounded_mode("/proc/self/exe", limit, 1);
+        if (direct.ok == 1 && direct.bytes.len > 0) {
+            return direct.bytes.data[0..direct.bytes.len];
+        }
+        free[u8](&direct.bytes);
+        let resolved: ArrayList[u8] = launch_linux_executable_path();
+        if (resolved.len > 0) {
+            let retry: ForegroundBoundedRead = fc_read_bounded(resolved.data[0..resolved.len], limit);
+            let again: ArrayList[u8] = launch_linux_executable_path();
+            let current: bool = @strEq(resolved.data[0..resolved.len], again.data[0..again.len]);
+            free[u8](&again);
+            free[u8](&resolved);
+            let image: []u8 = retry.bytes.data[0..retry.bytes.len];
+            if (current && retry.ok == 1 && universal_launch_native(image, image.len as i64, _zag_native_platform())) {
+                return image;
+            }
+            free[u8](&retry.bytes);
+        } else {
+            free[u8](&resolved);
+        }
+        return _zag_str_concat("", "");
+    }
     let path:[]u8=_zag_current_executable_path();
     if(path.len<=0){return _zag_str_concat("","");}
     let image:[]u8=_zag_read_file(path);
@@ -1257,7 +1283,7 @@ fn build_i686_minimal(path: []u8) i32 {
     // Target selection must not bypass the language authorities shared by the
     // normal native, ARM64, WASM, and GPU paths.  Keep this before lowering and
     // artifact creation; only the target-specific backend remains isolated.
-    if(v2_validate_source(path,src)!=0){return 1;}
+    if(znc_validate_decimal_source(path,src)!=0){return 1;}
     let unit:CompilationUnit=parse_compilation_unit_dir(src,dir_of(path));
     if(unit.profile==ModuleProfile.script) { znc_eprintln(" i686: unsupported construct: Sylor Script runtime is not implemented"); return 1; }
     let decls:ArrayList[*Node]=unit.decls;
@@ -1658,7 +1684,7 @@ fn znc_check_prepared_unit(path: []u8, src: []u8,
 }
 
 fn znc_check_src(path: []u8, src: []u8) i32 {
-    if (v2_validate_source(path, src) != 0) { return 1; }
+    if (znc_validate_decimal_source(path, src) != 0) { return 1; }
     let unit: CompilationUnit = parse_compilation_unit_dir(src, dir_of(path));
     let published: i32 = 0;
     return znc_check_prepared_unit(path, src, &unit, &published);
@@ -1772,7 +1798,7 @@ fn build_arm64_output(path: []u8, output: []u8) i32 {
     if (src.len < 0) { znc_print(": cannot read "); _zag_println(path); return 1; }
     let original: []u8 = src;
     src = znc_activate_script_source(path, src, (@strEq(_zag_arg(1), "script")) as i32);
-    if (v2_validate_source(path, src) != 0) { return 1; }
+    if (znc_validate_decimal_source(path, src) != 0) { return 1; }
     // Check, hash, and lower the same source snapshot, as on the Darwin path.
     let lower_unit: CompilationUnit = znc_parse_activated_script(path, src, original);
     // Script and strict inputs share this module graph. Checking the raw
@@ -2072,6 +2098,8 @@ fn znc_macos_cache_key(compiler_identity:ZagdHash,project_root:[]u8,
     zagd_text_append(&policy,";data=");zagd_text_append_i64(&policy,archimedes_data());
     zagd_text_append(&policy,";inferred-decimal=");
     zagd_text_append_i64(&policy,(inferred_decimal_selection() != 2) as i64);
+    zagd_text_append(&policy,";decimal-digits=");
+    zagd_text_append_i64(&policy,inferred_decimal_digits() as i64);
     zagd_text_append(&policy,"|safety_checked=");zagd_text_append_i64(&policy,safety_checked);
     zagd_text_append(&policy,"|sanitize_memory=");zagd_text_append_i64(&policy,sanitize_memory);
     zagd_text_append(&policy,"|profile=");
@@ -2548,7 +2576,7 @@ fn build_macos_arm64_output(path: []u8, output: []u8) i32 {
     let original: []u8 = src;
     src = znc_activate_script_source(path, src,
         (@strEq(_zag_arg(1), "script")) as i32);
-    if (v2_validate_source(path, src) != 0) { return 1; }
+    if (znc_validate_decimal_source(path, src) != 0) { return 1; }
     if (validate_macos_arm64_cpu_flag() != 0) { return 1; }
 
     // This is the only parse of the build's module graph. Validation, semantic
@@ -3165,6 +3193,14 @@ fn validate_macos_arm64_cpu_flag() i32 {
 }
 
 // Resolve the usual explicit target spellings before applying a native default.
+fn znc_validate_decimal_source(path: []u8, source: []u8) i32 {
+    if (inferred_decimal_digits_selection() > 0 && !@strEq(v2_project_edition(path),"2027")) {
+        znc_eprintln(" A2714: --inferred-decimal-digits requires edition 2027");
+        return 1;
+    }
+    return v2_validate_source(path,source);
+}
+
 fn znc_requested_target() []u8 {
     let target: []u8 = flag_value("--target");
     let i: i32 = 1;
@@ -3740,7 +3776,7 @@ fn znc_check(path: []u8) i32 {
     if (src.len < 0) { znc_print(": cannot read "); _zag_println(path); return 1; }
     let original: []u8 = src;
     src=znc_activate_script_source(path,src,0);
-    if (v2_validate_source(path, src) != 0) { return 1; }
+    if (znc_validate_decimal_source(path, src) != 0) { return 1; }
     let unit: CompilationUnit = znc_parse_activated_script(path, src, original);
     if(znc_validate_script_defaults(path,unit)!=0){return 1;}
     if(znc_configure_script_unit(&unit,path)!=0){return 1;}
@@ -3924,7 +3960,7 @@ fn znc_explain(path: []u8) i32 {
     if (src.len < 0) { znc_eprintln(" explain: cannot read source file"); return 1; }
     let original: []u8 = src;
     src=znc_activate_script_source(path,src,0);
-    if (v2_validate_source(path, src) != 0) { return 1; }
+    if (znc_validate_decimal_source(path, src) != 0) { return 1; }
     let unit: CompilationUnit = znc_parse_activated_script(path, src, original);
     if(znc_validate_script_defaults(path,unit)!=0){return 1;}
     if(znc_configure_script_unit(&unit,path)!=0){return 1;}
@@ -4479,7 +4515,7 @@ fn znc_harden_prepare(path:[]u8,source_snapshot:[]u8)ZHardenPrepared {
     let active:[]u8=znc_activate_script_source(path,source_snapshot,0);
     // Both compact source and the generated ordinary-source candidate must
     // satisfy the project's edition boundary.
-    if(v2_validate_source(path,active)!=0){return bad;}
+    if(znc_validate_decimal_source(path,active)!=0){return bad;}
     let normalized:ZsNormalized=script_syntax_normalize_with_context(active,script_syntax_context(path,active,source_snapshot));
     // Parse the activated compact bytes so CompilationUnit origins remain in
     // the resolver's raw module coordinate space. The separately prepared CST
@@ -5041,7 +5077,7 @@ fn znc_native_view(path:[]u8,source:[]u8,operation:[]u8)i32 {
     if(v2_validate_options()!=0){return 1;}
     if(znc_invalid_project_config(znc_project_root(dir_of(path)),operation)==1){return 1;}
     let active:[]u8=znc_activate_script_source(path,source,0);
-    if(v2_validate_source(path,active)!=0){return 1;}
+    if(znc_validate_decimal_source(path,active)!=0){return 1;}
     if(validate_x86_target_flag()!=0||validate_x86_cpu_flag()!=0){return 1;}
     if(validate_vectorize_flag()!=0){return 1;}
     let normalized:ZsNormalized=script_syntax_normalize_with_context(active,script_syntax_context(path,active,source));
@@ -6893,6 +6929,9 @@ fn znc_macos_hot_layout(imports: ArrayList[[]u8], v2_edition: i32,
     layout = _zag_str_concat(layout, _zag_i64_to_str(archimedes_data() as i64));
     layout = _zag_str_concat(layout, ";inferred-decimal=");
     layout = _zag_str_concat(layout, _zag_i64_to_str((inferred_decimal_selection() != 2) as i64));
+    if (inferred_decimal_digits_selection() == 2) {
+        layout = _zag_str_concat(layout,";decimal-digits=16384");
+    }
     layout = _zag_str_concat(layout, ";safety-checked=");
     layout = _zag_str_concat(layout, _zag_i64_to_str(safety_checked as i64));
     layout = _zag_str_concat(layout, ";sanitize-memory=");
@@ -6912,6 +6951,7 @@ fn znc_macos_hot_layout(imports: ArrayList[[]u8], v2_edition: i32,
 // `.zag_hotpatch` for the running process to memcpy over its live code.
 fn znc_x86_hot_layout() []u8 {
     if (inferred_decimal_selection() == 2) { return "linux-x86_64-2027-v1:decimal-binary"; }
+    if (inferred_decimal_digits_selection() == 2) { return "linux-x86_64-2027-v1:decimal-exact;decimal-digits=16384"; }
     return "linux-x86_64-2027-v1:decimal-exact";
 }
 
@@ -6940,7 +6980,7 @@ fn znc_hot_patch(path: []u8) i32 {
     // is always parsed, checked, represented in verified Sylor IR, and lowered.
     let original: []u8 = src;
     src = znc_activate_script_source(path, src, 0);
-    if (v2_validate_source(path, src) != 0) { return 1; }
+    if (znc_validate_decimal_source(path, src) != 0) { return 1; }
     let unit: CompilationUnit = znc_parse_activated_script(path, src, original);
     if (znc_validate_script_defaults(path, unit) != 0 ||
         znc_configure_script_unit(&unit, path) != 0 ||
@@ -7121,6 +7161,7 @@ fn znc_print_help() void {
         _zag_println("         Package compiler options for prepare and run");
         _zag_println("         --archimedes=off|performance|balanced --archimedes-math=off|on (macos-arm64)");
         _zag_println("         --inferred-decimal=exact|binary --safety=checked (all native package targets)");
+        _zag_println("         --inferred-decimal-digits=4096|16384 (exact arithmetic only)");
         _zag_println("         --image-layout=auto|pie|fixed (Linux x86-64 defaults to static PIE)");
         znc_usage_line(command, " --emit-closure <source.syl> [--output closure.manifest]");
         znc_usage_line(command, " check <source.syl> [--strict]");
@@ -7143,7 +7184,8 @@ fn znc_print_help() void {
         _zag_println("    --profile-report    report profile metadata hit/miss and authority");
         _zag_println("    --archimedes=off|performance|balanced  Apple Silicon optimization (default balanced)");
         _zag_println("    --archimedes-math=off|on  allow verified algorithm changes (default off)");
-        _zag_println("    --inferred-decimal=exact|binary  choose 2027 inferred arithmetic (default exact on Apple Silicon)");
+        _zag_println("    --inferred-decimal=exact|binary  choose 2027 inferred arithmetic (default exact on native targets)");
+        _zag_println("    --inferred-decimal-digits=4096|16384  exact storage budget for native edition 2027");
         _zag_println("    --archimedes-data=auto|full  use zero-fill for empty pages or store all bytes");
         _zag_println("    --archimedes-reachability=auto|keep  retain only reachable bodies or keep them all");
         _zag_println("    --archimedes-library-loops=auto|plain  choose register promotion around imported calls");
@@ -7319,6 +7361,20 @@ fn main() i32 {
         znc_eprintln(" A2711: choose one --inferred-decimal=exact|binary");
         return 1;
     }
+    let digit_choice: i32 = inferred_decimal_digits_selection();
+    if (digit_choice < 0) {
+        znc_eprintln(" A2714: choose one --inferred-decimal-digits=4096|16384");
+        return 1;
+    }
+    if (digit_choice > 0 && decimal == 2) {
+        znc_eprintln(" A2714: --inferred-decimal-digits requires inferred exact arithmetic");
+        return 1;
+    }
+    if (digit_choice > 0 && macos_arm64_target() == 0 && arm64_target() == 0 &&
+        !znc_x86_64_target_name(znc_requested_target())) {
+        znc_eprintln(" A2714: --inferred-decimal-digits requires macos-arm64, linux-x86_64 or linux-arm64");
+        return 1;
+    }
     if ((policy > 0 || math > 0 || representation > 0 || reach > 0 || libraries > 0 || data_policy > 0 || archimedes_report_enabled() == 1) && macos_arm64_target() == 0) {
         znc_eprintln(" A2702: explicit Archimedes modes currently require --target macos-arm64");
         return 1;
@@ -7478,7 +7534,7 @@ fn build_linux_x86_image(path: []u8, output: []u8, pie: bool) i32 {
     let original: []u8 = src;
     src=znc_activate_script_source(path,src,(@strEq(_zag_arg(1),"script")) as i32);
 
-    if (v2_validate_source(path, src) != 0) { return 1; }
+    if (znc_validate_decimal_source(path, src) != 0) { return 1; }
 
     // parse → apply configurable Script defaults → effect-check → lower → ELF
     let unit: CompilationUnit = znc_parse_activated_script(path, src, original);
@@ -7691,6 +7747,8 @@ fn build_linux_x86_image(path: []u8, output: []u8, pie: bool) i32 {
         if (v2_edition == 1) {
             policy_text = _zag_str_concat(policy_text,
                 _zag_str_concat("|exact_decimal=", _zag_i64_to_str((inferred_decimal_selection() != 2) as i64)));
+        policy_text = _zag_str_concat(policy_text,
+            _zag_str_concat("|decimal-digits=",_zag_i64_to_str(inferred_decimal_digits() as i64)));
         }
         let cache_key:ForegroundCacheKey=fc_key_identity(compiler_identity,zag_version(),project_root,path,src,unit.modules,unit.resources,cache_semantic.graph,selected_cpu.cache_key,abi_text,policy_text);
         let cached:ForegroundCacheResult=foreground_cache_load(project_root,cache_key,cache_config.max_cache_bytes);

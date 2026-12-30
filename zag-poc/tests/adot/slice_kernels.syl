@@ -1,0 +1,29 @@
+fn slice_dot32(a: @borrows []f32, b: @borrows []f32, i: i32, end: i32, score: f32) f32 {
+    while (i < end) { score = score + a[i]*b[i]; i=i+1; }
+    return score;
+}
+
+fn slice_dot64(a: @borrows []f64, b: @borrows []f64, i: i64, score: f64) f64 {
+    while (i < a.len) { score = score + a[i]*b[i]; i=i+1; }
+    return score;
+}
+
+fn slice_dot_wide(a: @borrows []f32, b: @borrows []f32, i: i64, score: f64) f64 {
+    while (i < b.len) { score = score + (a[i] as f64)*(b[i] as f64); i=i+1; }
+    return score;
+}
+
+fn slice_sum32(a: @borrows []f32, i: i64, score: f32) f32 {
+    while (i < a.len) { score = score + a[i]; i=i+1; }
+    return score;
+}
+
+fn slice_sum64(a: @borrows []f64, i: i32, end: i32, score: f64) f64 {
+    while (i < end) { score = score + a[i]; i=i+1; }
+    return score;
+}
+
+fn slice_sum_wide(a: @borrows []f32, i: i64, score: f64) f64 {
+    while (i < a.len) { score = score + (a[i] as f64); i=i+1; }
+    return score;
+}

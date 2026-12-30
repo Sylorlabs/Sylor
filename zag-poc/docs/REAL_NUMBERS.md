@@ -89,12 +89,40 @@ one identifies an aligned, reference-counted decimal block. Addition and
 subtraction promote to a larger block when a signed coefficient no longer
 fits. Assignment replaces the previous value. A scope cleanup releases the
 last owned value on every exit. The runtime reports E2705 on unavailable
-storage or a coefficient beyond 4,096 digits. An operation that may allocate
-also produces a compile-time E2705 under `@noalloc` or `@realtime`.
+storage or a coefficient beyond the selected digit budget. An operation
+that may allocate also produces a compile-time E2705 under `@noalloc` or
+`@realtime`.
 Decimal printing still uses allocating storage even with proven arithmetic.
 The independent front-end restrictions on real-time loops remain in effect.
 On Apple Silicon, use `--archimedes-report` to find `exact_decimal_i64` functions. Run
 `bash tests/run_archimedes_decimal_bounds.sh` to check the proof and fallback.
+
+### Exact storage budget
+
+Native edition-2027 compilation defaults to 4,096 digits. Pass
+`--inferred-decimal-digits=16384` to allow up to 16,384 digits in literal
+folding and dynamic exact arithmetic. For example, this program prints
+`1` at the larger budget.
+
+```syl
+fn main() i32 {
+    let amount = 1e5000 + 1.0;
+    _zag_println(amount > 1e5000);
+    return 0;
+}
+```
+
+```sh
+./archimedes large.syl -o large --inferred-decimal-digits=16384
+./large
+```
+
+The budget bounds source digits and the coefficients after scale alignment.
+An operation that needs more digits reports E2705 instead of losing digits.
+The larger budget still requires an allocation-permitting context for
+operations that may need storage. Explicit `--inferred-decimal-digits=4096`
+selects the same policy as omission. The flag applies to native exact
+arithmetic. The checked `std:decimal` API keeps its existing explicit limits.
 
 ### When the compiler cannot keep a value exact
 
@@ -154,8 +182,8 @@ locals, explicit comparisons, pointer and function-call refusals, and the
 binary override. The gate uses fixed binary32 and binary64 bit patterns derived from exact
 rational rounding. They cover ties, subnormals, signed underflow and
 overflow. It checks the emitted executables in ordinary, checked, and
-memory-sanitized builds.
-
+memory-sanitized builds. Run `bash tests/run_decimal_digits.sh` for the
+opt-in budget, storage limits, and cache isolation.
 
 Run `bash tests/run_archimedes_text.sh` in a source checkout. For each
 of binary32 and binary64 it constructs 11 significands for every encoded

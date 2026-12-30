@@ -1,0 +1,43 @@
+// Compute an ordered correlation score without converting either slice to
+// a raw pointer. The caller supplies blocks of equal length.
+fn correlate(samples: @borrows []f32, template: @borrows []f32) f64 {
+    let i: i64 = 0;
+    let score: f64 = 0.0;
+    while (i < samples.len) {
+        score = score + (samples[i] as f64) * (template[i] as f64);
+        i = i + 1;
+    }
+    return score;
+}
+
+fn main() i32 {
+    let count: i64 = 9;
+    let repeat: i64 = 1;
+    if (_zag_argc() == 3) {
+        count = _zag_str_to_i64(_zag_arg(1));
+        repeat = _zag_str_to_i64(_zag_arg(2));
+    }
+    if (count < 0 || count > 1048576 || repeat < 1 || repeat > 524288) {
+        return 2;
+    }
+
+    let samples: []f32 = zalloc(count);
+    let template: []f32 = zalloc(count);
+    let i: i64 = 0;
+    while (i < count) {
+        samples[i] = (((i+13) & 63)-32) as f32;
+        template[i] = (((5*i+17) & 63)-32) as f32;
+        i = i + 1;
+    }
+    let checksum: i64 = 0;
+    let pass: i64 = 0;
+    while (pass < repeat) {
+        let score: f64 = correlate(samples,template);
+        checksum = checksum + (score as i64);
+        pass = pass + 1;
+    }
+    zfree(template);
+    zfree(samples);
+    print_i64(checksum);
+    return 0;
+}

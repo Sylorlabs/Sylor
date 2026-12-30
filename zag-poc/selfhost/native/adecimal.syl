@@ -4,10 +4,17 @@
 // code can change a value or take a reference.
 @import("../exact_decimal.syl")
 
-fn native_decimal_text(n: *Node, facts: ArrayList[ExactDecimalBinding], error: *[]u8) []u8 {
-    let value: Decimal = exact_decimal_eval(n, facts, decimal_max_digits());
+fn native_decimal_capacity_error(limit: i32) []u8 {
+    return _zag_str_concat("E2705: exact decimal exceeds ",
+        _zag_str_concat(_zag_i64_to_str(limit as i64)," digits or available storage"));
+}
+
+fn native_decimal_text(n: *Node, facts: ArrayList[ExactDecimalBinding], limit: i32, error: *[]u8) []u8 {
+    let value: Decimal = exact_decimal_eval(n, facts, limit);
     let text: []u8 = exact_decimal_text(&value);
-    if (value.status != 0) {
+    if (value.status == decimal_limit()) {
+        error.* = native_decimal_capacity_error(limit);
+    } else if (value.status != 0) {
         error.* = _zag_str_concat("E2705: exact decimal: ", decimal_status_message(value.status));
     } else if (text.len == 0) {
         error.* = "E2705: exact decimal storage unavailable";
@@ -16,7 +23,7 @@ fn native_decimal_text(n: *Node, facts: ArrayList[ExactDecimalBinding], error: *
     return text;
 }
 
-fn native_decimal_bool(n: *Node, facts: ArrayList[ExactDecimalBinding], error: *[]u8) *Node {
+fn native_decimal_bool(n: *Node, facts: ArrayList[ExactDecimalBinding], limit: i32, error: *[]u8) *Node {
     // Do not fold the right of an effectful left operand using stale
     // bindings. The original short-circuit operators and order are kept.
     switch (n.*) {
@@ -29,7 +36,7 @@ fn native_decimal_bool(n: *Node, facts: ArrayList[ExactDecimalBinding], error: *
             let changed: bool = false;
             let i: i32 = 0;
             while (i < c.args.len) {
-                let child: *Node = native_decimal_bool(c.args.data[i],empty,error);
+                let child: *Node = native_decimal_bool(c.args.data[i],empty,limit,error);
                 if (!changed && child != c.args.data[i]) {
                     changed = true;
                     args = make[*Node](c.args.len);
@@ -44,13 +51,13 @@ fn native_decimal_bool(n: *Node, facts: ArrayList[ExactDecimalBinding], error: *
         }
         .un => |u| {
             if (@strEq(u.op, "!")) {
-                let child: *Node = native_decimal_bool(u.e, facts, error);
+                let child: *Node = native_decimal_bool(u.e, facts, limit, error);
                 if (child != u.e) { return mk_un(u.op, child); }
             }
         }
         .bin => |b| {
             if (@strEq(b.op, "&&") || @strEq(b.op, "||")) {
-                let left: *Node = native_decimal_bool(b.l, facts, error);
+                let left: *Node = native_decimal_bool(b.l, facts, limit, error);
                 let safe: bool = false;
                 switch (left.*) {
                     .id => |_id| { safe = true; }
@@ -58,10 +65,10 @@ fn native_decimal_bool(n: *Node, facts: ArrayList[ExactDecimalBinding], error: *
                 }
                 let right: *Node = b.r;
                 if (safe || facts.len == 0) {
-                    right = native_decimal_bool(b.r, facts, error);
+                    right = native_decimal_bool(b.r, facts, limit, error);
                 } else {
                     let empty: ArrayList[ExactDecimalBinding] = make[ExactDecimalBinding](0);
-                    right = native_decimal_bool(b.r, empty, error);
+                    right = native_decimal_bool(b.r, empty, limit, error);
                     free[ExactDecimalBinding](&empty);
                 }
                 if (left != b.l || right != b.r) { return mk_bin(b.op, left, right); }
@@ -70,11 +77,11 @@ fn native_decimal_bool(n: *Node, facts: ArrayList[ExactDecimalBinding], error: *
         }
         else => {}
     }
-    let result: i32 = exact_decimal_test(n, facts, decimal_max_digits());
+    let result: i32 = exact_decimal_test(n, facts, limit);
     if (result == 0) { return mk_ident("false"); }
     if (result == 1) { return mk_ident("true"); }
     if (result == 0 - 2) {
-        error.* = "E2705: exact decimal comparison exceeds available storage";
+        error.* = native_decimal_capacity_error(limit);
     }
     return n;
 }
@@ -104,18 +111,18 @@ fn ac_decimal_print_call(arg: *Node) *Node {
 
 // Return the original node for ordinary lowering. Both native backends
 // carry facts across the same straight-line statements.
-fn native_decimal_stmt(n: *Node, facts: *ArrayList[ExactDecimalBinding], error: *[]u8) *Node {
+fn native_decimal_stmt(n: *Node, facts: *ArrayList[ExactDecimalBinding], limit: i32, error: *[]u8) *Node {
     switch (n.*) {
         .let_ => |l| {
             if (l.has_init == 0) { return n; }
             let local: Let = l;
             if (l.has_dty == 0 && exact_decimal_shape(l.expr, facts.*, 0)) {
-                let text: []u8 = native_decimal_text(l.expr, facts.*, error);
+                let text: []u8 = native_decimal_text(l.expr, facts.*, limit, error);
                 if (text.len == 0) { return n; }
                 local.expr = mk_int(text);
                 push[ExactDecimalBinding](facts, ExactDecimalBinding{.name=l.name, .text=text, .slot=0});
             } else {
-                local.expr = native_decimal_bool(l.expr, facts.*, error);
+                local.expr = native_decimal_bool(l.expr, facts.*, limit, error);
                 if (local.expr == l.expr) { return n; }
                 exact_decimal_reset(facts);
             }
@@ -124,17 +131,17 @@ fn native_decimal_stmt(n: *Node, facts: *ArrayList[ExactDecimalBinding], error: 
         .estmt => |e| {
             let arg: *Node = ac_decimal_output(e.expr);
             if (arg == null as *Node) {
-                let call: *Node = native_decimal_bool(e.expr, facts.*, error);
+                let call: *Node = native_decimal_bool(e.expr, facts.*, limit, error);
                 if (call == e.expr) { return n; }
                 exact_decimal_reset(facts);
                 return mk_estmt(call);
             }
             if (exact_decimal_shape(arg, facts.*, 0)) {
-                let text: []u8 = native_decimal_text(arg, facts.*, error);
+                let text: []u8 = native_decimal_text(arg, facts.*, limit, error);
                 if (text.len == 0) { return n; }
                 return ac_decimal_print_call(mk_str(text));
             }
-            let folded: *Node = native_decimal_bool(arg, facts.*, error);
+            let folded: *Node = native_decimal_bool(arg, facts.*, limit, error);
             if (folded == arg) { return n; }
             exact_decimal_reset(facts);
             return ac_decimal_print_call(folded);
@@ -144,7 +151,7 @@ fn native_decimal_stmt(n: *Node, facts: *ArrayList[ExactDecimalBinding], error: 
                 .id => |id| {
                     let i: i32 = exact_decimal_find(facts.*, id.name);
                     if (i < 0 || exact_decimal_kind(a.expr, facts.*, 0) == 0) { return n; }
-                    let text: []u8 = native_decimal_text(a.expr, facts.*, error);
+                    let text: []u8 = native_decimal_text(a.expr, facts.*, limit, error);
                     if (text.len == 0) { return n; }
                     _zag_free(_zag_slice_ptr(facts.*.data[i].text));
                     facts.*.data[i].text = text;
@@ -155,7 +162,7 @@ fn native_decimal_stmt(n: *Node, facts: *ArrayList[ExactDecimalBinding], error: 
         }
         .if_ => |cond| {
             if (cond.has_cap == 1) { return n; }
-            let expr: *Node = native_decimal_bool(cond.cond, facts.*, error);
+            let expr: *Node = native_decimal_bool(cond.cond, facts.*, limit, error);
             if (expr == cond.cond) { return n; }
             let branch: If = cond;
             branch.cond = expr;
@@ -166,14 +173,14 @@ fn native_decimal_stmt(n: *Node, facts: *ArrayList[ExactDecimalBinding], error: 
             if (w.has_cap != 0) { return n; }
             let empty: ArrayList[ExactDecimalBinding] = facts.*;
             empty.len = 0;
-            let cond: *Node = native_decimal_bool(w.cond, empty, error);
+            let cond: *Node = native_decimal_bool(w.cond, empty, limit, error);
             if (cond == w.cond) { return n; }
             exact_decimal_reset(facts);
             return mk_while(cond, w.body);
         }
         .ret => |r| {
             if (r.has_expr == 0) { return n; }
-            let ret: *Node = native_decimal_bool(r.expr, facts.*, error);
+            let ret: *Node = native_decimal_bool(r.expr, facts.*, limit, error);
             if (ret == r.expr) { return n; }
             exact_decimal_reset(facts);
             return mk_ret(1, ret);

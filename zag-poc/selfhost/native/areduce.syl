@@ -311,14 +311,16 @@ fn areduce_emit(out: *ArrayList[AInstr], p: AReduce, cg: *ACg) void {
     push[AInstr](out, ai_label(done));
 }
 
+// Classifier join contract: -1 refuses, zero replaces the whole loop, and
+// a positive label joins the specialized and ordinary loops.
 fn areduce_try(out: *ArrayList[AInstr], cond: *Node, body: ArrayList[*Node], env: *AEnv, cg: *ACg) i32 {
     // Checked raw accesses include overflow, null, alignment and per-element
     // allocation registry probes. Keep the original lowering intact for them.
     if (cg.*.v2_edition != 1 || cg.*.safety_checked != 0 || cg.*.sanitize_memory != 0 ||
-        body.len != 2 || env.*.break_lbls.len != 0) { return 0; }
+        body.len != 2 || env.*.break_lbls.len != 0) { return -1; }
     switch (cond.*) {
         .bin => |b| {
-            if (!@strEq(b.op, "<") || aloop_private(out, env) == 0) { return 0; }
+            if (!@strEq(b.op, "<") || aloop_private(out, env) == 0) { return -1; }
             let p: AReduce = AReduce{.index=0, .index_width=0, .limit=0, .limit_width=0,
                 .literal=0, .base=0, .slice=false, .stride=0, .sum=0, .sum_width=0};
             if (!areduce_match(&p, b.l, b.r, body, env, cg)) {
@@ -330,8 +332,8 @@ fn areduce_try(out: *ArrayList[AInstr], cond: *Node, body: ArrayList[*Node], env
                 else { _zag_eprintln("Archimedes reduction=neon-i64"); }
             }
             areduce_emit(out, p, cg);
-            return 1;
+            return 0;
         }
-        else => { return 0; }
+        else => { return -1; }
     }
 }

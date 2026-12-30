@@ -51,7 +51,7 @@ logged() {
 )
 cd "$work"
 cp app.sylor original.sylor
-args=(--inferred-decimal=binary --archimedes=off --archimedes-math=on --safety=checked --image-layout=fixed 'two words')
+args=(--inferred-decimal=binary --archimedes=off --archimedes-math=on --safety=checked --image-layout=fixed --inferred-decimal-digits=bad 'two words')
 printf '%s\n' 0.3 "${args[@]}" >exact.expected
 printf '%s\n' 0.30000000000000004 "${args[@]}" >binary.expected
 
@@ -68,12 +68,18 @@ launch default miss exact
 launch binary miss binary --inferred-decimal=binary
 launch default-again hit exact
 launch layout-auto hit exact --image-layout=auto
+launch digits-default hit exact --inferred-decimal-digits=4096
+launch digits-wide miss exact --inferred-decimal-digits=16384
+launch digits-wide-repeat hit exact --inferred-decimal-digits=16384
+launch digits-restored hit exact
 if [ "$platform" = linux-x86_64 ]; then
     launch layout-pie hit exact --image-layout=pie
     launch layout-fixed miss exact --image-layout=fixed
     launch layout-fixed-hit hit exact --image-layout=fixed
     launch layout-binary-fixed miss binary --image-layout=fixed --inferred-decimal=binary --safety=checked
     launch layout-binary-hit hit binary --image-layout=fixed --inferred-decimal=binary --safety=checked
+    launch wide-fixed-checked miss exact --image-layout=fixed --safety=checked --inferred-decimal-digits=16384
+    launch wide-fixed-hit hit exact --image-layout=fixed --safety=checked --inferred-decimal-digits=16384
     launch layout-restored hit exact
 fi
 launch binary-again hit binary --inferred-decimal=binary
@@ -181,6 +187,12 @@ reject() {
     fi
     test ! -s "$work/$name.out"
 }
+reject digits-invalid 2 'A2714' run app.sylor --inferred-decimal-digits=1024
+reject digits-twice 2 'A2714' run app.sylor --inferred-decimal-digits=4096 --inferred-decimal-digits=4096
+reject digits-binary 2 'requires inferred exact arithmetic' \
+    run app.sylor --inferred-decimal=binary --inferred-decimal-digits=4096
+reject digits-cross 1 'requires inferred exact arithmetic' \
+    prepare app.sylor -o rejected --inferred-decimal=binary --inferred-decimal-digits=16384
 reject layout-invalid 2 'choose one --image-layout' run app.sylor --image-layout=unknown
 reject layout-duplicate 1 'choose one --image-layout' \
     prepare app.sylor -o rejected --target linux-x86_64 --image-layout=auto --image-layout=pie
@@ -261,4 +273,29 @@ else
         run app.sylor --archimedes=balanced
 fi
 test ! -e rejected
+# The app's answer depends on its coefficient budget. The enlarged image
+# must never be reused by the default profile, or the reverse.
+cat >"$work/project/carry.syls" <<'SRC'
+amount = 9e4095 + 0.0
+for i in range(1):
+    amount += 9e4095
+print(amount)
+SRC
+(cd "$work/project"; logged pack-carry pack carry.syls -o "$work/carry.sylor")
+cp carry.sylor original-carry.sylor
+awk 'BEGIN { printf "18"; for(i=0; i<4095; i++) printf "0"; print ".0" }' >carry.expected
+logged carry-prepare prepare carry.sylor -o carry --inferred-decimal-digits=16384
+./carry >prepared-carry.out
+cmp carry.expected prepared-carry.out
+for state in miss hit; do
+    logged "wide-$state" run carry.sylor --inferred-decimal-digits=16384 --report
+    cmp carry.expected "wide-$state.out"
+    grep -Fxq "archimedes universal: run cache=$state" "wide-$state.err"
+    reject "carry-$state" 1 'E2705: exact decimal exceeds 4096 digits' run carry.sylor --report
+    grep -Fxq "archimedes universal: run cache=$state" "carry-$state.err"
+done
+logged wide-disabled run carry.sylor --no-cache --safety=checked --inferred-decimal-digits=16384 --report
+cmp carry.expected wide-disabled.out
+grep -Fxq 'archimedes universal: run cache=disabled' wide-disabled.err
+cmp original-carry.sylor carry.sylor
 printf 'Universal package compiler options passed on %s\n' "$platform"

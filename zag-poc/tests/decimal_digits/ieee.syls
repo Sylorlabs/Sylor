@@ -1,0 +1,8 @@
+def small() -> float:
+    tiny = 1e-16000 + 0.0
+    return tiny
+def big() -> float:
+    large = 1e16000 + 0.0
+    return large
+print(small())
+print(big())

@@ -1,0 +1,111 @@
+@import("slice_kernels.syl")
+extern fn amap_read_fpcr() i64 @cabi;
+extern fn amap_write_fpcr(bits: i64) void @cabi;
+extern fn amap_read_fpsr() i64 @cabi;
+extern fn amap_write_fpsr(bits: i64) void @cabi;
+
+fn bits32(value: f32) i32 { unsafe { return ((&value) as *i32)[0]; } }
+fn bits64(value: f64) i64 { unsafe { return ((&value) as *i64)[0]; } }
+
+// The != condition defeats the classifier. Inputs always have 13 elements.
+fn reference32(left: @borrows []f32, right: @borrows []f32) f32 {
+    let i: i32 = 0;
+    let score: f32 = -0.0;
+    while (i != 13) { score = score + left[i]*right[i]; i=i+1; }
+    return score;
+}
+fn reference_wide(left: @borrows []f32, right: @borrows []f32) f64 {
+    let i: i64 = 0;
+    let score: f64 = -0.0;
+    while (i != right.len) { score = score + (left[i] as f64)*(right[i] as f64); i=i+1; }
+    return score;
+}
+fn reference64(left: @borrows []f64, right: @borrows []f64) f64 {
+    let i: i64 = 0;
+    let score: f64 = -0.0;
+    while (i != left.len) { score = score + left[i]*right[i]; i=i+1; }
+    return score;
+}
+
+fn compare32(a: @borrows []f32, b: @borrows []f32) bool {
+    unsafe {
+        amap_write_fpsr(0);
+        let expected: f32 = reference32(a,b);
+        let flags: i64 = amap_read_fpsr();
+        amap_write_fpsr(0);
+        let got: f32 = slice_dot32(a,b,0,13,-0.0);
+        let got_flags: i64 = amap_read_fpsr();
+        if (flags != got_flags || bits32(expected) != bits32(got)) { return false; }
+        amap_write_fpsr(0);
+        let expected_wide: f64 = reference_wide(a,b);
+        let flags_wide: i64 = amap_read_fpsr();
+        amap_write_fpsr(0);
+        let got_wide: f64 = slice_dot_wide(a,b,0,-0.0);
+        let got_flags_wide: i64 = amap_read_fpsr();
+        return flags_wide == got_flags_wide && bits64(expected_wide) == bits64(got_wide);
+    }
+}
+
+fn compare64(a: @borrows []f64, b: @borrows []f64) bool {
+    unsafe {
+        amap_write_fpsr(0);
+        let expected: f64 = reference64(a,b);
+        let flags: i64 = amap_read_fpsr();
+        amap_write_fpsr(0);
+        let got: f64 = slice_dot64(a,b,0,-0.0);
+        let got_flags: i64 = amap_read_fpsr();
+        return flags == got_flags && bits64(expected) == bits64(got);
+    }
+}
+
+fn patterns(a: @borrows_mut *i32, b: @borrows_mut *i32, c: @borrows_mut *i64, d: @borrows_mut *i64, pattern: i32) bool {
+    unsafe {
+        let x: i32 = 0x3f800001;
+        let y: i32 = 0x3f7ffffe;
+        let u: i64 = 0x3ff0000000000001;
+        let v: i64 = 0x3feffffffffffffe;
+        if (pattern == 1) {
+            x = 0x7fc12345; y = 0x7f801234;
+            u = 0x7ff8123456789abc; v = 0x7ff0000000001234;
+        }
+        if (pattern == 2) {
+            x = 1; y = 0x3f800000;
+            u = 1; v = 0x3ff0000000000000;
+        }
+        let i: i32 = 0;
+        while (i < 13) {
+            a[i] = x; b[i] = y; c[i] = u; d[i] = v;
+            i = i + 1;
+        }
+        let p: *f32 = a as *f32;
+        let q: *f32 = b as *f32;
+        let r: *f64 = c as *f64;
+        let s: *f64 = d as *f64;
+        return compare32(p[0..13],q[0..13]) && compare64(r[0..13],s[0..13]);
+    }
+}
+
+pub fn amap_fp_test(mode: i32) i32 @cabi_export {
+    unsafe {
+        let original_fpcr: i64 = amap_read_fpcr();
+        let original_fpsr: i64 = amap_read_fpsr();
+        let control: i64 = 0;
+        if (mode == 1) { control = 0x00400000; }
+        if (mode == 2) { control = 0x01000000; }
+        let a: *i32 = _zag_malloc(52) as *i32;
+        let b: *i32 = _zag_malloc(52) as *i32;
+        let c: *i64 = _zag_malloc(104) as *i64;
+        let d: *i64 = _zag_malloc(104) as *i64;
+        amap_write_fpcr(control);
+        let ok: bool = amap_read_fpcr() == control &&
+            patterns(a,b,c,d,0) && patterns(a,b,c,d,1) && patterns(a,b,c,d,2);
+        amap_write_fpcr(original_fpcr);
+        amap_write_fpsr(original_fpsr);
+        _zag_free(d as *i8);
+        _zag_free(c as *i8);
+        _zag_free(b as *i8);
+        _zag_free(a as *i8);
+        if (!ok) { return 1; }
+        return 0;
+    }
+}

@@ -1,3 +1,5 @@
+// The native compiler specializes __ad27_DIGITS and __ad27_CARRY_DIGITS
+// before parsing. These are numeric constants in the application.
 // Private exact arithmetic for values that change across control flow.
 // All operands in a group share one proven decimal scale. Even words hold
 // twice a signed coefficient. Odd words own an aligned block plus one.
@@ -7,12 +9,12 @@
 // comparison consumes its inputs, and replacement consumes its new value.
 // Generated defers release the final contents of all local slots.
 fn __ad27_error() void {
-    _zag_eprintln("E2705: exact decimal exceeds 4096 digits or available storage");
+    _zag_eprintln("E2705: exact decimal exceeds __ad27_DIGITS digits or available storage");
     _zag_exit(1);
 }
 
 fn __ad27_block(capacity: i64, sign: i64) *i64 {
-    if (capacity < 0 || capacity > 4097) { __ad27_error(); }
+    if (capacity < 0 || capacity > __ad27_CARRY_DIGITS) { __ad27_error(); }
     let p: *i64 = _zag_malloc(24 + capacity) as *i64;
     if (p == null as *i64) { __ad27_error(); }
     p[0] = 1;
@@ -66,7 +68,7 @@ fn __ad27_wide(x: i64) *i64 {
 // Only generated, canonical, unsigned digit strings are passed here.
 fn __ad27_literal(text: []u8) i64 {
     let n: i64 = text.len as i64;
-    if (n <= 0 || n > 4096) { __ad27_error(); }
+    if (n <= 0 || n > __ad27_DIGITS) { __ad27_error(); }
     let p: *i64 = __ad27_block(n, 1);
     let bytes: *u8 = ((p as i64) + 24) as *u8;
     let i: i64 = 0;
@@ -102,7 +104,7 @@ fn __ad27_integer(value: i64, scale: i64) i64 {
         remaining = remaining / 10;
         width = width + 1;
     }
-    if (width > 4096) { __ad27_error(); }
+    if (width > __ad27_DIGITS) { __ad27_error(); }
     let p: *i64 = __ad27_block(width,sign);
     let bytes: *u8 = ((p as i64) + 24) as *u8;
     i = 0;
@@ -155,7 +157,7 @@ fn __ad27_compact(p: *i64) i64 {
     let n: i64 = p[2];
     while (n > 0 && bytes[n - 1] == 0) { n = n - 1; }
     p[2] = n;
-    if (n > 4096) { __ad27_error(); }
+    if (n > __ad27_DIGITS) { __ad27_error(); }
     if (n > 19) { return (p as i64) + 1; }
     let end: i64 = 3;
     if (p[1] < 0) { end = 4; }
