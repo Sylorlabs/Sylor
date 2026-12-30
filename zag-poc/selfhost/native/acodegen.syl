@@ -7563,6 +7563,43 @@ fn ac_lower_switch_expr(out: *ArrayList[AInstr], sw: Switch, env: *AEnv, syms: *
     push[AInstr](out, ai_push(A_X0()));
 }
 
+fn ac_lower_literal_seed_guard(out: *ArrayList[AInstr], r: *CompactRange, seed: i32,
+                               plan: ASumLiteralRange, env: *AEnv, syms: *AFnSymbols, cg: *ACg) void {
+    let done: i32 = ac_fresh(cg);
+    let fallback: i32 = ac_fresh(cg);
+    push[AInstr](out,ai_load(A_X0(),A_X29(),seed));
+    if (plan.low != asum_range_min_seed_base()) {
+        push[AInstr](out,ai_mov_imm(A_X9(),plan.low));
+        push[AInstr](out,ai_cmp(A_X0(),A_X9()));
+        if (plan.value == 0 && plan.high == asum_range_max_seed_base()) {
+            push[AInstr](out,ai_jge(done));
+        } else { push[AInstr](out,ai_jl(fallback)); }
+    }
+    if (plan.high != asum_range_max_seed_base()) {
+        push[AInstr](out,ai_mov_imm(A_X9(),plan.high));
+        push[AInstr](out,ai_cmp(A_X0(),A_X9()));
+        if (plan.value == 0) { push[AInstr](out,ai_jle(done)); }
+        else { push[AInstr](out,ai_jg(fallback)); }
+    }
+    if (plan.value != 0) {
+        push[AInstr](out,ai_mov_imm(A_X9(),plan.value));
+        push[AInstr](out,ai_add(A_X0(),A_X9()));
+        push[AInstr](out,ai_store(A_X29(),seed,A_X0()));
+        push[AInstr](out,ai_jmp(done));
+    }
+
+    push[AInstr](out,ai_label(fallback));
+    let mark: i32 = ac_scope_mark(env);
+    let i: i32 = 0;
+    while (i < r.*.lowered.len) {
+        ac_lower_stmt(out,r.*.lowered.data[i],env,syms,cg);
+        i = i + 1;
+    }
+    ac_scope_end(env,mark);
+    push[AInstr](out,ai_label(done));
+    asum_seed_guard_report();
+}
+
 fn ac_lower_range_sum(out: *ArrayList[AInstr], body: ArrayList[*Node], index: i32,
                       previous_frame_words: i32, env: *AEnv, syms: *AFnSymbols, cg: *ACg) i32 {
     let r: *CompactRange = compact_range_at(body,index);
@@ -7572,11 +7609,15 @@ fn ac_lower_range_sum(out: *ArrayList[AInstr], body: ArrayList[*Node], index: i3
     let seed: i32 = ac_slot_find(env,seed_name);
     if (!asum_range_fresh_slot(seed,previous_frame_words,ac_slot_type(env,seed_name),
         ac_slot_byref(env,seed_name))) { return 0; }
-    let exact: ASumConstant = asum_constant_range(body.data[index-1],r);
-    if (exact.proved) {
-        push[AInstr](out,ai_mov_imm(A_X0(),exact.value));
+    let literal: ASumLiteralRange = asum_literal_range(body.data[index-1],r);
+    if (literal.mode == ASumLiteralMode.constant) {
+        push[AInstr](out,ai_mov_imm(A_X0(),literal.value));
         push[AInstr](out,ai_store(A_X29(),seed,A_X0()));
         asum_constant_report();
+        return r.*.lowered.len;
+    }
+    if (literal.mode == ASumLiteralMode.guarded) {
+        ac_lower_literal_seed_guard(out,r,seed,literal,env,syms,cg);
         return r.*.lowered.len;
     }
     if (!asum_range_literal(r.*.first,"0") || !asum_range_literal(r.*.stride,"1")) { return 0; }

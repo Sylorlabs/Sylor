@@ -1,4 +1,4 @@
-// Shared proof for replacing a compact ascending range with a triangular sum.
+// Shared proofs for replacing compact range reductions with exact sums.
 @import("../parse.syl")
 @import("archimedes_options.syl")
 
@@ -6,6 +6,7 @@
 // and fits signed i64. All increments are nonnegative, so checking the final
 // seed plus that total also proves that every intermediate update fits.
 fn asum_range_limit() i64 { return 4294967296; }
+fn asum_range_min_seed_base() i64 { return -9223372036854775807 - 1; }
 fn asum_range_max_seed_base() i64 { return 9223372036854775807; }
 
 fn asum_range_enabled(decls: ArrayList[*Node], v2_edition: i32) bool {
@@ -122,9 +123,6 @@ fn asum_range_report() void {
     }
 }
 
-// At the first change of sign, split the progression into two pieces.
-// Each piece has monotone partial sums. Checking its end and the previous
-// endpoint proves every original update fits. A proved zero is significant.
 struct ASumConstant {
     proved: bool,
     value: i64,
@@ -152,7 +150,7 @@ fn asum_small(n: *Node) i64 {
     }
 }
 
-fn asum_same_sign(input: i64, first: i64, last: i64, count: i64) ASumConstant {
+fn asum_same_sign_delta(first: i64, last: i64, count: i64) ASumConstant {
     let pair: i64 = first+last;
     let factor: i64 = count;
     if ((factor & 1) == 0) { factor = factor / 2; }
@@ -161,19 +159,38 @@ fn asum_same_sign(input: i64, first: i64, last: i64, count: i64) ASumConstant {
     if (abs_pair < 0) { abs_pair = -abs_pair; }
     // Reject even a representable sum if our proof would need a product
     // wider than signed i64. Fall back before any compiler arithmetic wraps.
-    let max: i64 = 9223372036854775807;
-    let min: i64 = -9223372036854775807 - 1;
-    if (abs_pair != 0 && factor > max / abs_pair) { return asum_constant_none(); }
-    let delta: i64 = factor * pair;
-    if ((delta > 0 && input > max-delta) ||
-        (delta < 0 && input < min-delta)) { return asum_constant_none(); }
-    return ASumConstant{.proved=true,.value=input+delta};
+    if (abs_pair != 0 && factor > asum_range_max_seed_base() / abs_pair) {
+        return asum_constant_none();
+    }
+    return ASumConstant{.proved=true,.value=factor * pair};
 }
 
-fn asum_evaluate(input: i64, first: i64, stop: i64, step: i64) ASumConstant {
-    if (step == 0) { return asum_constant_none(); }
+struct ASumSeedInterval {
+    proved: bool, count: i64, delta: i64, low: i64, high: i64,
+}
+
+fn asum_no_interval() ASumSeedInterval {
+    return ASumSeedInterval{.proved=false,.count=0,.delta=0,.low=0,.high=0};
+}
+
+// The initial, turning and final prefixes bracket all original updates.
+// Include zero so subtracting either extreme from its signed endpoint is safe.
+fn asum_seed_interval(count: i64, turn: i64, total: i64) ASumSeedInterval {
+    let low_prefix: i64 = 0;
+    let high_prefix: i64 = 0;
+    if (turn < low_prefix) { low_prefix = turn; }
+    if (total < low_prefix) { low_prefix = total; }
+    if (turn > high_prefix) { high_prefix = turn; }
+    if (total > high_prefix) { high_prefix = total; }
+    return ASumSeedInterval{.proved=true,.count=count,.delta=total,
+        .low=asum_range_min_seed_base()-low_prefix,.high=asum_range_max_seed_base()-high_prefix};
+}
+
+// Endpoints and stride come from the at-most-18-digit literal parser.
+fn asum_prefix_range(first: i64, stop: i64, step: i64) ASumSeedInterval {
+    if (step == 0) { return asum_no_interval(); }
     if ((step > 0 && first >= stop) || (step < 0 && first <= stop)) {
-        return ASumConstant{.proved=true,.value=input};
+        return asum_seed_interval(0,0,0);
     }
     let distance: i64 = stop - first;
     let stride: i64 = step;
@@ -184,34 +201,63 @@ fn asum_evaluate(input: i64, first: i64, stop: i64, step: i64) ASumConstant {
     let last: i64 = first + hops*step;
     let count: i64 = hops + 1;
     if ((first >= 0 && last >= 0) || (first <= 0 && last <= 0)) {
-        return asum_same_sign(input,first,last,count);
+        let total: ASumConstant = asum_same_sign_delta(first,last,count);
+        if (!total.proved) { return asum_no_interval(); }
+        return asum_seed_interval(count,0,total.value);
     }
     let magnitude: i64 = first;
     if (first < 0) { magnitude = -first; }
     let cut: i64 = 1 + (magnitude-1) / stride;
     let second: i64 = first + cut*step;
-    let prefix: ASumConstant = asum_same_sign(input,first,second-step,cut);
-    if (!prefix.proved) { return prefix; }
-    return asum_same_sign(prefix.value,second,last,count-cut);
+    let prefix: ASumConstant = asum_same_sign_delta(first,second-step,cut);
+    let suffix: ASumConstant = asum_same_sign_delta(second,last,count-cut);
+    if (!prefix.proved || !suffix.proved) { return asum_no_interval(); }
+    // The pieces have opposite signs, so adding their signed offsets fits.
+    return asum_seed_interval(count,prefix.value,prefix.value+suffix.value);
 }
+
+fn asum_evaluate(input: i64, first: i64, stop: i64, step: i64) ASumConstant {
+    let range: ASumSeedInterval = asum_prefix_range(first,stop,step);
+    if (!range.proved || input < range.low || input > range.high) { return asum_constant_none(); }
+    return ASumConstant{.proved=true,.value=input+range.delta};
+}
+
+enum ASumLiteralMode { ordinary, constant, guarded }
+struct ASumLiteralRange { mode: ASumLiteralMode, value: i64, low: i64, high: i64 }
 
 // Requires a fresh direct i64 slot for the preceding declaration. Its
 // initialization is still emitted. Only pure literal bounds are removed.
-fn asum_constant_range(declaration: *Node, r: *CompactRange) ASumConstant {
+fn asum_literal_range(declaration: *Node, r: *CompactRange) ASumLiteralRange {
+    let ordinary: ASumLiteralRange = ASumLiteralRange{.mode=ASumLiteralMode.ordinary,.value=0,.low=0,.high=0};
     if (!parse_range_short_bound(r.*.first) || !parse_range_short_bound(r.*.last) ||
-        !parse_range_short_bound(r.*.stride)) { return asum_constant_none(); }
+        !parse_range_short_bound(r.*.stride)) { return ordinary; }
+    let range: ASumSeedInterval = asum_prefix_range(asum_small(r.*.first),asum_small(r.*.last),
+        asum_small(r.*.stride));
+    if (!range.proved) { return ordinary; }
     switch (declaration.*) {
         .let_ => |l| {
-            if (!parse_range_short_bound(l.expr)) { return asum_constant_none(); }
-            return asum_evaluate(asum_small(l.expr),asum_small(r.*.first),asum_small(r.*.last),
-                asum_small(r.*.stride));
+            if (parse_range_short_bound(l.expr)) {
+                let seed: i64 = asum_small(l.expr);
+                if (seed < range.low || seed > range.high) { return ordinary; }
+                return ASumLiteralRange{.mode=ASumLiteralMode.constant,
+                    .value=seed+range.delta,.low=0,.high=0};
+            }
+            if (range.count <= 8) { return ordinary; }
+            return ASumLiteralRange{.mode=ASumLiteralMode.guarded,.value=range.delta,
+                .low=range.low,.high=range.high};
         }
-        else => { return asum_constant_none(); }
+        else => { return ordinary; }
     }
 }
 
 fn asum_constant_report() void {
     if (archimedes_report_enabled() == 1) {
         _zag_eprintln("Archimedes reduction=constant-i64-range-sum");
+    }
+}
+
+fn asum_seed_guard_report() void {
+    if (archimedes_report_enabled() == 1) {
+        _zag_eprintln("Archimedes reduction=seed-guarded-i64-range-sum");
     }
 }

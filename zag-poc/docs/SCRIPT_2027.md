@@ -114,7 +114,11 @@ When the initial total and each bound are short decimal integer literals,
 the compiler can also remove a loop with a nonzero start or a negative
 step. It first proves that every intermediate addition fits. The report
 then shows `constant-i64-range-sum`. That proof also works for short
-loops. See [constant loops with signed steps](ARCHIMEDES_MATH.md#constant-loops-with-signed-steps).
+loops. With a runtime initial total and more than eight trips over
+literal bounds, the compiler can check the initialized total against the
+proved seed interval. The report shows `seed-guarded-i64-range-sum`.
+Seeds outside that interval run through the original loop.
+[Literal ranges with signed steps](ARCHIMEDES_MATH.md#literal-ranges-with-signed-steps)
 
 Use `import "helpers.syl" as helpers` or `import "std:decimal" as decimal` at
 the top level. Call a public function as `helpers.name(...)`. Import paths

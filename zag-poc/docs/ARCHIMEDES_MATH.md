@@ -175,7 +175,7 @@ unproven cases, retaining its original behavior and a single evaluation
 of the bound. Run `tests/run_archimedes_range_sum.sh` for the dynamic
 boundary, overflow, shadowing and side-effect cases.
 
-### Constant loops with signed steps
+### Literal ranges with signed steps
 
 With the same math option a fresh literal `i64` accumulator and literal
 bounds can also use a nonzero start, a negative stride or an interval
@@ -212,6 +212,24 @@ guard remains available independently.
 Run `tests/run_archimedes_constant_range.sh` for a differential check on
 23,534 small ranges, checked and default builds at both signed limits,
 rejected intermediate overflows and a portable package replay.
+
+When the seed comes from runtime input, the compiler uses the same prefix
+proof to compute an admissible seed interval. If `p` is the smallest
+prefix sum and `q` is the largest, it uses the inclusive interval
+`[INT64_MIN - p, INT64_MAX - q]`. Both extrema include the zero prefix.
+The fast path reads the initialized local once and adds the final offset
+when the seed is in that interval. A seed outside the interval enters the
+original loop with its original value. Initializers, including calls,
+execute before either path.
+
+For example, the ascending range above has a total offset of zero but a
+negative prefix of `-8000000002000000000`. It can skip the loop for seeds
+from `-1223372034854775808` through `9223372036854775807`. The shortcut
+uses one signed comparison in this case. Ranges with eight trips or fewer
+and a runtime seed keep their ordinary loop. The report witness
+`seed-guarded-i64-range-sum` identifies the emitted guard. Use
+`tests/run_archimedes_range_seed.sh` for default and checked execution
+and strict-module object output on the supported native targets.
 
 ### Variable sampling intervals
 

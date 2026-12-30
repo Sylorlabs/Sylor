@@ -1,0 +1,53 @@
+// Use ordered additions as an independent prefix and admissible-seed oracle.
+@import("../selfhost/native/asum_range.syl")
+
+fn verify(first: i64, stop: i64, step: i64) bool {
+    let next: i64 = first;
+    let count: i64 = 0;
+    let total: i64 = 0;
+    let smallest: i64 = 0;
+    let largest: i64 = 0;
+    while ((step > 0 && next < stop) || (step < 0 && next > stop)) {
+        total = total + next;
+        if (total < smallest) { smallest = total; }
+        if (total > largest) { largest = total; }
+        next = next + step;
+        count = count + 1;
+    }
+    let min: i64 = -9223372036854775807 - 1;
+    let max: i64 = 9223372036854775807;
+    let interval: ASumSeedInterval = asum_prefix_range(first,stop,step);
+    if (!interval.proved || interval.count != count || interval.delta != total ||
+        interval.low != min-smallest || interval.high != max-largest) { return false; }
+    if (!asum_evaluate(interval.low,first,stop,step).proved ||
+        !asum_evaluate(interval.high,first,stop,step).proved) { return false; }
+    if (interval.low > min && asum_evaluate(interval.low-1,first,stop,step).proved) { return false; }
+    if (interval.high < max && asum_evaluate(interval.high+1,first,stop,step).proved) { return false; }
+    return true;
+}
+
+fn main() i32 {
+    let tested: i64 = 0;
+    let first: i64 = -12;
+    while (first <= 12) {
+        let stop: i64 = -12;
+        while (stop <= 12) {
+            let step: i64 = -5;
+            while (step <= 5) {
+                if (step != 0) {
+                    if (!verify(first,stop,step)) { return 1; }
+                    tested = tested + 1;
+                }
+                step = step + 1;
+            }
+            stop = stop + 1;
+        }
+        first = first + 1;
+    }
+    if (asum_prefix_range(-4300000000,4300000001,1).proved) { return 2; }
+    let crossing: ASumSeedInterval = asum_prefix_range(-4000000000,4000000001,1);
+    if (!crossing.proved || crossing.low != -1223372034854775808 ||
+        crossing.high != 9223372036854775807 || crossing.delta != 0) { return 3; }
+    print_i64(tested);
+    return 0;
+}

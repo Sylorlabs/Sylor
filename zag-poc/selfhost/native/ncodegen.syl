@@ -7901,6 +7901,43 @@ fn cg_lower_stmt(out: *ArrayList[Instr], n: *Node, env: *Env, syms: ArrayList[Fn
     }
 }
 
+fn cg_lower_literal_seed_guard(out: *ArrayList[Instr], r: *CompactRange, seed: i32,
+                               plan: ASumLiteralRange, env: *Env, syms: ArrayList[FnSym], cg: *Cg) void {
+    let done: i32 = cg_fresh(cg);
+    let fallback: i32 = cg_fresh(cg);
+    push[Instr](out,i_load(R_RAX(),R_RBP(),seed));
+    if (plan.low != asum_range_min_seed_base()) {
+        push[Instr](out,i_mov_imm(R_RCX(),plan.low));
+        push[Instr](out,i_cmp(R_RAX(),R_RCX()));
+        if (plan.value == 0 && plan.high == asum_range_max_seed_base()) {
+            push[Instr](out,i_jge(done));
+        } else { push[Instr](out,i_jl(fallback)); }
+    }
+    if (plan.high != asum_range_max_seed_base()) {
+        push[Instr](out,i_mov_imm(R_RCX(),plan.high));
+        push[Instr](out,i_cmp(R_RAX(),R_RCX()));
+        if (plan.value == 0) { push[Instr](out,i_jle(done)); }
+        else { push[Instr](out,i_jg(fallback)); }
+    }
+    if (plan.value != 0) {
+        push[Instr](out,i_mov_imm(R_RCX(),plan.value));
+        push[Instr](out,i_add(R_RAX(),R_RCX()));
+        push[Instr](out,i_store(R_RBP(),seed,R_RAX()));
+        push[Instr](out,i_jmp(done));
+    }
+
+    push[Instr](out,i_label(fallback));
+    let mark: CgScopeMark = cg_scope_begin(env);
+    let i: i32 = 0;
+    while (i < r.*.lowered.len) {
+        cg_lower_stmt(out,r.*.lowered.data[i],env,syms,cg);
+        i = i + 1;
+    }
+    cg_scope_end(env,mark);
+    push[Instr](out,i_label(done));
+    asum_seed_guard_report();
+}
+
 fn cg_lower_range_sum(out: *ArrayList[Instr], body: ArrayList[*Node], index: i32,
                       previous_frame_words: i32, env: *Env, syms: ArrayList[FnSym], cg: *Cg) i32 {
     let r: *CompactRange = compact_range_at(body,index);
@@ -7911,11 +7948,15 @@ fn cg_lower_range_sum(out: *ArrayList[Instr], body: ArrayList[*Node], index: i32
     if (seed == cg_not_found() ||
         !asum_range_fresh_slot(seed,previous_frame_words,cg_slot_type(env.*,seed_name),
          cg_slot_byref(env.*,seed_name))) { return 0; }
-    let exact: ASumConstant = asum_constant_range(body.data[index-1],r);
-    if (exact.proved) {
-        push[Instr](out,i_mov_imm(R_RAX(),exact.value));
+    let literal: ASumLiteralRange = asum_literal_range(body.data[index-1],r);
+    if (literal.mode == ASumLiteralMode.constant) {
+        push[Instr](out,i_mov_imm(R_RAX(),literal.value));
         push[Instr](out,i_store(R_RBP(),seed,R_RAX()));
         asum_constant_report();
+        return r.*.lowered.len;
+    }
+    if (literal.mode == ASumLiteralMode.guarded) {
+        cg_lower_literal_seed_guard(out,r,seed,literal,env,syms,cg);
         return r.*.lowered.len;
     }
     if (!asum_range_literal(r.*.first,"0") || !asum_range_literal(r.*.stride,"1")) { return 0; }
