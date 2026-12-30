@@ -163,6 +163,11 @@ cp -R "$kit/examples/portable_meter" "$work/Portable meter"
     offline "$kit/archimedes" pack main.syls -o "$work/rebuilt-meter.sylor"
 )
 cmp "$kit/examples/meter.sylor" "$work/rebuilt-meter.sylor"
+(
+    cd "$kit/examples/portable_frost"
+    offline "$kit/archimedes" pack main.syl -o "$work/rebuilt-clearance.sylor"
+)
+cmp "$kit/examples/clearance.sylor" "$work/rebuilt-clearance.sylor"
 mv "$work/Portable UTF-8" "$work/Moved label source"
 
 cp -R "$kit/examples/portable_script" "$work/Package source"
@@ -197,12 +202,20 @@ printf 'Launched a moved package cold, warm and without the cache\n'
 
 (
     cd "$work/Package receiver"
-    for example in gesture frost readings starter correlation label meter; do
+    for example in gesture frost readings starter correlation label meter clearance; do
         cp "$kit/examples/$example.sylor" .
         format=2
-        if [[ $example == label ]]; then format=1; fi
+        if [[ $example == label || $example == clearance ]]; then format=1; fi
         printf 'SYLOR-SOURCE-%s\n' "$format" | cmp - <(head -c 15 "$example.sylor")
     done
+    offline "$kit/archimedes" prepare clearance.sylor --target wasm -o clearance.wasm
+    cmp "$kit/examples/clearance.wasm" clearance.wasm
+    test ! -x clearance.wasm
+    printf '\000asm\001\000\000\000' | cmp - <(head -c 8 clearance.wasm)
+    offline "$kit/archimedes" run clearance.sylor --no-cache >"$work/clearance.out"
+    test ! -s "$work/clearance.out"
+    cmp "$kit/examples/clearance.sylor" clearance.sylor
+    printf 'Ran the native clearance replay and reproduced its WebAssembly module\n'
     offline "$kit/archimedes" prepare readings.sylor -o 'Prepared readings'
     verify_native './Prepared readings'
     offline './Prepared readings' >"$work/readings.prepared"

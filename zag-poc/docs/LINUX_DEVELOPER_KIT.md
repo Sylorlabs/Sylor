@@ -2,7 +2,7 @@
 
 Choose the archive for your host. Use `linux-x86_64` on x86-64 and
 `linux-arm64` on AArch64. The kit includes the first-party Archimedes compiler,
-its source library, and seven self-contained `.sylor` packages. It needs a Linux
+its source library, and eight self-contained `.sylor` packages. It needs a Linux
 host and ordinary shell utilities. Native builds use the bundled compiler
 offline, without a system C toolchain.
 
@@ -39,9 +39,25 @@ permissions.
 
 The original projects are in `examples/script27`, `examples/readings`,
 `examples/starter`, `examples/portable_correlation`, `examples/portable_utf8`,
-and `examples/portable_meter`. The smoke test rebuilds all seven packages
+`examples/portable_meter`, and `examples/portable_frost`. The smoke test rebuilds all eight packages
 from their sources and compares their bytes with
 the shipped files.
+
+The clearance example uses one independent progress value per control.
+A native replay checks that the left control unlocks at 60% while the right
+one remains locked at 21%. Success exits with code zero and prints nothing.
+The same source package can export `clear_frost` and `frost_unlocked`
+to a host that stores those values. The bundled `clearance.wasm` is a
+reference output you can reproduce in a fresh directory.
+
+```sh
+./archimedes run examples/clearance.sylor --no-cache
+./archimedes prepare examples/clearance.sylor --target wasm -o checked.wasm
+cmp checked.wasm examples/clearance.wasm
+```
+
+Only the native replay runs here. See [the supported WebAssembly subset](docs/UNIVERSAL.md)
+for the export and operation limits.
 
 Exact inference has a 4,096-digit default budget. Pass
 `--inferred-decimal-digits=16384` on a direct edition-2027 build or a package
@@ -129,7 +145,7 @@ bash tools/package-linux-devkit.sh linux-x86_64 \
 
 The compiler input must come from the supplied source snapshot. The
 packager verifies the input digest and ELF target and independently records
-the bundled source inventory. It rebuilds all seven portable packages from
+the bundled source inventory. It rebuilds all eight portable packages from
 first-party sources. Repeated runs using the same inputs and host archive
 tools produce identical archives. The generated archive checksum is for
 distribution integrity. For a cross-assembled archive, run

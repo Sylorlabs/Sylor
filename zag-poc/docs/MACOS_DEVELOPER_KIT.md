@@ -41,8 +41,24 @@ Move just `readings.sylor` and run the same command with its new path.
 The original project is in `examples/readings`. Frost shows exact threshold
 updates alongside explicit binary arithmetic. Its source is
 `examples/script27/frost.syls`. The generated project for starter is in
-`examples/starter`. The kit includes expected output for all seven
-packages, including both gesture policies.
+`examples/starter`. The kit includes expected output for seven packages,
+including both gesture policies. The eighth uses its exit code.
+
+The clearance example uses one independent progress value per control.
+A native replay checks that the left control unlocks at 60% while the right
+one remains locked at 21%. Success exits with code zero and prints nothing.
+The same source package can export `clear_frost` and `frost_unlocked`
+to a host that stores those values. The bundled `clearance.wasm` is a
+reference output you can reproduce in a fresh directory.
+
+```sh
+"$kit/archimedes" run "$kit/examples/clearance.sylor" --no-cache
+"$kit/archimedes" prepare "$kit/examples/clearance.sylor" --target wasm -o checked.wasm
+cmp checked.wasm "$kit/examples/clearance.wasm"
+```
+
+Only the native replay runs here. See [the supported WebAssembly subset](docs/UNIVERSAL.md)
+for the export and operation limits.
 
 The destination label example reports 13 Unicode scalars in `Málaga • 東京 🌍`
 and rejects truncated UTF-8. Its strict source project is

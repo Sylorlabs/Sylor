@@ -97,6 +97,7 @@ copy_project "$root/tools/devkit/record_slices" "$kit/examples/record_slices"
 copy_project "$root/examples/portable_correlation" "$kit/examples/portable_correlation"
 copy_project "$root/examples/portable_utf8" "$kit/examples/portable_utf8"
 copy_project "$root/examples/portable_meter" "$kit/examples/portable_meter"
+copy_project "$root/examples/portable_frost" "$kit/examples/portable_frost"
 copy_file "$root/examples/slice_correlation.syl" "$kit/examples/slice_correlation.syl"
 copy_file "$root/examples/slice_correlation.syl" "$kit/examples/slice_correlation/main.syl"
 copy_file "$root/tools/devkit/slice_correlation/sylor.mod" "$kit/examples/slice_correlation/sylor.mod"
@@ -159,6 +160,10 @@ pack starter main.syls starter
 pack portable_correlation main.syls correlation
 pack portable_utf8 main.syl label 1
 pack portable_meter main.syls meter
+pack portable_frost main.syl clearance 1
+native prepare "$kit/examples/clearance.sylor" --target wasm -o "$kit/examples/clearance.wasm" \
+    >"$work/clearance-wasm.log" 2>&1 || { cat "$work/clearance-wasm.log" >&2; fail 'Could not prepare clearance.wasm'; }
+chmod 0644 "$kit/examples/clearance.wasm"
 printf '0.6\nUnlocked\n' >"$kit/examples/gesture.expected"
 printf '0.5999999999999999\nLocked\n' >"$kit/examples/gesture-binary.expected"
 printf '0.58\n0.59\nunlocked\n0.6\n0.30000000000000004\n' >"$kit/examples/frost.expected"

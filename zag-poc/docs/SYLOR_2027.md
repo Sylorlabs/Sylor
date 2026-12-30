@@ -54,11 +54,12 @@ checked image from a private cache. Use `--no-cache` for a fresh build,
 `--` to pass application arguments, and `prepare` if you need to keep the
 host executable. Run packages from sources you trust.
 
-The same four example files have run on Apple Silicon macOS, Linux ARM64
-and Linux x86-64. In each case a local copy of Archimedes generated the
-machine code. For these closed examples the receiver needed no copy of the
-original project or a third-party compiler. Linux x86-64 was exercised
-under emulation. The comparison checks results and cache behavior.
+All eight example packages have run on Apple Silicon macOS, Linux ARM64
+in a virtual machine and Linux x86-64 under emulation. Each host used
+Archimedes to generate machine code from the same application package.
+The clearance example also reproduces a [freestanding WebAssembly module](UNIVERSAL.md#freestanding-webassembly-preparation)
+with two exported functions. It checks two independent controls, including
+the moment one passes from 59% to 60% clearance.
 
 The compiler also offers measured optimization routes and opt-in exact
 integer transformations within their documented scope. Applications can

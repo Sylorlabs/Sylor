@@ -166,6 +166,15 @@ for asset in sylor.mod main.syls; do
     copy_file "$meter_project/$asset" "$kit/examples/portable_meter/$asset"
 done
 pack "$meter_project" main.syls meter
+clearance_project="$work/projects/clearance"
+for asset in main.syl sylor.mod; do
+    copy_file "$root/examples/portable_frost/$asset" "$clearance_project/$asset"
+    copy_file "$clearance_project/$asset" "$kit/examples/portable_frost/$asset"
+done
+pack "$clearance_project" main.syl clearance 1
+native prepare "$kit/examples/clearance.sylor" --target wasm -o "$kit/examples/clearance.wasm" \
+    >"$work/clearance-wasm.log" 2>&1 || { cat "$work/clearance-wasm.log" >&2; fail 'Could not prepare clearance.wasm'; }
+chmod 0644 "$kit/examples/clearance.wasm"
 for asset in sylor.mod main.syl; do
     copy_file "$root/tools/devkit/record_slices/$asset" "$kit/examples/record_slices/$asset"
 done

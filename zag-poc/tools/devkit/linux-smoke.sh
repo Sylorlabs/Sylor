@@ -111,7 +111,7 @@ offline "$work/correlation" >"$work/correlation.out"
 cmp "$kit/examples/slice-correlation.expected" "$work/correlation.out"
 printf 'Verified ordered correlation of two borrowed binary32 slices\n'
 
-for label in gesture frost readings starter correlation label meter; do
+for label in gesture frost readings starter correlation label meter clearance; do
     format=2
     case "$label" in
         gesture|frost) project=script27; entry="$label.syls" ;;
@@ -120,14 +120,23 @@ for label in gesture frost readings starter correlation label meter; do
         correlation) project=portable_correlation; entry=main.syls ;;
         label) project=portable_utf8; entry=main.syl; format=1 ;;
         meter) project=portable_meter; entry=main.syls ;;
+        clearance) project=portable_frost; entry=main.syl; format=1 ;;
     esac
     (cd "$kit/examples/$project"; native pack "$entry" -o "$work/rebuilt-$label.sylor")
     cmp "$kit/examples/$label.sylor" "$work/rebuilt-$label.sylor"
     printf 'SYLOR-SOURCE-%s\n' "$format" | cmp - <(head -c 15 "$work/rebuilt-$label.sylor")
 done
-printf 'Reproduced all seven packages from their bundled source files\n'
+printf 'Reproduced all eight packages from their bundled source files\n'
 cp "$kit/examples/"*.sylor "$work/Package receiver/"
 cd "$work/Package receiver"
+native prepare clearance.sylor --target wasm -o clearance.wasm
+cmp "$kit/examples/clearance.wasm" clearance.wasm
+test ! -x clearance.wasm
+printf '\000asm\001\000\000\000' | cmp - <(head -c 8 clearance.wasm)
+native run clearance.sylor --no-cache >"$work/clearance.out"
+test ! -s "$work/clearance.out"
+cmp "$kit/examples/clearance.sylor" clearance.sylor
+printf 'Ran the native clearance replay and reproduced its WebAssembly module\n'
 native prepare readings.sylor -o "Prepared readings"
 verify_elf "./Prepared readings"
 offline "./Prepared readings" >"$work/prepared.out"
