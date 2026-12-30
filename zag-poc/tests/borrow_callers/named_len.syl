@@ -1,4 +1,9 @@
 struct Record { len: []u8 }
-fn consume(v: []u8) i32 { return v.len; }
+global let saved: *i8;
+
+fn consume(v: []u8) i32 {
+    saved = _zag_slice_ptr(v);
+    return v.len;
+}
 fn test(r: @borrows Record) i32 { return consume(r.len); }
 fn main() i32 { return test(Record{.len="bad"}); }

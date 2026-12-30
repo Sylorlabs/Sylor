@@ -1,0 +1,48 @@
+@import("parse.syl")
+
+// The parser retains successive metadata for a node. Index by pointer
+// identity and store its latest row, including rows with no stable ID.
+// No address or table order is written into the resulting IR.
+struct ZirOriginIndex {
+    rows: ArrayList[NodeOrigin],
+    slots: ArrayList[i32],
+}
+
+fn zir_origin_slot(index: *ZirOriginIndex, node: *Node) i32 {
+    let mask: i32 = index.*.slots.len - 1;
+    let address: u64 = (node as u64) >> 4;
+    let mixed: u64 = (address ^ (address >> 16)) * (2654435761 as u64);
+    let slot: i32 = ((mixed ^ (mixed >> 32)) & (mask as u64)) as i32;
+    let entry: i32 = index.*.slots.data[slot];
+    while (entry != 0 && index.*.rows.data[entry - 1].node != node) {
+        slot = (slot + 1) & mask;
+        entry = index.*.slots.data[slot];
+    }
+    return slot;
+}
+
+fn zir_origin_index(origins: ArrayList[NodeOrigin]) ZirOriginIndex {
+    let index: ZirOriginIndex = ZirOriginIndex{.rows = origins};
+    // Small modules and lengths beyond the safe table range use the
+    // ordinary scan. The probe always has an empty slot at half load.
+    if (origins.len < 128 || origins.len > 134217728) { return index; }
+    let size: i32 = 256;
+    while (origins.len > size / 2) { size = size * 2; }
+    index.slots = make[i32](size);
+    let i: i32 = 0;
+    while (i < size) { push[i32](&index.slots, 0); i = i + 1; }
+    i = 0;
+    while (i < origins.len) {
+        let slot: i32 = zir_origin_slot(&index, origins.data[i].node);
+        index.slots.data[slot] = i + 1;
+        i = i + 1;
+    }
+    return index;
+}
+
+fn zir_origin_find(index: *ZirOriginIndex, node: *Node) NodeOrigin {
+    if (index.*.slots.len == 0) { return node_origin_find(index.*.rows, node); }
+    let entry: i32 = index.*.slots.data[zir_origin_slot(index, node)];
+    if (entry == 0) { return NodeOrigin{.node = node}; }
+    return index.*.rows.data[entry - 1];
+}

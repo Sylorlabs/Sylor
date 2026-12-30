@@ -1,0 +1,7 @@
+fn select(bytes: []u8, offset: fn([]u8) i32) i32 {
+    return bytes[offset(bytes)] as i32;
+}
+fn forward(bytes: @borrows []u8, offset: fn([]u8) i32) i32 {
+    return select(bytes, offset);
+}
+fn main() i32 { return 0; }

@@ -1,0 +1,7 @@
+fn count(bytes: []u8) i32 {
+    return bytes.len;
+}
+fn forward(count: fn([]u8) i32, bytes: @borrows []u8) i32 {
+    return count(bytes);
+}
+fn main() i32 { return 0; }

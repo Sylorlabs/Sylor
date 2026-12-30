@@ -1,0 +1,9 @@
+fn retain(bytes: []u8) []u8 {
+    let alias = bytes;
+    return alias;
+}
+fn forward(bytes: @borrows []u8) i32 {
+    let saved = retain(bytes);
+    return saved.len;
+}
+fn main() i32 { return 0; }

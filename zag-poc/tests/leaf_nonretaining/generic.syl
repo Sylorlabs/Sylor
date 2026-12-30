@@ -1,0 +1,7 @@
+fn observe[T](value: []u8) i32 {
+    return value.len;
+}
+fn forward(value: @borrows []u8) i32 {
+    return observe[i32](value);
+}
+fn main() i32 { return 0; }

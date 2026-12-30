@@ -1,0 +1,6 @@
+extern fn consumer(pointer: *const i32) i32 @cabi;
+
+fn forward(pointer: @borrows *const i32) i32 {
+    unsafe { return consumer(pointer); }
+}
+fn main() i32 { return 0; }

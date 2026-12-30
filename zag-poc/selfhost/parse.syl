@@ -32,6 +32,7 @@ struct Parser {
     origin_projection:[]ZsOriginSegment, // normalized bytes -> compact source
     compact_source:[]u8,
     compact_tokens:[]ZsCstToken,
+    source_prefix_lines:i32, // virtual Script profile lines preceding the file
 }
 
 // ── cursor helpers ──────────────────────────────────────────────────────────
@@ -169,7 +170,7 @@ fn node_origin_stable_id(module:[]u8,start:i32,end:i32,kind:i32)i64{
     h=(h ^ (kind as i64))*1099511628211;if(h<0){return 0-h;}return h;
 }
 
-struct ParserOriginSpan{start:i32,end:i32,line:i32,col:i32,exact:i32}
+struct ParserOriginSpan{start:i32,end:i32,line:i32,col:i32,exact:i32,mapped:i32}
 
 fn parser_source_line_col(p:*Parser,pos:i32)ParserOriginSpan{
     // CST tokens are sorted by compact-source offset.  The former byte scan
@@ -226,9 +227,10 @@ fn parser_project_span(p:*Parser,start:i32,end:i32)ParserOriginSpan{
         }
         i=i+1;
     }
+    let mapped:i32=(projected_start>=0&&projected_end>projected_start) as i32;
     if(projected_start<0){projected_start=start;projected_end=end;exact=0;}
     let lc:ParserOriginSpan=parser_source_line_col(p,projected_start);
-    return ParserOriginSpan{.start=projected_start,.end=projected_end,.line=lc.line,.col=lc.col,.exact=exact};
+    return ParserOriginSpan{.start=projected_start,.end=projected_end,.line=lc.line,.col=lc.col,.exact=exact,.mapped=mapped};
 }
 
 fn parser_cst_overlaps(p:*Parser,start:i32,end:i32)i32{
@@ -261,19 +263,21 @@ fn parser_mark(p:*Parser,node:*Node,start_index:i32) *Node{
         if(seg.exact==1&&seg.generated_start==seg.source_start&&
             first.byte_start>=seg.generated_start&&end<=seg.generated_end&&
             tok.byte_start==first.byte_start&&tok.byte_end>first.byte_start){
-            span=ParserOriginSpan{.start=first.byte_start,.end=end,.line=tok.line,.col=tok.col,.exact=1};
+            span=ParserOriginSpan{.start=first.byte_start,.end=end,.line=tok.line,.col=tok.col,.exact=1,.mapped=1};
             direct=true;
         }
     }
     if(!direct){
         span=parser_project_span(p,first.byte_start,end);
-        if(parser_cst_overlaps(p,span.start,span.end)==0){span.exact=0;}
+        if(parser_cst_overlaps(p,span.start,span.end)==0){span.exact=0;span.mapped=0;}
     }
     let span_exact:i32=span.exact;
     if(interpolation_generated(node)==1){span_exact=0;}
+    let source_line:i32=0;
+    if(span.mapped==1&&span.line>p.*.source_prefix_lines){source_line=span.line-p.*.source_prefix_lines;}
     push[NodeOrigin](p.*.origins,NodeOrigin{.node=node,.module=p.*.origin,
         .line=span.line,.col=span.col,.byte_start=span.start,.byte_end=span.end,
-        .stable_id=node_origin_stable_id(p.*.origin,span.start,span.end,node_code(node)),.exact=span_exact});
+        .stable_id=node_origin_stable_id(p.*.origin,span.start,span.end,node_code(node)),.exact=span_exact,.source_line=source_line});
     return node;
 }
 
@@ -287,7 +291,7 @@ fn node_origin_find(origins:ArrayList[NodeOrigin],node:*Node)NodeOrigin{
 fn node_origin_clone(origins:*ArrayList[NodeOrigin],from:*Node,to:*Node)void{
     let o:NodeOrigin=node_origin_find(origins.*,from);if(o.stable_id==0){return;}
     push[NodeOrigin](origins,NodeOrigin{.node=to,.module=o.module,.line=o.line,
-        .col=o.col,.byte_start=o.byte_start,.byte_end=o.byte_end,.stable_id=o.stable_id,.exact=o.exact});
+        .col=o.col,.byte_start=o.byte_start,.byte_end=o.byte_end,.stable_id=o.stable_id,.exact=o.exact,.source_line=o.source_line});
 }
 
 // Index of the ']' matching the '[' at index `open` (depth-aware), or -1.
@@ -3361,7 +3365,7 @@ fn resolve_src_with_context(src: []u8, base_dir: []u8, seen: *ArrayList[[]u8], o
         .origin = current_path, .base_dir = base_dir, .source = parse_src,
         .resources = resources, .origins = origins,
         .origin_projection = normalized.origins.data[0..normalized.origins.len],
-        .compact_source = src,
+        .compact_source = src, .source_prefix_lines = script_context.prefix_lines,
         .compact_tokens = normalized.cst.tokens.data[0..normalized.cst.tokens.len]
     };
     let script_seen: i32 = 0;

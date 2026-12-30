@@ -11,20 +11,22 @@ struct ZTDropFlow {
     items: ArrayList[ZTDelayedAction],
     facts: ZTExitContext,
     context: []u8,
+    diagnostic: *ZTOwnDiagnostic,
 }
 
-fn zt_release_root(freed: *ArrayList[[]u8], root: []u8, message: []u8, context: []u8) i32 {
-    if (zt_in_names(freed.*,root) == 1) { return zt_machine_error(message,context); }
+fn zt_release_root(freed: *ArrayList[[]u8], root: []u8, message: []u8, context: []u8,
+                   diagnostic: *ZTOwnDiagnostic, subject: *Node) i32 {
+    if (zt_in_names(freed.*,root) == 1) { return zt_ownership_error(diagnostic,subject,message,context); }
     push[[]u8](freed,root);
     return 0;
 }
 
 fn zt_apply_terminal(scope_index: *DeclLookup, n: *Node, freed: *ArrayList[[]u8], aliases: ArrayList[ZTOwnAlias],
-                     decls: ArrayList[*Node], context: []u8) i32 {
+                     decls: ArrayList[*Node], context: []u8, diagnostic: *ZTOwnDiagnostic) i32 {
     let allocator_owner: []u8 = zt_allocator_deallocate_owner(n);
     if (allocator_owner.len > 0) {
         return zt_release_root(freed,zt_alias_root(aliases,allocator_owner),
-            "use after consumed SystemAllocator handle",context);
+            "use after consumed SystemAllocator handle",context,diagnostic,n);
     }
     switch (n.*) {
         .call => |c| {
@@ -33,10 +35,10 @@ fn zt_apply_terminal(scope_index: *DeclLookup, n: *Node, freed: *ArrayList[[]u8]
                 let owner: []u8 = zt_expr_transparent_id(c.args.data[0]);
                 if (owner.len > 0) {
                     return zt_release_root(freed,zt_alias_root(aliases,owner),
-                        "double free of named allocation",context);
+                        "double free of named allocation",context,diagnostic,n);
                 }
                 if (zt_resource_terminal_lvalue(c.args.data[0]) == 0) {
-                    return zt_machine_error("release requires a named owner argument",context);
+                    return zt_ownership_error(diagnostic,n,"release requires a named owner argument",context);
                 }
                 return 0;
             }
@@ -49,9 +51,9 @@ fn zt_apply_terminal(scope_index: *DeclLookup, n: *Node, freed: *ArrayList[[]u8]
                         let owner: []u8 = zt_expr_transparent_id(arg);
                         if (owner.len > 0) {
                             errors = errors + zt_release_root(freed,zt_alias_root(aliases,owner),
-                                "consumes an already released owner",context);
+                                "consumes an already released owner",context,diagnostic,arg);
                         } else if (zt_resource_terminal_lvalue(arg) == 0) {
-                            errors = errors + zt_machine_error("@consumes requires named owner arguments",context);
+                            errors = errors + zt_ownership_error(diagnostic,arg,"@consumes requires named owner arguments",context);
                         }
                     }
                     ai = ai + 1;
@@ -61,8 +63,8 @@ fn zt_apply_terminal(scope_index: *DeclLookup, n: *Node, freed: *ArrayList[[]u8]
         }
         else => {}
     }
-    return zt_check_embedded_terminal_call(scope_index, n,decls,1,context) +
-        zt_check_freed_expr(n,freed.*,aliases,context);
+    return zt_check_embedded_terminal_call(scope_index, n,decls,1,context,diagnostic) +
+        zt_check_freed_expr(n,freed.*,aliases,context,diagnostic);
 }
 
 fn zt_cleanup_run(scope_index: *DeclLookup, flow: *ZTDropFlow, base: i32, failed: bool, freed: *ArrayList[[]u8]) i32 {
@@ -73,7 +75,7 @@ fn zt_cleanup_run(scope_index: *DeclLookup, flow: *ZTDropFlow, base: i32, failed
         let action: ZTDelayedAction = flow.*.items.data[i];
         if (failed || action.conditional == 0) {
             errors = errors + zt_apply_terminal(scope_index, action.expr,freed,action.aliases,
-                flow.*.facts.decls,flow.*.context);
+                flow.*.facts.decls,flow.*.context,flow.*.diagnostic);
         }
     }
     return errors;
@@ -91,7 +93,8 @@ fn zt_cleanup_return(scope_index: *DeclLookup, flow: *ZTDropFlow, failed: bool, 
         while (i < outgoing.len) {
             fact.root = outgoing.data[i];
             if (zt_exit_returned(scope_index, value,fact.result_type,aliases,&fact)) {
-                errors = errors + zt_machine_error("returned owner is released by defer",flow.*.context);
+                errors = errors + zt_ownership_error(flow.*.diagnostic,value,
+                    "returned owner is released by defer",flow.*.context);
             }
             i = i + 1;
         }
@@ -139,7 +142,8 @@ fn zt_cleanup_check_edge(scope_index: *DeclLookup, n: *Node, flow: *ZTDropFlow, 
                     let no_alias: ArrayList[ZTOwnAlias] = item.aliases;
                     no_alias.len = 0;
                     if (zt_exit_releases(scope_index, item.expr,no_alias,&fact)) {
-                        return zt_machine_error("cannot reassign an owner scheduled for deferred release",flow.*.context);
+                        return zt_ownership_error(flow.*.diagnostic,n,
+                            "cannot reassign an owner scheduled for deferred release",flow.*.context);
                     }
                     i = i + 1;
                 }

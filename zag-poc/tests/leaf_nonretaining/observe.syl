@@ -1,0 +1,62 @@
+@import("std/rt.syl")
+@import("std/list.syl")
+
+struct Packet { bytes: []u8, offset: i32 }
+
+fn begins(value: []u8, prefix: []u8) bool {
+    if (value.len < prefix.len) { return false; }
+    return @strEq(value[0..prefix.len], prefix);
+}
+
+fn score(bytes: []u8) i32 {
+    let count: i32 = bytes.len;
+    let total: i32 = 0;
+    let i: i32 = 0;
+    while (i < count) {
+        if (bytes[i] > 100) {
+            let count: i32 = 2;
+            total = total + count;
+        }
+        i = i + 1;
+    }
+    return total;
+}
+
+fn packet_code(packet: Packet) i32 {
+    let view = packet.bytes;
+    return view[packet.offset] as i32;
+}
+
+fn from_packet(packet: @borrows Packet) i32 {
+    return packet_code(packet);
+}
+
+fn load_value(pointer: *const i32) i32 {
+    unsafe {
+        let alias = pointer;
+        return alias.*;
+    }
+}
+
+fn from_pointer(pointer: @borrows *const i32) i32 {
+    return load_value(pointer);
+}
+
+fn main() i32 {
+    let owned: []u8 = _zag_str_concat("bor", "row");
+    let same: bool = begins(owned, "bor");
+    _zag_str_free(owned);
+    if (!same) { return 1; }
+
+    let bytes: ArrayList[u8] = make[u8](2);
+    push[u8](&bytes, 101);
+    push[u8](&bytes, 99);
+    let weighted: i32 = score(bytes.data[0..bytes.len]);
+    free[u8](&bytes);
+    if (weighted != 2) { return 2; }
+    let packet: Packet = Packet{.bytes="score",.offset=1};
+    if (from_packet(packet) != 99) { return 3; }
+    let value: i32 = 42;
+    if (from_pointer(&value) != 42) { return 4; }
+    return 0;
+}

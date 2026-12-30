@@ -1,0 +1,31 @@
+@import("std/rt.syl")
+@import("std/list.syl")
+
+fn write_view(path: @borrows []u8) i32 {
+    let bytes: ArrayList[u8] = make[u8](2);
+    push[u8](&bytes, 65);
+    push[u8](&bytes, 10);
+    let result: i32 = _zag_write_exec(path, bytes.data[0..bytes.len]);
+    free[u8](&bytes);
+    return result;
+}
+
+fn main() i32 {
+    let path: []u8 = _zag_str_concat("native-", "copy.txt");
+    let payload: []u8 = _zag_str_concat("bor", "row");
+    let written: i32 = _zag_write_file(path, payload);
+    _zag_str_free(payload);
+    let exists: i32 = _zag_file_exists(path);
+    let read: []u8 = _zag_read_file(path);
+    _zag_str_free(path);
+    let exact: bool = @strEq(read, "borrow");
+    _zag_str_free(read);
+    if (written != 0 || exists != 1 || !exact) { return 1; }
+    if (write_view("native-exec") != 0) { return 2; }
+
+    let command: []u8 = _zag_str_concat("exit ", "7");
+    let status: i32 = _zag_exec_cmd(command);
+    _zag_str_free(command);
+    if (status != 7) { return 3; }
+    return 0;
+}

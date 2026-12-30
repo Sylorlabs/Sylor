@@ -72,6 +72,36 @@ compare every diagnostic byte in order, including repeated messages.
 The optional `SYLOR_AUDIT_CPU` bounds each run in CPU seconds. Keep the
 source and both compilers fixed for a comparison.
 
+## Where ownership failed
+
+An ownership diagnostic can carry an additional source location.
+
+```text
+error[E0204]: owned allocation escapes through uncontracted call `consume` (root `p`) in function main
+  --> main.syl:6:9 (source span)
+```
+
+The location belongs to the relevant expression or statement in its own
+module. Compact source can report the enclosing statement. A whole-function
+error with no precise expression identifies the declaration and labels it
+as a fallback. Compiler-generated nodes without a user location do not
+invent a filename or line number. The lookup index is built on the first
+ownership error. Clean checks skip it.
+
+The frozen compiler at `1c18231` was audited with its manifest set to
+edition 2027 in a scratch copy. Adding locations preserved all 11,857
+original headers in order. The native I/O rules below removed 75 false
+escapes. The read-only function proof removed 213 more. The combined
+checker (`6a87b6eedf6a825b`) produced the same remaining 11,569 headers
+in order, with 10,509 source spans and 1,060 labeled declarations. This
+measures migration work on a fixed source tree. The compiler itself
+still builds in its earlier edition.
+
+```sh
+ZNC="$PWD/archimedes" bash tests/run_ownership_locations.sh
+ZNC="$PWD/archimedes" SYLOR_SOURCE=/path/to/frozen/zag-poc bash tests/typed_lookup/audit.sh
+```
+
 ## Native string copies
 
 The direct native `_zag_str_concat(a, b)` intrinsic reads both byte
@@ -91,6 +121,60 @@ build errors.
 ```sh
 ZNC="$PWD/archimedes-macos-arm64" bash tests/run_concat_ownership.sh
 BASE_ZNC=/path/to/previous ZNC="$PWD/archimedes-macos-arm64" bash tests/run_numeric_runtime_embed.sh
+```
+
+## Native I/O inputs
+
+On Apple Silicon, Linux AArch64, and Linux x86-64, `_zag_read_file`,
+`_zag_write_file`, `_zag_write_exec`, and `_zag_file_exists` borrow their
+input byte slices for the call. The native routines copy paths for the
+system calls, use write payloads synchronously, and allocate separate
+storage for a read result. `_zag_exec_cmd` copies its command before
+launching the child process. The child receives the command through its
+own address space. Both writes and command execution can therefore use
+borrowed input from an owner that the caller later releases.
+
+The checker requires a direct, nongeneric call and matching native extern
+declarations with the exact arity and byte-slice signatures. An explicit
+shared `@borrows` parameter can coexist with this rule. Body definitions,
+local callbacks, foreign ABI declarations and targets with a different
+runtime use their ordinary contracts. Input owners and successful read
+results must still be released or transferred through the existing
+ownership rules.
+
+```sh
+ZNC="$PWD/archimedes-macos-arm64" bash tests/run_native_io_borrow.sh
+```
+
+## Read-only leaf helpers
+
+In edition 2027, the native ownership checker can infer a call-scoped
+borrow for a directly called Sylor function that only observes its
+arguments. For example, this helper reads both slices and returns a
+scalar snapshot.
+
+```syl
+fn starts_with(value: []u8, prefix: []u8) bool {
+    if (value.len < prefix.len) { return false; }
+    return @strEq(value[0..prefix.len], prefix);
+}
+```
+
+The checker inspects the whole body. It follows local aliases and
+read-only field, pointer, and slice projections. Local scalar updates
+and ordinary branches and loops are supported. Every index and slice
+bound must also pass the proof. `@strEq` is allowed as a synchronous
+byte comparison. Other calls, pointer results or pointer-to-integer
+casts, writes through pointers, and stores outside the helper require
+the existing explicit lifetime contracts.
+
+The proof needs a unique nongeneric native declaration. Callback,
+foreign, and potentially colliding generic symbols use their ordinary
+ownership rules. The caller keeps ownership and must still release or
+transfer it. The proof does not change how a returned borrow is tracked.
+
+```sh
+ZNC="$PWD/archimedes-macos-arm64" bash tests/run_leaf_nonretaining.sh
 ```
 
 The numeric test compares native images across macOS ARM64, Linux

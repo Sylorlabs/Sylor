@@ -1,0 +1,7 @@
+fn encode(pointer: *const i32) i64 {
+    unsafe { return pointer as i64; }
+}
+fn forward(pointer: @borrows *const i32) i64 {
+    return encode(pointer);
+}
+fn main() i32 { return 0; }

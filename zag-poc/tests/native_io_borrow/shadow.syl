@@ -1,0 +1,9 @@
+fn _zag_write_file(path: []u8, data: []u8) i32 {
+    return path.len + data.len;
+}
+
+fn forward(path: @borrows []u8) i32 {
+    return _zag_write_file(path, "input");
+}
+
+fn main() i32 { return forward("path"); }

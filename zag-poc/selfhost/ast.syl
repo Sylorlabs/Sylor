@@ -38,6 +38,7 @@ struct NodeOrigin {
     byte_end: i32,
     stable_id: i64,
     exact: i32, // 1 only when the node span is byte-exact, 0 for enclosing projection
+    source_line: i32, // original file line, or 0 without a verified source projection
 }
 struct CompilationUnit {
     profile: ModuleProfile,

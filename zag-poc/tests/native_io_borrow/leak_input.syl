@@ -1,0 +1,6 @@
+@import("std/rt.syl")
+
+fn main() i32 {
+    let path: []u8 = _zag_str_concat("native-", "copy.txt");
+    return _zag_write_file(path, "bytes");
+}

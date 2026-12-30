@@ -1292,7 +1292,7 @@ fn build_i686_minimal(path: []u8) i32 {
     if(aerrs>0){znc_println(": arity check FAILED");return 1;}
     let derrs:i32=znc_check_dups(decls);
     if(derrs>0){znc_println(": duplicate-definition check FAILED");return 1;}
-    if(typed_check_program(decls,path)>0){return 1;}
+    if(typed_check_program_with_origins(decls,path,unit.origins)>0){return 1;}
     let eff:map__StringMap[i32]=analyze(decls);
     let viols:i32=report_violations(decls,eff,src,path);
     if(viols>0){znc_println(": capability check FAILED");return 1;}
@@ -1665,7 +1665,7 @@ fn znc_check_prepared_unit(path: []u8, src: []u8,
         return 1;
     }
     phase_stamp = archimedes_phase(phase_stamp, "front.duplicates");
-    if (typed_check_program(decls, path) > 0) { return 1; }
+    if (typed_check_program_with_origins(decls, path, unit.*.origins) > 0) { return 1; }
     phase_stamp = archimedes_phase(phase_stamp, "front.types");
     let eff: map__StringMap[i32] = analyze(decls);
     let viols: i32 = report_violations(decls, eff, src, path);
@@ -3828,7 +3828,7 @@ fn znc_check(path: []u8) i32 {
     if(aerrs>0){znc_println(": arity check FAILED");return 1;}
     let derrs:i32=znc_check_dups(decls);
     if(derrs>0){znc_println(": duplicate-definition check FAILED");return 1;}
-    if(typed_check_program(decls,path)>0){return 1;}
+    if(typed_check_program_with_origins(decls,path,unit.origins)>0){return 1;}
     let eff: map__StringMap[i32] = analyze(decls);
     let viols: i32 = report_violations(decls, eff, src, path);
     if (viols > 0) {
@@ -7014,7 +7014,7 @@ fn znc_hot_patch(path: []u8) i32 {
         znc_println(": duplicate-definition check FAILED");
         return 1;
     }
-    if (typed_check_program(decls, path) > 0) { return 1; }
+    if (typed_check_program_with_origins(decls, path, unit.origins) > 0) { return 1; }
     let eff: map__StringMap[i32] = analyze(decls);
     if (report_violations(decls, eff, src, path) > 0) {
         znc_emit_total_cex(decls, eff);
@@ -7623,7 +7623,7 @@ fn build_linux_x86_with_layout(path: []u8, output: []u8, layout: i32) i32 {
 
     // Native uses the same declared-type authority as ARM64, WASM, and GPU.
     // Reject before any backend can invent a layout for an unknown name.
-    if (typed_check_program(decls, path) > 0) { return 1; }
+    if (typed_check_program_with_origins(decls, path, unit.origins) > 0) { return 1; }
 
     // Effect/capability check (sema.syl): reject @total/@realtime/@noalloc violations.
     let eff: map__StringMap[i32] = analyze(decls);

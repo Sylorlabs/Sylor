@@ -1,0 +1,10 @@
+@import("std/rt.syl")
+
+fn count(bytes: []u8) i32 {
+    return bytes.len;
+}
+fn main() i32 {
+    let bytes = _zag_str_concat("len", "gth");
+    _zag_str_free(bytes);
+    return count(bytes);
+}

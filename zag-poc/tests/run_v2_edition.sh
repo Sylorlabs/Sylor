@@ -1650,7 +1650,7 @@ else
 fi
 mkdir -p "$tmp/v2-owned-condition-alias-escape"
 printf 'name = "v2ownedconditionaliasescape"\nversion = "0"\nedition = "2027"\n' >"$tmp/v2-owned-condition-alias-escape/sylor.mod"
-printf 'struct Node { value:i32 } fn retain(p:*mut Node) i32 { return 0; } fn main() i32 { unsafe { let p:*mut Node=new(Node{.value=42}) as *mut Node; let q:*mut Node=p; if (retain(q) == 0) { } delete(p); } return 0; }\n' >"$tmp/v2-owned-condition-alias-escape/main.syl"
+printf 'struct Node { value:i32 } global let retained:*mut Node; fn retain(p:*mut Node) i32 { retained=p; return 0; } fn main() i32 { unsafe { let p:*mut Node=new(Node{.value=42}) as *mut Node; let q:*mut Node=p; if (retain(q) == 0) { } delete(p); } return 0; }\n' >"$tmp/v2-owned-condition-alias-escape/main.syl"
 if (cd "$tmp/v2-owned-condition-alias-escape" && "$ZNC" check main.syl) >"$tmp/v2-owned-condition-alias-escape/log" 2>&1; then
   echo "  XX  alias passed through conditional uncontracted call rejects"; sed -n '1,8p' "$tmp/v2-owned-condition-alias-escape/log"; fail=$((fail + 1))
 elif grep -q 'owned allocation escapes through uncontracted call `retain`' "$tmp/v2-owned-condition-alias-escape/log"; then

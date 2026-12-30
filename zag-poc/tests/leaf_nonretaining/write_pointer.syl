@@ -1,0 +1,8 @@
+fn change(pointer: *mut i32) i32 {
+    unsafe { pointer.* = 9; }
+    return 0;
+}
+fn forward(pointer: @borrows *mut i32) i32 {
+    return change(pointer);
+}
+fn main() i32 { return 0; }

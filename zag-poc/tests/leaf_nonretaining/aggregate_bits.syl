@@ -1,0 +1,9 @@
+struct Packet { address: *const i32 }
+
+fn encode(packet: Packet) i64 {
+    unsafe { return packet.address as i64; }
+}
+fn forward(packet: @borrows Packet) i64 {
+    return encode(packet);
+}
+fn main() i32 { return 0; }

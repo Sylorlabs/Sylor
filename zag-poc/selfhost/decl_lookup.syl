@@ -21,6 +21,8 @@ struct DeclLookup {
     prefix_rows: ArrayList[DeclPrefix],
     scalar_heads: ArrayList[i32],
     scalar_rows: ArrayList[DeclScalar],
+    leaf_enabled: bool,
+    leaf_reads: ArrayList[i32],
 }
 
 fn decl_bucket(name: []u8, mask: i32) i32 {
@@ -73,6 +75,7 @@ fn decl_lookup_make(decls: ArrayList[*Node]) DeclLookup {
         } else { next.data[i] = decls.len; }
     }
     return DeclLookup{.nodes=decls, .heads=heads, .next=next, .globals=globals,
+        .leaf_enabled=false,.leaf_reads=ArrayList[i32]{.data=null as *i32,.len=0,.cap=0},
         .scalar_heads=ArrayList[i32]{.data=null as *i32,.len=0,.cap=0},
         .scalar_rows=ArrayList[DeclScalar]{.data=null as *DeclScalar,.len=0,.cap=0},
         .prefix_heads=ArrayList[i32]{.data=null as *i32,.len=0,.cap=0},
@@ -87,6 +90,7 @@ fn decl_lookup_free(table: *DeclLookup) void {
         free[i32](&table.*.scalar_heads);
         free[DeclScalar](&table.*.scalar_rows);
     }
+    if (table.*.leaf_reads.len > 0) { free[i32](&table.*.leaf_reads); }
     if (table.*.prefix_heads.len > 0) {
         free[i32](&table.*.prefix_heads);
         free[DeclPrefix](&table.*.prefix_rows);

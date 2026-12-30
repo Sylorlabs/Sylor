@@ -1,0 +1,10 @@
+global let escaped: *const i32;
+
+fn save(pointer: *const i32) i32 {
+    escaped = pointer;
+    return 0;
+}
+fn forward(pointer: @borrows *const i32) i32 {
+    return save(pointer);
+}
+fn main() i32 { return 0; }
