@@ -1,0 +1,83 @@
+@import("../../selfhost/semantic_manifest.syl")
+
+fn compare_bytes(exact:ArrayList[u8],batched:ArrayList[u8])bool{
+    if(exact.len!=batched.len||exact.cap!=batched.cap){return false;}
+    let i:i32=0;
+    while(i<exact.len){
+        if(exact.data[i]!=batched.data[i]){return false;}
+        i=i+1;
+    }
+    return true;
+}
+
+fn exercise_append()i32{
+    let bytes:ArrayList[u8]=make[u8](512);
+    let i:i32=0;
+    while(i<512){push[u8](&bytes,((i*113)&255) as u8);i=i+1;}
+    let cap0:i32=1;
+    while(cap0<=17){
+        let prefix:i32=0;
+        while(prefix<=cap0){
+            let size:i32=0;
+            while(size<=130){
+                let slow:ArrayList[u8]=make[u8](cap0);
+                let fast:ArrayList[u8]=make[u8](cap0);
+                aj(&slow,bytes.data[0..prefix]);
+                aj(&fast,bytes.data[0..prefix]);
+                let chunk:[]u8=bytes.data[cap0..cap0+size];
+                aj(&slow,chunk);
+                sm_append(&fast,chunk);
+                if(!compare_bytes(slow,fast)){return 1;}
+                free[u8](&slow);
+                free[u8](&fast);
+                size=size+1;
+            }
+            prefix=prefix+1;
+        }
+        cap0=cap0+1;
+    }
+    let copy:ArrayList[u8]=make[u8](1);
+    sm_append(&copy,bytes.data[0..512]);
+    if(!compare_bytes(bytes,copy)){return 2;}
+    free[u8](&copy);
+    free[u8](&bytes);
+    return 0;
+}
+
+fn exercise_graph()i32{
+    let unit:CompilationUnit=parse_compilation_unit_dir("fn yep() i32 {return 0;}",".");
+    let table:DeclLookup=decl_lookup_make(unit.decls);
+    let count:SmCallSink=SmCallSink{.lines=null as *ArrayList[u8],.table=&table,.bytes=0};
+    let raw:ArrayList[u8]=make[u8](1);
+    let out:SmCallSink=SmCallSink{.lines=&raw,.table=null as *DeclLookup,.bytes=0};
+    let graph:ArrayList[u8]=make[u8](1);
+    let names:ArrayList[[]u8]=make[[]u8](7);
+    push[[]u8](&names,"yep");
+    push[[]u8](&names,"unknown");
+    push[[]u8](&names,"de\tlim");
+    push[[]u8](&names,"_zag_example");
+    push[[]u8](&names,"");
+    push[[]u8](&names,"__catch");
+    push[[]u8](&names,"yep");
+    let i:i32=0;
+    while(i<names.len){
+        sm_call_record("caller",names.data[i],&count);
+        sm_call_record("caller",names.data[i],&out);
+        i=i+1;
+    }
+    let complete:i32=1;
+    sm_graph_calls(raw,&table,&graph,&complete);
+    if(complete!=0||count.bytes!=raw.len+graph.len){return 3;}
+    let expected:[]u8="fn_call_edge=caller\tyep\nruntime_call_edge=caller\t_zag_example\nruntime_call_edge=caller\t__catch\nfn_call_edge=caller\tyep\n";
+    if(!@strEq(expected,graph.data[0..graph.len])){return 4;}
+    decl_lookup_free(&table);
+    free[[]u8](&names);
+    free[u8](&raw);
+    free[u8](&graph);
+    return 0;
+}
+fn main()i32{
+    let status:i32=exercise_append();
+    if(status!=0){return status;}
+    return exercise_graph();
+}

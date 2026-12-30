@@ -187,6 +187,18 @@ fn lo_build_env(params: ArrayList[Param]) ArrayList[LoEnv] {
     return env;
 }
 fn lo_operators(decls: ArrayList[*Node]) void {
+    // The only mutation in lo_expr depends on op_contract_fn finding
+    // a function named "__op_" + base. Include ordinary names, imported
+    // declarations and body-less pseudo-functions in this exact test.
+    let candidate: i32 = 0;
+    while (candidate < decls.len) {
+        switch (decls.data[candidate].*) {
+            .fn_decl => |f| { if (f.name.len >= 5 && @strEq(f.name[0..5], "__op_")) { break; } }
+            else => {}
+        }
+        candidate = candidate+1;
+    }
+    if (candidate == decls.len) { return; }
     let i: i32 = 0;
     while (i < len[*Node](decls)) {
         switch (get[*Node](decls, i).*) {
@@ -200,6 +212,7 @@ fn lo_operators(decls: ArrayList[*Node]) void {
                     if (is_op == 0) {
                         let lenv: ArrayList[LoEnv] = lo_build_env(f.params);
                         lo_block(f.body, &lenv, decls);
+                        free[LoEnv](&lenv);
                     }
                 }
             }
@@ -1542,9 +1555,10 @@ fn znc_dup_report(kind: []u8, nm: []u8) void {
 }
 
 fn znc_check_dups(decls: ArrayList[*Node]) i32 {
-    let fn_names: ArrayList[[]u8] = make[[]u8](64);
-    let fn_kind: ArrayList[i32] = make[i32](64);   // 0=extern, 1=forward decl, 2=definition
-    let ty_names: ArrayList[[]u8] = make[[]u8](64);
+    // Keys borrow the immutable name slices for this compilation only.
+    // Keep the original three states and source-order diagnostics.
+    let fn_kind: map__StringMap[i32] = map__make[i32](64);
+    let ty_names: map__StringMap[i32] = map__make[i32](64);
     let errs: i32 = 0;
     let di: i32 = 0;
     while (di < len[*Node](decls)) {
@@ -1553,14 +1567,8 @@ fn znc_check_dups(decls: ArrayList[*Node]) i32 {
                 let kind: i32 = 2;
                 if (f.is_extern == 1) { kind = 0; }
                 else if (len[*Node](f.body) == 0) { kind = 1; }
-                let j: i32 = 0;
-                let hit: i32 = 0 - 1;
-                while (j < len[[]u8](fn_names)) {
-                    if (@strEq(get[[]u8](fn_names, j), f.name)) { hit = j; }
-                    j = j + 1;
-                }
-                if (hit >= 0) {
-                    let prev: i32 = get[i32](fn_kind, hit);
+                let prev: i32 = map__get[i32](fn_kind, f.name) orelse -1;
+                if (prev >= 0) {
                     let bad: i32 = 0;
                     if (prev == 0 && kind != 0) { bad = 1; }
                     if (prev != 0 && kind == 0) { bad = 1; }
@@ -1569,41 +1577,42 @@ fn znc_check_dups(decls: ArrayList[*Node]) i32 {
                         znc_dup_report("fn", f.name);
                         errs = errs + 1;
                     } else if (kind > prev) {
-                        set[i32](&fn_kind, hit, kind);
+                        map__put[i32](&fn_kind, f.name, kind);
                     }
                 } else {
-                    push[[]u8](&fn_names, f.name);
-                    push[i32](&fn_kind, kind);
+                    map__put[i32](&fn_kind, f.name, kind);
                 }
             }
             .struct_ => |s| {
-                if (znc_arity_in(ty_names, s.name) == 1) {
+                if (map__has[i32](ty_names, s.name)) {
                     znc_dup_report("type", s.name);
                     errs = errs + 1;
                 } else {
-                    push[[]u8](&ty_names, s.name);
+                    map__put[i32](&ty_names, s.name, 1);
                 }
             }
             .enum_ => |e| {
-                if (znc_arity_in(ty_names, e.name) == 1) {
+                if (map__has[i32](ty_names, e.name)) {
                     znc_dup_report("type", e.name);
                     errs = errs + 1;
                 } else {
-                    push[[]u8](&ty_names, e.name);
+                    map__put[i32](&ty_names, e.name, 1);
                 }
             }
             .union_ => |u| {
-                if (znc_arity_in(ty_names, u.name) == 1) {
+                if (map__has[i32](ty_names, u.name)) {
                     znc_dup_report("type", u.name);
                     errs = errs + 1;
                 } else {
-                    push[[]u8](&ty_names, u.name);
+                    map__put[i32](&ty_names, u.name, 1);
                 }
             }
             else => { }
         }
         di = di + 1;
     }
+    map__free[i32](&fn_kind);
+    map__free[i32](&ty_names);
     return errs;
 }
 

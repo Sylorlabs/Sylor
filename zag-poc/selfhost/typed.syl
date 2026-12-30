@@ -816,7 +816,8 @@ fn zt_fn_param_in(scope_index: *DeclLookup, decls: ArrayList[*Node], name: []u8,
     }
     // If the call has already been normalized, recover the concrete clone's
     // parameter type.  This is deliberately a fallback after exact lookup.
-    i = 0;
+    let cursor: i32 = decl_prefix_head(scope_index, name);
+    i = decl_prefix_take(scope_index, &cursor, name.len);
     while (i < len[*Node](decls)) {
         switch (get[*Node](decls, i).*) {
             .fn_decl => |f| {
@@ -827,7 +828,7 @@ fn zt_fn_param_in(scope_index: *DeclLookup, decls: ArrayList[*Node], name: []u8,
             }
             else => { }
         }
-        i = i + 1;
+        i = decl_prefix_take(scope_index, &cursor, name.len);
     }
     return "";
 }
@@ -868,7 +869,8 @@ fn zt_fn_param_contract_in(scope_index: *DeclLookup, decls: ArrayList[*Node], na
     // See zt_fn_param: late generic lowering may leave only a concrete clone
     // visible to this authority.  Merge all matching explicit witnesses and
     // retain the same fail-closed conflict behavior as exact lookup.
-    i = 0;
+    let cursor: i32 = decl_prefix_head(scope_index, name);
+    i = decl_prefix_take(scope_index, &cursor, name.len);
     while (i < len[*Node](decls)) {
         switch (get[*Node](decls, i).*) {
             .fn_decl => |f| {
@@ -883,7 +885,7 @@ fn zt_fn_param_contract_in(scope_index: *DeclLookup, decls: ArrayList[*Node], na
             }
             else => { }
         }
-        i = i + 1;
+        i = decl_prefix_take(scope_index, &cursor, name.len);
     }
     return found;
 }
@@ -2702,7 +2704,12 @@ fn zt_expr_body_in(scope_index: *DeclLookup, body: ArrayList[*Node], env: *Array
 
 fn zt_check_expressions(decls: ArrayList[*Node]) i32 {
     let table: DeclLookup = decl_lookup_make(decls);
-    let scope_index: *DeclLookup = &table;
+    let result: i32 = zt_check_expressions_in(&table, decls);
+    decl_lookup_free(&table);
+    return result;
+}
+
+fn zt_check_expressions_in(scope_index: *DeclLookup, decls: ArrayList[*Node]) i32 {
     let errors: i32 = 0;
     let i: i32 = 0;
     while (i < len[*Node](decls)) {
@@ -2726,7 +2733,6 @@ fn zt_check_expressions(decls: ArrayList[*Node]) i32 {
         }
         i = i + 1;
     }
-    decl_lookup_free(&table);
     return errors;
 }
 
@@ -3492,7 +3498,12 @@ fn zt_check_machine_body_in(scope_index: *DeclLookup, body: ArrayList[*Node], en
 
 fn zt_check_machine_control(decls: ArrayList[*Node]) i32 {
     let table: DeclLookup = decl_lookup_make(decls);
-    let scope_index: *DeclLookup = &table;
+    let result: i32 = zt_check_machine_control_in(&table, decls);
+    decl_lookup_free(&table);
+    return result;
+}
+
+fn zt_check_machine_control_in(scope_index: *DeclLookup, decls: ArrayList[*Node]) i32 {
     let errors: i32 = 0;
     let i: i32 = 0;
     while (i < len[*Node](decls)) {
@@ -3515,7 +3526,6 @@ fn zt_check_machine_control(decls: ArrayList[*Node]) i32 {
         }
         i = i + 1;
     }
-    decl_lookup_free(&table);
     return errors;
 }
 
@@ -6291,7 +6301,7 @@ fn zt_node_calls_retained(node: *Node, names: ArrayList[[]u8], decls: ArrayList[
     return false;
 }
 
-fn zt_check_v2_borrow_contracts(decls:ArrayList[*Node],file:[]u8)i32{
+fn zt_check_v2_borrow_contracts(scope_index:*DeclLookup,decls:ArrayList[*Node],file:[]u8)i32{
     let v2:i32=@strEq(v2_project_edition(file),"2027") as i32;
     let retained: ArrayList[[]u8] = make[[]u8](1);
     if (v2 == 1) {
@@ -6302,7 +6312,7 @@ fn zt_check_v2_borrow_contracts(decls:ArrayList[*Node],file:[]u8)i32{
     while(i<decls.len){switch(decls.data[i].*){
         .fn_decl=>|f|{
             let context:[]u8=_zag_str_concat("function ",f.name);
-            let shared:i32=zt_fn_has_legacy_annot(decls,f.name,"@borrows");let mutable:i32=zt_fn_has_legacy_annot(decls,f.name,"@borrows_mut");
+            let shared:i32=zt_fn_has_legacy_annot_in(scope_index,decls,f.name,"@borrows");let mutable:i32=zt_fn_has_legacy_annot_in(scope_index,decls,f.name,"@borrows_mut");
             // Only legacy function annotations enter the auxiliary-parameter
             // validation below.  Explicit first-parameter contracts are
             // surfaced by zt_borrow_mode for call/aggregate provenance, but
@@ -6313,7 +6323,7 @@ fn zt_check_v2_borrow_contracts(decls:ArrayList[*Node],file:[]u8)i32{
             if(shared==1&&mutable==1){errors=errors+zt_machine_error("@borrows cannot be combined with @borrows_mut",context);}
             let explicit:i32=0;let ci:i32=0;while(ci<f.params.len){if(f.params.data[ci].contract.len>0){explicit=1;}ci=ci+1;}
             if(explicit==1&&v2==0&&@strEq(f.origin,"<root>")){errors=errors+zt_machine_error("parameter lifetime contracts require edition 2027",context);}
-            if(v2==1&&explicit==1&&(shared==1||mutable==1||zt_fn_has_legacy_annot(decls,f.name,"@consumes")==1)){errors=errors+zt_machine_error("parameter lifetime contracts cannot be mixed with legacy function-level borrow or consume contracts",context);}
+            if(v2==1&&explicit==1&&(shared==1||mutable==1||zt_fn_has_legacy_annot_in(scope_index,decls,f.name,"@consumes")==1)){errors=errors+zt_machine_error("parameter lifetime contracts cannot be mixed with legacy function-level borrow or consume contracts",context);}
             if(mode>0){
                 if(f.params.len<1){errors=errors+zt_machine_error("borrow contract requires a first owner parameter",context);}
                 else{
@@ -6324,7 +6334,7 @@ fn zt_check_v2_borrow_contracts(decls:ArrayList[*Node],file:[]u8)i32{
                         // a Sylor closure value. Permit it as an auxiliary only
                         // on an explicit @cabi extern borrow contract; ordinary
                         // aggregate/callback auxiliaries remain fail-closed.
-                        let cabi_callback:i32=((f.is_extern==1&&zt_fn_has_annot(decls,f.name,"@cabi")==1&&zt_cabi_callback_type_ok(aux)==1) as i32);
+                        let cabi_callback:i32=((f.is_extern==1&&zt_fn_has_annot_in(scope_index,decls,f.name,"@cabi")==1&&zt_cabi_callback_type_ok(aux)==1) as i32);
                         if(zt_borrow_aux_scalar_type(aux)==0&&cabi_callback==0){errors=errors+zt_machine_error("borrow contract auxiliary parameters must be builtin scalars or declared scalar C callbacks",context);}
                         pi=pi+1;
                     }
@@ -6335,7 +6345,7 @@ fn zt_check_v2_borrow_contracts(decls:ArrayList[*Node],file:[]u8)i32{
                 let p:Param=f.params.data[ci];let contract:[]u8=p.contract;
                 if(v2==1&&contract.len>0){
                     if(!@strEq(contract,"@borrows")&&!@strEq(contract,"@borrows_mut")&&!@strEq(contract,"@consumes")&&!@strEq(contract,"@retained_by_return")&&zt_starts(contract,"@owned(")==0){errors=errors+zt_machine_error("unknown parameter lifetime/resource contract",context);}
-                    else if(@strEq(contract,"@consumes")&&zt_consumable_param_type(p.pty,decls)==0){errors=errors+zt_machine_error("parameter consume contracts require a raw-pointer, Allocation, or structural resource parameter",context);}
+                    else if(@strEq(contract,"@consumes")&&zt_consumable_param_type_in(scope_index,p.pty,decls)==0){errors=errors+zt_machine_error("parameter consume contracts require a raw-pointer, Allocation, or structural resource parameter",context);}
                     else if(@strEq(contract,"@borrows")&&zt_borrow_param_kind(p.pty,decls)==0){errors=errors+zt_machine_error("shared parameter borrow contracts require a raw-pointer, Allocation, slice, or pointer-bearing struct view",context);}
                     else if(@strEq(contract,"@borrows_mut")&&zt_borrow_param_kind(p.pty,decls)!=1){errors=errors+zt_machine_error("mutable parameter borrow contracts require a raw-pointer, Allocation, or slice parameter",context);}
                     else if(@strEq(contract,"@retained_by_return")&&zt_borrow_param_kind(p.pty,decls)==0){errors=errors+zt_machine_error("retained-return contracts require a pointer, slice, Allocation, @resource, or pointer-bearing aggregate parameter",context);}
@@ -6348,8 +6358,8 @@ fn zt_check_v2_borrow_contracts(decls:ArrayList[*Node],file:[]u8)i32{
                     // allowing those checked field writes.
                     else if(@strEq(contract,"@retained_by_return")){zt_borrow_set(&borrows,p.name,p.name,3);zt_alias_set(&aliases,p.name,p.name);}
                 }
-                if(v2==1&&contract.len==0&&zt_consumes_param(decls,f.name,ci)==0&&(zt_fn_inferred_retained_param(decls,f.name,ci)==1||zt_resource_type(p.pty,decls)==1)){zt_borrow_set(&borrows,p.name,p.name,1);zt_alias_set(&aliases,p.name,p.name);}
-                if(v2==1&&@strEq(zt_fn_param_contract(decls,f.name,ci),"@conflict")){errors=errors+zt_machine_error("conflicting parameter lifetime contracts across declarations",context);}
+                if(v2==1&&contract.len==0&&zt_consumes_param_in(scope_index,decls,f.name,ci)==0&&(zt_fn_inferred_retained_param(decls,f.name,ci)==1||zt_resource_type_in(scope_index,p.pty,decls)==1)){zt_borrow_set(&borrows,p.name,p.name,1);zt_alias_set(&aliases,p.name,p.name);}
+                if(v2==1&&@strEq(zt_fn_param_contract_in(scope_index,decls,f.name,ci),"@conflict")){errors=errors+zt_machine_error("conflicting parameter lifetime contracts across declarations",context);}
                 ci=ci+1;
             }
             let return_mode:i32=mode;if(zt_in_names(retained,f.name)==1){return_mode=1;}
@@ -6357,7 +6367,7 @@ fn zt_check_v2_borrow_contracts(decls:ArrayList[*Node],file:[]u8)i32{
             // loan from a call in its body. Keep the expensive flow walk for
             // established signature cases and callers that can introduce one.
             let needs_body:i32=((mode>0||explicit==1||return_mode!=0) as i32);
-            if(needs_body==0&&v2==1){let ri:i32=0;while(ri<f.params.len){if(zt_resource_type(f.params.data[ri].pty,decls)==1){needs_body=1;}ri=ri+1;}}
+            if(needs_body==0&&v2==1){let ri:i32=0;while(ri<f.params.len){if(zt_resource_type_in(scope_index,f.params.data[ri].pty,decls)==1){needs_body=1;}ri=ri+1;}}
             if (needs_body == 0 && v2 == 1 && zt_nodes_call_retained(f.body, retained, decls)) { needs_body = 1; }
             if(v2==1&&needs_body==1){errors=errors+zt_check_borrow_body(f.body,env,&aliases,&borrows,decls,return_mode,context);}
             free[ZTBind](&env);free[ZTOwnAlias](&aliases);free[ZTBorrowAlias](&borrows);
@@ -6385,6 +6395,9 @@ fn zt_check_v2_closure_lifetimes(decls:ArrayList[*Node],file:[]u8)i32{
 
 fn typed_check_program(decls0: ArrayList[*Node], file: []u8) i32 {
     let phase_stamp: i64 = archimedes_start_clock();
+    // Declaration names and order are fixed throughout type checking.
+    // Each bucket preserves source order, including duplicate names.
+    let table: DeclLookup = decl_lookup_make(decls0);
     let decls: ArrayList[[]u8] = zt_decl_names(decls0);
     let errors: i32 = 0;
     let i: i32 = 0;
@@ -6473,14 +6486,14 @@ fn typed_check_program(decls0: ArrayList[*Node], file: []u8) i32 {
                 let pi: i32 = 0;
                 while (pi < len[Param](f.params)) {
                     if(zt_atomic_i64_forbidden_type(get[Param](f.params,pi).pty)==1){errors=errors+zt_machine_error("AtomicI64 cannot be a function parameter",context);}
-                    if (zt_is_repr_c_type(get[Param](f.params, pi).pty, decls0) == 1) {
+                    if (zt_is_repr_c_type_in(&table, get[Param](f.params, pi).pty, decls0) == 1) {
                         errors = errors + zt_repr_c_by_value_error(context);
                     }
                     errors = errors + zt_validate_type(get[Param](f.params, pi).pty, decls, f.tparams, context);
                     pi = pi + 1;
                 }
                 if(zt_atomic_i64_forbidden_type(f.ret)==1){errors=errors+zt_machine_error("AtomicI64 cannot be a function return type",context);}
-                if (zt_is_repr_c_type(f.ret, decls0) == 1) {
+                if (zt_is_repr_c_type_in(&table, f.ret, decls0) == 1) {
                     errors = errors + zt_repr_c_by_value_error(context);
                 }
                 errors = errors + zt_validate_type(f.ret, decls, f.tparams, context);
@@ -6499,9 +6512,9 @@ fn typed_check_program(decls0: ArrayList[*Node], file: []u8) i32 {
     errors = errors + zt_check_driver_profiles(decls0, file);
     errors = errors + zt_check_driver_linux_api_annotations(decls0, file);
     phase_stamp = archimedes_phase(phase_stamp, "types.globals");
-    errors = errors + zt_check_expressions(decls0);
+    errors = errors + zt_check_expressions_in(&table, decls0);
     phase_stamp = archimedes_phase(phase_stamp, "types.expressions");
-    errors = errors + zt_check_machine_control(decls0);
+    errors = errors + zt_check_machine_control_in(&table, decls0);
     phase_stamp = archimedes_phase(phase_stamp, "types.machine");
     errors = errors + zt_check_v2_direct_frees(decls0, file);
     errors = errors + zt_check_v2_retained_regions(decls0, file);
@@ -6509,10 +6522,11 @@ fn typed_check_program(decls0: ArrayList[*Node], file: []u8) i32 {
     errors = errors + zt_check_v2_aggregate_provenance(decls0, file);
     errors = errors + zt_check_v2_resources(decls0, file);
     phase_stamp = archimedes_phase(phase_stamp, "types.ownership");
-    errors = errors + zt_check_v2_borrow_contracts(decls0, file);
+    errors = errors + zt_check_v2_borrow_contracts(&table, decls0, file);
     errors = errors + zt_check_v2_closure_lifetimes(decls0, file);
     phase_stamp = archimedes_phase(phase_stamp, "types.contracts");
     free[[]u8](&decls);
+    decl_lookup_free(&table);
     if (errors > 0) {
         _zag_eprintln(_zag_str_concat(_zag_str_concat("archimedes: typed declaration check FAILED for ", file),
                                      _zag_str_concat(" (errors=", _zag_str_concat(_zag_i64_to_str(errors as i64), ")"))));

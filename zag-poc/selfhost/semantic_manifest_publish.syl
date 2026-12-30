@@ -27,12 +27,80 @@ fn smp_selected_manifest(module_path:[]u8,source:[]u8,unit:CompilationUnit,effec
     if(semantic_bytes<=524288){return semantic_manifest_build_published(module_path,source,unit.profile,unit.decls,effects,unit.modules,unit.imports,unit.resources,compiler_cwd,project_root);}
     return semantic_manifest_build_compact_published(module_path,source,unit.profile,unit.decls,effects,unit.modules,unit.imports,unit.resources,compiler_cwd,project_root);
 }
+// Size certificate for the existing byte ceiling. All estimates below count
+// disjoint, mandatory output rows. Use one digit per decimal field, including
+// each component of a declaration identity. Never estimate from source size.
+fn smp_decl_floor(name:[]u8,origin:[]u8)i64{
+    return sm_row_size("decl_module_edge=\t\ndecl_node=\t\t0,0,0\ndecl_codegen_region=\t0,0,0\n")+
+        3*(name.len as i64)+2*(origin.len as i64);
+}
+fn smp_type_floor(name:[]u8,ty:[]u8,table:*DeclLookup)i64{
+    if(sm_graph_safe(ty)==0){return 0;}
+    let parts:i64=(name.len as i64)+(ty.len as i64);
+    let total:i64=sm_row_size("decl_type_edge=\t\n")+parts;
+    if(sm_struct_declared(table,ty)==1){total=total+sm_row_size("decl_layout_edge=\t\n")+parts;}
+    return total;
+}
+fn smp_field_floor(name:[]u8,fields:ArrayList[Param],table:*DeclLookup)i64{
+    let floor:i64=0;
+    let i:i32=0;
+    while(i<fields.len&&floor<=8388608){
+        floor=floor+smp_type_floor(name,fields.data[i].pty,table);
+        i=i+1;
+    }
+    return floor;
+}
+fn smp_mandatory_bytes(module_path:[]u8,unit:CompilationUnit,cwd:[]u8,root:[]u8)i64{
+    let table:DeclLookup=decl_lookup_make(unit.decls);
+    let sink:SmCallSink=SmCallSink{.lines=null as *ArrayList[u8],.table=&table,.bytes=0};
+    let i:i32=0;
+    while(i<unit.decls.len&&sink.bytes<=8388608){
+        switch(unit.decls.data[i].*){
+            .fn_decl=>|f|{
+                sink.bytes=sink.bytes+2*(f.name.len as i64)+
+                    sm_row_size("decl_fn=\t0,0,0\tline=0\teffect=0\n")+
+                    sm_row_size("fact_fn=\teffect_free=0\tleaf=0\tconstant_return=0\talloc=0\tio=0\n");
+                let origin:[]u8=sm_fn_graph_origin(module_path,f);
+                if(f.origin.len>0){origin=sm_project_graph_path(module_path,f.origin,cwd,root);}
+                if(sm_graph_safe(f.name)==1&&sm_graph_safe(origin)==1&&
+                    sm_fn_graph_origin_known(unit.modules,module_path,f)==1){
+                    sink.bytes=sink.bytes+smp_decl_floor(f.name,origin)+
+                        smp_field_floor(f.name,f.params,&table)+smp_type_floor(f.name,f.ret,&table);
+                }
+                sm_project_graph_path_free(f.origin,cwd,root,origin);
+                sm_walk_calls_body(f.name,f.body,&sink);
+            }
+            .struct_=>|s|{
+                let origin:[]u8=sm_project_graph_path(module_path,s.origin,cwd,root);
+                if(sm_graph_safe(s.name)==1&&sm_graph_safe(origin)==1&&
+                    sm_module_known(unit.modules,module_path,s.origin)==1){
+                    sink.bytes=sink.bytes+smp_decl_floor(s.name,origin)+
+                        sm_row_size("layout_node=\t0,0,0\n")+(s.name.len as i64)+
+                        smp_field_floor(s.name,s.fields,&table);
+                }
+                sm_project_graph_path_free(s.origin,cwd,root,origin);
+            }
+            else=>{}
+        }
+        i=i+1;
+    }
+    decl_lookup_free(&table);
+    return sink.bytes;
+}
 fn smp_bounded_manifest(project_root:[]u8,module_path:[]u8,source:[]u8,unit:CompilationUnit,effects:map.StringMap[i32])[]u8{
     let semantic_bytes:i64=0;let mi:i32=0;while(mi<unit.modules.len){semantic_bytes=semantic_bytes+unit.modules.data[mi].source.len;mi=mi+1;}
     let compiler_cwd:[]u8=smp_cwd();
-    let manifest:*SemanticManifest=smp_selected_manifest(module_path,source,unit,effects,semantic_bytes,compiler_cwd,project_root);
-    if(compiler_cwd.len>0){_zag_str_free(compiler_cwd);}
-    if(manifest.*.text.len<=8388608){return manifest.*.text;}
+    // Input size only controls whether to try the proof. It is never
+    // evidence that a record is too large. Equality still fits the reader.
+    let floor:i64=0;
+    if(semantic_bytes>=2097152&&unit.decls.len>=2048){
+        floor=smp_mandatory_bytes(module_path,unit,compiler_cwd,project_root);
+    }
+    if(floor<=8388608){
+        let manifest:*SemanticManifest=smp_selected_manifest(module_path,source,unit,effects,semantic_bytes,compiler_cwd,project_root);
+        if(compiler_cwd.len>0){_zag_str_free(compiler_cwd);}
+        if(manifest.*.text.len<=8388608){return manifest.*.text;}
+    }else if(compiler_cwd.len>0){_zag_str_free(compiler_cwd);}
     let profile:[]u8="strict";if(unit.profile==ModuleProfile.script){profile="script";}
     let root:ZagdHash=zagd_content_hash(source);
     let body:[]u8="format=zag-semantic-manifest-v1\nadvisory=true\nexecutable_authority=false\ncomplete=false\nincomplete_reason=manifest-byte-ceiling\n";

@@ -121,11 +121,12 @@ fn zs_invalid_source_offset(src:[]u8)i32{
 }
 
 fn zs_cst_shared_kind(k:Tk)i32{
-    if(tk_code(k)==tk_code(Tk.Str)){return 3;}
-    if(tk_code(k)==tk_code(Tk.Int)||tk_code(k)==tk_code(Tk.Float)){return 2;}
-    if(tk_code(k)==tk_code(Tk.Op)){return 4;}
-    if(tk_code(k)==tk_code(Tk.Ident)||tk_code(k)==tk_code(Tk.Annot)||
-        tk_code(k)>=tk_code(Tk.KwFn)&&tk_code(k)<tk_code(Tk.Lp)){return 1;}
+    if(k==Tk.Str){return 3;}
+    if(k==Tk.Int||k==Tk.Float){return 2;}
+    if(k==Tk.Op){return 4;}
+    if(k==Tk.Ident||k==Tk.Annot){return 1;}
+    let code:i32=tk_code(k);
+    if(code>=tk_code(Tk.KwFn)&&code<tk_code(Tk.Lp)){return 1;}
     return 5;
 }
 
@@ -134,7 +135,7 @@ fn zs_cst_append_shared_tokens(src:[]u8,node:ZsCstLine,
                                tokens:*ArrayList[ZsCstToken])void{
     while(shared_i.*<shared.len){
         let tok:Token=shared.data[shared_i.*];
-        if(tk_code(tok.kind)==tk_code(Tk.Eof)){shared_i.*=shared_i.*+1;continue;}
+        if(tok.kind==Tk.Eof){shared_i.*=shared_i.*+1;continue;}
         if(tok.line<node.line){shared_i.*=shared_i.*+1;continue;}
         if(tok.line>node.line){break;}
         if(tok.byte_start>=node.content_start&&tok.byte_end<=node.content_end){
@@ -148,6 +149,23 @@ fn zs_cst_append_shared_tokens(src:[]u8,node:ZsCstLine,
 }
 
 fn script_syntax_cst(src:[]u8)ZsCst{
+    return zs_cst_for_parser(src,null as *ArrayList[Token]);
+}
+
+// In strict source the only byte replacement by either lexical mask
+// requires an f-string opener. Even a possible opener in a comment or
+// literal declines reuse. Script can also mask comments and rewrite text.
+fn zs_same_lexical_input(src:[]u8)bool{
+    if(zs_script_marker(src)!=0){return false;}
+    let i:i32=0;
+    while(i<src.len){
+        if(src[i]=='f'&&zs_fstring_at(src,i)){return false;}
+        i=i+1;
+    }
+    return true;
+}
+
+fn zs_cst_for_parser(src:[]u8,reuse:*ArrayList[Token])ZsCst{
     let out:ZsCst=ZsCst{.source=src,.lines=make[ZsCstLine](16),
         .tokens=make[ZsCstToken](32),.layouts=make[ZsCstLayout](16),
         .recoveries=make[ZsCstRecovery](4),.valid=1};
@@ -158,8 +176,15 @@ fn script_syntax_cst(src:[]u8)ZsCst{
             .byte_start=invalid_offset,.byte_end=invalid_offset+1,.line=1,
             .message="invalid UTF-8 or NUL source byte",.origin_id=0});
     }
-    let shared:ArrayList[Token]=make[Token](1);
-    if(invalid_offset<0){shared=lex(zs_lex_source(src));}
+    let shared:ArrayList[Token]=ArrayList[Token]{.data=null as *Token,.len=0,.cap=0};
+    let retained:bool=false;
+    if(invalid_offset<0){
+        if(reuse!=null as *ArrayList[Token]&&zs_same_lexical_input(src)){
+            shared=lex(src);
+            reuse.*=shared;
+            retained=true;
+        }else{shared=lex(zs_lex_source(src));}
+    }
     let shared_i:i32=0;
     let script_profile:i32=zs_script_marker(src);
     let indent_stack:ArrayList[i32]=make[i32](8);push[i32](&indent_stack,0);
@@ -238,6 +263,10 @@ fn script_syntax_cst(src:[]u8)ZsCst{
             .line=line,.indent=indent_stack.data[indent_stack.len-1],
             .origin_id=zs_origin_id(src,src.len,src.len,line)});
     }
+    // CST tokens own only numeric spans. Token.val borrows the source or
+    // separate literal storage, never a slot in the temporary token array.
+    if(!retained&&shared.len>0){free[Token](&shared);}
+    free[i32](&indent_stack);
     return out;
 }
 
@@ -612,7 +641,10 @@ fn zs_close_script_suite(out: *ArrayList[u8], blocks: *ArrayList[i32],
 }
 
 fn script_syntax_normalize_with_context(src:[]u8, ctx: ZsScriptContext)ZsNormalized{
-    let cst:ZsCst=script_syntax_cst(src);
+    return zs_normalize_for_parser(src,ctx,null as *ArrayList[Token]);
+}
+fn zs_normalize_for_parser(src:[]u8,ctx:ZsScriptContext,reuse:*ArrayList[Token])ZsNormalized{
+    let cst:ZsCst=zs_cst_for_parser(src,reuse);
     let scripted: i32 = zs_script_marker(src);
     let canonical: i32 = 0;
     if (scripted == 1) { canonical = zs_has_canonical_brace(src); }

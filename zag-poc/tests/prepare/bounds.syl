@@ -1,0 +1,35 @@
+// Independently serialize the whole compact record, including the oversized
+// cases, and compare it to the new lower bound and the bounded publisher.
+@import("../../selfhost/semantic_manifest_publish.syl")
+fn macos_arm64_target()i32{return 1;}
+
+fn main()i32{
+    if(_zag_argc()!=2){return 1;}
+    let expectation:[]u8=_zag_arg(1);
+    let source:[]u8=_zag_read_file("main.syl");
+    if(source.len<2097152){return 2;}
+    let unit:CompilationUnit=parse_compilation_unit_dir(source,".");
+    if(unit.decls.len<2048){return 3;}
+    let eff:map.StringMap[i32]=analyze(unit.decls);
+    let cwd:[]u8=smp_cwd();
+    let floor:i64=smp_mandatory_bytes("main.syl",unit,cwd,".");
+    let full:*SemanticManifest=semantic_manifest_build_compact_published(
+        "main.syl",source,unit.profile,unit.decls,eff,unit.modules,unit.imports,unit.resources,cwd,".");
+    let size:i64=full.*.text.len as i64;
+    if(floor<=0||floor>size){return 4;}
+    _zag_println(_zag_str_concat(expectation,_zag_str_concat(" lower_bound=",_zag_str_concat(
+        _zag_i64_to_str(floor),_zag_str_concat(" actual=",_zag_i64_to_str(size))))));
+    let output:[]u8=smp_bounded_manifest(".","main.syl",source,unit,eff);
+    if(@strEq(expectation,"fits")){
+        if(size>8388608||!@strEq(output,full.*.text)){return 5;}
+        if(semantic_manifest_decode(output).valid!=1){return 6;}
+    }else{
+        if(size<=8388608){return 7;}
+        if(@strEq(expectation,"proven")){
+            if(floor<=8388608){return 8;}
+        }else if(!@strEq(expectation,"uncertain")||floor>8388608){return 9;}
+        if(!@strEq(smf_value(output,"complete"),"false")||
+            !@strEq(smf_value(output,"incomplete_reason"),"manifest-byte-ceiling")){return 10;}
+    }
+    return 0;
+}

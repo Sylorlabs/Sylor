@@ -1,0 +1,19 @@
+// An ordinary input that changes neither declaration nor call order.
+struct Box { value:i32 }
+fn keep(x:i32)i32{return x;}
+fn take(b:Box)i32{return b.value;}
+fn fold(i:i32) i32 {
+    let t:i32=0;
+    while(i<keep(4)){
+        if(keep(i)==1){t=t+take(Box{.value=keep(5)});}
+        else{t=keep(t)+keep(2);}
+        i=i+1;
+    }
+    return keep(t);
+}
+fn main()i32{
+    let computed:i32=fold(keep(0));
+    if(computed!=11){return 1;}
+    let b:Box=Box{.value=keep(-keep(8))};
+    return keep(computed+take(b)) - 3;
+}

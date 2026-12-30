@@ -184,8 +184,114 @@ fn sm_buffer_facts(f:FnDecl,lines:*ArrayList[u8])void{
 }
 fn sm_literal_node(n:*Node)i32{return sm_const(n).valid;}
 fn sm_constant_return(f:FnDecl)i32{if(len[*Node](f.body)!=1){return 0;}let result:i32=0;let n:*Node=get[*Node](f.body,0);switch(n.*){.ret=>|r|{if(r.has_expr==1){result=sm_literal_node(r.expr);}}else=>{}}return result;}
-fn sm_calls_expr(caller:[]u8,n:*Node,eff:map.StringMap[i32],lines:*ArrayList[u8])void{switch(n.*){.call=>|c|{let name:[]u8=callee_name(c.callee);if(name.len>0){aj(lines,_zag_str_concat("call_edge=",_zag_str_concat(caller,_zag_str_concat("\t",_zag_str_concat(name,"\n")))));}sm_calls_expr(caller,c.callee,eff,lines);let i:i32=0;while(i<len[*Node](c.args)){sm_calls_expr(caller,get[*Node](c.args,i),eff,lines);i=i+1;}}.bin=>|b|{sm_calls_expr(caller,b.l,eff,lines);sm_calls_expr(caller,b.r,eff,lines);}.un=>|u|sm_calls_expr(caller,u.e,eff,lines),.idx=>|x|{sm_calls_expr(caller,x.base,eff,lines);sm_calls_expr(caller,x.idx,eff,lines);}.fld=>|x|sm_calls_expr(caller,x.base,eff,lines),.slice_=>|s|{sm_calls_expr(caller,s.base,eff,lines);sm_calls_expr(caller,s.lo,eff,lines);if(s.has_hi==1){sm_calls_expr(caller,s.hi,eff,lines);}}.cast_=>|c|sm_calls_expr(caller,c.expr,eff,lines),.slit_=>|s|{let i:i32=0;while(i<len[FieldInit](s.fields)){sm_calls_expr(caller,get[FieldInit](s.fields,i).val,eff,lines);i=i+1;}}.switch_=>|s|{sm_calls_expr(caller,s.subject,eff,lines);let i:i32=0;while(i<len[SwitchArm](s.arms)){sm_calls_body(caller,get[SwitchArm](s.arms,i).body,eff,lines);i=i+1;}sm_calls_body(caller,s.els_body,eff,lines);}else=>{}}}
-fn sm_calls_body(caller:[]u8,body:ArrayList[*Node],eff:map.StringMap[i32],lines:*ArrayList[u8])void{let i:i32=0;while(i<len[*Node](body)){let n:*Node=get[*Node](body,i);switch(n.*){.let_=>|l|{if(l.has_init==1){sm_calls_expr(caller,l.expr,eff,lines);}}.ret=>|r|{if(r.has_expr==1){sm_calls_expr(caller,r.expr,eff,lines);}}.if_=>|x|{sm_calls_expr(caller,x.cond,eff,lines);sm_calls_body(caller,x.then_body,eff,lines);sm_calls_body(caller,x.els_body,eff,lines);}.while_=>|w|{sm_calls_expr(caller,w.cond,eff,lines);sm_calls_body(caller,w.body,eff,lines);}.unsafe_=>|u|sm_calls_body(caller,u.body,eff,lines),.assign=>|a|{sm_calls_expr(caller,a.target,eff,lines);sm_calls_expr(caller,a.expr,eff,lines);}.estmt=>|e|sm_calls_expr(caller,e.expr,eff,lines),.switch_=>|s|{sm_calls_expr(caller,s.subject,eff,lines);let ai:i32=0;while(ai<len[SwitchArm](s.arms)){sm_calls_body(caller,get[SwitchArm](s.arms,ai).body,eff,lines);ai=ai+1;}sm_calls_body(caller,s.els_body,eff,lines);}else=>{}}i=i+1;}}
+// The same visitor supplies either the exact call lines for a real manifest,
+// or a conservative count of their mandatory bytes for a bounded publisher.
+struct SmCallSink {
+    lines: *ArrayList[u8],
+    table: *DeclLookup,
+    bytes: i64,
+}
+fn sm_row_size(literal:[]u8)i64{return literal.len as i64;}
+// Only for distinct, initialized byte ranges. The source storage never
+// belongs to this output list. Preserve ArrayList growth exactly by using
+// push at each capacity boundary, then copy the maximal fitting prefix.
+fn sm_append(out:*ArrayList[u8],src:[]u8)void{
+    let offset:i32=0;
+    while(offset<src.len){
+        let room:i32=out.*.cap-out.*.len;
+        if(room<=0){
+            push[u8](out,src[offset]);
+            offset=offset+1;
+        }else{
+            let n:i32=src.len-offset;
+            if(n>room){n=room;}
+            _zag_memcpy((out.*.data+out.*.len) as *i8,_zag_slice_ptr(src[offset..offset+n]),n);
+            out.*.len=out.*.len+n;
+            offset=offset+n;
+        }
+    }
+}
+fn sm_call_label(table:*DeclLookup,caller:[]u8,name:[]u8)[]u8{
+    if(sm_graph_safe(caller)==0||sm_graph_safe(name)==0){return "";}
+    if(sm_fn_declared(table,name)==1){return "fn_call_edge=";}
+    if(sm_graph_runtime_call(name)==1){return "runtime_call_edge=";}
+    return "";
+}
+
+fn sm_call_record(caller:[]u8,name:[]u8,sink:*SmCallSink)void{
+    if(name.len==0){return;}
+    if(sink.*.lines!=null as *ArrayList[u8]){
+        sm_append(sink.*.lines,"call_edge=");
+        sm_append(sink.*.lines,caller);
+        push[u8](sink.*.lines,'\t');
+        sm_append(sink.*.lines,name);
+        push[u8](sink.*.lines,'\n');
+        return;
+    }
+    if(sink.*.bytes>8388608){return;}
+    let pair:i64=(caller.len as i64)+(name.len as i64);
+    sink.*.bytes=sink.*.bytes+sm_row_size("call_edge=\t\n")+pair;
+    // Each safe, resolved edge also has a separate row in the graph.
+    // No credit for unresolved calls or names containing separators.
+    let label:[]u8=sm_call_label(sink.*.table,caller,name);
+    if(label.len>0){sink.*.bytes=sink.*.bytes+(label.len as i64)+2+pair;}
+}
+fn sm_walk_calls_expr(caller:[]u8,n:*Node,sink:*SmCallSink)void{
+    switch(n.*){
+        .call=>|c|{
+            sm_call_record(caller,callee_name(c.callee),sink);
+            sm_walk_calls_expr(caller,c.callee,sink);
+            let i:i32=0;
+            while(i<c.args.len){sm_walk_calls_expr(caller,c.args.data[i],sink);i=i+1;}
+        }
+        .bin=>|b|{sm_walk_calls_expr(caller,b.l,sink);sm_walk_calls_expr(caller,b.r,sink);}
+        .un=>|u|sm_walk_calls_expr(caller,u.e,sink),
+        .idx=>|x|{sm_walk_calls_expr(caller,x.base,sink);sm_walk_calls_expr(caller,x.idx,sink);}
+        .fld=>|x|sm_walk_calls_expr(caller,x.base,sink),
+        .slice_=>|s|{
+            sm_walk_calls_expr(caller,s.base,sink);
+            sm_walk_calls_expr(caller,s.lo,sink);
+            if(s.has_hi==1){sm_walk_calls_expr(caller,s.hi,sink);}
+        }
+        .cast_=>|c|sm_walk_calls_expr(caller,c.expr,sink),
+        .slit_=>|s|{
+            let i:i32=0;
+            while(i<s.fields.len){sm_walk_calls_expr(caller,s.fields.data[i].val,sink);i=i+1;}
+        }
+        .switch_=>|s|{
+            sm_walk_calls_expr(caller,s.subject,sink);
+            let i:i32=0;
+            while(i<s.arms.len){sm_walk_calls_body(caller,s.arms.data[i].body,sink);i=i+1;}
+            sm_walk_calls_body(caller,s.els_body,sink);
+        }
+        else=>{}
+    }
+}
+fn sm_walk_calls_body(caller:[]u8,body:ArrayList[*Node],sink:*SmCallSink)void{
+    let i:i32=0;
+    while(i<body.len){
+        switch(body.data[i].*){
+            .let_=>|l|{if(l.has_init==1){sm_walk_calls_expr(caller,l.expr,sink);}}
+            .ret=>|r|{if(r.has_expr==1){sm_walk_calls_expr(caller,r.expr,sink);}}
+            .if_=>|x|{
+                sm_walk_calls_expr(caller,x.cond,sink);
+                sm_walk_calls_body(caller,x.then_body,sink);
+                sm_walk_calls_body(caller,x.els_body,sink);
+            }
+            .while_=>|w|{sm_walk_calls_expr(caller,w.cond,sink);sm_walk_calls_body(caller,w.body,sink);}
+            .unsafe_=>|u|sm_walk_calls_body(caller,u.body,sink),
+            .assign=>|a|{sm_walk_calls_expr(caller,a.target,sink);sm_walk_calls_expr(caller,a.expr,sink);}
+            .estmt=>|e|sm_walk_calls_expr(caller,e.expr,sink),
+            .switch_=>|s|sm_walk_calls_expr(caller,body.data[i],sink),
+            else=>{}
+        }
+        i=i+1;
+    }
+}
+fn sm_calls_body(caller:[]u8,body:ArrayList[*Node],eff:map.StringMap[i32],lines:*ArrayList[u8])void{
+    let sink:SmCallSink=SmCallSink{.lines=lines,.table=null as *DeclLookup,.bytes=0};
+    sm_walk_calls_body(caller,body,&sink);
+}
 struct SmTypeWitness { ty:[]u8, basis:[]u8 }
 fn sm_literal_type(n:*Node)SmTypeWitness{let w:SmTypeWitness=SmTypeWitness{.ty="",.basis="unknown"};switch(n.*){
     .ilit=>|x|{let float:i32=0;let i:i32=0;while(i<x.text.len){if(x.text[i]=='.'||x.text[i]=='e'||x.text[i]=='E'){float=1;}i=i+1;}if(float==1){w.ty="f64";}else{w.ty="i64";}w.basis="literal";}
@@ -321,7 +427,30 @@ fn sm_graph_runtime_call(name:[]u8)i32{
     if(name.len>0&&name[0]=='@'){return 1;}
     return 0;
 }
-fn sm_graph_calls(call_lines:ArrayList[u8],decls:*DeclLookup,graph:*ArrayList[u8],complete:*i32)void{let start:i32=0;let i:i32=0;while(i<=call_lines.len){if(i==call_lines.len||call_lines.data[i]=='\n'){let line:[]u8=call_lines.data[start..i];if(line.len>10&&@strEq(line[0..10],"call_edge=")){let edge:[]u8=line[10..];let tab:i32=0;while(tab<edge.len&&edge[tab]!='\t'){tab=tab+1;}if(tab==edge.len||sm_graph_safe(edge[0..tab])==0||sm_graph_safe(edge[tab+1..])==0){complete.*=0;}else if(sm_fn_declared(decls,edge[tab+1..])==1){aj(graph,_zag_str_concat("fn_call_edge=",_zag_str_concat(edge,"\n")));}else if(sm_graph_runtime_call(edge[tab+1..])==1){aj(graph,_zag_str_concat("runtime_call_edge=",_zag_str_concat(edge,"\n")));}else{complete.*=0;}}start=i+1;}i=i+1;}}
+fn sm_graph_calls(call_lines:ArrayList[u8],decls:*DeclLookup,graph:*ArrayList[u8],complete:*i32)void{
+    let start:i32=0;
+    let i:i32=0;
+    while(i<=call_lines.len){
+        if(i==call_lines.len||call_lines.data[i]=='\n'){
+            let line:[]u8=call_lines.data[start..i];
+            if(line.len>10&&@strEq(line[0..10],"call_edge=")){
+                let edge:[]u8=line[10..];
+                let tab:i32=0;
+                while(tab<edge.len&&edge[tab]!='\t'){tab=tab+1;}
+                let label:[]u8="";
+                if(tab<edge.len){label=sm_call_label(decls,edge[0..tab],edge[tab+1..]);}
+                if(label.len==0){complete.*=0;}
+                else{
+                    sm_append(graph,label);
+                    sm_append(graph,edge);
+                    push[u8](graph,'\n');
+                }
+            }
+            start=i+1;
+        }
+        i=i+1;
+    }
+}
 
 fn semantic_manifest_build_mode(module_path:[]u8,source:[]u8,profile:ModuleProfile,decls:ArrayList[*Node],eff:map.StringMap[i32],modules:ArrayList[ResolvedModule],imports:ArrayList[ResolvedImport],resources:ArrayList[ResolvedResource],compact:i32,compiler_cwd:[]u8,project_root:[]u8)*SemanticManifest{
     let table: DeclLookup = decl_lookup_make(decls);
@@ -331,7 +460,7 @@ fn semantic_manifest_build_mode(module_path:[]u8,source:[]u8,profile:ModuleProfi
             let sig:[]u8=_zag_str_concat("fn ",_zag_str_concat(f.name,sm_type_params_text(f.tparams)));let j:i32=0;while(j<len[Param](f.params)){sig=_zag_str_concat(sig,_zag_str_concat("|",sm_param_text(get[Param](f.params,j))));j=j+1;}sig=_zag_str_concat(sig,_zag_str_concat("->",_zag_str_concat(f.ret,_zag_str_concat("!",f.ret_eff))));sig=_zag_str_concat(sig,sm_resource_fn_contract(f));
             let mask:i32=map.get[i32](eff,f.name) orelse 0;let canonical:ArrayList[u8]=make[u8](128);aj_node(&canonical,node);let declid:ZagdHash=zagd_content_hash(canonical.data[0..canonical.len]);free[u8](&canonical);let decl_line:[]u8=_zag_str_concat("decl_fn=",f.name);decl_line=_zag_str_concat(decl_line,_zag_str_concat("\t",sm_hash_fields(declid)));decl_line=_zag_str_concat(decl_line,_zag_str_concat("\tline=",_zag_i64_to_str(f.line)));decl_line=_zag_str_concat(decl_line,_zag_str_concat("\teffect=",_zag_str_concat(_zag_i64_to_str(mask),"\n")));aj(&lines,decl_line);
             let raw_origin:[]u8=sm_fn_graph_origin(module_path,f);let origin:[]u8=raw_origin;if(f.origin.len>0&&!@strEq(f.origin,"<root>")){origin=sm_project_graph_path(module_path,f.origin,compiler_cwd,project_root);}if(sm_graph_safe(f.name)==0||sm_graph_safe(origin)==0||sm_fn_graph_origin_known(modules,module_path,f)==0){graph_complete=0;}else{sm_graph_decl_edges(&graph,origin,f.name,declid);sm_graph_type_edges(f.name,f,&table,&graph);}if(f.origin.len>0&&!@strEq(f.origin,"<root>")){sm_project_graph_path_free(f.origin,compiler_cwd,project_root,origin);}
-            let call_lines:ArrayList[u8]=make[u8](64);sm_calls_body(f.name,f.body,eff,&call_lines);sm_graph_calls(call_lines,&table,&graph,&graph_complete);let leaf:i32=(call_lines.len==0) as i32;let constant:i32=sm_constant_return(f);let fact:[]u8=_zag_str_concat("fact_fn=",f.name);fact=_zag_str_concat(fact,_zag_str_concat("\teffect_free=",_zag_i64_to_str((mask==0) as i32)));fact=_zag_str_concat(fact,_zag_str_concat("\tleaf=",_zag_i64_to_str(leaf)));fact=_zag_str_concat(fact,_zag_str_concat("\tconstant_return=",_zag_i64_to_str(constant)));fact=_zag_str_concat(fact,_zag_str_concat("\talloc=",_zag_i64_to_str(mask&1)));fact=_zag_str_concat(fact,_zag_str_concat("\tio=",_zag_i64_to_str((mask&4)/4)));fact=_zag_str_concat(fact,"\n");aj(&lines,fact);aj(&lines,call_lines.data[0..call_lines.len]);free[u8](&call_lines);
+            let call_lines:ArrayList[u8]=make[u8](64);sm_calls_body(f.name,f.body,eff,&call_lines);sm_graph_calls(call_lines,&table,&graph,&graph_complete);let leaf:i32=(call_lines.len==0) as i32;let constant:i32=sm_constant_return(f);let fact:[]u8=_zag_str_concat("fact_fn=",f.name);fact=_zag_str_concat(fact,_zag_str_concat("\teffect_free=",_zag_i64_to_str((mask==0) as i32)));fact=_zag_str_concat(fact,_zag_str_concat("\tleaf=",_zag_i64_to_str(leaf)));fact=_zag_str_concat(fact,_zag_str_concat("\tconstant_return=",_zag_i64_to_str(constant)));fact=_zag_str_concat(fact,_zag_str_concat("\talloc=",_zag_i64_to_str(mask&1)));fact=_zag_str_concat(fact,_zag_str_concat("\tio=",_zag_i64_to_str((mask&4)/4)));fact=_zag_str_concat(fact,"\n");aj(&lines,fact);sm_append(&lines,call_lines.data[0..call_lines.len]);free[u8](&call_lines);
             if(compact==0){sm_buffer_facts(f,&lines);let tenv:ArrayList[ZTBind]=make[ZTBind](f.params.len+8);let eenv:map.StringMap[i32]=map.make[i32](16);let pi:i32=0;while(pi<f.params.len){let p:Param=f.params.data[pi];push[ZTBind](&tenv,ZTBind{.name=p.name,.ty=p.pty});pi=pi+1;}seed_params(f,&eenv);sm_value_facts_body(f.name,f.body,&tenv,&eenv,&table,eff,&lines);free[ZTBind](&tenv);}
             if(f.is_pub==1){pubh=sm_add(pubh,sig);effh=sm_add(effh,_zag_str_concat(f.name,_zag_str_concat("=",_zag_i64_to_str(mask))));aj(&lines,_zag_str_concat("public_fn=",_zag_str_concat(sig,_zag_str_concat("\teffect=",_zag_str_concat(_zag_i64_to_str(mask),"\n")))));}
         }
@@ -351,7 +480,7 @@ fn semantic_manifest_build_mode(module_path:[]u8,source:[]u8,profile:ModuleProfi
     // comments and formatting must not invalidate codegen/artifact identity.
     // Declaration identities, graph topology, call/type/layout edges, and
     // module names remain semantic identity inputs.
-    aj(&semantic_graph,graph.data[0..graph.len]);
+    sm_append(&semantic_graph,graph.data[0..graph.len]);
     i=0;while(i<len[ResolvedModule](modules)){let m:ResolvedModule=get[ResolvedModule](modules,i);let name:[]u8=sm_project_graph_path(module_path,m.path,compiler_cwd,project_root);if(sm_graph_safe(name)==0){graph_complete=0;}else{aj(&graph,_zag_str_concat("module_node=",_zag_str_concat(name,_zag_str_concat("\t",_zag_str_concat(sm_hash_fields(zagd_content_hash(m.source)),"\n")))));aj(&semantic_graph,_zag_str_concat("module_identity_node=",_zag_str_concat(name,"\n")));}sm_project_graph_path_free(m.path,compiler_cwd,project_root,name);i=i+1;}
     i=0;while(i<len[ResolvedImport](imports)){let edge:ResolvedImport=get[ResolvedImport](imports,i);let from:[]u8=sm_project_graph_path(module_path,edge.importer,compiler_cwd,project_root);let imported:[]u8=sm_project_graph_path(module_path,edge.imported,compiler_cwd,project_root);if(sm_graph_safe(from)==0||sm_graph_safe(imported)==0){graph_complete=0;}else{let import_line:[]u8=_zag_str_concat("import_edge=",_zag_str_concat(from,_zag_str_concat("\t",_zag_str_concat(imported,"\n"))));aj(&graph,import_line);aj(&semantic_graph,import_line);}sm_project_graph_path_free(edge.importer,compiler_cwd,project_root,from);sm_project_graph_path_free(edge.imported,compiler_cwd,project_root,imported);i=i+1;}
     // Resources are dependency inputs, not source modules. Their exact bytes
@@ -361,7 +490,7 @@ fn semantic_manifest_build_mode(module_path:[]u8,source:[]u8,profile:ModuleProfi
     i=0;while(i<len[ResolvedResource](resources)){let resource:ResolvedResource=get[ResolvedResource](resources,i);let resource_path:[]u8=sm_project_graph_path(module_path,resource.path,compiler_cwd,project_root);if(sm_graph_safe(resource_path)==0){graph_complete=0;}else{let dependency_line:[]u8=_zag_str_concat("dependency_input_node=",_zag_str_concat(resource_path,_zag_str_concat("\t",_zag_str_concat(sm_hash_fields(zagd_content_hash(resource.data)),"\n"))));aj(&graph,dependency_line);aj(&semantic_graph,dependency_line);}sm_project_graph_path_free(resource.path,compiler_cwd,project_root,resource_path);i=i+1;}
     let root:ZagdHash=zagd_content_hash(source);let profile_name:[]u8="strict";if(profile==ModuleProfile.script){profile_name="script";}let graphh:ZagdHash=zagd_content_hash(semantic_graph.data[0..semantic_graph.len]);
     let body:ArrayList[u8]=make[u8](512);aj(&body,"format=zag-semantic-manifest-v1\nadvisory=true\nexecutable_authority=false\ncomplete=true\ndetail_level=");if(compact==1){aj(&body,"compact\n");}else{aj(&body,"full\n");}
-    aj(&body,_zag_str_concat("module=",_zag_str_concat(module_path,"\n")));aj(&body,_zag_str_concat("profile=",_zag_str_concat(profile_name,"\n")));aj(&body,_zag_str_concat("source=",_zag_str_concat(sm_hash_fields(root),"\n")));aj(&body,_zag_str_concat("public=",_zag_str_concat(sm_hash_fields(pubh),"\n")));aj(&body,_zag_str_concat("effects=",_zag_str_concat(sm_hash_fields(effh),"\n")));aj(&body,_zag_str_concat("layouts=",_zag_str_concat(sm_hash_fields(layh),"\n")));aj(&body,_zag_str_concat("graph=",_zag_str_concat(sm_hash_fields(graphh),"\n")));aj(&body,_zag_str_concat("graph_complete=",_zag_str_concat(_zag_i64_to_str(graph_complete),"\n")));aj(&body,lines.data[0..lines.len]);aj(&body,graph.data[0..graph.len]);
+    aj(&body,_zag_str_concat("module=",_zag_str_concat(module_path,"\n")));aj(&body,_zag_str_concat("profile=",_zag_str_concat(profile_name,"\n")));aj(&body,_zag_str_concat("source=",_zag_str_concat(sm_hash_fields(root),"\n")));aj(&body,_zag_str_concat("public=",_zag_str_concat(sm_hash_fields(pubh),"\n")));aj(&body,_zag_str_concat("effects=",_zag_str_concat(sm_hash_fields(effh),"\n")));aj(&body,_zag_str_concat("layouts=",_zag_str_concat(sm_hash_fields(layh),"\n")));aj(&body,_zag_str_concat("graph=",_zag_str_concat(sm_hash_fields(graphh),"\n")));aj(&body,_zag_str_concat("graph_complete=",_zag_str_concat(_zag_i64_to_str(graph_complete),"\n")));sm_append(&body,lines.data[0..lines.len]);sm_append(&body,graph.data[0..graph.len]);
     let sum:ZagdHash=zagd_content_hash(body.data[0..body.len]);let text:[]u8=_zag_str_concat(body.data[0..body.len],_zag_str_concat("checksum=",_zag_str_concat(sm_hash_fields(sum),"\n")));free[u8](&body);free[u8](&lines);free[u8](&graph);free[u8](&semantic_graph);
     decl_lookup_free(&table);
     return new(SemanticManifest{.text=text,.public_identity=pubh,.effect_identity=effh,.layout_identity=layh});

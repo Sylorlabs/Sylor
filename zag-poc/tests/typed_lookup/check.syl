@@ -1,0 +1,49 @@
+// Compare the shared index with the independent source-order scan.
+@import("../../selfhost/typed.syl")
+
+fn agree(table: *DeclLookup, name: []u8, index: i32) bool {
+    let decls: ArrayList[*Node] = table.*.nodes;
+    if (!@strEq(zt_fn_param_in(table,decls,name,index),zt_fn_param(decls,name,index))) { return false; }
+    if (!@strEq(zt_fn_param_contract_in(table,decls,name,index),zt_fn_param_contract(decls,name,index))) {
+        return false;
+    }
+    if (zt_fn_has_legacy_annot_in(table,decls,name,"@borrows") !=
+        zt_fn_has_legacy_annot(decls,name,"@borrows")) { return false; }
+    return zt_is_repr_c_type_in(table,name,decls) == zt_is_repr_c_type(name,decls);
+}
+
+fn query(table: *DeclLookup, name: []u8) bool {
+    let i: i32 = -1;
+    while (i <= 3) {
+        if (!agree(table,name,i)) { _zag_eprintln(name); return false; }
+        i = i + 1;
+    }
+    return true;
+}
+
+fn main() i32 {
+    let nodes: ArrayList[*Node] = parse_program(#embed("names.syl"));
+    if (nodes.len < 100) { return 2; }
+    let table: DeclLookup = decl_lookup_make(nodes);
+    if (table.prefix_heads.len != 0) { return 3; }
+    if (!@strEq(zt_fn_param_in(&table,nodes,"exact",0),"i64") || table.prefix_heads.len != 0) { return 4; }
+    if (!@strEq(zt_fn_param_contract_in(&table,nodes,"exact",0),"")) { return 5; }
+    if (!@strEq(zt_fn_param_in(&table,nodes,"group",0),"*i32") ||
+        !@strEq(zt_fn_param_contract_in(&table,nodes,"group",0),"@conflict")) { return 6; }
+    if (!query(&table,"") || !query(&table,"missing") || !query(&table,"nested__name") ||
+        !query(&table,"hidden") || !query(&table,"_") || !query(&table,"m")) { return 7; }
+    let i: i32 = 0;
+    while (i < nodes.len) {
+        let name: []u8 = decl_lookup_name(nodes.data[i]);
+        if (!query(&table,name)) { return 8; }
+        let j: i32 = 1;
+        while (j < name.len) {
+            if (name[j] == '_' && !query(&table,name[0..j])) { return 9; }
+            j = j + 1;
+        }
+        i = i + 1;
+    }
+    if (table.prefix_rows.len <= table.prefix_heads.len) { return 10; }
+    decl_lookup_free(&table);
+    return 0;
+}

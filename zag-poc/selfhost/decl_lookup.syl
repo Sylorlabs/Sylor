@@ -6,10 +6,12 @@
 @import("ast.syl")
 
 struct DeclLookup {
-    nodes: ArrayList[*Node], // Borrowed. The table owns only the three lists below.
+    nodes: ArrayList[*Node], // Borrowed. Remaining lists are owned by this table.
     heads: ArrayList[i32],
     next: ArrayList[i32],
     globals: ArrayList[*Node],
+    prefix_heads: ArrayList[i32],
+    prefix_rows: ArrayList[DeclPrefix],
 }
 
 fn decl_bucket(name: []u8, mask: i32) i32 {
@@ -61,13 +63,19 @@ fn decl_lookup_make(decls: ArrayList[*Node]) DeclLookup {
             heads.data[bucket] = i;
         } else { next.data[i] = decls.len; }
     }
-    return DeclLookup{.nodes=decls, .heads=heads, .next=next, .globals=globals};
+    return DeclLookup{.nodes=decls, .heads=heads, .next=next, .globals=globals,
+        .prefix_heads=ArrayList[i32]{.data=null as *i32,.len=0,.cap=0},
+        .prefix_rows=ArrayList[DeclPrefix]{.data=null as *DeclPrefix,.len=0,.cap=0}};
 }
 
 fn decl_lookup_free(table: *DeclLookup) void {
     free[i32](&table.*.heads);
     free[i32](&table.*.next);
     free[*Node](&table.*.globals);
+    if (table.*.prefix_heads.len > 0) {
+        free[i32](&table.*.prefix_heads);
+        free[DeclPrefix](&table.*.prefix_rows);
+    }
 }
 
 fn decl_lookup_first(table: *DeclLookup, name: []u8) i32 {
@@ -78,4 +86,90 @@ fn decl_lookup_first(table: *DeclLookup, name: []u8) i32 {
 fn decl_lookup_next(table: *DeclLookup, i: i32) i32 {
     if (table == null as *DeclLookup) { return i + 1; }
     return table.*.next.data[i];
+}
+
+// A late generic parameter lookup may ask for base when only
+// base_T, base_U, ... exist. Every legal split is a nonempty prefix
+// before an underscore with at least one byte following it. Build once,
+// lazily, in linear time in the source names. The rolling prefix code
+// saves a rescan from byte zero at every possible split.
+//
+// Prepending from last declaration to first preserves source order.
+// Checking the split length prevents a collision between two prefixes
+// of one name from duplicating a witness. The consumer still compares
+// the full base and enforces the original arity and contract rules.
+struct DeclPrefix {
+    row: i32,
+    width: i32,
+    next: i32,
+}
+
+fn decl_prefix_code(code: i64, byte: u8, mask: i32) i64 {
+    return (code * 131 + (byte as i64)) & (mask as i64);
+}
+
+fn decl_prefix_prepare(table: *DeclLookup) void {
+    let size: i32 = table.*.heads.len;
+    let mask: i32 = size - 1;
+    let heads: ArrayList[i32] = make[i32](size);
+    let rows: ArrayList[DeclPrefix] = make[DeclPrefix](table.*.nodes.len);
+    let i: i32 = 0;
+    while (i < size) {
+        push[i32](&heads, 0 - 1);
+        i = i + 1;
+    }
+    i = table.*.nodes.len;
+    while (i > 0) {
+        i = i - 1;
+        switch (table.*.nodes.data[i].*) {
+            .fn_decl => |f| {
+                if (f.tparams.len != 0) { continue; }
+                let code: i64 = 0;
+                let j: i32 = 0;
+                while (j + 1 < f.name.len) {
+                    let b: u8 = f.name[j];
+                    if (j > 0 && b == '_') {
+                        let slot: i32 = code as i32;
+                        let head: i32 = heads.data[slot];
+                        heads.data[slot] = rows.len;
+                        push[DeclPrefix](&rows,DeclPrefix{.row=i,.width=j,.next=head});
+                    }
+                    code = decl_prefix_code(code,b,mask);
+                    j = j + 1;
+                }
+            }
+            else => {}
+        }
+    }
+    table.*.prefix_heads = heads;
+    table.*.prefix_rows = rows;
+}
+
+fn decl_prefix_head(table: *DeclLookup, name: []u8) i32 {
+    if (table == null as *DeclLookup) { return 0; }
+    if (name.len == 0) { return 0 - 1; }
+    if (table.*.prefix_heads.len == 0) { decl_prefix_prepare(table); }
+    let mask: i32 = table.*.prefix_heads.len - 1;
+    let code: i64 = 0;
+    let j: i32 = 0;
+    while (j < name.len) {
+        code = decl_prefix_code(code,name[j],mask);
+        j = j + 1;
+    }
+    return table.*.prefix_heads.data[code as i32];
+}
+
+// A null table keeps the independent linear path used by isolated checks.
+fn decl_prefix_take(table: *DeclLookup, cursor: *i32, width: i32) i32 {
+    if (table == null as *DeclLookup) {
+        let current: i32 = cursor.*;
+        cursor.* = current + 1;
+        return current;
+    }
+    while (cursor.* >= 0) {
+        let entry: DeclPrefix = table.*.prefix_rows.data[cursor.*];
+        cursor.* = entry.next;
+        if (entry.width == width) { return entry.row; }
+    }
+    return table.*.nodes.len;
 }
