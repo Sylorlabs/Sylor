@@ -1,0 +1,32 @@
+@import("std/rt.syl")
+fn jacobi_step(src: *f64, dst: *f64, nx: i32, ny: i32) void @realtime {
+    let y: i32 = 1;
+    let ymax: i32 = ny - 1;
+    let xmax: i32 = nx - 1;
+    while (y < ymax) {
+        let row: i32 = y * nx;
+        let up: i32 = row - nx;
+        let dn: i32 = row + nx;
+        let x: i32 = 1;
+        while (x < xmax) {
+            let c: f64 = src[row + x];
+            let nbr: f64 = src[row + x - 1] + src[row + x + 1] + src[up + x] + src[dn + x];
+            dst[row + x] = 0.5 * c + 0.125 * nbr;
+            x = x + 1;
+        }
+        y = y + 1;
+    }
+}
+
+fn read_n(s:[]u8) i32 {let i:i32=0;let v:i32=0;while(i<s.len){v=v*10+(s[i] as i32)-48;i=i+1;}return v;}
+fn main()i32{
+ if(_zag_argc()!=6){return 2;}
+ let nx:i32=read_n(_zag_arg(1));let ny:i32=read_n(_zag_arg(2));
+ let a:i32=read_n(_zag_arg(3));let b:i32=read_n(_zag_arg(4));let data:[]u8=_zag_read_file(_zag_arg(5));
+ if(nx<3||ny<3||nx>4096||ny>4096||a<0||b<0){return 3;}
+ let n:i64=(nx as i64)*(ny as i64)*8;
+ if((a as i64)+n>data.len||(b as i64)+n>data.len){return 4;}
+ let p:*f64=(&data[a]) as *f64;let q:*f64=(&data[b]) as *f64;
+ jacobi_step(p,q,nx,ny);
+ _zag_print(data);return 0;
+}

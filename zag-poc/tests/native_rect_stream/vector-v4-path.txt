@@ -1,0 +1,20 @@
+3481 cmp rdx,0x4
+3488 jl 0x350a
+348e vmovdqu ymm0,YMMWORD PTR [rdi+0x0]
+3497 vmovdqu ymm1,YMMWORD PTR [rdi-0x8]
+34a0 vmovdqu ymm2,YMMWORD PTR [rdi+0x8]
+34a9 vaddpd ymm1,ymm1,ymm2
+34ae vmovdqu ymm2,YMMWORD PTR [r10+0x0]
+34b7 vaddpd ymm1,ymm1,ymm2
+34bc vmovdqu ymm2,YMMWORD PTR [r11+0x0]
+34c5 vaddpd ymm1,ymm1,ymm2
+34ca vmulpd ymm0,ymm7,ymm0
+34cf vmulpd ymm1,ymm6,ymm1
+34d4 vaddpd ymm0,ymm0,ymm1
+34d9 vmovdqu YMMWORD PTR [rsi+0x0],ymm0
+34e2 add rdi,0x20
+34e9 add rsi,0x20
+34f0 add r10,0x20
+34f7 add r11,0x20
+34fe sub rdx,0x4
+3505 jmp 0x3481

@@ -1,0 +1,112 @@
+{
+  "source": "4ff3c34d96f10f127807a4d60fd3ffa962a0ec145f99219100d96e9eeb8adb66",
+  "raw_body": "1c220abd9ed9ef40aefe11e5f1c5aa654f2a6698311501324af9e97d3fa04dc2",
+  "entry": 5,
+  "fast": 205,
+  "sites": [
+    2311,
+    2336
+  ],
+  "lanes": 1,
+  "plan": [
+    [
+      "c",
+      [
+        "load",
+        0,
+        0
+      ]
+    ],
+    [
+      "nbr",
+      [
+        "+",
+        [
+          "+",
+          [
+            "+",
+            [
+              "load",
+              0,
+              -1
+            ],
+            [
+              "load",
+              0,
+              1
+            ]
+          ],
+          [
+            "load",
+            -1,
+            0
+          ]
+        ],
+        [
+          "load",
+          1,
+          0
+        ]
+      ]
+    ],
+    [
+      "@store",
+      [
+        "+",
+        [
+          "*",
+          [
+            "const",
+            4602678819172646912
+          ],
+          [
+            "ref",
+            "c"
+          ]
+        ],
+        [
+          "*",
+          [
+            "const",
+            4593671619917905920
+          ],
+          [
+            "ref",
+            "nbr"
+          ]
+        ]
+      ]
+    ]
+  ],
+  "constants": [
+    4593671619917905920,
+    4602678819172646912
+  ],
+  "loads": [
+    [
+      0,
+      0
+    ],
+    [
+      0,
+      -1
+    ],
+    [
+      0,
+      1
+    ],
+    [
+      -1,
+      0
+    ],
+    [
+      1,
+      0
+    ]
+  ],
+  "added_records": 96,
+  "owner_scope": "closed fixture valid live readable/writable spans; numeric guard only supplementary",
+  "negative_fallback": 5,
+  "original_sha256": "de1be8d0ca9eabaa55dc820a38a4ba89e0f8ef87dc954532fdaba23c25f2a955",
+  "result_sha256": "4c9bc4b2b4d4d307fc1063483ee86b36967f4d7493e708200bafa3d1fc5b0fcc"
+}

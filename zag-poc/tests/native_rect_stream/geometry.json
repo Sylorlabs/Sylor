@@ -1,0 +1,206 @@
+{
+  "kind": "fn_decl",
+  "name": "jacobi_step",
+  "params": [
+    {
+      "name": "src",
+      "type": "*f64"
+    },
+    {
+      "name": "dst",
+      "type": "*f64"
+    },
+    {
+      "name": "nx",
+      "type": "i32"
+    },
+    {
+      "name": "ny",
+      "type": "i32"
+    }
+  ],
+  "ret": "void",
+  "annots": [
+    "@realtime"
+  ],
+  "tparams": [],
+  "extern": false,
+  "pub": false,
+  "body": [
+    {
+      "kind": "let",
+      "name": "y",
+      "declared_type": "i32",
+      "value": {
+        "kind": "int",
+        "value": "1"
+      }
+    },
+    {
+      "kind": "let",
+      "name": "ymax",
+      "declared_type": "i32",
+      "value": {
+        "kind": "bin",
+        "op": "-",
+        "lhs": {
+          "kind": "ident",
+          "name": "ny"
+        },
+        "rhs": {
+          "kind": "int",
+          "value": "1"
+        }
+      }
+    },
+    {
+      "kind": "let",
+      "name": "xmax",
+      "declared_type": "i32",
+      "value": {
+        "kind": "bin",
+        "op": "-",
+        "lhs": {
+          "kind": "ident",
+          "name": "nx"
+        },
+        "rhs": {
+          "kind": "int",
+          "value": "1"
+        }
+      }
+    },
+    {
+      "kind": "while",
+      "cond": {
+        "kind": "bin",
+        "op": "<",
+        "lhs": {
+          "kind": "ident",
+          "name": "y"
+        },
+        "rhs": {
+          "kind": "ident",
+          "name": "ymax"
+        }
+      },
+      "body": [
+        {
+          "kind": "let",
+          "name": "row",
+          "declared_type": "i32",
+          "value": {
+            "kind": "bin",
+            "op": "*",
+            "lhs": {
+              "kind": "ident",
+              "name": "y"
+            },
+            "rhs": {
+              "kind": "ident",
+              "name": "nx"
+            }
+          }
+        },
+        {
+          "kind": "let",
+          "name": "up",
+          "declared_type": "i32",
+          "value": {
+            "kind": "bin",
+            "op": "-",
+            "lhs": {
+              "kind": "ident",
+              "name": "row"
+            },
+            "rhs": {
+              "kind": "ident",
+              "name": "nx"
+            }
+          }
+        },
+        {
+          "kind": "let",
+          "name": "dn",
+          "declared_type": "i32",
+          "value": {
+            "kind": "bin",
+            "op": "+",
+            "lhs": {
+              "kind": "ident",
+              "name": "row"
+            },
+            "rhs": {
+              "kind": "ident",
+              "name": "nx"
+            }
+          }
+        },
+        {
+          "kind": "let",
+          "name": "x",
+          "declared_type": "i32",
+          "value": {
+            "kind": "int",
+            "value": "1"
+          }
+        },
+        {
+          "kind": "while",
+          "cond": {
+            "kind": "bin",
+            "op": "<",
+            "lhs": {
+              "kind": "ident",
+              "name": "x"
+            },
+            "rhs": {
+              "kind": "ident",
+              "name": "xmax"
+            }
+          },
+          "body": [
+            {
+              "kind": "assign",
+              "target": {
+                "kind": "ident",
+                "name": "x"
+              },
+              "value": {
+                "kind": "bin",
+                "op": "+",
+                "lhs": {
+                  "kind": "ident",
+                  "name": "x"
+                },
+                "rhs": {
+                  "kind": "int",
+                  "value": "1"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "kind": "assign",
+          "target": {
+            "kind": "ident",
+            "name": "y"
+          },
+          "value": {
+            "kind": "bin",
+            "op": "+",
+            "lhs": {
+              "kind": "ident",
+              "name": "y"
+            },
+            "rhs": {
+              "kind": "int",
+              "value": "1"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

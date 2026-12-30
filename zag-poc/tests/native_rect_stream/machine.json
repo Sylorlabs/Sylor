@@ -1,0 +1,164 @@
+{
+  "rect-perf-v1": {
+    "other_records_unchanged": true,
+    "redirects": 2,
+    "selected_leaf_records": 96,
+    "vector_arithmetic": 0
+  },
+  "rect-perf-v2": {
+    "other_records_unchanged": true,
+    "redirects": 2,
+    "selected_leaf_records": 130,
+    "vector_arithmetic": 12
+  },
+  "rect-perf-v4": {
+    "other_records_unchanged": true,
+    "redirects": 2,
+    "selected_leaf_records": 130,
+    "vector_arithmetic": 12
+  },
+  "rect-grid-v1": {
+    "other_records_unchanged": true,
+    "redirects": 2,
+    "selected_leaf_records": 96,
+    "vector_arithmetic": 0
+  },
+  "rect-grid-v2": {
+    "other_records_unchanged": true,
+    "redirects": 2,
+    "selected_leaf_records": 130,
+    "vector_arithmetic": 12
+  },
+  "rect-grid-v4": {
+    "other_records_unchanged": true,
+    "redirects": 2,
+    "selected_leaf_records": 130,
+    "vector_arithmetic": 12
+  },
+  "rect-bits-v1": {
+    "other_records_unchanged": true,
+    "redirects": 1,
+    "selected_leaf_records": 96,
+    "vector_arithmetic": 0
+  },
+  "rect-bits-v2": {
+    "other_records_unchanged": true,
+    "redirects": 1,
+    "selected_leaf_records": 130,
+    "vector_arithmetic": 12
+  },
+  "rect-bits-v4": {
+    "other_records_unchanged": true,
+    "redirects": 1,
+    "selected_leaf_records": 130,
+    "vector_arithmetic": 12
+  },
+  "rect-variant-v1": {
+    "other_records_unchanged": true,
+    "redirects": 1,
+    "selected_leaf_records": 96,
+    "vector_arithmetic": 0
+  },
+  "rect-variant-v2": {
+    "other_records_unchanged": true,
+    "redirects": 1,
+    "selected_leaf_records": 130,
+    "vector_arithmetic": 12
+  },
+  "rect-variant-v4": {
+    "other_records_unchanged": true,
+    "redirects": 1,
+    "selected_leaf_records": 130,
+    "vector_arithmetic": 12
+  },
+  "rect-clock-v1": {
+    "other_records_unchanged": true,
+    "redirects": 2,
+    "selected_leaf_records": 96,
+    "vector_arithmetic": 0
+  },
+  "rect-clock-v2": {
+    "other_records_unchanged": true,
+    "redirects": 2,
+    "selected_leaf_records": 130,
+    "vector_arithmetic": 12
+  },
+  "rect-clock-v4": {
+    "other_records_unchanged": true,
+    "redirects": 2,
+    "selected_leaf_records": 130,
+    "vector_arithmetic": 12
+  },
+  "rect-alpha-v1": {
+    "other_records_unchanged": true,
+    "redirects": 1,
+    "selected_leaf_records": 96,
+    "vector_arithmetic": 0
+  },
+  "rect-alpha-v2": {
+    "other_records_unchanged": true,
+    "redirects": 1,
+    "selected_leaf_records": 130,
+    "vector_arithmetic": 12
+  },
+  "rect-alpha-v4": {
+    "other_records_unchanged": true,
+    "redirects": 1,
+    "selected_leaf_records": 130,
+    "vector_arithmetic": 12
+  },
+  "actual-machine-v2": {
+    "instructions": 20,
+    "lanes": 2,
+    "per_cell": 10.0,
+    "ops": [
+      "3481 cmp rdx,0x2",
+      "3488 jl 0x350a",
+      "348e vmovdqu xmm0,XMMWORD PTR [rdi+0x0]",
+      "3497 vmovdqu xmm1,XMMWORD PTR [rdi-0x8]",
+      "34a0 vmovdqu xmm2,XMMWORD PTR [rdi+0x8]",
+      "34a9 vaddpd xmm1,xmm1,xmm2",
+      "34ae vmovdqu xmm2,XMMWORD PTR [r10+0x0]",
+      "34b7 vaddpd xmm1,xmm1,xmm2",
+      "34bc vmovdqu xmm2,XMMWORD PTR [r11+0x0]",
+      "34c5 vaddpd xmm1,xmm1,xmm2",
+      "34ca vmulpd xmm0,xmm7,xmm0",
+      "34cf vmulpd xmm1,xmm6,xmm1",
+      "34d4 vaddpd xmm0,xmm0,xmm1",
+      "34d9 vmovdqu XMMWORD PTR [rsi+0x0],xmm0",
+      "34e2 add rdi,0x10",
+      "34e9 add rsi,0x10",
+      "34f0 add r10,0x10",
+      "34f7 add r11,0x10",
+      "34fe sub rdx,0x2",
+      "3505 jmp 0x3481"
+    ]
+  },
+  "actual-machine-v4": {
+    "instructions": 20,
+    "lanes": 4,
+    "per_cell": 5.0,
+    "ops": [
+      "3481 cmp rdx,0x4",
+      "3488 jl 0x350a",
+      "348e vmovdqu ymm0,YMMWORD PTR [rdi+0x0]",
+      "3497 vmovdqu ymm1,YMMWORD PTR [rdi-0x8]",
+      "34a0 vmovdqu ymm2,YMMWORD PTR [rdi+0x8]",
+      "34a9 vaddpd ymm1,ymm1,ymm2",
+      "34ae vmovdqu ymm2,YMMWORD PTR [r10+0x0]",
+      "34b7 vaddpd ymm1,ymm1,ymm2",
+      "34bc vmovdqu ymm2,YMMWORD PTR [r11+0x0]",
+      "34c5 vaddpd ymm1,ymm1,ymm2",
+      "34ca vmulpd ymm0,ymm7,ymm0",
+      "34cf vmulpd ymm1,ymm6,ymm1",
+      "34d4 vaddpd ymm0,ymm0,ymm1",
+      "34d9 vmovdqu YMMWORD PTR [rsi+0x0],ymm0",
+      "34e2 add rdi,0x20",
+      "34e9 add rsi,0x20",
+      "34f0 add r10,0x20",
+      "34f7 add r11,0x20",
+      "34fe sub rdx,0x4",
+      "3505 jmp 0x3481"
+    ]
+  }
+}
