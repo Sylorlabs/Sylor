@@ -4,7 +4,9 @@
 @import("ast.syl")
 @import("../std/decimal.syl")
 
-struct ExactDecimalBinding { name: []u8, text: []u8 }
+// Positive slots identify a lowered local. A negative slot shadows an outer
+// decimal with an ordinary binding. Straight-line facts use slot zero.
+struct ExactDecimalBinding { name: []u8, text: []u8, slot: i32 }
 
 fn exact_decimal_reset(facts: *ArrayList[ExactDecimalBinding]) void {
     let i: i32 = 0;
@@ -19,7 +21,10 @@ fn exact_decimal_find(facts: ArrayList[ExactDecimalBinding], name: []u8) i32 {
     let i: i32 = facts.len;
     while (i > 0) {
         i = i - 1;
-        if (@strEq(facts.data[i].name, name)) { return i; }
+        if (@strEq(facts.data[i].name, name)) {
+            if (facts.data[i].slot < 0) { return 0 - 1; }
+            return i;
+        }
     }
     return 0 - 1;
 }
@@ -36,6 +41,16 @@ fn exact_decimal_kind(n: *Node, facts: ArrayList[ExactDecimalBinding], depth: i3
             let i: i32 = 0;
             while (i < x.text.len) {
                 let b: u8 = x.text[i];
+                if ((b == 'e' || b == 'E') && i > 0) {
+                    i = i + 1;
+                    if (i < x.text.len && (x.text[i] == '+' || x.text[i] == '-')) { i = i + 1; }
+                    if (i == x.text.len) { return 0; }
+                    while (i < x.text.len) {
+                        if (x.text[i] < '0' || x.text[i] > '9') { return 0; }
+                        i = i + 1;
+                    }
+                    return 2;
+                }
                 if (b == '.') { kind = 2; }
                 else if (b < '0' || b > '9') { return 0; }
                 i = i + 1;
@@ -74,12 +89,91 @@ fn exact_decimal_pair(left: *Node, right: *Node, facts: ArrayList[ExactDecimalBi
     return b != 0 && (a == 2 || b == 2);
 }
 
+// Source exponents shift the point before arithmetic. Bound both the raw
+// mantissa and the expanded digit string before materializing either.
+fn exact_decimal_source(text: []u8, limit: i32) Decimal {
+    let exponent: i32 = 0;
+    while (exponent < text.len && text[exponent] != 'e' && text[exponent] != 'E') {
+        exponent = exponent + 1;
+    }
+    if (exponent == text.len) { return decimal_parse(text,limit); }
+    let value: Decimal = decimal_parse(text[0..exponent],limit);
+    if (value.status != decimal_ok() || value.sign == 0) { return value; }
+    let i: i32 = exponent + 1;
+    let negative: bool = i < text.len && text[i] == '-';
+    if (i < text.len && (text[i] == '+' || text[i] == '-')) { i = i + 1; }
+    let shift: i32 = 0;
+    while (i < text.len) {
+        if (text[i] < '0' || text[i] > '9') {
+            decimal_free(&value);
+            return decimal_empty(decimal_invalid());
+        }
+        shift = shift * 10 + (text[i] as i32) - 48;
+        if (shift > 2 * limit) {
+            decimal_free(&value);
+            return decimal_empty(decimal_limit());
+        }
+        i = i + 1;
+    }
+    if (shift == 0) { return value; }
+    let places: i32 = value.scale - shift;
+    if (negative) { places = value.scale + shift; }
+    // A shifted integer's trailing zeros can become insignificant digits.
+    let skip: i32 = 0;
+    while (skip < places && skip < value.length && value.digits[skip] == 0) { skip = skip + 1; }
+    places = places - skip;
+    let length: i32 = value.length - skip;
+    if (places >= limit || length - places > limit) {
+        decimal_free(&value);
+        return decimal_empty(decimal_limit());
+    }
+    let high: i32 = length - 1;
+    if (high < places) { high = places; }
+    let low: i32 = 0;
+    if (places < 0) { low = places; }
+    let count: i32 = high - low + 1;
+    if (count > limit) {
+        decimal_free(&value);
+        return decimal_empty(decimal_limit());
+    }
+    let buf: *u8 = _zag_malloc(count + 1) as *u8;
+    if (buf == null as *u8) {
+        decimal_free(&value);
+        return decimal_empty(decimal_allocation_failed());
+    }
+    let written: i32 = 0;
+    i = high;
+    while (i >= low) {
+        let digit: u8 = 0;
+        if (i >= 0 && i < length) { digit = value.digits[i + skip]; }
+        buf[written] = (48 + (digit as i32)) as u8;
+        written = written + 1;
+        if (i == places && places > 0) {
+            buf[written] = '.' as u8;
+            written = written + 1;
+        }
+        i = i - 1;
+    }
+    decimal_free(&value);
+    let result: Decimal = decimal_parse(buf[0..written],limit);
+    _zag_free(buf as *i8);
+    return result;
+}
+
 fn exact_decimal_eval(n: *Node, facts: ArrayList[ExactDecimalBinding], limit: i32) Decimal {
     switch (n.*) {
-        .ilit => |x| { return decimal_parse(x.text, limit); }
+        .ilit => |x| { return exact_decimal_source(x.text, limit); }
         .id => |id| {
             let index: i32 = exact_decimal_find(facts, id.name);
-            if (index >= 0) { return decimal_parse(facts.data[index].text, limit); }
+            if (index >= 0) {
+                // Canonical whole values carry ".0" to keep a float-typed
+                // backend node. That synthesized digit is outside the budget.
+                let text: []u8 = facts.data[index].text;
+                if (text.len >= 3 && text[text.len-2] == '.' && text[text.len-1] == '0') {
+                    text = text[0..text.len-2];
+                }
+                return decimal_parse(text,limit);
+            }
         }
         .un => |u| {
             let neg: Decimal = exact_decimal_eval(u.e, facts, limit);

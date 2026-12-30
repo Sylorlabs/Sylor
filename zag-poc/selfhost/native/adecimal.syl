@@ -20,6 +20,28 @@ fn ac_decimal_bool(n: *Node, facts: ArrayList[ExactDecimalBinding], cg: *ACg) *N
     // Do not fold the right of an effectful left operand using stale
     // bindings. The original short-circuit operators and order are kept.
     switch (n.*) {
+        .call => |c| {
+            // An earlier argument can mutate an ordinary local. Only
+            // literal-only predicates are independent of the call order.
+            let empty: ArrayList[ExactDecimalBinding] = facts;
+            empty.len = 0;
+            let args: ArrayList[*Node] = c.args;
+            let changed: bool = false;
+            let i: i32 = 0;
+            while (i < c.args.len) {
+                let child: *Node = ac_decimal_bool(c.args.data[i],empty,cg);
+                if (!changed && child != c.args.data[i]) {
+                    changed = true;
+                    args = make[*Node](c.args.len);
+                    let j: i32 = 0;
+                    while (j < i) { push[*Node](&args,c.args.data[j]); j = j + 1; }
+                }
+                if (changed) { push[*Node](&args,child); }
+                i = i + 1;
+            }
+            if (changed) { return mk_gcall(c.callee,args,c.targs); }
+            return n;
+        }
         .un => |u| {
             if (@strEq(u.op, "!")) {
                 let child: *Node = ac_decimal_bool(u.e, facts, cg);
@@ -92,7 +114,7 @@ fn ac_decimal_stmt(out: *ArrayList[AInstr], n: *Node, env: *AEnv, syms: *AFnSymb
                 local.expr = mk_int(text);
                 let replacement: Node = Node{.let_ = local};
                 ac_lower_stmt(out, &replacement, env, syms, cg);
-                push[ExactDecimalBinding](facts, ExactDecimalBinding{.name=l.name, .text=text});
+                push[ExactDecimalBinding](facts, ExactDecimalBinding{.name=l.name, .text=text, .slot=0});
                 return true;
             }
             let folded: *Node = ac_decimal_bool(l.expr, facts.*, cg);
@@ -106,7 +128,13 @@ fn ac_decimal_stmt(out: *ArrayList[AInstr], n: *Node, env: *AEnv, syms: *AFnSymb
         }
         .estmt => |e| {
             let arg: *Node = ac_decimal_output(e.expr);
-            if (arg == null as *Node) { return false; }
+            if (arg == null as *Node) {
+                let call: *Node = ac_decimal_bool(e.expr,facts.*,cg);
+                if (call == e.expr) { return false; }
+                exact_decimal_reset(facts);
+                ac_lower_stmt(out,mk_estmt(call),env,syms,cg);
+                return true;
+            }
             if (exact_decimal_shape(arg, facts.*, 0)) {
                 let text: []u8 = ac_decimal_text(arg, facts.*, cg);
                 if (text.len > 0) {
@@ -145,6 +173,16 @@ fn ac_decimal_stmt(out: *ArrayList[AInstr], n: *Node, env: *AEnv, syms: *AFnSymb
             let lowered: Node = Node{.if_ = branch};
             exact_decimal_reset(facts);
             ac_lower_stmt(out, &lowered, env, syms, cg);
+            return true;
+        }
+        .while_ => |w| {
+            if (w.has_cap != 0) { return false; }
+            let empty: ArrayList[ExactDecimalBinding] = facts.*;
+            empty.len = 0;
+            let cond: *Node = ac_decimal_bool(w.cond,empty,cg);
+            if (cond == w.cond) { return false; }
+            exact_decimal_reset(facts);
+            ac_lower_stmt(out,mk_while(cond,w.body),env,syms,cg);
             return true;
         }
         .ret => |r| {

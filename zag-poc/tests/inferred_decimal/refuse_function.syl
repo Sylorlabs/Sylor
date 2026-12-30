@@ -1,0 +1,6 @@
+fn add(a: f64, b: f64) f64 @inferred_decimal { return a + b; }
+fn use(value: fn(f64, f64) f64) f64 { return value(0.1, 0.2); }
+fn main() i32 {
+    _zag_println(use(add));
+    return 0;
+}

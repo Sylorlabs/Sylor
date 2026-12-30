@@ -315,6 +315,7 @@ struct ACg {
     decls: ArrayList[*Node],
     lookup: *ADeclIndex,
     v2_edition: i32,    // Source ownership and declaration rules.
+    exact_decimal: bool,
     compact_scalars: i32, // Current Apple Silicon storage also applies during bootstrap.
     safety_checked: i32, // emit edition-2027 raw-pointer null/alignment guards
     sanitize_memory: i32, // checked provenance plus exit-time leak failure
@@ -7281,7 +7282,7 @@ fn ac_lower_switch_expr(out: *ArrayList[AInstr], sw: Switch, env: *AEnv, syms: *
 fn ac_lower_block(out: *ArrayList[AInstr], body: ArrayList[*Node], env: *AEnv, syms: *AFnSymbols, cg: *ACg) void {
     let cleanup_base: i32 = env.*.cleanups.len;
     let i: i32 = 0;
-    if (cg.*.v2_edition == 0 || body.len == 0) {
+    if (!cg.*.exact_decimal || body.len == 0) {
         while (i < body.len) {
             ac_lower_stmt(out, body.data[i], env, syms, cg);
             i = i + 1;
@@ -10289,7 +10290,8 @@ fn aload_program_target_metadata(decls0: ArrayList[*Node], errout: *i32, dataout
     cg_ginfer_pass(decls0rt);
     phase_stamp = archimedes_phase(phase_stamp, "lower.infer");
     let decls: ArrayList[*Node] = cg_expand_generics(decls0rt);
-    if (target_os == AC_OS_MACOS() && v2_edition == 1) {
+    let exact_decimal: bool = v2_edition == 1 && inferred_decimal_selection() != 2;
+    if (target_os == AC_OS_MACOS() && exact_decimal) {
         decls = ad27_program(decls, &top_err);
     }
     phase_stamp = archimedes_phase(phase_stamp, "lower.generics");
@@ -10520,7 +10522,7 @@ fn aload_program_target_metadata(decls0: ArrayList[*Node], errout: *i32, dataout
         .nl_off = 0 - 1,
         .decls = decls,
         .lookup = &lookup,
-        .v2_edition = v2_edition,
+        .exact_decimal = exact_decimal, .v2_edition = v2_edition,
         .compact_scalars = (v2_edition == 1 || target_os == AC_OS_MACOS()) as i32,
         .safety_checked = safety_checked,
         .sanitize_memory = sanitize_memory,

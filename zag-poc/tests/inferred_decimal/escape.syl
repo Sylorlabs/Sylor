@@ -1,0 +1,7 @@
+fn observe(x: @borrows *f64) f64 { unsafe { return x.*; } }
+fn main() i32 {
+    let total = 0.0;
+    for (0..3) |i| { total = total + 0.1; }
+    _zag_println(observe(&total));
+    return 0;
+}

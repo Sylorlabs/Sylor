@@ -5,9 +5,16 @@
 // Recognized comparisons return ordinary booleans. Explicit IEEE values keep
 // their original semantics. No source node is edited during eligibility tests.
 @import("adecimal_bounds.syl")
+@import("adecimal_script.syl")
 
 struct ADPlan {
     vars: ArrayList[ExactDecimalBinding],
+    locals: ArrayList[*Node],
+    recipe_roots: ArrayList[*Node],
+    required: ArrayList[i32],
+    facts: ArrayList[ExactDecimalBinding],
+    types: ArrayList[ZTBind],
+    shadows: bool,
     scale: i32,
     valid: bool,
     emit: bool,
@@ -15,22 +22,45 @@ struct ADPlan {
     dynamic: bool,
     oversized: bool,
     changed: bool,
-    visible: i32,
     proof: *ADProof,
     fixed: bool,
     prints: bool,
+    decls: ArrayList[*Node],
+    ret: []u8,
+    binary: bool,
+    recipe_escape: bool,
 }
 
-// Eligibility is local to a connected arithmetic group. Remove a binding
-// used in a call, address, or other observable representation. Repeat a
-// read-only walk over the source until every remaining use is closed.
-// Each changed pass removes at least one name, so the walk terminates.
+struct ADRuntime { words: bool, binary: bool }
+
+fn ad27_local(p: *ADPlan, name: []u8) i32 {
+    let found: i32 = exact_decimal_find(p.*.facts,name);
+    if (found < 0) { return 0 - 1; }
+    return p.*.facts.data[found].slot - 1;
+}
+
+fn ad27_scope_name(p: *ADPlan, name: []u8, ty: []u8, slot: i32) void {
+    push[ExactDecimalBinding](&p.*.facts,ExactDecimalBinding{.name=name,.text="",.slot=slot});
+    push[ZTBind](&p.*.types,ZTBind{.name=name,.ty=ty});
+}
+
+fn ad27_declared(p: *ADPlan, name: []u8) []u8 {
+    let i: i32 = p.*.types.len;
+    while (i > 0) {
+        i = i - 1;
+        if (@strEq(p.*.types.data[i].name,name)) { return p.*.types.data[i].ty; }
+    }
+    return "";
+}
+
+// Every eligibility pass can remove a binding used outside the supported
+// operations. Stable declaration indices let dependent uses be rechecked.
 fn ad27_exclude(p: *ADPlan, index: i32) void {
     if (index < 0) { return; }
     if (p.*.proof != null as *ADProof) { p.*.proof.*.ok = false; return; }
     if (p.*.emit) { p.*.valid = false; return; }
-    if (p.*.vars.data[index].name.len != 0) {
-        p.*.vars.data[index].name = "";
+    if (p.*.vars.data[index].slot >= 0) {
+        p.*.vars.data[index].slot = 0 - 1;
         p.*.changed = true;
     }
 }
@@ -53,7 +83,7 @@ fn ad27_two(name: []u8, a: *Node, b: *Node) *Node { return ad27_call(name, a, b,
 // The decimal parser strips insignificant leading and fractional zeros.
 // No conversion through a hardware float occurs, even for the largest input.
 fn ad27_literal(p: *ADPlan, n: *Node, text: []u8) *Node {
-    let v: Decimal = decimal_parse(text, decimal_max_digits());
+    let v: Decimal = exact_decimal_source(text, decimal_max_digits());
     if (v.status != 0) {
         p.*.oversized = true;
         decimal_free(&v);
@@ -61,6 +91,10 @@ fn ad27_literal(p: *ADPlan, n: *Node, text: []u8) *Node {
     }
     if (!p.*.emit) {
         if (p.*.scale < v.scale) { p.*.scale = v.scale; }
+        // The straight-line emitter retains an ordinary binary slot. Use
+        // the exact native representation when that slot may exceed its
+        // literal exponent range, even if all observations are immediate.
+        if (v.length - v.scale > 308 || v.scale > 308) { p.*.dynamic = true; }
         decimal_free(&v);
         return n;
     }
@@ -107,11 +141,8 @@ fn ad27_value(p: *ADPlan, n: *Node) *Node {
     switch (n.*) {
         .ilit => |x| { return ad27_literal(p, n, x.text); }
         .id => |id| {
-            let index: i32 = exact_decimal_find(p.*.vars, id.name);
-            if (index < 0 || index >= p.*.visible) {
-                ad27_exclude(p, index);
-                return n;
-            }
+            let index: i32 = ad27_local(p,id.name);
+            if (index < 0) { p.*.valid = false; return n; }
             if (p.*.barrier) { p.*.dynamic = true; }
             if (!p.*.emit) { return n; }
             if (p.*.fixed) { return mk_ident(p.*.vars.data[index].text); }
@@ -141,10 +172,11 @@ fn ad27_value(p: *ADPlan, n: *Node) *Node {
 // hidden inside a call, a slice or a struct field. A hoisted closure can
 // capture by name without an explicit expression child.
 fn ad27_ordinary(p: *ADPlan, n: *Node) void {
+    if (ad27_recipe_result(p,n)) { p.*.recipe_escape = true; }
     if (!p.*.valid) { return; }
     switch (n.*) {
         .id => |id| {
-            ad27_exclude(p, exact_decimal_find(p.*.vars, id.name));
+            ad27_exclude(p, ad27_local(p,id.name));
             if (ad27_runtime_name(id.name) || cg_is_clos_name(id.name) == 1) { p.*.valid = false; }
         }
         .ilit => |_x| {}
@@ -192,6 +224,166 @@ fn ad27_has_name(n: *Node) bool {
     }
 }
 
+fn ad27_recipe_result(p: *ADPlan, n: *Node) bool {
+    let i: i32 = 0;
+    while (i < p.*.recipe_roots.len) {
+        if (p.*.recipe_roots.data[i] == n) { return true; }
+        i = i + 1;
+    }
+    return false;
+}
+
+fn ad27_recipe_expression(p: *ADPlan, n: *Node) bool {
+    if (p.*.recipe_roots.len == 0) { return false; }
+    if (ad27_recipe_result(p,n)) { return true; }
+    switch (n.*) {
+        .bin => |b| {
+            if (@strEq(b.op,"+") || @strEq(b.op,"-")) {
+                return ad27_recipe_expression(p,b.l) || ad27_recipe_expression(p,b.r);
+            }
+        }
+        .un => |u| { if (@strEq(u.op,"-")) { return ad27_recipe_expression(p,u.e); } }
+        else => {}
+    }
+    return false;
+}
+
+fn ad27_ieee(ty: []u8) bool { return @strEq(ty,"f64") || @strEq(ty,"f32"); }
+
+// A typed float observes a copy. Keep a closed additive expression exact
+// through the boundary, then round the result once at the requested width.
+fn ad27_round(p: *ADPlan, n: *Node, ty: []u8) *Node {
+    p.*.barrier = true;
+    p.*.dynamic = true;
+    let single: bool = @strEq(ty,"f32");
+    if (p.*.proof != null as *ADProof) {
+        // If both operands are exact IEEE values, one divide does the
+        // complete rounding. Larger operands require the digit bridge.
+        let limit: i64 = 9007199254740992;
+        let places: i32 = 15;
+        if (single) { limit = 16777216; places = 7; }
+        let v: ADSpan = ad27_span(p.*.proof,n,false);
+        if (v.lo < 0 - limit || v.hi > limit || p.*.scale > places) {
+            p.*.proof.*.ok = false;
+        }
+    }
+    let value: *Node = ad27_value(p,n);
+    if (!p.*.emit) { return n; }
+    if (p.*.fixed) {
+        let denominator: i64 = 1;
+        let i: i32 = 0;
+        while (i < p.*.scale) { denominator = denominator * 10; i = i + 1; }
+        let cast: *Node = mk_cast(value,ty);
+        if (denominator == 1) { return cast; }
+        return mk_bin("/",cast,mk_cast(mk_int(_zag_i64_to_str(denominator)),ty));
+    }
+    p.*.binary = true;
+    let mode: []u8 = "0";
+    if (single) { mode = "1"; }
+    let result: *Node = ad27_call("__ad27_binary",value,
+        mk_int(_zag_i64_to_str(p.*.scale as i64)),mk_int(mode),3);
+    if (single) { return mk_cast(result,ty); }
+    return result;
+}
+
+fn ad27_binary_operator(op: []u8) bool {
+    return @strEq(op,"+") || @strEq(op,"-") || @strEq(op,"*") || @strEq(op,"/");
+}
+
+fn ad27_context(p: *ADPlan, n: *Node, ty: []u8) *Node {
+    if (!ad27_ieee(ty)) { return ad27_predicate(p,n); }
+    if ((ad27_has_name(n) || ad27_recipe_expression(p,n)) && exact_decimal_shape(n,p.*.facts,0)) {
+        return ad27_round(p,n,ty);
+    }
+    switch (n.*) {
+        .un => |u| {
+            if (@strEq(u.op,"-")) {
+                let child: *Node = ad27_context(p,u.e,ty);
+                if (child != u.e) { return mk_un(u.op,child); }
+                return n;
+            }
+        }
+        .bin => |b| {
+            if (ad27_binary_operator(b.op)) {
+                let l: *Node = ad27_context(p,b.l,ty);
+                let r: *Node = ad27_context(p,b.r,ty);
+                if (l != b.l || r != b.r) { return mk_bin(b.op,l,r); }
+                return n;
+            }
+        }
+        else => {}
+    }
+    return ad27_predicate(p,n);
+}
+
+fn ad27_signature(p: *ADPlan, c: Call) i32 {
+    switch (c.callee.*) {
+        .id => |id| {
+            if (id.local_signature.len != 0 || c.targs.len > 0) { return 0 - 1; }
+            let i: i32 = 0;
+            while (i < p.*.decls.len) {
+                switch (p.*.decls.data[i].*) {
+                    .fn_decl => |f| {
+                        if (@strEq(f.name,id.name) && f.params.len == c.args.len) { return i; }
+                    }
+                    else => {}
+                }
+                i = i + 1;
+            }
+        }
+        else => {}
+    }
+    return 0 - 1;
+}
+
+// A declared binary operand establishes a conversion boundary in a mixed
+// expression as well. An unannotated unknown value supplies no such evidence.
+fn ad27_observed_type(p: *ADPlan, n: *Node) []u8 {
+    switch (n.*) {
+        .id => |id| { return ad27_declared(p,id.name); }
+        .cast_ => |c| { return c.target; }
+        .call => |c| {
+            let index: i32 = ad27_signature(p,c);
+            if (index >= 0) {
+                switch (p.*.decls.data[index].*) {
+                    .fn_decl => |f| { return f.ret; }
+                    else => {}
+                }
+            }
+        }
+        else => {}
+    }
+    return "";
+}
+
+fn ad27_arguments(p: *ADPlan, n: *Node, c: Call) *Node {
+    ad27_ordinary(p,c.callee);
+    p.*.barrier = true;
+    let index: i32 = ad27_signature(p,c);
+    let args: ArrayList[*Node] = c.args;
+    if (p.*.emit) { args = make[*Node](c.args.len); }
+    let changed: bool = false;
+    let i: i32 = 0;
+    while (i < c.args.len) {
+        let ty: []u8 = "";
+        if (index >= 0) {
+            switch (p.*.decls.data[index].*) {
+                .fn_decl => |f| { ty = f.params.data[i].pty; }
+                else => {}
+            }
+        }
+        let arg: *Node = ad27_context(p,c.args.data[i],ty);
+        if (arg != c.args.data[i]) { changed = true; }
+        if (p.*.emit) { push[*Node](&args,arg); }
+        i = i + 1;
+    }
+    if (p.*.emit) {
+        if (changed) { return mk_gcall(c.callee,args,c.targs); }
+        free[*Node](&args);
+    }
+    return n;
+}
+
 fn ad27_predicate(p: *ADPlan, n: *Node) *Node {
     switch (n.*) {
         .bin => |b| {
@@ -201,9 +393,11 @@ fn ad27_predicate(p: *ADPlan, n: *Node) *Node {
                 if (left != b.l || right != b.r) { return mk_bin(b.op, left, right); }
                 return n;
             }
+            let recipe: bool = ad27_recipe_expression(p,b.l) || ad27_recipe_expression(p,b.r);
             if (exact_decimal_predicate(b.op, 0) >= 0 &&
-                exact_decimal_pair(b.l, b.r, p.*.vars) &&
-                (ad27_has_name(b.l) || ad27_has_name(b.r))) {
+                exact_decimal_pair(b.l, b.r, p.*.facts) &&
+                (recipe || ad27_has_name(b.l) || ad27_has_name(b.r))) {
+                if (recipe) { p.*.dynamic = true; }
                 if (p.*.proof != null as *ADProof) {
                     let checked_left: ADSpan = ad27_span(p.*.proof,b.l,false);
                     let checked_right: ADSpan = ad27_span(p.*.proof,b.r,false);
@@ -214,6 +408,28 @@ fn ad27_predicate(p: *ADPlan, n: *Node) *Node {
                 if (p.*.fixed) { return mk_bin(b.op,lhs,rhs); }
                 return mk_bin(b.op, ad27_two("__ad27_cmp", lhs, rhs), mk_int("0"));
             }
+            if (ad27_binary_operator(b.op) || exact_decimal_predicate(b.op,0) >= 0) {
+                let left_ty: []u8 = ad27_observed_type(p,b.l);
+                let right_ty: []u8 = ad27_observed_type(p,b.r);
+                if (ad27_ieee(left_ty) || ad27_ieee(right_ty)) {
+                    let left: *Node = ad27_context(p,b.l,right_ty);
+                    let right: *Node = ad27_context(p,b.r,left_ty);
+                    if (left != b.l || right != b.r) { return mk_bin(b.op,left,right); }
+                    return n;
+                }
+            }
+            p.*.barrier = true;
+            let lhs: *Node = ad27_predicate(p,b.l);
+            let rhs: *Node = ad27_predicate(p,b.r);
+            if (lhs != b.l || rhs != b.r) { return mk_bin(b.op,lhs,rhs); }
+            return n;
+        }
+        .call => |c| { return ad27_arguments(p,n,c); }
+        .cast_ => |c| {
+            p.*.barrier = true;
+            let value: *Node = ad27_context(p,c.expr,c.target);
+            if (value != c.expr) { return mk_cast(value,c.target); }
+            return n;
         }
         .un => |u| {
             if (@strEq(u.op, "!")) {
@@ -229,7 +445,7 @@ fn ad27_predicate(p: *ADPlan, n: *Node) *Node {
 }
 
 fn ad27_write(p: *ADPlan, n: *Node, idx: i32, e: *Node) *Node {
-    if (exact_decimal_kind(e, p.*.vars, 0) == 0) {
+    if (exact_decimal_kind(e, p.*.facts, 0) == 0) {
         ad27_exclude(p, idx);
         ad27_ordinary(p, e);
         return n;
@@ -239,7 +455,7 @@ fn ad27_write(p: *ADPlan, n: *Node, idx: i32, e: *Node) *Node {
         let span: ADSpan = ad27_span(q,e,false);
         // Grow monotonically across both sides of each branch. The union
         // retains skipped assignments as well as every early exit.
-        if (idx < p.*.visible) { span = ad27_hull(q.*.values.data[idx],span); }
+        if (ad27_local(p,p.*.vars.data[idx].name) == idx) { span = ad27_hull(q.*.values.data[idx],span); }
         q.*.values.data[idx] = span;
     }
     let value: *Node = ad27_value(p, e);
@@ -249,46 +465,62 @@ fn ad27_write(p: *ADPlan, n: *Node, idx: i32, e: *Node) *Node {
     return mk_estmt(ad27_two("__ad27_replace", slot, value));
 }
 
+fn ad27_declaration(p: *ADPlan, n: *Node) i32 {
+    let i: i32 = 0;
+    while (i < p.*.locals.len) {
+        if (p.*.locals.data[i] == n && p.*.vars.data[i].slot >= 0) { return i; }
+        i = i + 1;
+    }
+    return 0 - 1;
+}
+
 fn ad27_stmt(p: *ADPlan, n: *Node, top: bool, before: *Node) *Node {
     switch (n.*) {
         .let_ => |l| {
-            let idx: i32 = exact_decimal_find(p.*.vars, l.name);
             if (ad27_runtime_name(l.name)) { p.*.valid = false; return n; }
+            let idx: i32 = ad27_declaration(p,n);
+            if (idx >= 0 && p.*.proof != null as *ADProof && !top) {
+                // A loop-local initializer may depend on each iteration's state.
+                p.*.proof.*.ok = false;
+                return n;
+            }
             if (idx >= 0) {
-                if (!top || l.has_init == 0 || l.has_dty == 1 || idx < p.*.visible) {
-                    ad27_exclude(p, idx);
-                    return n;
-                }
-                let result: *Node = ad27_write(p, n, idx, l.expr);
-                p.*.visible = idx + 1;
+                let result: *Node = ad27_write(p,n,idx,l.expr);
+                let slot: i32 = idx + 1;
+                if (p.*.vars.data[idx].slot < 0) { slot = 0 - 1; }
+                ad27_scope_name(p,l.name,"",slot);
                 return result;
             }
-            if (l.has_init == 1) {
-                let init: *Node = ad27_predicate(p, l.expr);
-                if (init != l.expr) {
-                    let changed: Let = l;
-                    changed.expr = init;
-                    return new(Node{ .let_ = changed });
-                }
+            let init: *Node = l.expr;
+            if (l.has_init == 1) { init = ad27_context(p, l.expr,l.dty); }
+            ad27_scope_name(p,l.name,l.dty,0 - 1);
+            if (init != l.expr) {
+                let changed: Let = l;
+                changed.expr = init;
+                return new(Node{.let_ = changed});
             }
         }
         .assign => |a| {
+            let ty: []u8 = "";
             switch (a.target.*) {
                 .id => |id| {
-                    let idx: i32 = exact_decimal_find(p.*.vars, id.name);
-                    if (idx >= p.*.visible) { ad27_exclude(p, idx); }
-                    else if (idx >= 0) { return ad27_write(p, n, idx, a.expr); }
+                    let idx: i32 = ad27_local(p,id.name);
+                    if (idx >= 0) { return ad27_write(p,n,idx,a.expr); }
+                    ty = ad27_declared(p,id.name);
                 }
                 else => {}
             }
-            ad27_ordinary(p, a.target);
-            let e: *Node = ad27_predicate(p, a.expr);
-            if (e != a.expr) { return mk_assign(a.target, e); }
+            ad27_ordinary(p,a.target);
+            let e: *Node = ad27_context(p,a.expr,ty);
+            if (e != a.expr) { return mk_assign(a.target,e); }
         }
         .estmt => |e| {
             let arg: *Node = ac_decimal_output(e.expr);
-            if (arg == null as *Node) { ad27_ordinary(p, e.expr); }
-            else if (exact_decimal_shape(arg, p.*.vars, 0)) {
+            if (arg == null as *Node) {
+                let call: *Node = ad27_predicate(p,e.expr);
+                if (call != e.expr) { return mk_estmt(call); }
+            }
+            else if (exact_decimal_shape(arg, p.*.facts, 0)) {
                 if (p.*.proof != null as *ADProof) {
                     let printed: ADSpan = ad27_span(p.*.proof,arg,false);
                     if (printed.lo < 0 - 4611686018427387904 || printed.hi > 4611686018427387903) {
@@ -309,22 +541,27 @@ fn ad27_stmt(p: *ADPlan, n: *Node, top: bool, before: *Node) *Node {
         }
         .ret => |r| {
             if (r.has_expr == 1) {
-                let result: *Node = ad27_predicate(p, r.expr);
+                let result: *Node = ad27_context(p, r.expr,p.*.ret);
                 if (result != r.expr) { return mk_ret(1, result); }
             }
         }
         .if_ => |i| {
-            if (i.has_cap != 0) { p.*.valid = false; return n; }
-            let cond: *Node = ad27_predicate(p, i.cond);
+            let cond: *Node = ad27_predicate(p,i.cond);
             p.*.barrier = true;
-            let yes: ArrayList[*Node] = ad27_block(p, i.then_body, false);
-            let no: ArrayList[*Node] = ad27_block(p, i.els_body, false);
-            if (p.*.emit) { return mk_if(cond, yes, no, i.has_els); }
+            let yes: ArrayList[*Node] = ad27_nested(p,i.then_body,i.cap,i.has_cap);
+            let no: ArrayList[*Node] = ad27_block(p,i.els_body,false);
+            if (p.*.emit) {
+                let branch: If = i;
+                branch.cond = cond;
+                branch.then_body = yes;
+                branch.els_body = no;
+                return new(Node{.if_=branch});
+            }
         }
         .while_ => |w| {
-            if (w.has_cap != 0) { p.*.valid = false; return n; }
             p.*.barrier = true;
             if (p.*.proof != null as *ADProof) {
+                if (w.has_cap != 0) { p.*.proof.*.ok = false; return n; }
                 ad27_prepare_loop(p.*.proof,before,w);
                 let proof_body: ArrayList[*Node] = ad27_block(p,w.body,false);
                 // Include the exit test after the last possible update.
@@ -333,8 +570,40 @@ fn ad27_stmt(p: *ADPlan, n: *Node, top: bool, before: *Node) *Node {
                 return n;
             }
             let cond: *Node = ad27_predicate(p, w.cond);
-            let body: ArrayList[*Node] = ad27_block(p, w.body, false);
-            if (p.*.emit) { return mk_while(cond, body); }
+            let body: ArrayList[*Node] = ad27_nested(p,w.body,w.cap,w.has_cap);
+            if (p.*.emit) {
+                let loop: While = w;
+                loop.cond = cond;
+                loop.body = body;
+                return new(Node{.while_=loop});
+            }
+        }
+        .unsafe_ => |u| {
+            if (p.*.proof != null as *ADProof) { p.*.proof.*.ok = false; return n; }
+            let body: ArrayList[*Node] = ad27_block(p,u.body,false);
+            if (p.*.emit) { return new(Node{.unsafe_=UnsafeBlock{.body=body}}); }
+        }
+        .switch_ => |b| {
+            if (p.*.proof != null as *ADProof) { p.*.proof.*.ok = false; return n; }
+            let subject: *Node = ad27_predicate(p,b.subject);
+            p.*.barrier = true;
+            let arms: ArrayList[SwitchArm] = b.arms;
+            if (p.*.emit) { arms = make[SwitchArm](b.arms.len); }
+            let i: i32 = 0;
+            while (i < b.arms.len) {
+                let arm: SwitchArm = b.arms.data[i];
+                arm.body = ad27_nested(p,arm.body,arm.cap,arm.has_cap);
+                if (p.*.emit) { push[SwitchArm](&arms,arm); }
+                i = i + 1;
+            }
+            let fallback: ArrayList[*Node] = ad27_block(p,b.els_body,false);
+            if (p.*.emit) {
+                let result: Switch = b;
+                result.subject = subject;
+                result.arms = arms;
+                result.els_body = fallback;
+                return new(Node{.switch_=result});
+            }
         }
         .defer_ => |d| { ad27_ordinary(p, d.expr); }
         .break_ => |_b| {}
@@ -345,8 +614,19 @@ fn ad27_stmt(p: *ADPlan, n: *Node, top: bool, before: *Node) *Node {
     return n;
 }
 
+fn ad27_nested(p: *ADPlan, body: ArrayList[*Node], name: []u8, capture: i32) ArrayList[*Node] {
+    if (capture == 0) { return ad27_block(p,body,false); }
+    if (p.*.proof != null as *ADProof) { p.*.proof.*.ok = false; return body; }
+    ad27_scope_name(p,name,"",0 - 1);
+    let result: ArrayList[*Node] = ad27_block(p,body,false);
+    p.*.facts.len = p.*.facts.len - 1;
+    p.*.types.len = p.*.types.len - 1;
+    return result;
+}
+
 fn ad27_block(p: *ADPlan, body: ArrayList[*Node], top: bool) ArrayList[*Node] {
     let out: ArrayList[*Node] = body;
+    let base: i32 = p.*.facts.len;
     if (p.*.emit) {
         out = make[*Node](body.len + 1);
         if (top) {
@@ -354,10 +634,12 @@ fn ad27_block(p: *ADPlan, body: ArrayList[*Node], top: bool) ArrayList[*Node] {
             // Initializers stay at their original execution points.
             let j: i32 = 0;
             while (j < p.*.vars.len) {
-                let name: []u8 = p.*.vars.data[j].text;
-                push[*Node](&out, mk_let(name, "i64", 1, 1, mk_int("0")));
-                if (!p.*.fixed) {
-                    push[*Node](&out, mk_defer(ad27_one("__ad27_drop", mk_ident(name)), 0));
+                if (p.*.vars.data[j].slot >= 0) {
+                    let name: []u8 = p.*.vars.data[j].text;
+                    push[*Node](&out,mk_let(name,"i64",1,1,mk_int("0")));
+                    if (!p.*.fixed) {
+                        push[*Node](&out,mk_defer(ad27_one("__ad27_drop",mk_ident(name)),0));
+                    }
                 }
                 j = j + 1;
             }
@@ -372,12 +654,19 @@ fn ad27_block(p: *ADPlan, body: ArrayList[*Node], top: bool) ArrayList[*Node] {
         if (p.*.emit) { push[*Node](&out, stmt); }
         i = i + 1;
     }
+    p.*.facts.len = base;
+    p.*.types.len = base;
     return out;
 }
 
 fn ad27_bounded(p: *ADPlan, body: ArrayList[*Node]) bool {
-    if (p.*.oversized) { return false; }
+    if (p.*.oversized || p.*.shadows) { return false; }
     let count: i32 = p.*.vars.len;
+    let index: i32 = 0;
+    while (index < count) {
+        if (p.*.vars.data[index].slot < 0) { return false; }
+        index = index + 1;
+    }
     let q: ADProof = ADProof{.vars=p.*.vars, .scale=p.*.scale, .ok=true, .loop=false,
         .counter="", .descending=false, .progress=0, .values=make[ADSpan](count),
         .drift=make[ADSpan](count), .writes=make[i32](count)};
@@ -389,70 +678,179 @@ fn ad27_bounded(p: *ADPlan, body: ArrayList[*Node]) bool {
         i = i + 1;
     }
     let check: ADPlan = p.*;
-    check.visible = 0;
     check.proof = &q;
     let unchanged: ArrayList[*Node] = ad27_block(&check,body,true);
     p.*.prints = check.prints;
+    p.*.facts = check.facts;
+    p.*.types = check.types;
     free[ADSpan](&q.values);
     free[ADSpan](&q.drift);
     free[i32](&q.writes);
     return q.ok && check.valid;
 }
 
-fn ad27_function(n: *Node, f: FnDecl, err: *i32, runtime: *bool) *Node {
-    if (f.body.len == 0 || f.caps != 0 || f.tparams.len != 0) { return n; }
-    let vars: ArrayList[ExactDecimalBinding] = make[ExactDecimalBinding](2);
-    let unique: bool = true;
+fn ad27_additive(n: *Node) bool {
+    switch (n.*) {
+        .bin => |b| { return @strEq(b.op,"+") || @strEq(b.op,"-"); }
+        .un => |u| { return @strEq(u.op,"-") && ad27_additive(u.e); }
+        else => { return false; }
+    }
+}
+
+fn ad27_mark_refs(p: *ADPlan, n: *Node) void {
+    switch (n.*) {
+        .id => |id| {
+            let idx: i32 = ad27_local(p,id.name);
+            if (idx >= 0) { p.*.required.data[idx] = 1; }
+        }
+        .un => |u| { ad27_mark_refs(p,u.e); }
+        .bin => |b| { ad27_mark_refs(p,b.l); ad27_mark_refs(p,b.r); }
+        else => {}
+    }
+}
+
+// Protect inferred arithmetic even when the first additive use is an
+// observation, rather than a declaration or an assignment to the local.
+fn ad27_require_expr(p: *ADPlan, n: *Node) void {
+    switch (n.*) {
+        .bin => |b| {
+            if (ad27_additive(n) && exact_decimal_shape(n,p.*.facts,0)) {
+                ad27_mark_refs(p,n);
+            } else {
+                ad27_require_expr(p,b.l);
+                ad27_require_expr(p,b.r);
+            }
+        }
+        .un => |u| { ad27_require_expr(p,u.e); }
+        .cast_ => |c| { ad27_require_expr(p,c.expr); }
+        .call => |c| {
+            let i: i32 = 0;
+            while (i < c.args.len) {
+                ad27_require_expr(p,c.args.data[i]);
+                i = i + 1;
+            }
+        }
+        else => {}
+    }
+}
+
+fn ad27_collect_nested(p: *ADPlan, body: ArrayList[*Node], name: []u8, capture: i32) void {
+    let base: i32 = p.*.facts.len;
+    if (capture != 0) { ad27_scope_name(p,name,"",0 - 1); }
+    ad27_collect(p,body);
+    p.*.facts.len = base;
+    p.*.types.len = base;
+}
+
+fn ad27_collect(p: *ADPlan, body: ArrayList[*Node]) void {
+    let base: i32 = p.*.facts.len;
     let i: i32 = 0;
-    while (i < f.body.len) {
-        switch (f.body.data[i].*) {
+    while (i < body.len) {
+        let n: *Node = body.data[i];
+        switch (n.*) {
             .let_ => |l| {
-                if (exact_decimal_find(vars, l.name) >= 0) { unique = false; }
-                if (l.has_dty == 0 && l.has_init == 1 && exact_decimal_shape(l.expr, vars, 0)) {
-                    let slot: []u8 = _zag_str_concat("__ad27_slot_", _zag_i64_to_str(vars.len as i64));
-                    push[ExactDecimalBinding](&vars, ExactDecimalBinding{.name = l.name, .text = slot});
+                let slot: i32 = 0 - 1;
+                let prior: i32 = 0;
+                while (prior < p.*.facts.len) {
+                    if (@strEq(p.*.facts.data[prior].name,l.name)) { p.*.shadows = true; break; }
+                    prior = prior + 1;
                 }
+                if (l.has_dty == 0 && l.has_init == 1 && exact_decimal_shape(l.expr,p.*.facts,0)) {
+                    let j: i32 = p.*.vars.len;
+                    if (exact_decimal_find(p.*.vars,l.name) >= 0) { p.*.shadows = true; }
+                    let private_name: []u8 = _zag_str_concat("__ad27_slot_",_zag_i64_to_str(j as i64));
+                    slot = j + 1;
+                    push[ExactDecimalBinding](&p.*.vars,ExactDecimalBinding{.name=l.name,.text=private_name,.slot=slot});
+                    push[*Node](&p.*.locals,n);
+                    push[i32](&p.*.required,ad27_additive(l.expr) as i32);
+                }
+                if (l.has_init == 1) { ad27_require_expr(p,l.expr); }
+                ad27_scope_name(p,l.name,l.dty,slot);
+            }
+            .assign => |a| {
+                ad27_require_expr(p,a.expr);
+                switch (a.target.*) {
+                    .id => |id| {
+                        let idx: i32 = ad27_local(p,id.name);
+                        if (idx >= 0 && ad27_additive(a.expr) && exact_decimal_kind(a.expr,p.*.facts,0) != 0) {
+                            p.*.required.data[idx] = 1;
+                        }
+                    }
+                    else => {}
+                }
+            }
+            .estmt => |e| { ad27_require_expr(p,e.expr); }
+            .ret => |r| { if (r.has_expr == 1) { ad27_require_expr(p,r.expr); } }
+            .if_ => |b| {
+                ad27_require_expr(p,b.cond);
+                ad27_collect_nested(p,b.then_body,b.cap,b.has_cap);
+                ad27_collect(p,b.els_body);
+            }
+            .while_ => |w| {
+                ad27_require_expr(p,w.cond);
+                ad27_collect_nested(p,w.body,w.cap,w.has_cap);
+            }
+            .unsafe_ => |u| { ad27_collect(p,u.body); }
+            .switch_ => |b| {
+                ad27_require_expr(p,b.subject);
+                let j: i32 = 0;
+                while (j < b.arms.len) {
+                    let arm: SwitchArm = b.arms.data[j];
+                    ad27_collect_nested(p,arm.body,arm.cap,arm.has_cap);
+                    j = j + 1;
+                }
+                ad27_collect(p,b.els_body);
             }
             else => {}
         }
         i = i + 1;
     }
-    if (vars.len == 0) { free[ExactDecimalBinding](&vars); return n; }
-    i = 0;
+    p.*.facts.len = base;
+    p.*.types.len = base;
+}
+
+fn ad27_function(n: *Node, f: FnDecl, err: *i32, runtime: *ADRuntime, decls: ArrayList[*Node],
+                 recipe_roots: ArrayList[*Node]) *Node {
+    if (f.body.len == 0 || f.tparams.len != 0) { return n; }
+    let p: ADPlan = ADPlan{.vars=make[ExactDecimalBinding](2),.locals=make[*Node](2),.recipe_roots=recipe_roots,
+        .required=make[i32](2),.facts=make[ExactDecimalBinding](8),.types=make[ZTBind](8),
+        .shadows=false,.scale=0,.valid=true,.emit=false,.barrier=false,.dynamic=false,
+        .oversized=false,.changed=true,.proof=null as *ADProof,.fixed=false,.prints=false,
+        .decls=decls,.ret=f.ret,.binary=false,.recipe_escape=false};
+    let i: i32 = 0;
     while (i < f.params.len) {
-        let name: []u8 = f.params.data[i].name;
-        if (ad27_runtime_name(name) || exact_decimal_find(vars, name) >= 0) { unique = false; }
+        let param: Param = f.params.data[i];
+        ad27_scope_name(&p,param.name,param.pty,0 - 1);
+        if (ad27_runtime_name(param.name)) { p.valid = false; }
         i = i + 1;
     }
-    let p: ADPlan = ADPlan{ .vars = vars, .scale = 0, .valid = unique, .emit = false,
-                            .barrier = false, .dynamic = false, .oversized = false,
-                            .changed = true, .visible = 0, .proof=null as *ADProof,
-                            .fixed=false, .prints=false };
-    while (p.valid && p.changed && vars.len > 0) {
+    ad27_collect(&p,f.body);
+    let vars: ArrayList[ExactDecimalBinding] = p.vars;
+    if (f.caps != 0) { p.valid = false; }
+    while (p.valid && p.changed && (vars.len > 0 || recipe_roots.len > 0)) {
         p.changed = false;
         p.scale = 0;
         p.barrier = false;
         p.dynamic = false;
         p.oversized = false;
-        p.visible = 0;
-        let unchanged: ArrayList[*Node] = ad27_block(&p, f.body, true);
-        if (p.changed) {
-            i = 0;
-            let retained: i32 = 0;
-            while (i < vars.len) {
-                if (vars.data[i].name.len == 0) { _zag_str_free(vars.data[i].text); }
-                else {
-                    vars.data[retained] = vars.data[i];
-                    retained = retained + 1;
-                }
-                i = i + 1;
-            }
-            vars.len = retained;
-            p.vars = vars;
+        p.recipe_escape = false;
+        let unchanged: ArrayList[*Node] = ad27_block(&p,f.body,true);
+    }
+    i = 0;
+    while (i < vars.len) {
+        if (p.required.data[i] != 0 && (!p.valid || vars.data[i].slot < 0)) {
+            ad27_refuse(f,vars.data[i].name,err);
+            p.valid = false;
+            break;
         }
+        i = i + 1;
+    }
+    if (p.recipe_escape || (recipe_roots.len > 0 && !p.valid)) {
+        ad27_refuse(f,"a Script decimal call",err);
+        p.valid = false;
     }
     let result: *Node = n;
-    if (p.valid && p.dynamic && vars.len > 0) {
+    if (p.valid && p.dynamic) {
         p.fixed = ad27_bounded(&p,f.body);
         if ((!p.fixed || p.prints) &&
             (cg_fn_has_annot(f, "@noalloc") == 1 || cg_fn_has_annot(f, "@realtime") == 1)) {
@@ -460,7 +858,6 @@ fn ad27_function(n: *Node, f: FnDecl, err: *i32, runtime: *bool) *Node {
             err.* = err.* + 1;
         } else {
             p.emit = true;
-            p.visible = 0;
             p.barrier = false;
             let lowered: FnDecl = f;
             lowered.body = ad27_block(&p, f.body, true);
@@ -469,7 +866,8 @@ fn ad27_function(n: *Node, f: FnDecl, err: *i32, runtime: *bool) *Node {
                 err.* = err.* + 1;
             } else {
                 result = new(Node{.fn_decl = lowered});
-                if (!p.fixed || p.prints) { runtime.* = true; }
+                if (!p.fixed || p.prints) { runtime.*.words = true; }
+                if (p.binary) { runtime.*.binary = true; }
                 if (archimedes_report_enabled() == 1) {
                     _zag_eprintln(_zag_str_concat("Archimedes exact_decimal_flow=", f.name));
                     if (p.fixed) { _zag_eprintln(_zag_str_concat("Archimedes exact_decimal_i64=", f.name)); }
@@ -477,11 +875,16 @@ fn ad27_function(n: *Node, f: FnDecl, err: *i32, runtime: *bool) *Node {
             }
         }
     }
-    if (result == n) {
-        i = 0;
-        while (i < vars.len) { _zag_str_free(vars.data[i].text); i = i + 1; }
+    i = 0;
+    while (i < vars.len) {
+        if (result == n || vars.data[i].slot < 0) { _zag_str_free(vars.data[i].text); }
+        i = i + 1;
     }
     free[ExactDecimalBinding](&vars);
+    free[*Node](&p.locals);
+    free[i32](&p.required);
+    free[ExactDecimalBinding](&p.facts);
+    free[ZTBind](&p.types);
     return result;
 }
 
@@ -491,15 +894,35 @@ fn ad27_program(decls: ArrayList[*Node], err: *i32) ArrayList[*Node] {
     let out: ArrayList[*Node] = make[*Node](decls.len + 16);
     let conflict: bool = false;
     let used: bool = false;
-    let runtime: bool = false;
+    let runtime: ADRuntime = ADRuntime{.words=false,.binary=false};
+    let recipes: ArrayList[FnDecl] = make[FnDecl](2);
     let i: i32 = 0;
+    while (i < decls.len) {
+        switch (decls.data[i].*) {
+            .fn_decl => |f| {
+                if (cg_fn_has_annot(f,"@inferred_decimal") == 1) { push[FnDecl](&recipes,f); }
+            }
+            else => {}
+        }
+        i = i + 1;
+    }
+    i = 0;
     while (i < decls.len) {
         let node: *Node = decls.data[i];
         let changed: *Node = node;
         switch (node.*) {
             .fn_decl => |f| {
                 if (ad27_runtime_name(f.name)) { conflict = true; }
-                changed = ad27_function(node, f, err, &runtime);
+                let roots: ArrayList[*Node] = make[*Node](0);
+                let errors: i32 = err.*;
+                if (recipes.len != 0) { changed = ad27_expand_calls(node,f,recipes,decls,&roots,err); }
+                if (err.* == errors) {
+                    switch (changed.*) {
+                        .fn_decl => |prepared| { changed = ad27_function(changed,prepared,err,&runtime,decls,roots); }
+                        else => {}
+                    }
+                }
+                free[*Node](&roots);
             }
             else => {}
         }
@@ -507,6 +930,7 @@ fn ad27_program(decls: ArrayList[*Node], err: *i32) ArrayList[*Node] {
         push[*Node](&out, changed);
         i = i + 1;
     }
+    free[FnDecl](&recipes);
     if (!used) { free[*Node](&out); return decls; }
     if (conflict) {
         _zag_eprintln("E2705: reserved exact arithmetic runtime name beginning with __ad27_");
@@ -514,11 +938,17 @@ fn ad27_program(decls: ArrayList[*Node], err: *i32) ArrayList[*Node] {
         free[*Node](&out);
         return decls;
     }
-    if (!runtime) { return out; }
+    if (!runtime.words) { return out; }
     let src: []u8 = #embed("decimal_runtime.syl");
     let rt: ArrayList[*Node] = parse_program_dir(src, "");
     i = 0;
     while (i < rt.len) { push[*Node](&out, rt.data[i]); i = i + 1; }
     free[*Node](&rt);
+    if (runtime.binary) {
+        let bridge: ArrayList[*Node] = parse_program_dir(#embed("decimal_binary.syl"), "");
+        i = 0;
+        while (i < bridge.len) { push[*Node](&out,bridge.data[i]); i = i + 1; }
+        free[*Node](&bridge);
+    }
     return out;
 }

@@ -1,0 +1,14 @@
+fn check(n: i32) bool {
+    let total = 0.0;
+    let step = 0.99;
+    for (0..n) |i| {
+        let step = 0.1 + 0.2;
+        let previous = total;
+        total = previous + step;
+    }
+    return step == 0.99 && total == 0.9;
+}
+fn main() i32 {
+    if (!check(3)) { return 1; }
+    return 0;
+}

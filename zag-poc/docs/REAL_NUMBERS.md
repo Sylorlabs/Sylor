@@ -26,19 +26,37 @@ compiler directory or from the unpacked Mac developer kit.
 ./frost
 ```
 
-There are currently two exact arithmetic paths for inferred values.
+On Apple Silicon, edition 2027 uses exact decimal addition and subtraction
+for closed inferred expressions in compact Script and ordinary Sylor.
+Decimal and scientific notation are read from the source digits. Integer
+literals in the same expression share its decimal scale.
 
-- Pure expressions composed of decimal literals, whole digits, negation,
-  addition and subtraction can be calculated from the source digits during
-  compilation. Each block carries its own facts. An intervening statement
-  that could change a value stops that straight-line proof.
-- The Apple Silicon backend can keep a group of mutable locals exact across
-  branches and loops. It traces the uses of each inferred declaration at
-  function scope. After removing candidates that escape the supported
-  operations, it repeats the analysis until the remaining group is closed.
-  Comparisons yield Boolean values and printing yields canonical text.
+- Literal-only expressions can be evaluated during compilation. For a
+  straight-line sequence, exact local bindings propagate while the compiler
+  can prove their values.
+- Inferred locals can remain exact through assignments, lexical scopes,
+  branches, and loops. Comparisons produce booleans. Printing an inferred
+  decimal displays its exact value, with a fractional digit for whole results.
+- An explicitly typed `f32` or `f64` slot, parameter, return, or cast can
+  observe a copy. A closed expression formed from an inferred decimal rounds
+  once at that boundary, to nearest with ties to even. The original local
+  remains exact. A formula written directly with literals in an explicitly
+  typed binary slot uses IEEE operations at the declared precision.
 
-The second path uses a uniform decimal scale for the selected group. When
+```syl
+fn main() i32 {
+    let balance = 1e-1 + 0.2;
+    let observed: f64 = balance;
+    let binary: f64 = 0.1 + 0.2;
+    _zag_println(balance == 0.3);   // 1
+    _zag_println(observed == 0.3);  // 1
+    _zag_println(observed);         // 0.3
+    _zag_println(binary);           // 0.30000000000000004
+    return 0;
+}
+```
+
+The native control-flow path uses a uniform decimal scale for its selected locals. When
 every intermediate coefficient provably fits a signed word, the compiler
 uses ordinary `i64` addition, subtraction and comparison. For example, this
 loop can run without allocating on Apple Silicon.
@@ -77,14 +95,27 @@ The independent front-end restrictions on real-time loops remain in effect.
 Use `--archimedes-report` to find `exact_decimal_i64` functions. Run
 `bash tests/run_archimedes_decimal_bounds.sh` to check the proof and fallback.
 
-**Current boundary.** This is a subset of the intended exact default.
-Pointer use, calls with ordinary numeric parameters, capture, records,
-some forms of control flow and escaping values can leave a group on the
-ordinary binary path. The same applies to unsupported arithmetic and
-other backends. The explicitly typed [decimal library](../std/decimal.syl)
-offers checked operations and caller-selected capacity for programs that
-need an exact result outside the inferred subset. Use `f32` or `f64` for
-an explicit binary calculation.
+### When the compiler cannot keep a value exact
+
+The compiler reports **E2706** when an inferred local is part of supported
+additive arithmetic but its uses prevent an exact representation. Examples
+include taking an accumulator's address, retaining it in an aggregate, and
+capturing it in a closure. A plain inferred literal used through an ordinary
+pointer can follow the existing binary ABI when it has no such additive use.
+
+For checked storage, exact operations outside this scope, or caller-chosen
+capacity, use [`std:decimal`](../std/decimal.syl). If you want binary
+arithmetic for a value, give the original declaration an `f32` or `f64`
+type. For a project-wide build override on Apple Silicon, pass
+`--inferred-decimal=binary`. The default is `--inferred-decimal=exact`.
+This setting is independent of the Archimedes optimization level.
+
+The inferred representation covers base-10 addition, subtraction,
+negation and comparison over closed groups. It uses a shared scale per
+lowered function. Widely different magnitudes can exhaust its digit budget.
+Choose a checked decimal operation when you need an explicit storage or
+overflow policy. These native control-flow and IEEE conversion guarantees
+apply to the Apple Silicon build of edition 2027.
 
 ## Printing typed binary values
 
@@ -115,6 +146,15 @@ smaller exponents use scientific notation. Formatting cannot recover a
 source value that has already been rounded.
 
 ## Verification
+
+Run `bash tests/run_inferred_decimal.sh` on Apple Silicon with the native
+compiler. It exercises compact and expanded Script, scoped
+locals, explicit comparisons, pointer and function-call refusals, and the
+binary override. The gate uses fixed binary32 and binary64 bit patterns derived from exact
+rational rounding. They cover ties, subnormals, signed underflow and
+overflow. It checks the emitted executables in ordinary, checked, and
+memory-sanitized builds.
+
 
 Run `bash tests/run_archimedes_text.sh` in a source checkout. For each
 of binary32 and binary64 it constructs 11 significands for every encoded

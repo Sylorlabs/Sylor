@@ -68,7 +68,7 @@ fn ad27_span(q: *ADProof, n: *Node, invariant: bool) ADSpan {
     if (!q.*.ok) { return ad27_point(0); }
     switch (n.*) {
         .ilit => |x| {
-            let v: Decimal = decimal_parse(x.text, decimal_max_digits());
+            let v: Decimal = exact_decimal_source(x.text, decimal_max_digits());
             let value: i64 = ad27_coefficient(&v,q.*.scale);
             decimal_free(&v);
             if (value < 0) { q.*.ok = false; }

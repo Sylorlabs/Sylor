@@ -66,6 +66,33 @@ the top level. Call a public function as `helpers.name(...)`. Import paths
 go through the ordinary Sylor module resolver. The example's imported module
 uses strict Sylor with braces. [Example module](../examples/script27/bonus.syl)
 
+## Inferred decimal arithmetic
+
+On Apple Silicon in edition 2027, `total = 0.1 + 0.2` gives an exact
+decimal result. `total: float = 0.1 + 0.2` explicitly uses binary64.
+A dynamic accumulator can stay exact across an update and comparison.
+
+```syl
+balance = 0.0
+for step in range(3):
+    balance += 1e-1
+print(balance)            # 0.3
+print(balance == 0.3)     # 1
+binary: float = 0.1 + 0.2
+print(binary)             # 0.30000000000000004
+```
+
+Simple, pure compact functions can preserve exactness at direct calls with
+inferred decimal arguments. The supported function body returns a single
+additive expression or comparison. It uses its parameters once in declaration
+order. Explicitly typed binary inputs use the function's binary signature.
+When an inferred call requires arithmetic or a lifetime the compiler cannot
+preserve, the build reports E2706. Both `fmt` and `expand --to explicit`
+preserve the signature information used by these native arithmetic checks.
+
+See [decimal arithmetic and floating-point output](REAL_NUMBERS.md) for
+typed conversions, limits, and the `--inferred-decimal=binary` build option.
+
 ## Diagnostics
 
 Layout and compact statement errors point to their source file, line, and

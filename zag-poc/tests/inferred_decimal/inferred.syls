@@ -1,0 +1,31 @@
+def add(a, b):
+    return a + b
+def increment(x):
+    return add(x, 1e-1)
+def folded():
+    return 0.1 + 0.2
+def unrelated(x):
+    count = 1 + 2
+    if count == 3:
+        return x
+    return x
+def truth(ok: bool) -> bool:
+    return ok
+def explicit(x: float) -> float:
+    return x
+print(add(0.1, 0.2))
+print(increment(0.2))
+print(folded())
+print(unrelated(0.3))
+print(truth(0.1 + 0.2 == 0.3))
+print(truth(add(0.1, 0.2) == 0.3))
+binary: float = 0.1
+print(add(binary, 0.2))
+observed: float = folded()
+print(observed)
+x = 0.0
+for i in range(3):
+    x += 0.1
+print(truth(x == 0.3))
+print(explicit(x))
+print(x)

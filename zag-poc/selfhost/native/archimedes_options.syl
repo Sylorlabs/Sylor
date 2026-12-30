@@ -139,3 +139,7 @@ fn archimedes_library_loops() i32 {
     if (archimedes_level() == 0 || archimedes_library_loops_selection() == 1) { return 0; }
     return 1;
 }
+
+fn inferred_decimal_selection() i32 {
+    return archimedes_choice("--inferred-decimal","exact","binary","");
+}

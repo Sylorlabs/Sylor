@@ -2057,6 +2057,8 @@ fn znc_macos_cache_key(compiler_identity:ZagdHash,project_root:[]u8,
     zagd_text_append(&policy,";reachability=");zagd_text_append_i64(&policy,archimedes_reachability());
     zagd_text_append(&policy,";library-loops=");zagd_text_append_i64(&policy,archimedes_library_loops());
     zagd_text_append(&policy,";data=");zagd_text_append_i64(&policy,archimedes_data());
+    zagd_text_append(&policy,";inferred-decimal=");
+    zagd_text_append_i64(&policy,(inferred_decimal_selection() != 2) as i64);
     zagd_text_append(&policy,"|safety_checked=");zagd_text_append_i64(&policy,safety_checked);
     zagd_text_append(&policy,"|sanitize_memory=");zagd_text_append_i64(&policy,sanitize_memory);
     zagd_text_append(&policy,"|profile=");
@@ -6815,6 +6817,8 @@ fn znc_macos_hot_layout(imports: ArrayList[[]u8], v2_edition: i32,
     layout = _zag_str_concat(layout, _zag_i64_to_str(archimedes_library_loops() as i64));
     layout = _zag_str_concat(layout, ";data=");
     layout = _zag_str_concat(layout, _zag_i64_to_str(archimedes_data() as i64));
+    layout = _zag_str_concat(layout, ";inferred-decimal=");
+    layout = _zag_str_concat(layout, _zag_i64_to_str((inferred_decimal_selection() != 2) as i64));
     layout = _zag_str_concat(layout, ";safety-checked=");
     layout = _zag_str_concat(layout, _zag_i64_to_str(safety_checked as i64));
     layout = _zag_str_concat(layout, ";sanitize-memory=");
@@ -7053,6 +7057,7 @@ fn znc_print_help() void {
         _zag_println("    --profile-report    report profile metadata hit/miss and authority");
         _zag_println("    --archimedes=off|performance|balanced  Apple Silicon optimization (default balanced)");
         _zag_println("    --archimedes-math=off|on  allow verified algorithm changes (default off)");
+        _zag_println("    --inferred-decimal=exact|binary  choose 2027 inferred arithmetic (default exact on Apple Silicon)");
         _zag_println("    --archimedes-data=auto|full  use zero-fill for empty pages or store all bytes");
         _zag_println("    --archimedes-reachability=auto|keep  retain only reachable bodies or keep them all");
         _zag_println("    --archimedes-library-loops=auto|plain  choose register promotion around imported calls");
@@ -7180,7 +7185,12 @@ fn main() i32 {
         znc_eprintln(" A2709: choose one --archimedes-data=auto|full");
         return 1;
     }
-    if ((policy > 0 || math > 0 || representation > 0 || reach > 0 || libraries > 0 || data_policy > 0 || archimedes_report_enabled() == 1) && macos_arm64_target() == 0) {
+    let decimal: i32 = inferred_decimal_selection();
+    if (decimal < 0) {
+        znc_eprintln(" A2711: choose one --inferred-decimal=exact|binary");
+        return 1;
+    }
+    if ((policy > 0 || math > 0 || representation > 0 || reach > 0 || libraries > 0 || data_policy > 0 || decimal > 0 || archimedes_report_enabled() == 1) && macos_arm64_target() == 0) {
         znc_eprintln(" A2702: explicit Archimedes modes currently require --target macos-arm64");
         return 1;
     }

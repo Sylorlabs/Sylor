@@ -1,0 +1,18 @@
+fn get(x:f64) f64 { return x; }
+fn single(x:f32) f64 { return x as f64; }
+fn dynamic(n:i32) f64 {
+    let total = 0.0;
+    for (0..n) |i| { total = total + 0.1; }
+    _zag_println(get(total));
+    _zag_println(single(total));
+    _zag_println(total == 0.30);
+    return total;
+}
+fn main() i32 {
+    _zag_println(dynamic(3));
+    let x = 1234567890123456789012345678901234567890.125;
+    _zag_println(get(x));
+    _zag_println(single(x));
+    _zag_println(x);
+    return 0;
+}

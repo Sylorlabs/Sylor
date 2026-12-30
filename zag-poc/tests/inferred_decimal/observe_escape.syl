@@ -1,0 +1,7 @@
+fn escape(x: @borrows_mut *f64) void { unsafe { x.* = 0.1; } }
+fn main() i32 {
+    let value = 0.1;
+    escape(&value);
+    _zag_println(value + 0.2);
+    return 0;
+}

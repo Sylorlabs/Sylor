@@ -1,0 +1,369 @@
+// Script writes inferred numeric signatures as f64 for the ordinary type
+// checker. Recover a pure additive expression at direct uses before making
+// an exact group. Never substitute an effectful argument, duplicate a name,
+// drop an argument, change its order, or rewrite an explicitly typed helper.
+@import("../exact_decimal.syl")
+
+struct ADRecipes {
+    functions: ArrayList[FnDecl],
+    names: ArrayList[ExactDecimalBinding],
+    types: ArrayList[ZTBind],
+    decls: ArrayList[*Node],
+    roots: ArrayList[*Node],
+    failed: []u8,
+}
+
+fn ad27_refuse(f: FnDecl, name: []u8, err: *i32) void {
+    let title: []u8 = _zag_str_concat("E2706: cannot preserve inferred decimal arithmetic for ",name);
+    title = _zag_str_concat(title,_zag_str_concat(" in ",f.name));
+    if (f.origin.len != 0) { title = _zag_str_concat(title,_zag_str_concat(" at ",f.origin)); }
+    if (f.line > 0) { title = _zag_str_concat(title,_zag_str_concat(":",_zag_i64_to_str(f.line as i64))); }
+    _zag_eprintln(title);
+    _zag_eprintln("Use an inferred local with + or - and compare or print it directly, or use std/decimal.syl for checked values. For binary arithmetic declare f32 or f64 (float in Script), or build with --inferred-decimal=binary.");
+    err.* = err.* + 1;
+}
+
+fn ad27_recipe_index(s: *ADRecipes, name: []u8) i32 {
+    let i: i32 = 0;
+    while (i < s.*.functions.len) {
+        if (@strEq(s.*.functions.data[i].name,name)) { return i; }
+        i = i + 1;
+    }
+    return 0 - 1;
+}
+
+fn ad27_substitute(s: *ADRecipes, n: *Node, f: FnDecl, args: ArrayList[*Node], used: *i32, depth: i32, root: bool) *Node {
+    if (depth > 128) { return null as *Node; }
+    switch (n.*) {
+        .ilit => |_x| { return n; }
+        .id => |id| {
+            let i: i32 = used.*;
+            if (i >= args.len || !@strEq(f.params.data[i].name,id.name) ||
+                !@strEq(f.params.data[i].pty,"f64")) { return null as *Node; }
+            used.* = i + 1;
+            return args.data[i];
+        }
+        .un => |u| {
+            if (!@strEq(u.op,"-")) { return null as *Node; }
+            let value: *Node = ad27_substitute(s,u.e,f,args,used,depth+1,false);
+            if (value != null as *Node) { return mk_un(u.op,value); }
+        }
+        .bin => |b| {
+            let predicate: bool = root && @strEq(f.ret,"bool") && exact_decimal_predicate(b.op,0) >= 0;
+            if (!predicate && !@strEq(b.op,"+") && !@strEq(b.op,"-")) { return null as *Node; }
+            let left: *Node = ad27_substitute(s,b.l,f,args,used,depth+1,false);
+            let right: *Node = ad27_substitute(s,b.r,f,args,used,depth+1,false);
+            if (left != null as *Node && right != null as *Node) { return mk_bin(b.op,left,right); }
+        }
+        .call => |c| {
+            switch (c.callee.*) {
+                .id => |id| {
+                    let index: i32 = ad27_recipe_index(s,id.name);
+                    if (index < 0 || id.local_signature.len != 0 || c.targs.len != 0) { return null as *Node; }
+                    let inputs: ArrayList[*Node] = make[*Node](c.args.len);
+                    let i: i32 = 0;
+                    while (i < c.args.len) {
+                        let value: *Node = ad27_substitute(s,c.args.data[i],f,args,used,depth+1,false);
+                        if (value == null as *Node) { break; }
+                        push[*Node](&inputs,value);
+                        i = i + 1;
+                    }
+                    let result: *Node = null as *Node;
+                    if (inputs.len == c.args.len) {
+                        result = ad27_recipe(s,s.*.functions.data[index],inputs,depth+1);
+                    }
+                    free[*Node](&inputs);
+                    return result;
+                }
+                else => {}
+            }
+        }
+        else => {}
+    }
+    return null as *Node;
+}
+
+fn ad27_recipe(s: *ADRecipes, f: FnDecl, args: ArrayList[*Node], depth: i32) *Node {
+    if (depth > 128 || f.params.len != args.len || f.body.len != 1 || f.caps != 0 ||
+        f.tparams.len != 0 || f.is_extern != 0) { return null as *Node; }
+    switch (f.body.data[0].*) {
+        .ret => |r| {
+            if (r.has_expr == 0) { return null as *Node; }
+            let used: i32 = 0;
+            let value: *Node = ad27_substitute(s,r.expr,f,args,&used,depth,true);
+            if (value == null as *Node || used != args.len) { return null as *Node; }
+            if (@strEq(f.ret,"f64") && exact_decimal_shape(value,s.*.names,0)) { return value; }
+            switch (value.*) {
+                .bin => |b| {
+                    if (@strEq(f.ret,"bool") && exact_decimal_predicate(b.op,0) >= 0 &&
+                        exact_decimal_pair(b.l,b.r,s.*.names)) { return value; }
+                }
+                else => {}
+            }
+        }
+        else => {}
+    }
+    return null as *Node;
+}
+
+fn ad27_recipe_local(s: *ADRecipes, name: []u8) i32 {
+    let i: i32 = s.*.types.len;
+    while (i > 0) {
+        i = i - 1;
+        if (@strEq(s.*.types.data[i].name,name)) { return i; }
+    }
+    return 0 - 1;
+}
+
+fn ad27_recipe_bind(s: *ADRecipes, name: []u8, ty: []u8, decimal: bool) void {
+    let slot: i32 = 0 - 1;
+    if (decimal) { slot = 0; }
+    push[ExactDecimalBinding](&s.*.names,ExactDecimalBinding{.name=name,.text="",.slot=slot});
+    push[ZTBind](&s.*.types,ZTBind{.name=name,.ty=ty});
+}
+
+fn ad27_recipe_binary_arg(s: *ADRecipes, n: *Node) bool {
+    switch (n.*) {
+        .id => |id| {
+            let local: i32 = ad27_recipe_local(s,id.name);
+            return local >= 0 && ad27_ieee(s.*.types.data[local].ty);
+        }
+        .cast_ => |c| { return ad27_ieee(c.target); }
+        .un => |u| { return @strEq(u.op,"-") && ad27_recipe_binary_arg(s,u.e); }
+        .bin => |b| {
+            return ad27_binary_operator(b.op) &&
+                (ad27_recipe_binary_arg(s,b.l) || ad27_recipe_binary_arg(s,b.r));
+        }
+        .call => |c| {
+            switch (c.callee.*) {
+                .id => |id| {
+                    if (id.local_signature.len != 0 || ad27_recipe_index(s,id.name) >= 0) { return false; }
+                    let i: i32 = 0;
+                    while (i < s.*.decls.len) {
+                        switch (s.*.decls.data[i].*) {
+                            .fn_decl => |f| {
+                                if (@strEq(f.name,id.name) && f.params.len == c.args.len) {
+                                    return ad27_ieee(f.ret);
+                                }
+                            }
+                            else => {}
+                        }
+                        i = i + 1;
+                    }
+                }
+                else => {}
+            }
+        }
+        else => {}
+    }
+    return false;
+}
+
+fn ad27_expand_expr(s: *ADRecipes, n: *Node) *Node {
+    switch (n.*) {
+        .id => |id| {
+            if (ad27_recipe_local(s,id.name) < 0 && ad27_recipe_index(s,id.name) >= 0) {
+                s.*.failed = id.name;
+            }
+        }
+        .call => |c| {
+            let index: i32 = 0 - 1;
+            let callee: *Node = c.callee;
+            switch (c.callee.*) {
+                .id => |id| {
+                    if (id.local_signature.len == 0 && ad27_recipe_local(s,id.name) < 0) {
+                        index = ad27_recipe_index(s,id.name);
+                    }
+                }
+                else => { callee = ad27_expand_expr(s,c.callee); }
+            }
+            let args: ArrayList[*Node] = make[*Node](c.args.len);
+            let changed: bool = callee != c.callee;
+            let binary: bool = false;
+            let i: i32 = 0;
+            while (i < c.args.len) {
+                let arg: *Node = ad27_expand_expr(s,c.args.data[i]);
+                if (index >= 0 && ad27_recipe_binary_arg(s,arg)) { binary = true; }
+                if (arg != c.args.data[i]) { changed = true; }
+                push[*Node](&args,arg);
+                i = i + 1;
+            }
+            if (index >= 0 && !binary) {
+                let f: FnDecl = s.*.functions.data[index];
+                let expanded: *Node = ad27_recipe(s,f,args,0);
+                free[*Node](&args);
+                if (expanded != null as *Node && c.targs.len == 0) {
+                    if (@strEq(f.ret,"f64")) { push[*Node](&s.*.roots,expanded); }
+                    return expanded;
+                }
+                s.*.failed = f.name;
+                return n;
+            }
+            if (changed) { return mk_gcall(callee,args,c.targs); }
+            free[*Node](&args);
+        }
+        .bin => |b| {
+            let l: *Node = ad27_expand_expr(s,b.l);
+            let r: *Node = ad27_expand_expr(s,b.r);
+            if (l != b.l || r != b.r) { return mk_bin(b.op,l,r); }
+        }
+        .un => |u| {
+            let value: *Node = ad27_expand_expr(s,u.e);
+            if (value != u.e) { return mk_un(u.op,value); }
+        }
+        .cast_ => |c| {
+            let value: *Node = ad27_expand_expr(s,c.expr);
+            if (value != c.expr) { return mk_cast(value,c.target); }
+        }
+        .idx => |x| {
+            let index: Index = x;
+            index.base = ad27_expand_expr(s,x.base);
+            index.idx = ad27_expand_expr(s,x.idx);
+            if (index.base != x.base || index.idx != x.idx) { return new(Node{.idx=index}); }
+        }
+        .fld => |x| {
+            let base: *Node = ad27_expand_expr(s,x.base);
+            if (base != x.base) { return new(Node{.fld=Field{.base=base,.fname=x.fname}}); }
+        }
+        .slice_ => |x| {
+            let slice: Slice = x;
+            slice.base = ad27_expand_expr(s,x.base);
+            slice.lo = ad27_expand_expr(s,x.lo);
+            if (x.has_hi != 0) { slice.hi = ad27_expand_expr(s,x.hi); }
+            if (slice.base != x.base || slice.lo != x.lo || slice.hi != x.hi) { return new(Node{.slice_=slice}); }
+        }
+        .slit_ => |x| {
+            let lit: StructLit = x;
+            lit.fields = make[FieldInit](x.fields.len);
+            let changed: bool = false;
+            let i: i32 = 0;
+            while (i < x.fields.len) {
+                let field: FieldInit = x.fields.data[i];
+                field.val = ad27_expand_expr(s,field.val);
+                if (field.val != x.fields.data[i].val) { changed = true; }
+                push[FieldInit](&lit.fields,field);
+                i = i + 1;
+            }
+            if (changed) { return new(Node{.slit_=lit}); }
+            free[FieldInit](&lit.fields);
+        }
+        else => {}
+    }
+    return n;
+}
+
+fn ad27_recipe_block(s: *ADRecipes, body: ArrayList[*Node], cap: []u8, has_cap: i32) ArrayList[*Node] {
+    let base: i32 = s.*.names.len;
+    if (has_cap != 0) { ad27_recipe_bind(s,cap,"",false); }
+    let out: ArrayList[*Node] = ad27_expand_body(s,body);
+    s.*.names.len = base;
+    s.*.types.len = base;
+    return out;
+}
+
+fn ad27_expand_stmt(s: *ADRecipes, n: *Node) *Node {
+    switch (n.*) {
+        .let_ => |l| {
+            let local: Let = l;
+            let decimal: bool = false;
+            if (l.has_init == 1) {
+                local.expr = ad27_expand_expr(s,l.expr);
+                decimal = l.has_dty == 0 && exact_decimal_shape(local.expr,s.*.names,0);
+            }
+            ad27_recipe_bind(s,l.name,l.dty,decimal);
+            if (local.expr != l.expr) { return new(Node{.let_=local}); }
+        }
+        .assign => |a| {
+            let target: *Node = ad27_expand_expr(s,a.target);
+            let expr: *Node = ad27_expand_expr(s,a.expr);
+            if (target != a.target || expr != a.expr) { return mk_assign(target,expr); }
+        }
+        .ret => |r| {
+            if (r.has_expr == 1) {
+                let expr: *Node = ad27_expand_expr(s,r.expr);
+                if (expr != r.expr) { return mk_ret(1,expr); }
+            }
+        }
+        .estmt => |e| {
+            let expr: *Node = ad27_expand_expr(s,e.expr);
+            if (expr != e.expr) { return mk_estmt(expr); }
+        }
+        .defer_ => |d| {
+            let expr: *Node = ad27_expand_expr(s,d.expr);
+            if (expr != d.expr) { return mk_defer(expr,d.is_err); }
+        }
+        .if_ => |b| {
+            let changed: If = b;
+            changed.cond = ad27_expand_expr(s,b.cond);
+            changed.then_body = ad27_recipe_block(s,b.then_body,b.cap,b.has_cap);
+            changed.els_body = ad27_recipe_block(s,b.els_body,"",0);
+            if (changed.cond != b.cond || changed.then_body.data != b.then_body.data ||
+                changed.els_body.data != b.els_body.data) { return new(Node{.if_=changed}); }
+        }
+        .while_ => |w| {
+            let loop: While = w;
+            loop.cond = ad27_expand_expr(s,w.cond);
+            loop.body = ad27_recipe_block(s,w.body,w.cap,w.has_cap);
+            if (loop.cond != w.cond || loop.body.data != w.body.data) { return new(Node{.while_=loop}); }
+        }
+        .unsafe_ => |u| {
+            let body: ArrayList[*Node] = ad27_recipe_block(s,u.body,"",0);
+            if (body.data != u.body.data) { return mk_unsafe(body); }
+        }
+        .switch_ => |b| {
+            let result: Switch = b;
+            result.subject = ad27_expand_expr(s,b.subject);
+            result.els_body = ad27_recipe_block(s,b.els_body,"",0);
+            result.arms = make[SwitchArm](b.arms.len);
+            let changed: bool = result.subject != b.subject || result.els_body.data != b.els_body.data;
+            let i: i32 = 0;
+            while (i < b.arms.len) {
+                let arm: SwitchArm = b.arms.data[i];
+                arm.body = ad27_recipe_block(s,arm.body,arm.cap,arm.has_cap);
+                if (arm.body.data != b.arms.data[i].body.data) { changed = true; }
+                push[SwitchArm](&result.arms,arm);
+                i = i + 1;
+            }
+            if (changed) { return new(Node{.switch_=result}); }
+            free[SwitchArm](&result.arms);
+        }
+        else => {}
+    }
+    return n;
+}
+
+fn ad27_expand_body(s: *ADRecipes, body: ArrayList[*Node]) ArrayList[*Node] {
+    let out: ArrayList[*Node] = make[*Node](body.len);
+    let changed: bool = false;
+    let i: i32 = 0;
+    while (i < body.len && s.*.failed.len == 0) {
+        let stmt: *Node = ad27_expand_stmt(s,body.data[i]);
+        if (stmt != body.data[i]) { changed = true; }
+        push[*Node](&out,stmt);
+        i = i + 1;
+    }
+    if (changed && s.*.failed.len == 0) { return out; }
+    free[*Node](&out);
+    return body;
+}
+
+fn ad27_expand_calls(n: *Node, f: FnDecl, recipes: ArrayList[FnDecl], decls: ArrayList[*Node],
+                     roots: *ArrayList[*Node], err: *i32) *Node {
+    if (cg_fn_has_annot(f,"@inferred_decimal") == 1) { return n; }
+    let s: ADRecipes = ADRecipes{.functions=recipes,.names=make[ExactDecimalBinding](4),
+        .types=make[ZTBind](4),.decls=decls,.roots=roots.*,.failed=""};
+    let i: i32 = 0;
+    while (i < f.params.len) {
+        let param: Param = f.params.data[i];
+        ad27_recipe_bind(&s,param.name,param.pty,false);
+        i = i + 1;
+    }
+    let result: FnDecl = f;
+    result.body = ad27_expand_body(&s,f.body);
+    free[ExactDecimalBinding](&s.names);
+    free[ZTBind](&s.types);
+    roots.* = s.roots;
+    if (s.failed.len != 0) { ad27_refuse(f,s.failed,err); return n; }
+    if (result.body.data != f.body.data) { return new(Node{.fn_decl=result}); }
+    return n;
+}

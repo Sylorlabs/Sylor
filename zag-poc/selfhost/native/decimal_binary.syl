@@ -1,0 +1,105 @@
+// An exact local crossing an explicitly typed IEEE boundary is rounded once.
+// Copies of a wide coefficient can still be live. Work on private digits.
+// n is at most 4097, with one extra digit for a doubled remainder or divisor.
+fn __ad27_twice(d: *u8, n: i64) void {
+    let carry: i64 = 0;
+    let i: i64 = 0;
+    while (i < n) {
+        let z: i64 = (d[i] as i64) * 2 + carry;
+        carry = 0;
+        if (z >= 10) { z = z - 10; carry = 1; }
+        d[i] = z as u8;
+        i = i + 1;
+    }
+    if (carry != 0) { __ad27_error(); }
+}
+
+fn __ad27_order(a: *u8, b: *u8, n: i64) i64 {
+    let i: i64 = n;
+    while (i > 0) {
+        i = i - 1;
+        if (a[i] < b[i]) { return 0 - 1; }
+        if (a[i] > b[i]) { return 1; }
+    }
+    return 0;
+}
+
+// x / 10^scale = (a/b) * 2^e. Keep 1 <= a/b < 2 unless stopped at
+// the minimum exponent for subnormal rounding. The initial denominator
+// is a power of ten, with no approximation even for the finest scale.
+fn __ad27_bits(a: *u8, b: *u8, n: i64, bias: i64, unit: i64) i64 {
+    let e: i64 = 0;
+    if (__ad27_order(a,b,n) >= 0) {
+        while (__ad27_order(a,b,n) >= 0) {
+            __ad27_twice(b,n);
+            e = e + 1;
+            if (e > bias + 1) { return (2 * bias + 1) * unit; }
+        }
+        __ad27_twice(a,n);
+        e = e - 1;
+    } else {
+        while (e > 1 - bias && __ad27_order(a,b,n) < 0) {
+            __ad27_twice(a,n);
+            e = e - 1;
+        }
+    }
+    let sig: i64 = 0;
+    let place: i64 = unit;
+    while (place > 0) {
+        if (__ad27_order(a,b,n) >= 0) {
+            sig = sig + place;
+            let borrow: i64 = 0;
+            let i: i64 = 0;
+            while (i < n) {
+                let z: i64 = (a[i] as i64) - (b[i] as i64) - borrow;
+                borrow = 0;
+                if (z < 0) { z = z + 10; borrow = 1; }
+                a[i] = z as u8;
+                i = i + 1;
+            }
+        }
+        __ad27_twice(a,n);
+        place = place / 2;
+    }
+    // a now holds twice the final remainder. A carry into the next
+    // exponent (including infinity) follows directly from the encoding.
+    let relation: i64 = __ad27_order(a,b,n);
+    if (relation > 0 || (relation == 0 && (sig & 1) == 1)) { sig = sig + 1; }
+    return (e + bias - 1) * unit + sig;
+}
+
+fn __ad27_binary(word: i64, scale: i64, single: i64) f64 {
+    let p: *i64 = __ad27_wide(word);
+    let count: i64 = p[2];
+    let negative: bool = p[1] < 0;
+    let digits: *u8 = ((p as i64) + 24) as *u8;
+    let n: i64 = scale + 2;
+    if (n < count + 1) { n = count + 1; }
+    let a: *u8 = _zag_malloc(n * 2) as *u8;
+    if (a == null as *u8) { __ad27_error(); }
+    let b: *u8 = ((a as i64) + n) as *u8;
+    let i: i64 = 0;
+    while (i < n) {
+        if (i < count) { a[i] = digits[i]; } else { a[i] = 0; }
+        b[i] = 0;
+        i = i + 1;
+    }
+    b[scale] = 1;
+    __ad27_drop((p as i64) + 1);
+    let bias: i64 = 1023;
+    let unit: i64 = 4503599627370496;
+    let sign: i64 = (0 - 9223372036854775807) - 1;
+    if (single != 0) { bias = 127; unit = 8388608; sign = 2147483648; }
+    let bits: i64 = 0;
+    if (count != 0) { bits = __ad27_bits(a,b,n,bias,unit); }
+    _zag_free(a as *i8);
+    if (negative) { bits = bits | sign; }
+    unsafe {
+        if (single != 0) {
+            let narrow: *f32 = (&bits) as *f32;
+            return narrow.* as f64;
+        }
+        let wide: *f64 = (&bits) as *f64;
+        return wide.*;
+    }
+}
