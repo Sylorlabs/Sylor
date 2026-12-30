@@ -173,21 +173,25 @@ directories on capture, verifies that opened inputs are bounded regular
 files, and checks their size again after reading. Keep the project tree
 stable while packing.
 
-## Capture the standard range module
+## Capture portable standard modules
 
-An ordinary strict `.syl` module can use `@import("std:range") as ranges`.
-The packer captures the exact `std/range.syl` embedded in its compiler
-binary and rewrites the import to an archive-local path. This module has
-no further dependencies. The compiler rejects a project path named
-`sylor-stdlib` when capturing it, including a symbolic link at that path.
-Projects that omit `std:range` keep their ordinary local import behavior.
+An ordinary strict `.syl` module can import `std:range` for bounded
+integer ranges and `std:utf8` for Unicode scalar decoding and UTF-8
+validation. The packer captures the exact module sources embedded in the
+compiler and rewrites each import to an archive-local path. Each module
+appears once, including when different project files import it. Both
+modules have no further dependencies. The compiler rejects a project
+path named `sylor-stdlib` during capture, including a symbolic link at
+that path. Projects that use neither module keep their ordinary local
+import behavior.
 
 Preparation uses the captured source and validates it like any other
 package module. It uses neither the receiver's installed standard library
 nor files in the receiver's working directory. The package format is
-unchanged. A compiler with capture support is required to pack the
-`std:range` spelling. Preparing the resulting archive requires only a
-compiler that supports its existing source package format.
+unchanged, and existing range-only archives still work. Preparing a
+UTF-8 package requires a compiler that recognizes the exact captured
+`std:utf8` source. Its reserved archive path and source bytes must both
+match for the module's legacy borrow annotations to be accepted.
 
 The [sampling schedule](../examples/portable_range) uses the public
 range API to sum sample times at 0, 5, 10, and 15 minutes. It also checks
@@ -199,6 +203,21 @@ cd examples/portable_range
 "$compiler" pack main.syl -o schedule.sylor
 "$compiler" run schedule.sylor --report
 ```
+
+The [destination label](../examples/portable_utf8) uses both modules. It
+counts 13 Unicode scalars in `Málaga • 東京 🌍`, decodes the first three
+non-ASCII scalars and rejects a truncated final character. Run the
+following from the source checkout with a compiler at `./archimedes`.
+
+```sh
+compiler="$(pwd -P)/archimedes"
+cd examples/portable_utf8
+"$compiler" pack main.syl -o label.sylor
+"$compiler" run label.sylor --report
+```
+
+Copy `label.sylor` and a compatible compiler to a recipient directory
+to prepare it with `archimedes prepare label.sylor --safety=checked -o label`.
 
 ## Borrow numeric slices in a strict module
 

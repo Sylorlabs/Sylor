@@ -311,8 +311,15 @@ fn cg_subst_type(t: []u8, names: ArrayList[[]u8], vals: ArrayList[[]u8]) []u8 {
 // the layout / type-tracking machinery key on it uniformly. Plain types (i32,
 // "P", "[]u8", "*T") pass through unchanged.
 fn cg_norm_type(t: []u8) []u8 {
-    if (t.len > 1) {
-        if (t[0] == '*') { return _zag_str_concat("*", cg_norm_type(t[1..])); }
+    if (t.len > 1 && t[0] == '*') {
+        // Canonical pointers need no new spelling. Preserve a final '*' as a
+        // leaf, just as the former one-prefix recursion did.
+        let prefix: i32 = 1;
+        while (prefix < t.len - 1 && t[prefix] == '*') { prefix = prefix + 1; }
+        let leaf: []u8 = t[prefix..];
+        let normalized: []u8 = cg_norm_type(leaf);
+        if (@strEq(leaf, normalized)) { return t; }
+        return _zag_str_concat(t[0..prefix], normalized);
     }
     // ROUND 3 numeric AGGREGATES: the user-facing `rns_3` / `quire` names map to
     // the runtime structs ZnrtRns / ZnrtQuire (declared in numeric_rt.syl). After

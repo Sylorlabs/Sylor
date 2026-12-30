@@ -29,9 +29,41 @@ fn so_tree_missing(n:*Node,origins:ArrayList[NodeOrigin])i32{
     return missing;
 }
 
+fn so_origin_reference(src: []u8, start: i32, end: i32, line: i32) i64 {
+    let h: i64 = 17;
+    let i: i32 = start;
+    while (i < end) {
+        h = (h * 257 + (src[i] as i64) + 1) % 1000000007;
+        i = i + 1;
+    }
+    h = (h * 257 + (start as i64) + 1) % 1000000007;
+    h = (h * 257 + (end as i64) + 1) % 1000000007;
+    return (h * 257 + (line as i64) + 1) % 1000000007;
+}
+
+fn so_origin_ranges_match(src: []u8) bool {
+    let start: i32 = 0;
+    while (start <= src.len) {
+        let end: i32 = start;
+        while (end <= src.len) {
+            let line: i32 = 1 + start;
+            if (zs_origin_id(src, start, end, line) != so_origin_reference(src, start, end, line)) {
+                return false;
+            }
+            end = end + 1;
+        }
+        start = start + 1;
+    }
+    return true;
+}
+
 fn main()i32{
     let fail:i32=0;
     let unicode_src:[]u8="fn main() []u8 { return \"λ\"; }\r\n";
+    if (!so_origin_ranges_match(unicode_src)) {
+        _zag_eprintln("XX  origin IDs differ from the byte-at-a-time reference");
+        return 1;
+    }
     let toks:ArrayList[Token]=lex(unicode_src);let str_origin_ok:i32=0;let i:i32=0;
     while(i<toks.len){let t:Token=toks.data[i];if(t.kind==Tk.Str&&t.byte_start==24&&
         t.byte_end==28&&t.line==1&&t.col==25){str_origin_ok=1;}i=i+1;}

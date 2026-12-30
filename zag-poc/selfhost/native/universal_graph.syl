@@ -1,5 +1,6 @@
 // Validate the restricted source graph before any prepare staging is created.
 @import("universal_format.syl")
+@import("universal_std.syl")
 
 struct UniversalReference { path: []u8, start: i32, end: i32 }
 struct UniversalSyntax {
@@ -144,6 +145,7 @@ fn universal_scan(file: UniversalSource) UniversalSyntax {
         }
     }
     let tokens: ArrayList[Token] = parser_lex(result.source);
+    let utf8_annotations: bool = universal_std_utf8_annotations(file.path, file.source);
     let depth: i32 = 0;
     let strict_parameters: bool = false;
     i = 0;
@@ -179,7 +181,9 @@ fn universal_scan(file: UniversalSource) UniversalSyntax {
             i = i + 5;
             continue;
         }
-        if (universal_portable_token(t, tokens.data[i + 1], script) == 0 &&
+        let library_borrow: bool = utf8_annotations && t.kind == Tk.Annot &&
+            (@strEq(t.val, "@borrows") || @strEq(t.val, "@borrows_mut"));
+        if (universal_portable_token(t, tokens.data[i + 1], script) == 0 && !library_borrow &&
             !(strict_parameters && depth == 1 && universal_portable_slice_borrow(tokens, i))) {
             result.error = "package uses an unsupported Script, resource, foreign, or machine-dependent construct";
             break;

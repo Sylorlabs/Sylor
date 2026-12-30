@@ -1,0 +1,42 @@
+// Closed registry of compiler-owned, dependency-free portable modules.
+// The bit is both the registry key and the package capture membership bit.
+struct UniversalStdModule {
+    bit: i32,
+    specifier: []u8,
+    path: []u8,
+    source: []u8,
+}
+
+fn universal_std_module(bit: i32) UniversalStdModule {
+    if (bit == 1) {
+        return UniversalStdModule{.bit=bit, .specifier="std:range",
+            .path="sylor-stdlib/range.syl", .source=#embed("../../std/range.syl")};
+    }
+    if (bit == 2) {
+        return UniversalStdModule{.bit=bit, .specifier="std:utf8",
+            .path="sylor-stdlib/utf8.syl", .source=#embed("../../std/utf8.syl")};
+    }
+    return UniversalStdModule{};
+}
+
+fn universal_std_import(literal: []u8) UniversalStdModule {
+    if (literal.len < 2 || literal[0] != '"' || literal[literal.len - 1] != '"') {
+        return UniversalStdModule{};
+    }
+    let specifier: []u8 = literal[1..literal.len - 1];
+    let bit: i32 = 1;
+    while (bit > 0) {
+        let module: UniversalStdModule = universal_std_module(bit);
+        if (module.bit == 0) { break; }
+        if (@strEq(specifier, module.specifier)) { return module; }
+        bit = bit * 2;
+    }
+    return UniversalStdModule{};
+}
+
+// The historical UTF-8 API has two function-level lifetime annotations.
+// Only its exact captured bytes receive the small annotation exception.
+fn universal_std_utf8_annotations(path: []u8, source: []u8) bool {
+    let module: UniversalStdModule = universal_std_module(2);
+    return @strEq(path, module.path) && @strEq(source, module.source);
+}

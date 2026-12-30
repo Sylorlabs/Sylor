@@ -35,7 +35,7 @@ fn main() i32 {
 }
 SYL
 cat >dep/use.syl <<'SYL'
-extern fn receive(p: *i8) i32 @cabi; fn consume(p: *i8) i32 { unsafe { return receive(p); } }
+fn consume(p: *i8) i32 { unsafe { return (p as i64) as i32; } }
 pub fn report() i32 {
     let p: *i8 = _zag_malloc(8);
     let status: i32 = consume(

@@ -1,0 +1,22 @@
+@import("std:utf8") as unicode
+@import("std:range") as ranges
+
+pub fn non_ascii_sum(label: []u8, limit: i64) i64 {
+    let validation: unicode.Utf8Validation = unicode.utf8_validate(label);
+    if (validation.status != unicode.utf8_status_exhausted()) { return -1; }
+    let positions: ranges.RangeI64 = ranges.range_i64(0, validation.scalar_count, 1, validation.scalar_count);
+    let position: ranges.RangeNextI64 = ranges.range_next_i64(&positions);
+    let count: i64 = 0;
+    let sum: i64 = 0;
+    while (position.status == ranges.range_status_item() && count < limit) {
+        let decoded: unicode.Utf8Decode = unicode.utf8_scalar_at(label, position.index);
+        if (decoded.status != unicode.utf8_status_item()) { return -1; }
+        if (decoded.scalar > 127) {
+            sum = sum + decoded.scalar;
+            count = count + 1;
+        }
+        position = ranges.range_next_i64(&positions);
+    }
+    if (count != limit) { return -1; }
+    return sum;
+}

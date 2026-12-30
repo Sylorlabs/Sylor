@@ -1961,9 +1961,8 @@ fn split_args(s: []u8) ArrayList[[]u8] {
 
 // True if t is a generic application Base[..] (NOT a slice []T, whose '[' is at 0).
 fn is_generic_app(t: []u8) bool {
-    let lb: i32 = index_of(t, '[');
-    if (lb <= 0) { return false; }
-    return (t[t.len - 1] as i32) == ']';
+    if (t.len < 3 || t[t.len - 1] != ']') { return false; }
+    return index_of(t, '[') > 0;
 }
 
 // The canonical spelling is fn(@borrows *T,fn(A,B)C)R. Return a complete

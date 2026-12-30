@@ -197,3 +197,34 @@ matched the original compiler byte for byte. Their SHA-256 digest is
 The candidate compiler's digest is
 `1b74de5ec4ededa46522357f3726a0c9b317502ccf1d6ec1124131c72c4e3a2f`.
 These are development measurements on a shared machine.
+
+## Reuse fixed type layouts during native preparation
+
+After generic instantiation, each lowering has an immutable declaration
+order and one target layout. For at least 1,024 declarations the
+Apple Silicon backend keeps computed record and union sizes by declaration
+position. It retains the known prefix of each record's field offsets.
+A query extends the prefix only as far as necessary. The next lowering
+starts with empty tables. Smaller applications skip these tables.
+
+The shared frontend reuses unchanged pointer spellings. Computing a
+source origin now batches four byte updates before reduction. With a
+starting residue below 1,000,000,007 and increments at most 256,
+the intermediate is at most 1,000,000,007 × 257⁴ − 1.
+This fits signed 64 bits. The origin test compares all subranges of
+a mixed UTF-8 and CRLF input to the original byte loop.
+
+On one Apple M5, the original compiler (`61f01acf181b7aa3`) and an
+isolated candidate (`397dbd456e9eff74`) built the same `d031854` source
+with the flags above. All 14 images matched the original compiler.
+Six of seven pairs improved, with a median paired saving of 0.17 seconds.
+The [raw timings](../benchmarks/apple-silicon-2027/arm64-layout.tsv)
+also include nine pairs compiling a program that prints 42. Its outputs
+matched and both wall medians were 0.01 seconds.
+
+| Full build median | Earlier | Candidate |
+| --- | ---: | ---: |
+| Wall time | 5.08 s | 4.89 s |
+| Body lowering | 711 ms | 579 ms |
+| Peak resident bytes | 489,472,000 | 471,498,752 |
+| Retired instructions | 101,172,459,531 | 98,053,368,677 |

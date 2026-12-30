@@ -498,7 +498,16 @@ fn ac_loop_top(labels: ArrayList[i32]) i32 {
 struct ADeclIndex {
     heads: ArrayList[i32],
     next: ArrayList[i32],
+    sizes: ArrayList[i32],
+    fields: ArrayList[AFieldOffsets],
+    offsets: ArrayList[i32],
     iface_prefix_hash: i32,
+}
+
+struct AFieldOffsets {
+    base: i32,
+    ready: i32,
+    next: i32,
 }
 
 fn ac_decl_hash(name: []u8, mask: i32, seed: i32) i32 {
@@ -515,6 +524,9 @@ fn ac_index_decls(decls: ArrayList[*Node]) ADeclIndex {
     let index: ADeclIndex = ADeclIndex{
         .heads = ArrayList[i32]{.data = null as *i32, .len = 0, .cap = 0},
         .next = ArrayList[i32]{.data = null as *i32, .len = 0, .cap = 0},
+        .sizes = ArrayList[i32]{.data = null as *i32, .len = 0, .cap = 0},
+        .fields = ArrayList[AFieldOffsets]{.data = null as *AFieldOffsets, .len = 0, .cap = 0},
+        .offsets = ArrayList[i32]{.data = null as *i32, .len = 0, .cap = 0},
         .iface_prefix_hash = 0,
     };
     // Small declaration lists use the original linear order with no table.
@@ -527,6 +539,9 @@ fn ac_index_decls(decls: ArrayList[*Node]) ADeclIndex {
     let mask: i32 = count - 1;
     index.heads = make[i32](count);
     index.next = make[i32](decls.len);
+    index.sizes = make[i32](decls.len);
+    index.fields = make[AFieldOffsets](decls.len);
+    index.offsets = make[i32](16);
     index.iface_prefix_hash = ac_decl_hash("__iface_", mask, 0);
     let i: i32 = 0;
     while (i < count) {
@@ -536,6 +551,8 @@ fn ac_index_decls(decls: ArrayList[*Node]) ADeclIndex {
     i = 0;
     while (i < decls.len) {
         push[i32](&index.next, 0 - 1);
+        push[i32](&index.sizes, 0);
+        push[AFieldOffsets](&index.fields, AFieldOffsets{.base = -1, .ready = 0, .next = 0});
         i = i + 1;
     }
 
@@ -561,6 +578,9 @@ fn ac_release_index(index: *ADeclIndex) void {
     if (index.*.heads.len > 0) {
         free[i32](&index.*.heads);
         free[i32](&index.*.next);
+        free[i32](&index.*.sizes);
+        free[AFieldOffsets](&index.*.fields);
+        free[i32](&index.*.offsets);
     }
 }
 
@@ -595,32 +615,40 @@ fn ac_iface_methods(cg: *ACg, name: []u8) ArrayList[Param] {
     return ArrayList[Param]{.data = null as *Param, .len = 0, .cap = 0};
 }
 
-fn ac_find_struct(cg: *ACg, name: []u8, out: *StructDecl) i32 {
+fn ac_find_struct_pos(cg: *ACg, name: []u8, out: *StructDecl) i32 {
     let i: i32 = ac_first_decl(cg, name, 0);
     while (i >= 0) {
         switch (get[*Node](cg.*.decls, i).*) {
             .struct_ => |sd| {
-                if (@strEq(sd.name, name)) { out.* = sd; return 1; }
+                if (@strEq(sd.name, name)) { out.* = sd; return i; }
             }
             else => { }
         }
         i = ac_next_decl(cg, i);
     }
-    return 0;
+    return -1;
 }
 
-fn ac_find_union(cg: *ACg, name: []u8, out: *UnionDecl) i32 {
+fn ac_find_struct(cg: *ACg, name: []u8, out: *StructDecl) i32 {
+    return (ac_find_struct_pos(cg, name, out) >= 0) as i32;
+}
+
+fn ac_find_union_pos(cg: *ACg, name: []u8, out: *UnionDecl) i32 {
     let i: i32 = ac_first_decl(cg, name, 0);
     while (i >= 0) {
         switch (get[*Node](cg.*.decls, i).*) {
             .union_ => |ud| {
-                if (@strEq(ud.name, name)) { out.* = ud; return 1; }
+                if (@strEq(ud.name, name)) { out.* = ud; return i; }
             }
             else => { }
         }
         i = ac_next_decl(cg, i);
     }
-    return 0;
+    return -1;
+}
+
+fn ac_find_union(cg: *ACg, name: []u8, out: *UnionDecl) i32 {
+    return (ac_find_union_pos(cg, name, out) >= 0) as i32;
 }
 
 // Index of member `m` in enum `ename`, or -1 (also -1 if no such enum).
@@ -684,13 +712,12 @@ fn ac_elem_is_byte(ty: []u8) i32 {
 }
 
 fn ac_type_size(cg: *ACg, ty0: []u8) i32 {
+    if (ty0.len == 0 || ty0[0] == '*') { return 8; }
     let ty: []u8 = cg_norm_type(ty0);
     if (cg.*.compact_scalars == 1) {
         let bytes: i32 = ac_layout_scalar_size(ty);
         if (bytes > 0) { return bytes; }
     }
-    if (ty.len == 0) { return 8; }
-    if (ty[0] == '*') { return 8; }
     if (vsa_type_valid(ty) == 1) { return vsa_type_words(ty) * 8; }
     if (ac_type_is_slice(ty) == 1) { return 16; }
     if (@strEq(ty, "fat_fn")) { return 16; }        // {code_ptr, env_ptr}
@@ -698,61 +725,78 @@ fn ac_type_size(cg: *ACg, ty0: []u8) i32 {
     if (ty[0] == '!') { return 8 + ac_round8(ac_type_size(cg, ty[1..])); }
     if (ty[0] == '?') { return 8 + ac_round8(ac_type_size(cg, ty[1..])); }
     let sd: StructDecl = StructDecl{};
-    if (ac_find_struct(cg, ty, &sd) == 1) {
-        if (sd.repr_c == 1) {
-            let total_c: i32 = 0;
-            let max_align: i32 = 1;
-            let ci: i32 = 0;
-            while (ci < sd.fields.len) {
-                let cp: Param = sd.fields.data[ci];
-                let ca: i32 = ac_c_leaf_alignment(cp.pty);
-                if (ca > max_align) { max_align = ca; }
-                total_c = ac_align_up(total_c, ca);
-                total_c = total_c + ac_c_leaf_size(cp.pty);
-                ci = ci + 1;
-            }
-            let explicit_c: i32 = ac_struct_explicit_align(sd);
-            if (explicit_c > max_align) { max_align = explicit_c; }
-            return ac_align_up(total_c, max_align);
-        }
-        if (ac_struct_layout_annot(sd, "@repr(packed)") == 1) {
-            let packed_size: i32 = 0;
-            let pi: i32 = 0;
-            while (pi < sd.fields.len) {
-                packed_size = packed_size + ac_c_leaf_size(get[Param](sd.fields, pi).pty);
-                pi = pi + 1;
-            }
-            let pa: i32 = ac_struct_explicit_align(sd);
-            if (pa > 1) { return ac_align_up(packed_size, pa); }
-            return packed_size;
-        }
-        let total: i32 = 0;
-        let i: i32 = 0;
-        while (i < len[Param](sd.fields)) {
-            total = total + ac_round8(ac_type_size(cg, get[Param](sd.fields, i).pty));
-            i = i + 1;
-        }
-        if (total == 0) { return 8; }
-        let explicit: i32 = ac_struct_explicit_align(sd);
-        if (explicit > 1) { return ac_align_up(total, explicit); }
-        return total;
+    let si: i32 = ac_find_struct_pos(cg, ty, &sd);
+    let cached: bool = cg.*.lookup.*.sizes.len > 0;
+    if (si >= 0) {
+        if (cached && cg.*.lookup.*.sizes.data[si] != 0) { return cg.*.lookup.*.sizes.data[si]; }
+        let size: i32 = ac_struct_size(cg, sd);
+        if (cached) { cg.*.lookup.*.sizes.data[si] = size; }
+        return size;
     }
     let ud: UnionDecl = UnionDecl{};
-    if (ac_find_union(cg, ty, &ud) == 1) {
-        let maxp: i32 = 0;
-        let j: i32 = 0;
-        while (j < len[Param](ud.fields)) {
-            let ps: i32 = ac_round8(ac_type_size(cg, get[Param](ud.fields, j).pty));
-            if (ps > maxp) { maxp = ps; }
-            j = j + 1;
-        }
-        if (maxp == 0) { maxp = 8; }
-        return 8 + maxp;
+    let ui: i32 = ac_find_union_pos(cg, ty, &ud);
+    if (ui >= 0) {
+        if (cached && cg.*.lookup.*.sizes.data[ui] != 0) { return cg.*.lookup.*.sizes.data[ui]; }
+        let size: i32 = ac_union_size(cg, ud);
+        if (cached) { cg.*.lookup.*.sizes.data[ui] = size; }
+        return size;
     }
     // interface: M fn-ptr slots + 1 data-ptr slot
     let iM: i32 = ac_iface_methods(cg, ty).len;
     if (iM > 0) { return (iM + 1) * 8; }
     return 8;
+}
+
+fn ac_struct_size(cg: *ACg, sd: StructDecl) i32 {
+    if (sd.repr_c == 1) {
+        let total_c: i32 = 0;
+        let max_align: i32 = 1;
+        let ci: i32 = 0;
+        while (ci < sd.fields.len) {
+            let cp: Param = sd.fields.data[ci];
+            let ca: i32 = ac_c_leaf_alignment(cp.pty);
+            if (ca > max_align) { max_align = ca; }
+            total_c = ac_align_up(total_c, ca);
+            total_c = total_c + ac_c_leaf_size(cp.pty);
+            ci = ci + 1;
+        }
+        let explicit_c: i32 = ac_struct_explicit_align(sd);
+        if (explicit_c > max_align) { max_align = explicit_c; }
+        return ac_align_up(total_c, max_align);
+    }
+    if (ac_struct_layout_annot(sd, "@repr(packed)") == 1) {
+        let packed_size: i32 = 0;
+        let pi: i32 = 0;
+        while (pi < sd.fields.len) {
+            packed_size = packed_size + ac_c_leaf_size(get[Param](sd.fields, pi).pty);
+            pi = pi + 1;
+        }
+        let pa: i32 = ac_struct_explicit_align(sd);
+        if (pa > 1) { return ac_align_up(packed_size, pa); }
+        return packed_size;
+    }
+    let total: i32 = 0;
+    let i: i32 = 0;
+    while (i < len[Param](sd.fields)) {
+        total = total + ac_round8(ac_type_size(cg, get[Param](sd.fields, i).pty));
+        i = i + 1;
+    }
+    if (total == 0) { return 8; }
+    let explicit: i32 = ac_struct_explicit_align(sd);
+    if (explicit > 1) { return ac_align_up(total, explicit); }
+    return total;
+}
+
+fn ac_union_size(cg: *ACg, ud: UnionDecl) i32 {
+    let maxp: i32 = 0;
+    let j: i32 = 0;
+    while (j < len[Param](ud.fields)) {
+        let ps: i32 = ac_round8(ac_type_size(cg, get[Param](ud.fields, j).pty));
+        if (ps > maxp) { maxp = ps; }
+        j = j + 1;
+    }
+    if (maxp == 0) { maxp = 8; }
+    return 8 + maxp;
 }
 
 fn ac_struct_layout_annot(sd: StructDecl, wanted: []u8) i32 {
@@ -934,7 +978,11 @@ fn ac_is_null_node(n: *Node) i32 {
 fn ac_field_offset(cg: *ACg, sname0: []u8, fname: []u8) i32 {
     let sname: []u8 = cg_norm_type(sname0);
     let sd: StructDecl = StructDecl{};
-    if (ac_find_struct(cg, sname, &sd) == 0) { return 0 - 1; }
+    let si: i32 = ac_find_struct_pos(cg, sname, &sd);
+    if (si < 0) { return -1; }
+    if (cg.*.lookup.*.fields.len > 0) {
+        return ac_indexed_field_offset(cg, si, sd, fname);
+    }
     let off: i32 = 0;
     let repr_c: i32 = sd.repr_c;
     let packed: i32 = ac_struct_layout_annot(sd, "@repr(packed)");
@@ -955,6 +1003,44 @@ fn ac_field_offset(cg: *ACg, sname0: []u8, fname: []u8) i32 {
         i = i + 1;
     }
     return 0 - 1;
+}
+
+// Complete the field prefix only as far as the ordinary offset walk would.
+// The struct and its field order are immutable after monomorphization.
+fn ac_indexed_field_offset(cg: *ACg, si: i32, sd: StructDecl, fname: []u8) i32 {
+    let index: *ADeclIndex = cg.*.lookup;
+    let wanted: i32 = 0;
+    while (wanted < sd.fields.len && !@strEq(sd.fields.data[wanted].name, fname)) {
+        wanted = wanted + 1;
+    }
+    let span: AFieldOffsets = index.*.fields.data[si];
+    if (wanted < span.ready) { return index.*.offsets.data[span.base + wanted]; }
+    if (span.base < 0) {
+        span.base = index.*.offsets.len;
+        let i: i32 = 0;
+        while (i < sd.fields.len) {
+            push[i32](&index.*.offsets, 0);
+            i = i + 1;
+        }
+    }
+    let repr_c: i32 = sd.repr_c;
+    let packed: i32 = ac_struct_layout_annot(sd, "@repr(packed)");
+    let i: i32 = span.ready;
+    if (span.ready > 0) { i = i - 1; }
+    let off: i32 = span.next;
+    while (i < sd.fields.len) {
+        let p: Param = sd.fields.data[i];
+        if (repr_c == 1) { off = ac_align_up(off, ac_c_leaf_alignment(p.pty)); }
+        index.*.offsets.data[span.base + i] = off;
+        span.ready = i + 1;
+        span.next = off;
+        if (i == wanted) { index.*.fields.data[si] = span; return off; }
+        if (repr_c == 1 || packed == 1) { off = off + ac_c_leaf_size(p.pty); }
+        else { off = off + ac_round8(ac_type_size(cg, p.pty)); }
+        i = i + 1;
+    }
+    index.*.fields.data[si] = span;
+    return -1;
 }
 
 fn ac_field_type(cg: *ACg, sname0: []u8, fname: []u8) []u8 {
