@@ -1,0 +1,29 @@
+// Streaming update with independent output, two inputs and one live coefficient.
+fn step(dst:*f32,a:*f32,b:*f32,dt:f32,i:i32,n:i32)i32 {
+    unsafe {while(i<n){dst[i]=a[i]+b[i]*dt;i=i+1;}}
+    return i;
+}
+fn advance(a:@borrows_mut *f32,b:@borrows *f32,dt:f32,i:i32,n:i32)i32 {
+    unsafe {while(i<n){a[i]=a[i]+b[i]*dt;i=i+1;}}
+    return i;
+}
+fn scale(dst:*f32,a:*f32,b:*f32,c:f32,d:f32,i:i32,n:i32)i32 {
+    unsafe {while(i<n){dst[i]=(c-a[i])*(d+b[i]);i=i+1;}}
+    return i;
+}
+fn diffuse(dst:*f32,a:*f32,b:*f32,i:i32,n:i32)i32 {
+    unsafe {while(i<n){dst[i+1]=a[i-1]+b[i+3];i=i+1;}}
+    return i;
+}
+fn add(dst:*f32,a:*f32,b:*f32,i:i32,n:i32)i32 {
+    unsafe {while(i<n){dst[i]=a[i]+b[i];i=i+1;}}
+    return i;
+}
+fn point(dst:*f64,a:*f64,b:*f64,dt:f64,i:i64,n:i64)i64 {
+    unsafe {while(i<n){dst[i]=a[i]-b[i]*dt;i=i+1;}}
+    return i;
+}
+fn deform(dst:*f64,a:*f64,b:*f64,i:i64,n:i32)i64 {
+    unsafe {while(i<n){dst[i-1]=a[i]*b[i+1]+a[i-1]*b[i];i=i+1;}}
+    return i;
+}

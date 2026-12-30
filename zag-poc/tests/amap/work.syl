@@ -1,0 +1,67 @@
+// The values and intermediates are exact integer multiples of one eighth.
+fn pass32(dst: @borrows_mut *f32, src: @borrows *f32, n: i32) void {
+    let i: i32 = 0;
+    let gain: f32 = 0.125 as f32;
+    unsafe { while (i < n) { dst[i] = dst[i] + src[i] * gain; i = i + 1; } }
+}
+fn pass64(dst: @borrows_mut *f64, src: @borrows *f64, n: i32) void {
+    let i: i32 = 0;
+    let gain: f64 = 0.125;
+    unsafe { while (i < n) { dst[i] = dst[i] + src[i] * gain; i = i + 1; } }
+}
+fn initial(i: i32, seed: i32) i32 { return ((i + seed) & 63) - 32; }
+fn update(i: i32) i32 { return ((3 * i + 11) & 63) - 32; }
+
+fn work32(dst: @borrows_mut *f32, src: @borrows_mut *f32, n: i32, passes: i32, seed: i32) i64 {
+    unsafe {
+        let i: i32 = 0;
+        while (i < n) { dst[i] = initial(i, seed) as f32; src[i] = update(i) as f32; i = i + 1; }
+        let p: i32 = 0;
+        while (p < passes) { pass32(dst, src, n); p = p + 1; }
+        i = 0;
+        let sum: i64 = 0;
+        while (i < n) {
+            let value: i64 = (dst[i] * (8.0 as f32)) as i64;
+            if (value != (8 * initial(i, seed) + passes * update(i)) as i64) { return -9223372036854775807; }
+            sum = sum + value;
+            i = i + 1;
+        }
+        return sum;
+    }
+}
+fn work64(dst: @borrows_mut *f64, src: @borrows_mut *f64, n: i32, passes: i32, seed: i32) i64 {
+    unsafe {
+        let i: i32 = 0;
+        while (i < n) { dst[i] = initial(i, seed) as f64; src[i] = update(i) as f64; i = i + 1; }
+        let p: i32 = 0;
+        while (p < passes) { pass64(dst, src, n); p = p + 1; }
+        i = 0;
+        let sum: i64 = 0;
+        while (i < n) {
+            let value: i64 = (dst[i] * 8.0) as i64;
+            if (value != (8 * initial(i, seed) + passes * update(i)) as i64) { return -9223372036854775807; }
+            sum = sum + value;
+            i = i + 1;
+        }
+        return sum;
+    }
+}
+fn main() i32 {
+    if (_zag_argc() != 5) { return 2; }
+    let family: i32 = _zag_str_to_i64(_zag_arg(1)) as i32;
+    let n: i32 = _zag_str_to_i64(_zag_arg(2)) as i32;
+    let passes: i32 = _zag_str_to_i64(_zag_arg(3)) as i32;
+    let seed: i32 = _zag_str_to_i64(_zag_arg(4)) as i32;
+    if ((family != 32 && family != 64) || n < 1 || n > 65536 ||
+        passes < 1 || passes > 262144 || seed < 0 || seed > 63) { return 3; }
+    let dst: *i8 = _zag_malloc(n * 8);
+    let src: *i8 = _zag_malloc(n * 8);
+    let sum: i64 = 0;
+    if (family == 32) { sum = work32(dst as *f32, src as *f32, n, passes, seed); }
+    else { sum = work64(dst as *f64, src as *f64, n, passes, seed); }
+    _zag_free(src);
+    _zag_free(dst);
+    if (sum == -9223372036854775807) { return 4; }
+    print_i64(sum);
+    return 0;
+}

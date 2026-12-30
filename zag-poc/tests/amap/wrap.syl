@@ -1,0 +1,28 @@
+// Bias the raw base addresses so the single wrapped scalar access is valid.
+// The map has to take ordinary lowering before it adds a linear displacement.
+fn upper(dst: *f32, src: *f32, i: i32, n: i32) i32 {
+    unsafe { while (i < n) { dst[i] = src[i+3] + src[i+3]; i = i + 1; } }
+    return i;
+}
+fn lower(dst: *f32, src: *f32, i: i32, n: i32) i32 {
+    unsafe { while (i < n) { dst[i] = src[i-1] + src[i-1]; i = i + 1; } }
+    return i;
+}
+fn main() i32 {
+    unsafe {
+        let output: f32 = 0.0 as f32;
+        let input: f32 = 1.75 as f32;
+        let start: i32 = 2147483646;
+        let displaced: i32 = start + 3;
+        let dst: *f32 = (((&output) as i64) - ((start as i64) * 4)) as *f32;
+        let src: *f32 = (((&input) as i64) - ((displaced as i64) * 4)) as *f32;
+        if (upper(dst, src, start, start + 1) != start + 1 || output != 3.5 as f32) { return 1; }
+        output = 0.0 as f32;
+        start = -2147483648;
+        displaced = start - 1;
+        dst = (((&output) as i64) - ((start as i64) * 4)) as *f32;
+        src = (((&input) as i64) - ((displaced as i64) * 4)) as *f32;
+        if (lower(dst, src, start, start + 1) != start + 1 || output != 3.5 as f32) { return 2; }
+        return 0;
+    }
+}

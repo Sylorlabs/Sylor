@@ -64,6 +64,14 @@ and preservation of state across independent bindings.
 - [Compiler preparation](PREPARE.md)
 - [Library-call optimization](ALIBCALL.md)
 
+## Floating-point loops
+
+Two later seven-pair studies tested pointwise updates on 16,381 values
+over 2,048 passes. In the second, the median time fell from 229 to 10 ms
+for f32 and from 213 to 13 ms for f64. The [loop contract, raw pairs and
+compiler identifiers](AMAP.md) include the separate build cost and the
+short tail case. Both sides used Sylor.
+
 ## Reproduction and scope
 
 The native 70-suite gate passed for the pinned `62c5466` compiler on this

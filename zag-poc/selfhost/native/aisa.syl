@@ -190,6 +190,7 @@ fn AK_SUB_LSL() i32 { return 116; }
 fn AK_MSUB_RRR() i32 { return 117; }
 fn AK_VSMLAL() i32 { return 118; } // signed 32x32 into two 64-bit lanes
 fn AK_LOAD_NEXT() i32 { return 119; } // read one signed integer or float, then advance its base
+fn AK_MRS_FPCR() i32 { return 120; } // read the floating-point control register
 
 // A VECTOR kind is any kind in the range above, plus the pre-existing NEON kinds
 // 49..56 and 79..80 that this file already carried.  The predicate is a range
@@ -517,6 +518,7 @@ fn ai_vsmlal(dst: i32, lhs: i32, rhs: i32, high: i32) AInstr {
 fn ai_load_next(dst: i32, base: i32, bytes: i32, fp: bool) AInstr {
     return ains6(AK_LOAD_NEXT(),dst,base,bytes as i64,fp as i32,-1);
 }
+fn ai_mrs_fpcr(dst: i32) AInstr { return ains6(AK_MRS_FPCR(),dst,0,0,0,-1); }
 // `vector.shl`: USHL takes the shift amount from the low bits of each lane of the
 // third operand.  For a non-negative count USHL and SSHL are identical, and
 // USHL is the right one because the IR's shift amount is an unsigned magnitude —

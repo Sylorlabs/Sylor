@@ -24,7 +24,7 @@ suites=(
     decimal inferred_decimal numeric_runtime_embed archimedes_decimal_flow archimedes_decimal_bounds archimedes_layout archimedes_numeric
     archimedes_records archimedes_text archimedes_text_oracle archimedes_defer owner_exits x86_2027_layout
     arm64_decl_index archimedes_modes archimedes_zero_fill
-    abyte aloop aloop_bias aloop_math acall alibcall afields adivide areach areduce adot
+    abyte aloop aloop_bias aloop_math acall alibcall afields adivide areach areduce adot amap
     archimedes_outputs macos_checked_safety macos_heap_provenance macos_hot_reload
     script27 script_init script_frontend script_cli script_allocator_policy script_lazy_arena resource_embed
     manifest_diagnostic package_resolution foreground_cache_integration
@@ -57,6 +57,7 @@ for suite in "${suites[@]}"; do
     # apply one inherited baseline to unrelated differential checks.
     case "$suite" in
         alibcall) reference=${SYLOR_BEFORE_LIBRARY_LOOPS:-} ;;
+        amap) reference=${SYLOR_BEFORE_ORDERED_MAP:-} ;;
         numeric_runtime_embed) reference=${SYLOR_BEFORE_NUMERIC_EMBED:-} ;;
         prepare) reference=${SYLOR_BEFORE_PREPARATION:-} ;;
         *) reference= ;;

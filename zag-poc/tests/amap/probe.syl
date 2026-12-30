@@ -1,0 +1,13 @@
+@import("kernels.syl")
+fn main()i32 {
+    unsafe {
+        let p:*f32=_zag_malloc(512) as *f32;
+        let q:*f32=_zag_malloc(512) as *f32;
+        let i:i32=0;
+        while(i<65){p[i]=i as f32;q[i]=(5*i) as f32;i=i+1;}
+        let rc:i32=0; if(advance(p,q,3.0 as f32,0,65)!=65){rc=2;}
+        i=0;
+        while(i<65){if(p[i]!=((16*i) as f32)){rc=i+11;}i=i+1;}
+        _zag_free(p as *i8);_zag_free(q as *i8);return rc;
+    }
+}

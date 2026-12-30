@@ -24,6 +24,7 @@
 @import("areduce.syl")
 @import("afields.syl")
 @import("alibcall.syl")
+@import("amap.syl")
 @import("adecimal_flow.syl")
 @import("archimedes_options.syl")
 @import("aloop.syl")
@@ -6957,6 +6958,9 @@ fn ac_lower_stmt(out: *ArrayList[AInstr], n: *Node, env: *AEnv, syms: *AFnSymbol
             let classifier_join: i32 = -1;
             if (w.has_cap == 0 && cg.*.target_os == AC_OS_MACOS() && cg.*.archimedes_level > 0) {
                 classifier_join = afields_try(out, w.cond, w.body, env, syms, cg);
+                if (classifier_join < 0) {
+                    classifier_join = amap_try(out, w.cond, w.body, env, cg);
+                }
                 if (classifier_join >= 0) {
                     cg.*.promoted_loops = cg.*.promoted_loops + 1;
                     if (classifier_join == 0) { return; }

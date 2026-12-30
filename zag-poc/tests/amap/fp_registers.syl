@@ -1,0 +1,39 @@
+// Build a tiny Mach-O object using the first-party writer. The four
+// instructions access only this thread's FPCR and FPSR for the fixture.
+@import("../../selfhost/native/macho_object.syl")
+
+fn fp_word(text: *ArrayList[u8], op: i64) void {
+    let bits: i64 = op;
+    let i: i32 = 0;
+    while (i < 4) {
+        push[u8](text, (bits & 255) as u8);
+        bits = bits >> 8;
+        i = i + 1;
+    }
+}
+
+fn fp_symbol(text: *ArrayList[u8], symbols: *ArrayList[MobjSymbol], name: []u8, op: i64) void {
+    push[MobjSymbol](symbols, MobjSymbol{
+        .name = name, .section = 1, .offset = text.len as i64, .external = 1, .weak = 0,
+    });
+    fp_word(text, op);
+    fp_word(text, 0xd5033fdf); // ISB
+    fp_word(text, 0xd65f03c0); // RET
+}
+
+fn main() i32 {
+    let text: ArrayList[u8] = make[u8](48);
+    let symbols: ArrayList[MobjSymbol] = make[MobjSymbol](4);
+    let data: ArrayList[u8] = make[u8](0);
+    let relocs: ArrayList[MobjReloc] = make[MobjReloc](0);
+    fp_symbol(&text, &symbols, "_amap_read_fpcr", 0xd53b4400);  // MRS X0, FPCR
+    fp_symbol(&text, &symbols, "_amap_write_fpcr", 0xd51b4400); // MSR FPCR, X0
+    fp_symbol(&text, &symbols, "_amap_read_fpsr", 0xd53b4420);  // MRS X0, FPSR
+    fp_symbol(&text, &symbols, "_amap_write_fpsr", 0xd51b4420); // MSR FPSR, X0
+    let status: i32 = mobj_write(_zag_arg(1), text, data, symbols, relocs);
+    free[MobjReloc](&relocs);
+    free[u8](&data);
+    free[MobjSymbol](&symbols);
+    free[u8](&text);
+    return status;
+}

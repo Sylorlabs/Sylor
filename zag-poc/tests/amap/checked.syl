@@ -1,0 +1,13 @@
+fn update(dst: @borrows_mut *f32, src: @borrows *f32, i: i32, n: i32) void {
+    unsafe { while (i < n) { dst[i] = src[i] + src[i]; i = i + 1; } }
+}
+
+fn main() i32 {
+    let dst: *f32 = _zag_malloc(4) as *f32;
+    let src: *f32 = _zag_malloc(8) as *f32;
+    unsafe { src[0] = 1.0 as f32; src[1] = 2.0 as f32; }
+    update(dst, src, 0, 2);
+    _zag_free(src as *i8);
+    _zag_free(dst as *i8);
+    return 0;
+}

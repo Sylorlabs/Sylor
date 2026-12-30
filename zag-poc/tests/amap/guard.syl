@@ -1,0 +1,190 @@
+// The inputs, output and mirror all end at inaccessible pages in edge cases.
+// Deliberately use raw pointer parameters for calls with overlapping storage.
+@import("kernels.syl")
+extern fn _zag_darwin_syscall(num:i64,a1:i64,a2:i64,a3:i64,a4:i64,a5:i64,a6:i64) i64
+fn pattern32(i: i32) i32 {
+    let k: i32 = i & 15;
+    if (k == 0) { return 0; }
+    if (k == 1) { return -2147483648; }
+    if (k == 2) { return 1; }
+    if (k == 3) { return 0x007fffff; }
+    if (k == 4) { return 0x00800000; }
+    if (k == 5) { return 0x7f7fffff; }
+    if (k == 6) { return 0x7f800000; }
+    if (k == 7) { return -8388608; }
+    if (k == 8) { return 0x7fc12345; }
+    if (k == 9) { return 0x7f801234; }
+    if (k == 10) { return 2147483647; }
+    if (k == 11) { return -1; }
+    if (k == 12) { return 0x3f800001; }
+    if (k == 13) { return 0x3f7ffffe; }
+    if (k == 14) { return -1212345; }
+    return 1077936128;
+}
+
+fn pattern64(i: i32) i64 {
+    let k: i32 = i & 15;
+    if (k == 0) { return 0; }
+    if (k == 1) { return -9223372036854775807-1; }
+    if (k == 2) { return 1; }
+    if (k == 3) { return 0x000fffffffffffff; }
+    if (k == 4) { return 0x0010000000000000; }
+    if (k == 5) { return 0x7fefffffffffffff; }
+    if (k == 6) { return 0x7ff0000000000000; }
+    if (k == 7) { return -4503599627370496; }
+    if (k == 8) { return 0x7ff8123456789abc; }
+    if (k == 9) { return 0x7ff0000000001234; }
+    if (k == 10) { return 9223372036854775807; }
+    if (k == 11) { return -1; }
+    if (k == 12) { return 0x3ff0000000000001; }
+    if (k == 13) { return 0x3feffffffffffffe; }
+    if (k == 14) { return -3456789; }
+    return 4613937818241073152;
+}
+
+// Each selected lane has a separate scalar oracle. The entire destination
+// including untouched prefix, suffix and byte-misaligned writes is compared.
+fn compare(area:i64,mode:i32,start:i32,length:i32,delta:i32,other:i32,edge:bool,seed:i32)i32 {
+    unsafe {
+        let n:i32=start+length;
+        let stride:i64=4;
+        if(mode>=5){stride=8;}
+        let left:i32=0;
+        let right:i32=0;
+        let dest:i32=0;
+        if(mode==3){left=-1;right=3;dest=1;}
+        if(mode==6){left=0;right=1;dest=-1;}
+        let x:i64=area+16384-512;
+        let y:i64=x+32768;
+        let z:i64=y+32768;
+        let i:i32=0;
+        while(i<128){
+            let value:i32=pattern32(seed+i);
+            if(mode>=5){
+                if(i<64){
+                    let bits:i64=pattern64(seed+i);
+                    (x as *i64)[i]=bits;
+                    (y as *i64)[i]=pattern64(seed*7+i*5);
+                    (z as *i64)[i]=pattern64(seed*3-i);
+                }
+            } else {
+                (x as *i32)[i]=value;
+                (y as *i32)[i]=pattern32(seed*7+i*5);
+                (z as *i32)[i]=pattern32(seed*3-i);
+            }
+            i=i+1;
+        }
+        i=0;
+        while(i<64){
+            ((x+98304) as *i64)[i]=(x as *i64)[i];
+            ((y+98304) as *i64)[i]=(y as *i64)[i];
+            ((z+98304) as *i64)[i]=(z as *i64)[i];
+            i=i+1;
+        }
+        let out:i64=x+96-(start as i64)*stride;
+        let a:i64=out+delta;
+        let b:i64=out+other;
+        if(mode==1){b=b+32768;}
+        if(edge){
+            out=x+512-((n+dest) as i64)*stride;
+            a=y+512-((n+left) as i64)*stride;
+            b=z+512-((n+right) as i64)*stride;
+            if(mode==6){out=out-8;}
+        }
+        let aa:i64=a+98304;
+        let bb:i64=b+98304;
+        let dd:i64=out+98304;
+        let dt:f32=((y as *f32)[seed&15]);
+        let gain:f32=((z as *f32)[seed&15]);
+        let dc:f64=((y as *f64)[seed&15]);
+        i=start;
+        while(i<n){
+            if(mode==0){(dd as *f32)[i]=(aa as *f32)[i]+(bb as *f32)[i]*dt;}
+            if(mode==1){(dd as *f32)[i]=(dd as *f32)[i]+(bb as *f32)[i]*dt;}
+            if(mode==2){(dd as *f32)[i]=(dt-(aa as *f32)[i])*(gain+(bb as *f32)[i]);}
+            if(mode==3){(dd as *f32)[i+1]=(aa as *f32)[i-1]+(bb as *f32)[i+3];}
+            if(mode==4){(dd as *f32)[i]=(aa as *f32)[i]+(bb as *f32)[i];}
+            if(mode==5){(dd as *f64)[i]=(aa as *f64)[i]-(bb as *f64)[i]*dc;}
+            if(mode==6){(dd as *f64)[i-1]=(aa as *f64)[i]*(bb as *f64)[i+1]+(aa as *f64)[i-1]*(bb as *f64)[i];}
+            i=i+1;
+        }
+        let end:i64=0;
+        if(mode==0){end=step(out as *f32,a as *f32,b as *f32,dt,start,n);}
+        if(mode==1){end=advance(out as *f32,b as *f32,dt,start,n);}
+        if(mode==2){end=scale(out as *f32,a as *f32,b as *f32,dt,gain,start,n);}
+        if(mode==3){end=diffuse(out as *f32,a as *f32,b as *f32,start,n);}
+        if(mode==4){end=add(out as *f32,a as *f32,b as *f32,start,n);}
+        if(mode==5){end=point(out as *f64,a as *f64,b as *f64,dc,start as i64,n as i64);}
+        if(mode==6){end=deform(out as *f64,a as *f64,b as *f64,start as i64,n);}
+        if(end!=(i as i64)){return 10+mode;}
+        i=0;
+        while(i<64){
+            if(((x+98304) as *i64)[i]!=(x as *i64)[i]){return 20+mode;}
+            if(((y+98304) as *i64)[i]!=(y as *i64)[i]){return 30+mode;}
+            if(((z+98304) as *i64)[i]!=(z as *i64)[i]){return 40+mode;}
+            i=i+1;
+        }
+        return 0;
+    }
+}
+fn exercise(area:i64)i32{
+    let mode:i32=0;
+    while(mode<7){
+        let count:i32=-1;
+        while(count<=35){
+            let k:i32=-19;
+            while(k<=19){
+                let rc:i32=compare(area,mode,(k&7)-4,count,k,-k,false,count+k);
+                if(rc!=0){return rc;}
+                k=k+1;
+            }
+            k=0;
+            while(k<16){
+                let status:i32=compare(area,mode,k-8,count,0,0,true,k);
+                if(status!=0){return status;}
+                k=k+1;
+            }
+            count=count+1;
+        }
+        mode=mode+1;
+    }
+    unsafe{
+        let a:*f32=area as *f32;
+        let b:*f32=(area+32768) as *f32;
+        let out:*f32=(area+65536) as *f32;
+        let i:i32=0;
+        while(i<9){
+            a[i]=-1.0 as f32;
+            (b as *i32)[i]=0x3f800001;
+            i=i+1;
+        }
+        (a as *i32)[10]=0x3f7ffffe;
+        if(step(out,a,b,a[10],0,9)!=9){return 51;}
+        i=0;
+        while(i<9){if((out as *i32)[i]!=0){return 52;}i=i+1;}
+        // A quiet left NaN must win over a signaling right NaN.
+        i=0;
+        while(i<9){(a as *i32)[i]=0x7fc12345;(b as *i32)[i]=0x7f801234;i=i+1;}
+        if(add(out,a,b,0,9)!=9){return 53;}
+        i=0;
+        while(i<9){if((out as *i32)[i]!=0x7fc12345){return 54;}i=i+1;}
+        let blank:*f32=null as *f32;
+        if(step(blank,blank,blank,a[10],2147483647,-2147483647)!=2147483647){return 55;}
+        if(diffuse(blank,blank,blank,-2147483648,-2147483648)!=-2147483648){return 56;}
+        return 0;
+    }
+}
+fn main()i32{
+    unsafe{
+        let area:i64=_zag_darwin_syscall(197,0,196608,3,4098,-1,0);
+        if(area<=0){return 1;}
+        let i:i32=0;
+        while(i<6){
+            if(_zag_darwin_syscall(74,area+16384+(i as i64)*32768,16384,0,0,0,0)!=0){return 2;}
+            i=i+1;
+        }
+        let status:i32=exercise(area);
+        if(_zag_darwin_syscall(73,area,196608,0,0,0,0)!=0){return 3;}
+        return status;
+    }
+}

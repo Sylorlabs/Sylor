@@ -71,7 +71,9 @@ The gates compare fresh inputs with independent arithmetic, examine the
 generated loops and exercise rejected patterns. A separate
 [ordered floating-point reduction](ADOT.md) keeps each multiply and add
 in source order. Integer ring identities do not justify reassociation
-of binary floating-point operations.
+of binary floating-point operations. The [ordered map pass](AMAP.md) uses
+multiple lanes across independent elements and preserves the order of
+operations within each element.
 
 For a higher-level example, see [nearest targets](NEAREST.md). It
 compares exact squared distances with deterministic tie handling.

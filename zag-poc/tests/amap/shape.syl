@@ -1,0 +1,40 @@
+@import("kernels.syl")
+
+fn sample32(a: @borrows_mut *f32, b: @borrows_mut *f32) i32 {
+    unsafe {
+        let i: i32 = 0;
+        while (i < 65) { a[i] = i as f32; b[i] = (2*i) as f32; i = i + 1; }
+        if (advance(a, b, 2.0 as f32, 0, 65) != 65) { return 1; }
+        if (a[0] != 0.0 as f32 || a[64] != 320.0 as f32) { return 2; }
+        return 0;
+    }
+}
+
+fn retreat(a: @borrows_mut *f64, b: @borrows *f64, rate: f64, i: i64, n: i64) i64 {
+    unsafe { while (i < n) { a[i] = a[i] - b[i] * rate; i = i + 1; } }
+    return i;
+}
+
+fn sample64(a: @borrows_mut *f64, b: @borrows_mut *f64) i32 {
+    unsafe {
+        let i: i32 = 0;
+        while (i < 65) { a[i] = (3*i) as f64; b[i] = i as f64; i = i + 1; }
+        if (retreat(a, b, 2.0, 0, 65) != 65) { return 3; }
+        if (a[0] != 0.0 || a[64] != 64.0) { return 4; }
+        return 0;
+    }
+}
+
+fn main() i32 {
+    let a: *i8 = _zag_malloc(520);
+    let b: *i8 = _zag_malloc(520);
+    let result: i32 = sample32(a as *f32, b as *f32);
+    _zag_free(b);
+    _zag_free(a);
+    let x: *i8 = _zag_malloc(520);
+    let y: *i8 = _zag_malloc(520);
+    let other: i32 = sample64(x as *f64, y as *f64);
+    _zag_free(y);
+    _zag_free(x);
+    return result + other;
+}

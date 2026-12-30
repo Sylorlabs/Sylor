@@ -1264,6 +1264,11 @@ fn a_encode_one_mode_err(buf: *ArrayList[u8], ins: AInstr, labels: ArrayList[i32
     if (k == AK_STLXR()) { emit_stlxr(buf, ins.dst, ins.src, ins.imm as i32); return; }
     if (k == AK_MRS_CNTVCT()) { emit_mrs_cntvct(buf, ins.dst); return; }
     if (k == AK_MRS_CNTFRQ()) { emit_mrs_cntfrq(buf, ins.dst); return; }
+    if (k == AK_MRS_FPCR()) {
+        if (ins.dst < 0 || ins.dst > 30) { push[i32](errors,k); return; }
+        emit_pack(buf, ins.dst, 68, 59, 213); // MRS Xd, FPCR  (0xd53b4400 | rd)
+        return;
+    }
     if (k == AK_SYSCALL()) {
         emit_mov_imm64(buf, A_X8(), ins.imm);
         emit_pack(buf, 1, 0, 0, 212);         // svc #0

@@ -1,0 +1,122 @@
+# Ordered floating-point maps on Apple Silicon
+
+The native backend recognizes small pointwise floating-point updates in
+edition-2027 macOS ARM64 projects under Archimedes balanced and performance
+modes. One iteration writes one element. The source expression can have two
+to four leaves connected by `+`, `-`, and `*`. Leaves are indexed elements
+or invariant scalar locals of the same precision.
+
+```syl
+unsafe {
+    while (i < count) {
+        values[i] = values[i] + increments[i] * gain;
+        i = i + 1;
+    }
+}
+```
+
+NEON evaluates four `f32` or two `f64` elements per full group. The gain
+is broadcast when its tree position permits. The two-input multiply/add
+and multiply/subtract examples use seven instructions per full group
+including the two loads, store, counter, and branch. Each arithmetic
+operation retains its original precision, grouping, and operand order.
+The code uses separate multiply and add or subtract instructions.
+
+## Entry conditions and fallbacks
+
+The loop has a private, uncapped induction local and a representable
+invariant end. The frame scan rejects address exposure and enclosing loops.
+The operands are raw `*f32` or `*f64` pointers and locals of the exact
+element type. Slices, mixed widths, calls, pending cleanups, and other
+statement shapes keep ordinary lowering. Checked, memory-sanitized,
+debug, hot, and edition-2026 builds also keep ordinary lowering.
+
+The entry test is signed and executes before any element load or store.
+The unsigned runtime count is the end minus the start. A displaced
+`i32` subscript is guarded before computing byte addresses. If any
+executed subscript can wrap, the compiler runs the original scalar loop.
+Complete groups determine the vector trip count. The ordered scalar tail
+accesses exactly the elements left over.
+
+Within a group, the vector loads happen before its store. For a read from
+lane `b` to need the result of an earlier store from lane `a < b`, their
+byte addresses must coincide. Let `e` be the element width and let `D`
+and `S` be the start-adjusted destination and source addresses. Equality
+requires `D-S = (b-a)e+v-u` for byte offsets `u,v` in `[0,e)`. Since a
+group occupies 16 bytes, the distance must be 1 through 15. The guard
+rejects those residues modulo 4096 for every source stream. Matching low
+page offsets make the guard conservative for address tags and multiple
+mappings of the same memory. The guard supports in-place updates and
+backward or forward overlaps when a full group can preserve their ordering.
+Each group's store happens before the next group's loads.
+
+The vector loop requires zero FPCR. Other control modes use the ordered
+scalar widening, arithmetic, and narrowing sequence. Under zero FPCR,
+binary32 scalar transport quiets signaling NaNs. The vector path quiets
+a raw right input before arithmetic so a signaling right NaN has the same
+priority as its scalar counterpart. Scalar invariant leaves are normalized
+during broadcast. For other finite values right-input normalization by
+multiplication by `+1` is exact. Binary64 needs no such transport
+adjustment.
+
+The proof assumes each executed raw access is valid and addresses ordinary
+nonvolatile memory. Racing mutation and device I/O are outside this proof.
+
+## Verify and measure
+
+```sh
+ZNC=/path/to/new/archimedes BASE_ZNC=/path/to/prior/archimedes \
+    bash tests/run_amap.sh
+```
+
+The gate checks native instruction bodies and guarded branches, byte
+identity for refused loops, all 14,245 guarded buffer comparisons,
+displaced index wrap, and policy exclusions. It tests an explicitly
+specialized generic function and a separately built dylib called by an
+application. The dylib probes change FPCR with a small object emitted by
+Sylor's own Mach-O writer. They check rounding and flushing, exact result
+bits, and FPSR equality against an ordered scalar loop, then restore both
+registers. No external assembler or linker is required.
+
+Set `AMAP_TIMING=1` and supply both compilers to measure seven alternating
+pairs after warmup. The executable workloads validate every output element
+and the harness verifies their stdout against an integer oracle. The timing
+cells are f32 and f64 in-place runs of 16,381 elements for 2,048 passes, a
+three-element f32 tail for 131,072 passes, and a cold foreground build of
+the workload. Timings include process startup, validation, and output.
+
+On the Apple M5, the [first seven pairs](../benchmarks/apple-silicon-2027/ordered-map.tsv)
+compared the compiler at `62c5466` with that same source and the ordered
+map pass enabled. The table shows the medians.
+
+| Workload | Prior wall time | Ordered map wall time | Prior retired instructions | Ordered map retired instructions |
+| --- | ---: | ---: | ---: | ---: |
+| f32 in place | 223 ms | 10 ms | 3,813,409,989 | 74,277,167 |
+| f64 in place | 239 ms | 12 ms | 3,182,243,804 | 133,135,758 |
+| Three-element f32 tail | 9 ms | 7 ms | 66,092,595 | 30,330,393 |
+| Workload build | 37 ms | 30 ms | 350,129,718 | 348,585,901 |
+
+The benchmark executable occupied 33,152 bytes in both builds. The
+updated executable's text section was 340 bytes smaller. The compiler
+image grew by 33,024 bytes and reproduced its own bytes on the second
+bootstrap stage. The measurements describe these fixtures on this host.
+Linux x86-64 and Linux AArch64 builds of the shape fixture produced
+byte-identical executables with the previous and updated compiler.
+
+We [repeated the comparison](../benchmarks/apple-silicon-2027/ordered-map-integrated.tsv)
+after integrating native package launch and expanded exact decimals. This
+run used `196f6c8` and its successor with the map pass, both in balanced
+mode. The f32 run fell from 229 ms to 10 ms and f64 from 213 ms to 13 ms.
+Median retired instructions fell from 3,814,292,127 to 74,302,468 for f32
+and from 3,175,587,816 to 132,949,190 for f64. The three-element run
+measured 9 ms and 7 ms. Median build time was 26 ms and 25 ms, and median
+compiler peak residency rose by 65,536 bytes. These small differences
+need more samples before drawing a conclusion about build cost.
+
+All four pairs of medians compare versions of Sylor. The compiler image
+identifiers below are the first 16 hexadecimal digits of each SHA-256.
+
+| Pair set | Prior | Ordered map |
+| --- | --- | --- |
+| First | `Warning: truncat` | `6789472e59ce92c6` |
+| Integrated | `6d490bfd0aeebe1e` | `a7526a5e258f1a69` |

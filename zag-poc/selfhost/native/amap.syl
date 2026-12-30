@@ -1,0 +1,322 @@
+// Strict pointwise floating updates. A small postfix tree keeps each leaf's
+// evaluation order and the original operand order, including nested products.
+// Each stream advances exactly one element per iteration. Never assume noalias.
+@import("areduce.syl")
+@import("acall.syl")
+
+struct AMapTerm {
+    kind: i32, l: i32, r: i32, slot: i32, offset: i32,
+    invariant: bool, rhs: bool,
+}
+struct AMap {
+    s: AReduce, index: []u8, ty: []u8, dst: AMapTerm,
+    terms: ArrayList[AMapTerm], leaves: i32, streams: i32,
+    low: i32, high: i32, quiet: bool,
+}
+
+// Accept the exact induction slot, optionally displaced by a small integer.
+// The signed i32 subscript case needs a dynamic no-wrap proof at both ends.
+fn amap_index(p: *AMap, a: *AMapTerm, n: *Node) bool {
+    if (@strEq(areduce_name(n),p.*.index)) { return true; }
+    switch (n.*) {
+        .bin => |b| {
+            if (!@strEq(areduce_name(b.l),p.*.index)) { return false; }
+            switch (b.r.*) {
+                .ilit => |v| {
+                    if (ac_is_int_text(v.text) != 1 || cg_is_float_text(v.text) != 0) { return false; }
+                    let k: i64 = ac_parse_i64(v.text);
+                    if (k < 0 || k > 255) { return false; }
+                    if (@strEq(b.op,"+")) { a.*.offset = k as i32; }
+                    else if (@strEq(b.op,"-")) { a.*.offset = 0-(k as i32); }
+                    else { return false; }
+                    if (a.*.offset < p.*.low) { p.*.low = a.*.offset; }
+                    if (a.*.offset > p.*.high) { p.*.high = a.*.offset; }
+                    return true;
+                }
+                else => { return false; }
+            }
+        }
+        else => { return false; }
+    }
+}
+
+fn amap_stream(p: *AMap, a: *AMapTerm, n: *Node, env: *AEnv) bool {
+    switch (n.*) {
+        .idx => |ix| {
+            let base: []u8 = areduce_name(ix.base);
+            if (base.len == 0 || ac_slot_byref(env,base) != 0) { return false; }
+            a.*.slot = ac_slot_find(env,base);
+            let ty: []u8 = ac_slot_type(env,base);
+            if (a.*.slot >= 0 || (!@strEq(ty,"*f32") && !@strEq(ty,"*f64"))) { return false; }
+            if (p.*.ty.len == 0) { p.*.ty = ty[1..]; }
+            return @strEq(p.*.ty,ty[1..]) && amap_index(p,a,ix.idx);
+        }
+        else => { return false; }
+    }
+}
+
+// The result of each subtree overwrites its leftmost leaf. A right leaf
+// used directly by its parent is never overwritten, so a scalar in that
+// position can stay broadcast for the entire vector loop.
+fn amap_expr(p: *AMap, n: *Node, env: *AEnv, depth: i32, rhs: bool) i32 {
+    if (depth > 3 || p.*.leaves >= 4) { return -1; }
+    let t: AMapTerm = AMapTerm{};
+    t.l = p.*.leaves;
+    t.rhs = rhs;
+    switch (n.*) {
+        .bin => |b| {
+            if (@strEq(b.op,"+")) { t.kind = AK_FADD(); }
+            else if (@strEq(b.op,"-")) { t.kind = AK_FSUB(); }
+            else if (@strEq(b.op,"*")) { t.kind = AK_FMUL(); }
+            else { return -1; }
+            if (amap_expr(p,b.l,env,depth+1,false) < 0) { return -1; }
+            t.r = amap_expr(p,b.r,env,depth+1,true);
+            if (t.r < 0) { return -1; }
+        }
+        .idx => |_ix| {
+            if (!amap_stream(p,&t,n,env)) { return -1; }
+            if (rhs && p.*.s.stride == 4) { p.*.quiet = true; }
+            p.*.streams = p.*.streams+1;
+            p.*.leaves = p.*.leaves+1;
+        }
+        .id => |_id| {
+            let name: []u8 = areduce_name(n);
+            t.slot = ac_slot_find(env,name);
+            if (name.len == 0 || t.slot >= 0 || ac_slot_byref(env,name) != 0 ||
+                !@strEq(ac_slot_type(env,name),p.*.ty)) { return -1; }
+            t.invariant = true;
+            p.*.leaves = p.*.leaves+1;
+        }
+        else => { return -1; }
+    }
+    push[AMapTerm](&p.*.terms,t);
+    return t.l;
+}
+
+fn amap_match(p: *AMap, cond: *Node, body: ArrayList[*Node], env: *AEnv, cg: *ACg) bool {
+    switch (cond.*) {
+        .bin => |b| {
+            if (!@strEq(b.op,"<")) { return false; }
+            p.*.index = areduce_name(b.l);
+            p.*.s.index_width = areduce_width(env,p.*.index);
+            p.*.s.index = ac_slot_find(env,p.*.index);
+            if (p.*.s.index_width == 0 || !areduce_limit(&p.*.s,b.r,env) ||
+                !areduce_unit_step(body.data[1],p.*.index)) { return false; }
+        }
+        else => { return false; }
+    }
+    switch (body.data[0].*) {
+        .assign => |a| {
+            if (!amap_stream(p,&p.*.dst,a.target,env)) { return false; }
+            p.*.s.stride = ac_elem_stride(cg,p.*.ty);
+            if (p.*.s.stride != ac_scalar_bytes(cg,p.*.ty) ||
+                (p.*.s.stride != 4 && p.*.s.stride != 8)) { return false; }
+            return amap_expr(p,a.expr,env,0,false) == 0 && p.*.leaves >= 2 && p.*.streams > 0;
+        }
+        else => { return false; }
+    }
+}
+
+fn amap_address(out: *ArrayList[AInstr], t: AMapTerm, reg: i32, size: i32) void {
+    let shift: i32 = 2;
+    if (size == 8) { shift = 3; }
+    push[AInstr](out,ai_load(reg,A_X29(),t.slot));
+    push[AInstr](out,ai_add_shifted(reg,11,shift));
+    if (t.offset > 0) { push[AInstr](out,ai_add_imm(reg,(t.offset*size) as i64)); }
+    if (t.offset < 0) { push[AInstr](out,ai_sub_imm(reg,(0-t.offset*size) as i64)); }
+}
+
+// A read in lane b could observe a prior store in lane a < b only if
+// 0 < dst-source < 16 bytes. Use a low-bit residue test, so ignored address
+// tags cannot hide a dependence. False positives take the ordered loop.
+// No loads for the following chunk are issued before this chunk's store.
+fn amap_dependence(out: *ArrayList[AInstr], source: i32, scalar: i32) void {
+    push[AInstr](out,ai_mov_rr(6,0));
+    push[AInstr](out,ai_sub(6,source));
+    push[AInstr](out,ai_sub_imm(6,1));
+    push[AInstr](out,ai_and_imm(6,4095));
+    push[AInstr](out,ai_cmp_imm(6,15));
+    push[AInstr](out,ai_jl(scalar));
+}
+
+fn amap_broadcast(out: *ArrayList[AInstr], t: AMapTerm, size: i32) void {
+    let r: i32 = t.l+1;
+    if (size == 4) {
+        push[AInstr](out,ai_loadw(r,A_X29(),t.slot));
+        push[AInstr](out,ai_fmov_sw(t.l,r));
+        push[AInstr](out,ai_fcvt_ds(t.l,t.l));
+        push[AInstr](out,ai_fcvt_sd(t.l,t.l));
+        push[AInstr](out,ai_fmov_ws(r,t.l));
+    } else { push[AInstr](out,ai_load(r,A_X29(),t.slot)); }
+    if (t.rhs) { push[AInstr](out,ai_vdup_gpr(t.l,r,VW_128(),size)); }
+}
+
+fn amap_vector(out: *ArrayList[AInstr], t: AMapTerm, size: i32) void {
+    let w: i32 = VW_128();
+    if (t.kind == AK_FMUL()) { push[AInstr](out,ai_vfmul(t.l,t.r,w,size)); }
+    else if (t.kind == AK_FADD()) { push[AInstr](out,ai_vfadd(t.l,t.r,w,size)); }
+    else if (t.kind == AK_FSUB()) { push[AInstr](out,ai_vfsub(t.l,t.r,w,size)); }
+    else if (t.invariant) {
+        if (!t.rhs) { push[AInstr](out,ai_vdup_gpr(t.l,t.l+1,w,size)); }
+    } else {
+        push[AInstr](out,ai_vload1(t.l,t.l+1,5,size));
+        // Binary32 scalar transport quiets signaling NaNs on input.
+        // Without this step a signaling right input could incorrectly
+        // win over a quiet left NaN. Multiplication by +1 is exact for
+        // every other input in the guarded FP environment.
+        if (size == 4 && t.rhs) { push[AInstr](out,ai_vfmul(t.l,7,w,4)); }
+    }
+}
+
+// Ordered path for all tails, short distances and nondefault FPCR. Mirror
+// the exact scalar promotion and narrowing sequence, including each load.
+fn amap_scalar(out: *ArrayList[AInstr], t: AMapTerm, size: i32) void {
+    if (t.kind == 0) {
+        if (t.invariant) {
+            if (size == 4) {
+                push[AInstr](out,ai_loadw(6,A_X29(),t.slot));
+                push[AInstr](out,ai_fmov_sw(t.l,6));
+            } else {
+                push[AInstr](out,ai_load(6,A_X29(),t.slot));
+                push[AInstr](out,ai_fmov_dx(t.l,6));
+            }
+        } else { push[AInstr](out,ai_load_next(t.l,t.l+1,size,true)); }
+        if (size == 4) { push[AInstr](out,ai_fcvt_ds(t.l,t.l)); }
+    } else if (size == 4) {
+        push[AInstr](out,ai_fcvt_sd(t.l,t.l));
+        push[AInstr](out,ai_fcvt_sd(t.r,t.r));
+        push[AInstr](out,ai_f32_op(t.kind,t.l,t.r));
+        push[AInstr](out,ai_fcvt_ds(t.l,t.l));
+    } else { push[AInstr](out,ains6(t.kind,t.l,t.r,0,0,-1)); }
+}
+
+// X0 is the destination, X1..X4 are next input addresses or invariant
+// scalar bits. V0..V3 are independent leaves, V7 is the optional +1 splat.
+// X11 initially holds start, then remaining count. X12 is the final index.
+fn amap_emit(out: *ArrayList[AInstr], p: AMap, cg: *ACg) i32 {
+    let s: AReduce = p.s;
+    let size: i32 = s.stride;
+    let lanes: i32 = 16/size;
+    let top: i32 = ac_fresh(cg);
+    let scalar: i32 = ac_fresh(cg);
+    let write: i32 = ac_fresh(cg);
+    let done: i32 = ac_fresh(cg);
+    let original: i32 = 0;
+    areduce_load(out,11,A_X29(),s.index,s.index_width);
+    if (s.limit == 0) { push[AInstr](out,ai_mov_imm(12,s.literal)); }
+    else { areduce_load(out,12,A_X29(),s.limit,s.limit_width); }
+    push[AInstr](out,ai_cmp(11,12));
+    push[AInstr](out,ai_jge(done));
+    if (s.index_width == 4 && (p.low < 0 || p.high > 1)) {
+        original = ac_fresh(cg);
+        if (p.low < 0) {
+            push[AInstr](out,ai_cmp_imm(11,-2147483648-(p.low as i64)));
+            push[AInstr](out,ai_jl(original));
+        }
+        if (p.high > 1) {
+            push[AInstr](out,ai_cmp_imm(12,2147483648-(p.high as i64)));
+            push[AInstr](out,ai_jg(original));
+        }
+    }
+    amap_address(out,p.dst,0,size);
+    let i: i32 = 0;
+    while (i < p.terms.len) {
+        let t: AMapTerm = p.terms.data[i];
+        if (t.kind == 0 && !t.invariant) { amap_address(out,t,t.l+1,size); }
+        i = i+1;
+    }
+    push[AInstr](out,ai_neg(11,11));
+    push[AInstr](out,ai_add(11,12));
+    let shift: i32 = 1;
+    if (size == 4) { shift = 2; }
+    push[AInstr](out,ai_mov_rr(13,11));
+    push[AInstr](out,ai_mov_imm(6,shift as i64));
+    push[AInstr](out,ai_lshr(13,6));
+    push[AInstr](out,ai_cmp_imm(13,0));
+    push[AInstr](out,ai_je(scalar));
+    push[AInstr](out,ai_mrs_fpcr(6));
+    push[AInstr](out,ai_cmp_imm(6,0));
+    push[AInstr](out,ai_jne(scalar));
+    i = 0;
+    while (i < p.terms.len) {
+        let t: AMapTerm = p.terms.data[i];
+        if (t.kind == 0 && !t.invariant &&
+            (t.slot != p.dst.slot || t.offset != p.dst.offset)) {
+            amap_dependence(out,t.l+1,scalar);
+        }
+        i = i+1;
+    }
+    i = 0;
+    while (i < p.terms.len) {
+        let t: AMapTerm = p.terms.data[i];
+        if (t.invariant) { amap_broadcast(out,t,size); }
+        i = i+1;
+    }
+    if (p.quiet) {
+        push[AInstr](out,ai_mov_imm(6,1065353216));
+        push[AInstr](out,ai_vdup_gpr(7,6,VW_128(),4));
+    }
+    push[AInstr](out,ai_mov_imm(5,16));
+    push[AInstr](out,ai_label(top));
+    i = 0;
+    while (i < p.terms.len) {
+        amap_vector(out,p.terms.data[i],size);
+        i = i+1;
+    }
+    push[AInstr](out,ai_vstore1(0,5,size,0));
+    push[AInstr](out,ai_subs_one(13));
+    push[AInstr](out,ai_jne(top));
+    push[AInstr](out,ai_and_imm(11,(lanes-1) as i64));
+    push[AInstr](out,ai_cmp_imm(11,0));
+    push[AInstr](out,ai_je(write));
+    push[AInstr](out,ai_label(scalar));
+    i = 0;
+    while (i < p.terms.len) {
+        amap_scalar(out,p.terms.data[i],size);
+        i = i+1;
+    }
+    if (size == 4) {
+        push[AInstr](out,ai_fcvt_sd(0,0));
+        push[AInstr](out,ai_fmov_ws(6,0));
+        push[AInstr](out,ai_storew(0,0,6));
+    } else {
+        push[AInstr](out,ai_fmov_xd(6,0));
+        push[AInstr](out,ai_store(0,0,6));
+    }
+    push[AInstr](out,ai_add_imm(0,size as i64));
+    push[AInstr](out,ai_subs_one(11));
+    push[AInstr](out,ai_jne(scalar));
+    push[AInstr](out,ai_label(write));
+    areduce_store(out,12,s.index,s.index_width);
+    if (original != 0) {
+        push[AInstr](out,ai_jmp(done));
+        push[AInstr](out,ai_label(original));
+        return done;
+    }
+    push[AInstr](out,ai_label(done));
+    return 0;
+}
+
+// Same join contract as afields_try. Only offsets that might wrap a signed
+// i32 subscript need the ordinary loop appended as a dynamic fallback.
+fn amap_try(out: *ArrayList[AInstr], cond: *Node, body: ArrayList[*Node], env: *AEnv, cg: *ACg) i32 {
+    if (body.len != 2 || !acall_enabled(cg) || cg.*.compact_scalars != 1 ||
+        env.*.cleanups.len != 0) { return -1; }
+    switch (body.data[0].*) {
+        .assign => |a| { switch (a.target.*) { .idx => {} else => { return -1; } } }
+        else => { return -1; }
+    }
+    if (aloop_private(out,env) == 0) { return -1; }
+    let p: AMap = AMap{};
+    p.terms = make[AMapTerm](7);
+    let join: i32 = -1;
+    if (amap_match(&p,cond,body,env,cg)) {
+        join = amap_emit(out,p,cg);
+        if (archimedes_report_enabled() == 1) {
+            if (p.s.stride == 4) { _zag_eprintln("Archimedes map=ordered-f32x4"); }
+            else { _zag_eprintln("Archimedes map=ordered-f64x2"); }
+        }
+    }
+    free[AMapTerm](&p.terms);
+    return join;
+}

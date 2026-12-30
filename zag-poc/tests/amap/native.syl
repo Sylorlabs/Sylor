@@ -1,0 +1,64 @@
+// Decode only the generated Mach-O __text section and the two hot bodies.
+fn word(bytes: @borrows []u8, at: i32) i64 {
+    return (bytes[at] as i64) + ((bytes[at+1] as i64) << 8) +
+        ((bytes[at+2] as i64) << 16) + ((bytes[at+3] as i64) << 24);
+}
+
+fn mode_guard(bytes: @borrows []u8, text_start: i32, loop_start: i32, loop_end: i32, text_end: i32, scalar_load: i64) bool {
+    let i: i32 = loop_start - 160;
+    if (i < text_start) { i = text_start; }
+    while (i + 12 <= loop_start) {
+        if (word(bytes,i) == 0xd53b4406 && word(bytes,i+4) == 0xf10000df) {
+            let branch: i64 = word(bytes,i+8);
+            let shift: i64 = (branch >> 5) & 0x7ffff;
+            let target: i64 = (i + 8) as i64 + shift * 4;
+            if ((branch & 0xff00001f) == 0x54000001 &&
+                target > loop_end as i64 && target + 4 <= text_end as i64 &&
+                word(bytes,target as i32) == scalar_load) { return true; }
+        }
+        i = i + 4;
+    }
+    return false;
+}
+
+fn inspect(bytes: @borrows []u8, active: bool) i32 {
+    if (bytes.len < 256 || word(bytes,0) != 0xfeedfacf ||
+        word(bytes,4) != 0x100000c || !@strEq(bytes[176..182],"__text")) { return 3; }
+    let start: i64 = word(bytes,224);
+    let end: i64 = start + word(bytes,216);
+    if (start < 256 || end > bytes.len || word(bytes,220) != 0) { return 4; }
+    let i: i32 = start as i32;
+    let f32x4: i32 = 0;
+    let f64x2: i32 = 0;
+    while ((i as i64) + 28 <= end) {
+        if (word(bytes,i+24) == 0x54ffff41 && word(bytes,i+20) == 0xf10005ad) {
+            let body32: bool = word(bytes,i) == 0x4cc57820 && word(bytes,i+4) == 0x4cc57841 &&
+                word(bytes,i+8) == 0x6e22dc21 && word(bytes,i+12) == 0x4e21d400 &&
+                word(bytes,i+16) == 0x4c857800;
+            let body64: bool = word(bytes,i) == 0x4cc57c20 && word(bytes,i+4) == 0x4cc57c41 &&
+                word(bytes,i+8) == 0x6e62dc21 && word(bytes,i+12) == 0x4ee1d400 &&
+                word(bytes,i+16) == 0x4c857c00;
+            if ((body32 || body64) && (i < (start as i32) + 4 || word(bytes,i-4) != 0xd2800205)) { return 9; }
+            if (body32 && !mode_guard(bytes,start as i32,i,i+24,end as i32,0xbc404420)) { return 7; }
+            if (body64 && !mode_guard(bytes,start as i32,i,i+24,end as i32,0xfc408420)) { return 8; }
+            if (body32) { f32x4 = f32x4 + 1; }
+            if (body64) { f64x2 = f64x2 + 1; }
+        }
+        i = i + 4;
+    }
+    if (active && (f32x4 != 1 || f64x2 != 1)) {
+        print_i32(f32x4);
+        print_i32(f64x2);
+        return 5;
+    }
+    if (!active && (f32x4 != 0 || f64x2 != 0)) { return 6; }
+    return 0;
+}
+
+fn main() i32 {
+    if (_zag_argc() != 3) { return 2; }
+    let bytes: []u8 = _zag_read_file(_zag_arg(1));
+    let result: i32 = inspect(bytes,@strEq(_zag_arg(2),"yes"));
+    _zag_free(_zag_slice_ptr(bytes));
+    return result;
+}
