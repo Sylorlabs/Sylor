@@ -1,0 +1,9 @@
+pub fn count(data: []u8, n: i64) i64 {
+    let h: i64 = 1;
+    let count: i64 = 0;
+    while (h <= n) {
+        count = count + data[h] as i64;
+        h = h + 1;
+    }
+    return count;
+}

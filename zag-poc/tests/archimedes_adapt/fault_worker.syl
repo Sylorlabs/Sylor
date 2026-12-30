@@ -8,7 +8,12 @@ fn main() i32 {
         _zag_println("The output of this intentionally oversized local worker must be rejected by the supervisor");
         return 0;
     }
-    if (@strEq(mode, "2")) {
+    let close_capture: bool = @strEq(mode,"4");
+    if (@strEq(mode,"2") || close_capture) {
+        if (close_capture) {
+            let _stdout: i64 = _zag_raw_syscall(3,1,0,0,0,0,0);
+            let _stderr: i64 = _zag_raw_syscall(3,2,0,0,0,0,0);
+        }
         let delay: Delay = Delay{ .seconds = 2, .nanoseconds = 0 };
         let _sleep: i64 = _zag_raw_syscall(35, (&delay) as i64, 0, 0, 0, 0, 0);
         return 0;

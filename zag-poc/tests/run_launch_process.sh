@@ -6,8 +6,8 @@ root=$(cd "$(dirname "$0")/.." && pwd -P)
 . "$root/tests/portable.sh"
 platform=$(zag_native_platform)
 case "$platform" in
-    macos-arm64|linux-x86_64) ;;
-    *) printf '%s\n' 'Launch process tests require macOS ARM64 or Linux x86-64'; exit 77 ;;
+    macos-arm64|linux-x86_64|linux-arm64) ;;
+    *) printf '%s\n' 'Launch process tests require macOS ARM64, Linux x86-64 or Linux ARM64'; exit 77 ;;
 esac
 compiler=${ZNC:-$(zag_native_compiler "$root")}
 case "$compiler" in /*) ;; *) compiler="$PWD/$compiler" ;; esac
@@ -28,7 +28,7 @@ ulimit -c 0
 ulimit -t 60
 mkdir -p "$work/project/selfhost/native" "$work/empty-path" "$work/cwd with spaces" "$work/bin with spaces"
 cp "$root/tests/launch_process/"{driver,child}.syl "$work/project/"
-cp "$root/selfhost/native/launch_process.syl" "$work/project/selfhost/native/"
+cp "$root/selfhost/native/"{launch_process,native_platform}.syl "$work/project/selfhost/native/"
 ln -s "$root/std" "$work/project/std"
 printf 'name = "launch-process-test"\nversion = "0"\nedition = "2027"\n' >"$work/project/sylor.mod"
 driver="$work/bin with spaces/driver"
@@ -93,7 +93,7 @@ invoke 127 ordinary "$work/not-executable"
 grep -Fq 'execve failed for the requested native executable' "$work/err"
 test ! -s "$work/out"
 
-if [ "$platform" = linux-x86_64 ]; then
+if [ "$platform" = linux-x86_64 ] || [ "$platform" = linux-arm64 ]; then
     invoke 47 ordinary /proc/self/exe self-child
 else
     build driver linux-x86_64 "$work/linux-driver" >"$work/linux-driver.log" 2>&1 ||

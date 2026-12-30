@@ -5,8 +5,8 @@ root=$(cd "$(dirname "$0")/.." && pwd -P)
 . "$root/tests/portable.sh"
 platform=$(zag_native_platform) || exit 77
 case "$platform" in
-    macos-arm64|linux-x86_64) ;;
-    *) printf 'Package option tests require macOS arm64 or Linux x86-64\n' >&2; exit 77 ;;
+    macos-arm64|linux-x86_64|linux-arm64) ;;
+    *) printf 'Package option tests require macOS arm64, Linux x86-64 or Linux arm64\n' >&2; exit 77 ;;
 esac
 compiler=${ZNC:-$(zag_native_compiler "$root")}
 case "$compiler" in /*) ;; *) compiler="$PWD/$compiler" ;; esac
@@ -141,7 +141,7 @@ reject safety-duplicate 1 'choose --safety=checked' \
     prepare app.sylor -o rejected --safety=checked --safety=checked
 reject math-conflicting 1 'choose one --archimedes-math=' \
     prepare app.sylor -o rejected --archimedes-math=off --archimedes-math=on
-reject target-unsupported 1 'prepare supports macos-arm64 and linux-x86_64' \
+reject target-unsupported 1 'prepare supports macos-arm64, linux-x86_64 and linux-arm64' \
     prepare app.sylor -o rejected --target wasm --inferred-decimal=exact
 reject linux-mode-unsupported 1 '--archimedes and --archimedes-math require macos-arm64' \
     prepare app.sylor -o rejected --target linux-x86_64 --archimedes=balanced

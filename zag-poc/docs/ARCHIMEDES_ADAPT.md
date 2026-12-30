@@ -72,7 +72,13 @@ cancel. The app samples live child resident memory at each supervision poll
 and cancels above 256 MiB for the compiler or 64 MiB for a worker. Darwin
 returned `EINVAL` when setting a finite address-space limit on the tested
 host. RSS sampling protects at poll boundaries, with possible transient peaks
-between polls.
+between polls. Darwin may stop reporting RSS while the child is exiting.
+A missing sample starts a 64 ms monotonic observation window and preserves
+the last measured peak. The supervisor continues checking the wall deadline,
+draining output, and attempting to reap the child. A successful reap retains
+its wait status even if the last sample was missing. If the child is still
+unreaped after the observation window, the supervisor stops it with an I/O
+error. Output EOF alone does not end supervision.
 Use `adapt_cancel` for early cancellation while a child is running. This is
 a supervisor for trusted local source and tools. Keep the work directory
 private, the compiler path trusted, and the application single-owner for

@@ -22,7 +22,7 @@
 @import("../script_auto.syl") // finite-domain opt-in reference optimization
 @import("../script_auto_lower.syl") // explicit reference call markers
 @import("../v2_edition.syl") // edition-gated v2 syntax rejection before parse
-@import("../analyze.syl") // run_analysis(decls, file, pedantic)->i32  leak + efficiency lints
+@import("../analyze.syl") // run_analysis(unit, file, pedantic)->i32  leak + efficiency lints
 @import("ar.syl")         // ar_symbol_table, ar_entry_data (GNU ar reader)
 @import("elf_obj.syl")    // elf_obj_parse, merge_obj, apply_relocs, MergedLib
 @import("zagmod.syl")     // zagmod_parse, ZagMod (sylor.mod manifest reader)
@@ -1127,31 +1127,19 @@ fn wasm_target() i32 {
     return 0;
 }
 
-fn arm64_target() i32 {
-    let i: i32 = 0;
-    while (i < _zag_argc()) {
-        let a: []u8 = _zag_arg(i);
-        if (@strEq(a, "--target")) {
-            if (i + 1 < _zag_argc()) {
-                let v: []u8 = _zag_arg(i + 1);
-                if (@strEq(v, "arm64") || @strEq(v, "aarch64")) { return 1; }
-            }
-        }
-        if (@strEq(a, "--target=arm64") || @strEq(a, "--target=aarch64")) { return 1; }
-        i = i + 1;
-    }
-    return 0;
+fn znc_linux_arm64_target_name(name: []u8) bool {
+    return @strEq(name, "arm64") || @strEq(name, "aarch64") ||
+        @strEq(name, "linux-arm64") || @strEq(name, "linux-aarch64");
 }
 
-// The committed macOS bootstrap must not issue a raw host-probe syscall: older
-// seeds can encode such a probe with the wrong kernel namespace. A stable file
-// shipped by every supported macOS release is sufficient for choosing the
-// native default, while an explicit --target always wins in the caller.
+fn arm64_target() i32 {
+    let target: []u8 = znc_requested_target();
+    if (target.len == 0) { return (_zag_native_platform() == native_platform_linux_arm64()) as i32; }
+    return znc_linux_arm64_target_name(target) as i32;
+}
+
 fn znc_host_is_macos() i32 {
-    let marker: []u8 = _zag_read_file("/System/Library/CoreServices/SystemVersion.plist");
-    let found: i32 = (marker.len >= 0) as i32;
-    if (found == 1) { _zag_free(_zag_slice_ptr(marker)); }
-    return found;
+    return (_zag_native_platform() == native_platform_macos_arm64()) as i32;
 }
 
 // Older macOS seeds compile this ordinary argv[0] bridge. Current ARM64
@@ -1657,7 +1645,7 @@ fn znc_check_prepared_unit(path: []u8, src: []u8,
         return 1;
     }
     phase_stamp = archimedes_phase(phase_stamp, "front.effects");
-    if (run_analyzer(decls, path) != 0) { return 1; }
+    if (run_analyzer(unit.*, path) != 0) { return 1; }
     phase_stamp = archimedes_phase(phase_stamp, "front.lints");
     published.* = znc_publish_semantics(path, src, unit.*, decls, eff);
     znc_maybe_regular_advisory(path, unit.*, published.*);
@@ -1775,7 +1763,7 @@ fn znc_source_has_interface(src: []u8) i32 {
     return 0;
 }
 
-fn build_arm64(path: []u8) i32 {
+fn build_arm64_output(path: []u8, output: []u8) i32 {
     let src: []u8 = _zag_read_file(path);
     if (src.len < 0) { znc_print(": cannot read "); _zag_println(path); return 1; }
     let original: []u8 = src;
@@ -1833,7 +1821,8 @@ fn build_arm64(path: []u8) i32 {
         return 1;
     }
 
-    let out: []u8 = out_flag();
+    let out: []u8 = output;
+    if (out.len == 0) { out = out_flag(); }
     if (out.len == 0) { out = default_out(path); }
 
     // Object mode: emit ET_REL with symbols and relocations.
@@ -1963,6 +1952,20 @@ fn build_arm64(path: []u8) i32 {
     _zag_println(" bytes data, 0 external tools)");
 
     if (has_flag("--run") == 1) {
+        if (_zag_native_platform() == native_platform_linux_arm64()) {
+            let executable: []u8 = out;
+            if (out[0] != '/') {
+                let cwd: []u8 = smp_cwd();
+                executable = package_import_join(cwd, out);
+                _zag_str_free(cwd);
+            }
+            let args: ArrayList[[]u8] = make[[]u8](1);
+            let status: i32 = launch_process(executable, args, false);
+            free[[]u8](&args);
+            if (out[0] != '/') { _zag_str_free(executable); }
+            if (status < 0) { return 1; }
+            return status;
+        }
         let runcmd: []u8 = _zag_str_concat("qemu-aarch64-static ", out);
         let ec: i32 = _zag_exec_cmd(runcmd);
         znc_print(": qemu exited ");
@@ -1970,6 +1973,8 @@ fn build_arm64(path: []u8) i32 {
     }
     return 0;
 }
+
+fn build_arm64(path: []u8) i32 { return build_arm64_output(path, ""); }
 
 struct ZncMacosCodeData {
     code: ArrayList[u8],
@@ -2784,9 +2789,9 @@ fn analysis_pedantic() i32 { return has_flag("--analyze-pedantic"); }
 
 // Run the analyzer (if enabled) and print a one-line summary. Returns 1 only
 // when findings exist AND --analyze-strict was passed (so the caller aborts).
-fn run_analyzer(decls: ArrayList[*Node], path: []u8) i32 {
+fn run_analyzer(unit: CompilationUnit, path: []u8) i32 {
     if (analysis_enabled() == 0) { return 0; }
-    let issues: i32 = run_analysis(decls, path, analysis_pedantic());
+    let issues: i32 = run_analysis(unit, path, analysis_pedantic());
     if (issues > 0) {
         let n: []u8 = _zag_i64_to_str(issues as i64);
         if (has_flag("--analyze-strict") == 1) {
@@ -3116,11 +3121,8 @@ fn validate_macos_arm64_cpu_flag() i32 {
     return 1;
 }
 
-// Target validation must fail closed: an unknown target must never silently
-// receive the host ELF/ABI.  i686 aliases are routed to the dedicated ELF32
-// driver before this validator is reached, but remain accepted here so this
-// shared validation helper does not publish a stale "not implemented" claim.
-fn znc_x86_target_name() []u8 {
+// Resolve the usual explicit target spellings before applying a native default.
+fn znc_requested_target() []u8 {
     let target: []u8 = flag_value("--target");
     let i: i32 = 1;
     let inline_target: []u8 = "";
@@ -3138,8 +3140,10 @@ fn znc_x86_64_target_name(name: []u8) bool {
         @strEq(name, "x86-64") || @strEq(name, "linux-x86_64");
 }
 
+// Unknown targets must not receive the host ELF or ABI. i686 aliases
+// are accepted here for callers that validate before their dedicated driver.
 fn validate_x86_target_flag() i32 {
-    let selected: []u8 = znc_x86_target_name();
+    let selected: []u8 = znc_requested_target();
     if (znc_x86_64_target_name(selected)) { return 0; }
     if (@strEq(selected, "i686") || @strEq(selected, "x86") ||
         @strEq(selected, "linux-i686")) { return 0; }
@@ -3754,7 +3758,7 @@ fn znc_check(path: []u8) i32 {
         return 1;
     }
     smt_report_proofs(decls, eff);
-    if (run_analyzer(decls, path) != 0) { return 1; }
+    if (run_analyzer(unit, path) != 0) { return 1; }
     let published:i32=znc_publish_semantics(path,src,unit,decls,eff);
     znc_maybe_regular_advisory(path,unit,published);
     znc_println(": OK — all capability claims proven");
@@ -5022,7 +5026,7 @@ fn znc_native_view(path:[]u8,source:[]u8,operation:[]u8)i32 {
        typed_check_program(decls,path)>0){return 1;}
     let eff:map__StringMap[i32]=analyze(decls);
     if(report_violations(decls,eff,active,path)>0){return 1;}
-    if(run_analyzer(decls,path)!=0){return 1;}
+    if(run_analyzer(unit,path)!=0){return 1;}
     let links:ArrayList[[]u8]=make[[]u8](1);
     let code_decls:ArrayList[*Node]=znc_collect_links(decls,&links);
     let view_sanitize_memory:i32=has_flag("--sanitize=memory");
@@ -6902,7 +6906,7 @@ fn znc_hot_patch(path: []u8) i32 {
         return 1;
     }
     smt_report_proofs(decls, eff);
-    if (run_analyzer(decls, path) != 0) { return 1; }
+    if (run_analyzer(unit, path) != 0) { return 1; }
 
     let link_libs: ArrayList[[]u8] = make[[]u8](4);
     let lib_paths: ArrayList[[]u8] = make[[]u8](4);
@@ -7054,11 +7058,11 @@ fn znc_print_help() void {
         znc_usage_line(command, " unexpand <derived.syl> [--output compact.syls]");
         znc_usage_line(command, " package lock <source.syl> [--output sylor.lock]   # create-only explicit vendor graph");
         znc_usage_line(command, " pack <source.syl> -o <app.sylor>");
-        znc_usage_line(command, " prepare <app.sylor> -o <app> [--target macos-arm64|linux-x86_64] [compiler options]");
+        znc_usage_line(command, " prepare <app.sylor> -o <app> [--target macos-arm64|linux-x86_64|linux-arm64] [compiler options]");
         znc_usage_line(command, " run <app.sylor> [--no-cache] [--report] [compiler options] [-- args...]");
         _zag_println("         Package compiler options for prepare and run");
         _zag_println("         --archimedes=off|performance|balanced --archimedes-math=off|on (macos-arm64)");
-        _zag_println("         --inferred-decimal=exact|binary --safety=checked (both native targets)");
+        _zag_println("         --inferred-decimal=exact|binary --safety=checked (all native package targets)");
         znc_usage_line(command, " --emit-closure <source.syl> [--output closure.manifest]");
         znc_usage_line(command, " check <source.syl> [--strict]");
         znc_usage_line(command, " watch [--mode off|light|adaptive|deep]");
@@ -7217,8 +7221,9 @@ fn main() i32 {
         znc_eprintln(" A2702: explicit Archimedes modes currently require --target macos-arm64");
         return 1;
     }
-    if (decimal > 0 && macos_arm64_target() == 0 && !znc_x86_64_target_name(znc_x86_target_name())) {
-        znc_eprintln(" A2712: --inferred-decimal requires macos-arm64 or linux-x86_64");
+    if (decimal > 0 && macos_arm64_target() == 0 && arm64_target() == 0 &&
+        !znc_x86_64_target_name(znc_requested_target())) {
+        znc_eprintln(" A2712: --inferred-decimal requires macos-arm64, linux-x86_64 or linux-arm64");
         return 1;
     }
     if (znc_build_evidence_preflight() != 0) { return 1; }
@@ -7410,7 +7415,7 @@ fn build_linux_x86_64(path: []u8, output: []u8) i32 {
     if (universal_prepare_active() == 0) { smt_report_proofs(decls, eff); }
 
     // Leak + efficiency analysis (analyze.syl). On by default; --no-analyze to skip.
-    if (run_analyzer(decls, path) != 0) { return 1; }
+    if (run_analyzer(unit, path) != 0) { return 1; }
     let published:i32=znc_publish_semantics(path,src,unit,decls,eff);
     znc_maybe_regular_advisory(path,unit,published);
 

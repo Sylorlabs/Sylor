@@ -95,12 +95,10 @@ fn universal_args(prepare: i32) UniversalCli {
     return cli;
 }
 
-fn universal_host_macos() i32 {
-    return _zag_file_exists("/System/Library/CoreServices/SystemVersion.plist");
-}
-
 fn universal_default_target() []u8 {
-    if (universal_host_macos() == 1) { return "macos-arm64"; }
+    let platform: i32 = _zag_native_platform();
+    if (platform == native_platform_macos_arm64()) { return "macos-arm64"; }
+    if (platform == native_platform_linux_arm64()) { return "linux-arm64"; }
     return "linux-x86_64";
 }
 
@@ -117,13 +115,9 @@ fn universal_read(path: []u8, bound: i32) ForegroundBoundedRead {
     stat.len = 144;
     let raw: *i8 = _zag_slice_ptr(stat.data[0..stat.len]);
     let stat_ok: i64 = _zag_raw_syscall(5, fd, raw as i64, 0, 0, 0, 0);
-    let size_offset: i32 = 48;
-    let mode: i64 = fc_u32_at(stat.data[0..stat.len], 24);
-    if (universal_host_macos() == 1) {
-        size_offset = 96;
-        mode = fc_u16_at(stat.data[0..stat.len], 4);
-    }
-    let size: i64 = fc_nonnegative_i64_at(stat.data[0..stat.len], size_offset);
+    let fields: []u8 = stat.data[0..stat.len];
+    let mode: i64 = fc_stat_mode(fields);
+    let size: i64 = fc_stat_size(fields);
     if (stat_ok == 0 && (mode & 61440) == 32768 && size >= 0 && size <= bound as i64) {
         free[u8](&result.bytes);
         result.bytes = make[u8]((size as i32) + 1);
@@ -138,7 +132,7 @@ fn universal_read(path: []u8, bound: i32) ForegroundBoundedRead {
             offset = offset + (rc as i32);
         }
         let after: i64 = _zag_raw_syscall(5, fd, raw as i64, 0, 0, 0, 0);
-        let after_size: i64 = fc_nonnegative_i64_at(stat.data[0..stat.len], size_offset);
+        let after_size: i64 = fc_stat_size(fields);
         result.ok = (offset == result.bytes.len && after == 0 && after_size == size) as i32;
     }
     free[u8](&stat);
@@ -415,9 +409,10 @@ fn universal_stage_end(stage: *UniversalStage) void {
 fn universal_prepare(cli: UniversalCli) i32 {
     let target: []u8 = cli.target;
     if (target.len == 0) { target = universal_default_target(); }
+    if (znc_linux_arm64_target_name(target)) { target = "linux-arm64"; }
     if (!@strEq(target, "macos-arm64") && !@strEq(target, "linux-x86_64") &&
-        !@strEq(target, "x86_64-linux")) {
-        universal_report("prepare supports macos-arm64 and linux-x86_64", target);
+        !@strEq(target, "x86_64-linux") && !@strEq(target, "linux-arm64")) {
+        universal_report("prepare supports macos-arm64, linux-x86_64 and linux-arm64", target);
         return 1;
     }
     let policy: UniversalPolicy = universal_policy(target);
@@ -466,6 +461,7 @@ fn universal_prepare(cli: UniversalCli) i32 {
     if (ok == 1) {
         let build: i32 = 0;
         if (@strEq(target, "macos-arm64")) { build = build_macos_arm64_output(input, native); }
+        else if (@strEq(target, "linux-arm64")) { build = build_arm64_output(input, native); }
         else { build = build_linux_x86_64(input, native); }
         ok = (build == 0) as i32;
         if (_zag_file_exists(native) == 1) { push[[]u8](&stage.files, _zag_str_concat("", native)); }

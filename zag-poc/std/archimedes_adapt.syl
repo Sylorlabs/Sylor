@@ -15,6 +15,7 @@ pub struct AdaptProcess {
     memory_cap_bytes: i64,
     peak_observed_rss_bytes: i64,
     unsampled_polls: i32,
+    unsampled_since_ms: i64,
 }
 
 struct AdaptArgv {
@@ -49,6 +50,7 @@ fn adapt_unstarted() AdaptProcess {
         .state = AdaptState.launch_error, .exit_status = -1, .bytes = 0,
         .pid = 0, .capture_fd = -1, .deadline_ms = 0,
         .memory_cap_bytes = 0, .peak_observed_rss_bytes = 0, .unsampled_polls = 0,
+        .unsampled_since_ms = -1,
     };
 }
 
@@ -234,6 +236,45 @@ fn adapt_sample_memory(pid: i64) i64 {
     return task.resident_bytes;
 }
 
+// Darwin can stop reporting a task before wait4 can reap it. Measure the
+// outage in monotonic time. Poll frequency, including callers that poll more
+// often than adapt_wait, must never shorten the supervision window.
+fn adapt_note_memory_sample(process: *AdaptProcess, rss: i64, now: i64) void {
+    if (rss >= 0) {
+        process.unsampled_polls = 0;
+        process.unsampled_since_ms = -1;
+        if (rss > process.peak_observed_rss_bytes) { process.peak_observed_rss_bytes = rss; }
+    } else {
+        if (process.unsampled_polls == 0) { process.unsampled_since_ms = now; }
+        if (process.unsampled_polls < 2147483647) {
+            process.unsampled_polls = process.unsampled_polls + 1;
+        }
+    }
+}
+
+fn adapt_memory_observation_expired(process: *AdaptProcess, now: i64) bool {
+    return process.unsampled_polls > 0 && now - process.unsampled_since_ms >= 64;
+}
+
+fn adapt_observe_child(process: *AdaptProcess, rss: i64, now: i64) void {
+    adapt_note_memory_sample(process,rss,now);
+    if (rss > process.memory_cap_bytes) {
+        adapt_stop(process,AdaptState.memory_limit);
+        return;
+    }
+    let status: i64 = 0;
+    let waited: i64 = _zag_raw_syscall(61,process.pid,(&status) as i64,1,0,0,0);
+    if (waited == process.pid) {
+        process.pid = 0;
+        process.exit_status = (status & 65535) as i32;
+    // Prefer the observed reap to missing task information. An open or
+    // closed output pipe alone says nothing about whether the child exited.
+    } else if ((waited < 0 && waited != (0 - 4)) ||
+               (waited == 0 && adapt_memory_observation_expired(process,now))) {
+        adapt_stop(process,AdaptState.io_error);
+    }
+}
+
 pub fn adapt_poll(process: *AdaptProcess, buffer: @borrows_mut *i8, capacity: i32) AdaptState {
     if (process.state != AdaptState.running) { return process.state; }
     let now: i64 = _zag_clock_monotonic_ms();
@@ -268,26 +309,9 @@ pub fn adapt_poll(process: *AdaptProcess, buffer: @borrows_mut *i8, capacity: i3
         }
     }
     if (process.pid > 1) {
-        let rss: i64 = adapt_sample_memory(process.pid);
-        if (rss < 0) { process.unsampled_polls = process.unsampled_polls + 1; }
-        else { process.unsampled_polls = 0; }
-        if (rss > process.peak_observed_rss_bytes) { process.peak_observed_rss_bytes = rss; }
-        if (rss > process.memory_cap_bytes) {
-            adapt_stop(process, AdaptState.memory_limit);
-            return process.state;
-        }
-        let status: i64 = 0;
-        let waited: i64 = _zag_raw_syscall(61, process.pid, (&status) as i64, 1, 0, 0, 0);
-        if (waited == process.pid) {
-            process.pid = 0;
-            process.exit_status = (status & 65535) as i32;
-        // A just-exiting process can disappear from task reporting before
-        // wait4 reports it. Allow brief misses and retain the wall deadline.
-        } else if ((waited < 0 && waited != (0 - 4)) || process.unsampled_polls >= 4) {
-            adapt_stop(process, AdaptState.io_error);
-            return process.state;
-        }
+        adapt_observe_child(process,adapt_sample_memory(process.pid),now);
     }
+    if (process.state != AdaptState.running) { return process.state; }
     if (process.pid == 0 && process.capture_fd < 0) { process.state = AdaptState.exited; }
     return process.state;
 }

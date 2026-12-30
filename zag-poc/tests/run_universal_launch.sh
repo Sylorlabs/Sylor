@@ -5,8 +5,8 @@ root=$(cd "$(dirname "$0")/.." && pwd -P)
 . "$root/tests/portable.sh"
 platform=$(zag_native_platform) || exit 77
 case "$platform" in
-    macos-arm64|linux-x86_64) ;;
-    *) printf 'Universal launch requires macOS arm64 or Linux x86-64\n' >&2; exit 77 ;;
+    macos-arm64|linux-x86_64|linux-arm64) ;;
+    *) printf 'Universal launch requires macOS arm64, Linux x86-64 or Linux arm64\n' >&2; exit 77 ;;
 esac
 compiler=${ZNC:-$(zag_native_compiler "$root")}
 case "$compiler" in /*) ;; *) compiler="$(pwd -P)/$compiler" ;; esac
@@ -107,6 +107,21 @@ launch compiler-copy-warm hit
 compiler="$saved_compiler"
 launch compiler-rollback miss
 launch compiler-original-warm hit
+
+case "$platform" in
+    linux-*)
+        # The compiler image comes from the kernel even when argv[0]
+        # is unrelated to the executable.
+        result=0
+        zag_run_bounded 60 /usr/bin/env -i HOME="$active_home" \
+            /bin/bash -c 'exec -a /invalid/compiler-name "$@"' witness "$compiler" \
+            run app.sylor --report -- --target wasm '' 'space ; quote"' \
+            >"$work/argv0.out" 2>"$work/argv0.err" || result=$?
+        test "$result" -eq 31
+        cmp "$work/expected" "$work/argv0.out"
+        grep -Fxq 'archimedes universal: run cache=hit' "$work/argv0.err"
+        ;;
+esac
 
 status=0
 zag_run_bounded 60 /usr/bin/env -i HOME="$active_home" "$compiler" \

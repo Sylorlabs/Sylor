@@ -1,4 +1,4 @@
-@import("std:archimedes_adapt") as adapt
+@import("std:archimedes_adapt")
 
 fn expect(valid: bool, failure: []u8) i32 {
     if (valid) { return 0; }
@@ -6,47 +6,108 @@ fn expect(valid: bool, failure: []u8) i32 {
     return 1;
 }
 
+fn check_sampling_clock() i32 {
+    let process: AdaptProcess = adapt_unstarted();
+    adapt_note_memory_sample(&process,4096,100);
+    let i: i32 = 0;
+    while (i < 100) {
+        adapt_note_memory_sample(&process,-1,101);
+        i = i + 1;
+    }
+    let errors: i32 = expect(process.unsampled_polls == 100 &&
+        process.peak_observed_rss_bytes == 4096 && !adapt_memory_observation_expired(&process,164),
+        "rapid RSS misses must retain the full observation window and previous peak");
+    errors = errors + expect(adapt_memory_observation_expired(&process,165),
+        "a sustained RSS outage must expire");
+    adapt_note_memory_sample(&process,2048,165);
+    adapt_note_memory_sample(&process,-1,166);
+    errors = errors + expect(process.unsampled_polls == 1 && process.peak_observed_rss_bytes == 4096 &&
+        !adapt_memory_observation_expired(&process,229) && adapt_memory_observation_expired(&process,230),
+        "an observed sample must restart the outage window");
+    return errors;
+}
+
+fn check_unobservable_child(path: []u8) i32 {
+    let child: AdaptProcess = adapt_worker(path,2,0,1);
+    if (child.state != AdaptState.running || child.pid <= 1) { return 1; }
+    // Inject sampling outages around the real wait and reap operations.
+    adapt_observe_child(&child,4096,100);
+    adapt_observe_child(&child,-3,101);
+    adapt_observe_child(&child,-3,164);
+    let errors: i32 = expect(child.state == AdaptState.running && child.pid > 1 &&
+        child.peak_observed_rss_bytes == 4096,"child must remain supervised during a brief RSS outage");
+    adapt_observe_child(&child,-3,165);
+    errors = errors + expect(child.state == AdaptState.io_error && child.pid == 0 &&
+        child.capture_fd < 0,"persistent loss of a live child sample must stop and reap it");
+    return errors;
+}
+
 fn check_children(path: []u8, buffer: @borrows_mut *i8) i32 {
-    let child: adapt.AdaptProcess = adapt.adapt_worker(path, 1, 0, 1);
-    let status: adapt.AdaptState = adapt.adapt_wait(&child, buffer, 40);
-    let errors: i32 = expect(status == adapt.AdaptState.output_limit && child.bytes == 41 &&
+    let child: AdaptProcess = adapt_worker(path, 1, 0, 1);
+    let status: AdaptState = adapt_wait(&child, buffer, 40);
+    let errors: i32 = expect(status == AdaptState.output_limit && child.bytes == 41 &&
         child.pid == 0 && child.capture_fd < 0, "output cap and reap");
 
-    child = adapt.adapt_worker(path, 2, 0, 1);
-    status = adapt.adapt_wait(&child, buffer, 40);
-    errors = errors + expect(status == adapt.AdaptState.timed_out &&
+    child = adapt_worker(path, 2, 0, 1);
+    status = adapt_wait(&child, buffer, 40);
+    errors = errors + expect(status == AdaptState.timed_out &&
         child.pid == 0 && child.capture_fd < 0, "timeout and reap");
 
-    child = adapt.adapt_worker(path, 2, 0, 1);
+    child = adapt_worker(path, 2, 0, 1);
     child.memory_cap_bytes = 1;
-    status = adapt.adapt_wait(&child, buffer, 40);
-    errors = errors + expect(status == adapt.AdaptState.memory_limit && child.peak_observed_rss_bytes > 1 &&
+    status = adapt_wait(&child, buffer, 40);
+    errors = errors + expect(status == AdaptState.memory_limit && child.peak_observed_rss_bytes > 1 &&
         child.pid == 0 && child.capture_fd < 0, "sampled RSS guard and reap");
 
     // A launch failure must never masquerade as a normal worker result.
     // Exercise repeated group formation and reap while the host is busy.
     let iteration: i64 = 0;
-    while (iteration < 32) {
-        child = adapt.adapt_worker(path, 3, 0, iteration);
-        status = adapt.adapt_wait(&child, buffer, 40);
-        if (status != adapt.AdaptState.exited || child.bytes != 0 ||
+    while (iteration < 1200) {
+        child = adapt_worker(path, 3, 0, iteration);
+        if (iteration % 8 == 0) {
+            status = adapt_poll(&child,buffer,40);
+            while (status == AdaptState.running) { status = adapt_poll(&child,buffer,40); }
+        } else { status = adapt_wait(&child,buffer,40); }
+        if (status != AdaptState.exited || child.bytes != 0 ||
             child.exit_status != 1792 || child.pid != 0 || child.capture_fd >= 0) {
             let code: []u8 = _zag_i64_to_str(child.exit_status as i64);
             _zag_eprintln("rapid worker launch failed, wait status follows");
             _zag_eprintln(code);
             _zag_str_free(code);
+            _zag_println(iteration);
+            _zag_println(child.unsampled_polls);
+            _zag_println(child.peak_observed_rss_bytes);
             return errors + 1;
         }
         iteration = iteration + 1;
     }
 
-    child = adapt.adapt_worker(path, 2, 0, 1);
-    adapt.adapt_cancel(&child);
-    errors = errors + expect(child.state == adapt.AdaptState.stopped && child.pid == 0 && child.capture_fd < 0,
+    // A child can close both pipe writers while it is still running. The
+    // memory and wall gates must continue to supervise it after EOF.
+    child = adapt_worker(path,4,0,1);
+    while (child.capture_fd >= 0 && child.state == AdaptState.running) {
+        let ignored: AdaptState = adapt_poll(&child,buffer,40);
+    }
+    errors = errors + expect(child.capture_fd < 0 && child.pid > 1 &&
+        child.state == AdaptState.running,"pipe EOF does not prove child exit");
+    child.memory_cap_bytes = 1;
+    status = adapt_wait(&child,buffer,40);
+    errors = errors + expect(status == AdaptState.memory_limit &&
+        child.peak_observed_rss_bytes > 1 && child.pid == 0 && child.capture_fd < 0,
+        "RSS supervision continues after pipe EOF");
+
+    child = adapt_worker(path,4,0,1);
+    status = adapt_wait(&child,buffer,40);
+    errors = errors + expect(status == AdaptState.timed_out && child.pid == 0 &&
+        child.capture_fd < 0,"wall deadline continues after pipe EOF");
+
+    child = adapt_worker(path, 2, 0, 1);
+    adapt_cancel(&child);
+    errors = errors + expect(child.state == AdaptState.stopped && child.pid == 0 && child.capture_fd < 0,
         "explicit cancel and reap");
 
-    child = adapt.adapt_worker(path, 1, 10000001, 0);
-    errors = errors + expect(child.state == adapt.AdaptState.launch_error &&
+    child = adapt_worker(path, 1, 10000001, 0);
+    errors = errors + expect(child.state == AdaptState.launch_error &&
         child.pid == 0 && child.capture_fd < 0, "invalid argument has no child");
     return errors;
 }
@@ -56,7 +117,7 @@ fn main() i32 {
     let path: []u8 = _zag_arg(1);
     let buffer: *i8 = _zag_malloc(40);
     if (buffer == null as *i8) { return 2; }
-    let errors: i32 = check_children(path, buffer);
+    let errors: i32 = check_sampling_clock() + check_unobservable_child(path) + check_children(path,buffer);
     _zag_free(buffer);
     return errors;
 }

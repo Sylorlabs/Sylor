@@ -10,24 +10,26 @@ archimedes pack scripts/main.syls -o script.sylor
 archimedes run script.sylor --report -- "app argument"
 archimedes prepare script.sylor -o script
 archimedes prepare script.sylor -o script-linux --target linux-x86_64
+archimedes prepare script.sylor -o script-arm --target linux-arm64
 ```
 
-Preparation defaults to the host target. It emits signed Mach-O for
-`macos-arm64` and static ELF for `linux-x86_64`. The package carries its
+Preparation defaults to the running compiler's native target. It emits signed
+Mach-O for `macos-arm64` and static ELF for `linux-x86_64` and `linux-arm64`. The package carries its
 source and data, with project-relative paths. You can move or delete the
 original project before preparing it. Package bytes are deterministic
 across equivalent project locations. Script executables can include a
 private staging path in runtime diagnostics, so rebuilding a Script
 package can produce different executable bytes.
 
-The full launcher has been tested on Apple Silicon. For selected packages
-we also ran the prepared Linux ELF through Sylor's small x86-64 interpreter.
-Native Linux startup and general numeric parity still need separate tests.
+The launch gate has been exercised on Apple Silicon and Linux ARM64. The
+readings example and both frost examples run on these hosts with the same
+console output. The macOS gate also runs the prepared Linux x86-64 ELF
+through Sylor's bounded interpreter.
 
 ## First launch and reuse
 
-Run a trusted package with native Archimedes on Apple Silicon macOS or
-Linux x86-64. The first run prepares a host executable from a private
+Run a trusted package with native Archimedes on Apple Silicon macOS,
+Linux x86-64 or Linux ARM64. The first run prepares a host executable from a private
 snapshot of the package. An eligible later run reuses the prepared bytes.
 The app inherits the caller's working directory, environment and streams.
 Arguments after `--` go directly to the app, with the staged executable
@@ -55,6 +57,11 @@ uses the same record as the omitted option. Only images at most 8 MiB
 are retained. Every launch materializes the checked image in a fresh private
 directory. Archimedes removes that directory on normal completion.
 
+On Linux the launcher identifies its compiler through `/proc/self/exe`.
+If the procfs descriptor cannot identify the native compiler, Archimedes
+checks the kernel's absolute link target as a regular native executable
+with final-component symlink following disabled.
+
 `run` executes the package with the caller's permissions. Use it for source
 you trust. Package and cache checksums detect integrity errors.
 
@@ -72,8 +79,8 @@ contents stay the same.
 | --- | --- | --- |
 | `--archimedes=off\|performance\|balanced` | `balanced` | macOS arm64 |
 | `--archimedes-math=off\|on` | `off` | macOS arm64 |
-| `--inferred-decimal=exact\|binary` | `exact` | macOS arm64 and Linux x86-64 |
-| `--safety=checked` | Standard native access mode | macOS arm64 and Linux x86-64 |
+| `--inferred-decimal=exact\|binary` | `exact` | macOS arm64, Linux x86-64 and Linux ARM64 |
+| `--safety=checked` | Standard native access mode | macOS arm64, Linux x86-64 and Linux ARM64 |
 
 Math optimization requires performance or balanced mode. Archimedes rejects
 invalid values, repeated options, unsupported target combinations and math
@@ -167,19 +174,21 @@ ZNC=/path/to/archimedes bash tests/run_archimedes_universal.sh
 
 ## Cross-target execution
 
-The execution gate packs one strict edition-2027 entry with a chain of
-local imports and an embedded binary readings table. It removes the
-source project and prepares both targets from the same unchanged package.
-The program reads the embedded bytes and prints a count, a weighted
-total, and a peak reading. Both executions must match the exact expected
-console output and exit successfully.
+The execution gate packs one strict edition-2027 entry with a chain of local
+imports and an embedded binary readings table. It removes the source
+project, prepares all three targets from the same unchanged package and
+checks their executable headers. The host executable prints a count, a
+weighted total and a peak reading. The gate compares exact stdout and
+checks the exit status.
 
-On Apple Silicon, the Mach-O runs natively. The gate embeds the prepared
-ELF in the existing bounded first-party Hostbridge scalar witness, then
-checks Linux x86-64 guest execution in both reference and cached modes.
-The witness is built specifically for the local sample and takes no
-external guest path. On Linux x86-64 the gate runs the ELF natively and
-checks the prepared Mach-O header.
+On Apple Silicon, the Mach-O runs natively. The gate embeds the x86-64 ELF
+in the bounded first-party Hostbridge witness and verifies both execution
+modes. On Linux, the executable for the matching CPU runs natively.
+The gate also runs the readings package, the frost example and the generated
+frost starter through the host's launcher twice. The ARM64 Linux check
+builds and runs an ordinary edition-2027 program with no explicit target
+and verifies that it emits AArch64 code and prints binary floating-point
+values correctly.
 
 ```sh
 ZNC=/path/to/archimedes bash tests/run_archimedes_universal_exec.sh

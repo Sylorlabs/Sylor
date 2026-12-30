@@ -6,6 +6,7 @@
 // only after the complete key and payload checksums match. Thus deletion,
 // corruption, daemon absence, or stale metadata is only a miss.
 @import("../zagd.syl")
+@import("native_platform.syl")
 @import("../ast.syl")
 @import("../lex.syl")
 
@@ -60,12 +61,19 @@ fn fc_unlink(path:[]u8)i32{let p:ArrayList[u8]=fc_cstring(path);let rc:i64=_zag_
 fn fc_u16_at(s:[]u8,at:i32)i64{if(at<0||at+2>s.len){return 0-1;}return (s[at] as i64)+(s[at+1] as i64)*256;}
 fn fc_u32_at(s:[]u8,at:i32)i64{if(at<0||at+4>s.len){return 0-1;}let value:i64=0;let mul:i64=1;let i:i32=0;while(i<4){value=value+(s[at+i] as i64)*mul;mul=mul*256;i=i+1;}return value;}
 fn fc_nonnegative_i64_at(s:[]u8,at:i32)i64{if(at<0||at+8>s.len||s[at+7]>=128){return 0-1;}let value:i64=0;let mul:i64=1;let i:i32=0;while(i<8){value=value+(s[at+i] as i64)*mul;mul=mul*256;i=i+1;}return value;}
-// Both kernels return a 144-byte stat record on the supported 64-bit targets,
-// but the fields are deliberately not treated as a shared ABI. Linux x86-64
-// stores a four-byte mode at +24 and size at +48; Darwin arm64 stores a
-// two-byte mode at +4 and size at +96.
-fn fc_stat_mode(s:[]u8)i64{if(macos_arm64_target()==1){return fc_u16_at(s,4);}return fc_u32_at(s,24);}
-fn fc_stat_size(s:[]u8)i64{if(macos_arm64_target()==1){return fc_nonnegative_i64_at(s,96);}return fc_nonnegative_i64_at(s,48);}
+// fstat writes the executing host's ABI, including when the compiler
+// is emitting for another target. The 144-byte buffer covers each layout.
+fn fc_stat_mode(s: []u8) i64 {
+    let platform: i32 = _zag_native_platform();
+    if (platform == native_platform_macos_arm64()) { return fc_u16_at(s, 4); }
+    if (platform == native_platform_linux_arm64()) { return fc_u32_at(s, 16); }
+    return fc_u32_at(s, 24);
+}
+
+fn fc_stat_size(s: []u8) i64 {
+    if (_zag_native_platform() == native_platform_macos_arm64()) { return fc_nonnegative_i64_at(s,96); }
+    return fc_nonnegative_i64_at(s,48);
+}
 fn fc_payload_limit(configured:i64)i64{let hard:i64=268435456;if(configured<=0){return 0;}if(configured<hard){return configured;}return hard;}
 fn fc_real_dir(path:[]u8)i32{let p:ArrayList[u8]=fc_cstring(path);let fd:i64=_zag_raw_syscall(2,_zag_slice_ptr(p.data[0..p.len]) as i64,720896,0,0,0,0);free[u8](&p);if(fd<0){return 0;}let stat:ArrayList[u8]=make[u8](144);stat.len=144;let rc:i64=_zag_raw_syscall(5,fd,_zag_slice_ptr(stat.data[0..stat.len]) as i64,0,0,0,0);let mode:i64=fc_stat_mode(stat.data[0..stat.len]);free[u8](&stat);let _close:i64=_zag_raw_syscall(3,fd,0,0,0,0,0);return (rc==0&&(mode&61440)==16384) as i32;}
 fn fc_prepare_dirs(root:[]u8,base:[]u8,dir:[]u8)i32{if(root.len==0||fc_real_dir(root)==0){return 0;}if(fc_mkdir(base)==0||fc_real_dir(base)==0){return 0;}if(fc_mkdir(dir)==0||fc_real_dir(dir)==0){return 0;}return 1;}

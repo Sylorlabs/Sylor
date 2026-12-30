@@ -18,7 +18,11 @@ struct FnSym { name: []u8, lbl: i32, ret: []u8, nparams: i32 }
 // spelling or declaration metadata, so release only the ArrayList backings.
 // This helper is used by both lower_program exits after the Cg no longer reads
 // either pointer, including the no-main diagnostic path.
-fn cg_release_program_indexes(syms:*ArrayList[FnSym],rt_used:*ArrayList[i32],dynamic_names:*ArrayList[[]u8])void{
+fn cg_release_program_indexes(syms: *ArrayList[FnSym], rt_used: *ArrayList[i32],
+                              dynamic_names: *ArrayList[[]u8], declarations: *DeclLookup,
+                              fn_index: *ArrayList[CgFnName]) void {
+    if (fn_index.*.len > 0) { free[CgFnName](fn_index); }
+    if (declarations != null as *DeclLookup) { decl_lookup_free(declarations); }
     free[FnSym](syms);
     free[i32](rt_used);
     free[[]u8](dynamic_names);
@@ -42,13 +46,84 @@ fn cg_ptr_method_name(rty: []u8, fname: []u8) []u8 {
     return _zag_str_concat(s, fname);
 }
 
-fn cg_find_fn(syms: ArrayList[FnSym], name: []u8) i32 {
+fn cg_decl_index(cg: *Cg, name: []u8) *DeclLookup {
+    if (name.len == 0) { return null as *DeclLookup; }
+    return cg.*.declarations;
+}
+
+// Symbols stay in emission order. The index carries all three distinct
+// queries used by lowering and the frame scan.
+struct CgFnName { first: i32, last: i32, count: i32 }
+
+fn cg_fn_name_slot(table: ArrayList[CgFnName], syms: ArrayList[FnSym], name: []u8) i32 {
+    let mask: i32 = table.len - 1;
+    let slot: i32 = decl_bucket(name, mask);
+    let item: CgFnName = table.data[slot];
+    while (item.count != 0 && !@strEq(syms.data[item.first].name, name)) {
+        slot = (slot + 1) & mask;
+        item = table.data[slot];
+    }
+    return slot;
+}
+
+fn cg_build_fn_index(syms: ArrayList[FnSym]) ArrayList[CgFnName] {
+    if (syms.len < 128 || syms.len > 134217728) { return ArrayList[CgFnName]{}; }
+    let size: i32 = 256;
+    while (syms.len > size / 2) { size = size * 2; }
+    let table: ArrayList[CgFnName] = make[CgFnName](size);
     let i: i32 = 0;
-    while (i < len[FnSym](syms)) {
-        if (@strEq(get[FnSym](syms, i).name, name)) { return get[FnSym](syms, i).lbl; }
+    while (i < size) { push[CgFnName](&table, CgFnName{}); i = i + 1; }
+    i = 0;
+    while (i < syms.len) {
+        let slot: i32 = cg_fn_name_slot(table, syms, syms.data[i].name);
+        if (table.data[slot].count == 0) { table.data[slot].first = i; }
+        table.data[slot].last = i;
+        table.data[slot].count = table.data[slot].count + 1;
         i = i + 1;
     }
-    return 0 - 1;
+    return table;
+}
+
+fn cg_find_fn_row(cg: *Cg, syms: ArrayList[FnSym], name: []u8, last: bool) i32 {
+    if (cg.*.fn_index.len > 0) {
+        let item: CgFnName = cg.*.fn_index.data[cg_fn_name_slot(cg.*.fn_index, syms, name)];
+        if (item.count == 0) { return -1; }
+        if (last) { return item.last; }
+        return item.first;
+    }
+    let index: i32 = 0;
+    let step: i32 = 1;
+    if (last) { index = syms.len - 1; step = -1; }
+    while (index >= 0 && index < syms.len) {
+        if (@strEq(syms.data[index].name, name)) { return index; }
+        index = index + step;
+    }
+    return -1;
+}
+
+fn cg_fn_name_count(cg: *Cg, syms: ArrayList[FnSym], name: []u8) i32 {
+    if (cg.*.fn_index.len > 0) {
+        return cg.*.fn_index.data[cg_fn_name_slot(cg.*.fn_index, syms, name)].count;
+    }
+    let count: i32 = 0;
+    let i: i32 = 0;
+    while (i < syms.len) {
+        if (@strEq(syms.data[i].name, name)) { count = count + 1; }
+        i = i + 1;
+    }
+    return count;
+}
+
+fn cg_find_fn(cg: *Cg, syms: ArrayList[FnSym], name: []u8) i32 {
+    let row: i32 = cg_find_fn_row(cg, syms, name, false);
+    if (row >= 0) { return syms.data[row].lbl; }
+    return -1;
+}
+
+fn cg_find_fn_ret(cg: *Cg, syms: ArrayList[FnSym], name: []u8, last: bool) []u8 {
+    let row: i32 = cg_find_fn_row(cg, syms, name, last);
+    if (row >= 0) { return syms.data[row].ret; }
+    return "";
 }
 
 // The thread trampoline has no closure ABI or return continuation. Resolve
@@ -57,9 +132,10 @@ fn cg_find_fn(syms: ArrayList[FnSym], name: []u8) i32 {
 fn cg_thread_worker_label(cg: *Cg, syms: ArrayList[FnSym], n: *Node, with_i64:i32) i32 {
     let name: []u8 = "";
     switch (n.*) { .id => |x| { name = x.name; } else => { return 0 - 1; } }
-    let label: i32 = cg_find_fn(syms, name);
+    let label: i32 = cg_find_fn(cg, syms, name);
     if (label < 0) { return 0 - 1; }
-    let i: i32 = 0;
+    let index: *DeclLookup = cg_decl_index(cg, name);
+    let i: i32 = decl_lookup_first(index, name);
     while (i < len[*Node](cg.*.decls)) {
         switch (get[*Node](cg.*.decls, i).*) {
             .fn_decl => |f| {
@@ -74,13 +150,14 @@ fn cg_thread_worker_label(cg: *Cg, syms: ArrayList[FnSym], n: *Node, with_i64:i3
             }
             else => { }
         }
-        i = i + 1;
+        i = decl_lookup_next(index, i);
     }
     return 0 - 1;
 }
 
 fn cg_is_desugared_const(cg: *Cg, name: []u8) i32 {
-    let i: i32 = 0;
+    let index: *DeclLookup = cg_decl_index(cg, name);
+    let i: i32 = decl_lookup_first(index, name);
     while (i < len[*Node](cg.*.decls)) {
         switch (get[*Node](cg.*.decls, i).*) {
             .fn_decl => |f| {
@@ -94,7 +171,7 @@ fn cg_is_desugared_const(cg: *Cg, name: []u8) i32 {
             }
             else => { }
         }
-        i = i + 1;
+        i = decl_lookup_next(index, i);
     }
     return 0;
 }

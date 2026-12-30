@@ -1,0 +1,8 @@
+struct Payload { tag: i32, other: i32 }
+
+fn main() i32 {
+    let value: Payload = Payload{.tag=42,.other=19};
+    let p: *Payload = &value;
+    let copied: Payload = p;
+    return copied.tag;
+}

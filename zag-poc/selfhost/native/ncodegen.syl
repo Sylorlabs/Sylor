@@ -34,12 +34,14 @@
 @import("ndefer.syl")
 @import("adecimal_flow.syl")
 @import("archimedes_options.syl")
+@import("native_platform.syl")
 @import("../parse.syl")   // AST (Node/Param/Bin/Call/FnDecl/...) + ArrayList + @strEq + _zag_str_to_i64
 @import("ncodegen_types.syl")   // type predicates, mangling, normalization
 @import("ncodegen_strings.syl")   // string decoding, data blob interning
 @import("ncodegen_runtime.syl")   // posit/sat/fixed/rns usage detection
 @import("ncodegen_generics.syl")  // monomorphization, clone, inference, expansion
 @import("ncodegen_layout.syl")    // struct/union/enum layout, sizing, offsets
+@import("../decl_lookup.syl") // ordered declaration candidates
 @import("ncodegen_env.syl")       // FnSym, Env, scope, slots, break/continue
 @import("ncodegen_scan.syl")      // frame pre-scan, type inference, runtime classification
 @import("../zir_contract.syl")    // shared typed IR contract; producer stays out of backend
@@ -435,6 +437,9 @@ struct Cg {
     err:    i32,
     data:   *ArrayList[u8],
     decls:  ArrayList[*Node],
+    declarations: *DeclLookup,
+    has_interfaces: bool,
+    fn_index: ArrayList[CgFnName],
     pi_lbl: i32,
     ps_lbl: i32,
     al_lbl: i32,
@@ -716,18 +721,11 @@ fn cg_rt_is_used(cg: *Cg, k: i32) i32 {
 }
 
 // Return type string of a known function, or "" if not found.
-fn cg_fn_ret(syms: ArrayList[FnSym], name: []u8) []u8 {
-    let i: i32 = 0;
-    while (i < len[FnSym](syms)) {
-        if (@strEq(get[FnSym](syms, i).name, name)) {
-            let r: []u8 = get[FnSym](syms, i).ret;
-            // A fn-typed return (fn(...) ...) is natively a fat_fn aggregate.
-            if (cg_is_fn_type(r) == 1) { return "fat_fn"; }
-            return r;
-        }
-        i = i + 1;
-    }
-    return "";
+fn cg_fn_ret(cg: *Cg, syms: ArrayList[FnSym], name: []u8) []u8 {
+    let ret: []u8 = cg_find_fn_ret(cg, syms, name, false);
+    // A fn-typed return is natively a fat_fn aggregate.
+    if (cg_is_fn_type(ret) == 1) { return "fat_fn"; }
+    return ret;
 }
 
 // ── coarse static type of an expression ──────────────────────────────────────
@@ -746,8 +744,8 @@ fn cg_expr_type(n: *Node, env: *Env, syms: ArrayList[FnSym], cg: *Cg) []u8 {
             if (gty.len > 0) { return gty; }
             // closure or plain fn used as a value → fat_fn aggregate.
             if (cg_is_clos_name(x.name) == 1) { return "fat_fn"; }
-            if (cg_find_fn(syms, x.name) >= 0) {
-                if (cg_is_desugared_const(cg, x.name) == 1) { return cg_fn_ret(syms, x.name); }
+            if (cg_find_fn(cg, syms, x.name) >= 0) {
+                if (cg_is_desugared_const(cg, x.name) == 1) { return cg_fn_ret(cg, syms, x.name); }
                 return "fat_fn";
             }
             // For closure bodies, recover captured names from the active
@@ -882,7 +880,7 @@ fn cg_expr_type(n: *Node, env: *Env, syms: ArrayList[FnSym], cg: *Cg) []u8 {
                     // generic call foo[T](..) → mangled instance's return type.
                     let fn2: []u8 = cid.name;
                     if (len[[]u8](c.targs) > 0) { fn2 = cg_mangle_generic_norm(cid.name, c.targs); }
-                    return cg_fn_ret(syms, fn2);
+                    return cg_fn_ret(cg, syms, fn2);
                 }
                 .fld => |mf| {
                     // method call: recv.method(args) → RecvType_method return type
@@ -891,14 +889,14 @@ fn cg_expr_type(n: *Node, env: *Env, syms: ArrayList[FnSym], cg: *Cg) []u8 {
                         if (mrty.len > 1 && mrty[0] == '*') { mrty = mrty[1..]; }
                         if (mrty.len > 0) {
                             // Interface method call: look up return type from iface decl.
-                            if (iface_method_count(cg.*.decls, mrty) > 0) {
+                            if (cg_iface_method_count(cg, mrty) > 0) {
                                 return cg_iface_mret(cg, mrty, mf.fname);
                             }
                             let mmname: []u8 = _zag_str_concat(_zag_str_concat(mrty, "_"), mf.fname);
                             // pointer-receiver method registers as *T_m — try that first.
-                            let mret_p: []u8 = cg_fn_ret(syms, cg_ptr_method_name(mrty, mf.fname));
+                            let mret_p: []u8 = cg_fn_ret(cg, syms, cg_ptr_method_name(mrty, mf.fname));
                             if (mret_p.len > 0) { return mret_p; }
-                            let mret: []u8 = cg_fn_ret(syms, mmname);
+                            let mret: []u8 = cg_fn_ret(cg, syms, mmname);
                             if (mret.len > 0) { return mret; }
                             // fn-typed struct field call: look up field type, extract return.
                             let fty2: []u8 = cg_expr_type(new(Node{ .fld = mf }), env, syms, cg);
@@ -1250,7 +1248,7 @@ fn cg_lower_addr(out: *ArrayList[Instr], n: *Node, env: *Env, syms: ArrayList[Fn
                     push[Instr](out, i_push(R_RAX()));
                     return;
                 }
-                let fn_lbl: i32 = cg_find_fn(syms, x.name);
+                let fn_lbl: i32 = cg_find_fn(cg, syms, x.name);
                 if (fn_lbl >= 0 || cg_is_clos_name(x.name) == 1) {
                     // function names / __clos_N closures are lowered as expressions
                     // in value position, so reuse that behavior for address-of.
@@ -1481,7 +1479,7 @@ fn cg_lower_expr(out: *ArrayList[Instr], n: *Node, env: *Env, syms: ArrayList[Fn
                 }
                 // __clos_N: build fat_fn block {code_ptr, env_ptr} in frame, push its addr
                 if (cg_is_clos_name(x.name) == 1) {
-                    let lbl: i32 = cg_find_fn(syms, x.name);
+                    let lbl: i32 = cg_find_fn(cg, syms, x.name);
                     if (lbl < 0) {
                         cg_err(cg, "native: unknown closure reference");
                         push[Instr](out, i_mov_imm(R_RAX(), 0));
@@ -1617,7 +1615,7 @@ fn cg_lower_expr(out: *ArrayList[Instr], n: *Node, env: *Env, syms: ArrayList[Fn
                     return;
                 }
                 // Plain function used as a first-class value: build fat_fn {lbl, 0}.
-                let fn_lbl: i32 = cg_find_fn(syms, x.name);
+                let fn_lbl: i32 = cg_find_fn(cg, syms, x.name);
                 if (fn_lbl >= 0) {
                     if (cg_is_desugared_const(cg, x.name) == 1) {
                         let const_args: ArrayList[*Node] = make[*Node](1);
@@ -2905,7 +2903,7 @@ fn cg_lower_bin(out: *ArrayList[Instr], bb: Bin, env: *Env, syms: ArrayList[FnSy
                 push[Instr](out, i_push(R_RAX()));
                 return;
             }
-            let opl: i32 = cg_find_fn(syms, opfn);
+            let opl: i32 = cg_find_fn(cg, syms, opfn);
             if (opl < 0) {
                 cg_err(cg, "native: posit runtime not linked (internal: missing znrt_ op)");
                 push[Instr](out, i_mov_imm(R_RAX(), 0));
@@ -2983,7 +2981,7 @@ fn cg_lower_bin(out: *ArrayList[Instr], bb: Bin, env: *Env, syms: ArrayList[FnSy
                     push[Instr](out, i_push(R_RAX()));
                     return;
                 }
-                let opl: i32 = cg_find_fn(syms, opfn);
+                let opl: i32 = cg_find_fn(cg, syms, opfn);
                 if (opl < 0) {
                     cg_err(cg, "native: numeric runtime not linked (internal: missing znrt_sat op)");
                     push[Instr](out, i_mov_imm(R_RAX(), 0));
@@ -3004,7 +3002,7 @@ fn cg_lower_bin(out: *ArrayList[Instr], bb: Bin, env: *Env, syms: ArrayList[FnSy
             // other fixed op, including `/`, falls through to the native operator).
             if (cg_is_fixed_ty(nty) == 1) {
                 if (@strEq(bb.op, "*")) {
-                    let fl: i32 = cg_find_fn(syms, "znrt_fixed_mul");
+                    let fl: i32 = cg_find_fn(cg, syms, "znrt_fixed_mul");
                     if (fl < 0) {
                         cg_err(cg, "native: numeric runtime not linked (internal: missing znrt_fixed op)");
                         push[Instr](out, i_mov_imm(R_RAX(), 0));
@@ -4787,7 +4785,7 @@ fn cg_lower_builtin(out: *ArrayList[Instr], fname: []u8, c: Call, env: *Env, sym
             push[Instr](out, i_push(R_RAX()));
             return;
         }
-        let pl: i32 = cg_find_fn(syms, pbf);
+        let pl: i32 = cg_find_fn(cg, syms, pbf);
         if (pl < 0) {
             cg_err(cg, "native: posit runtime not linked (internal: missing znrt_ conversion)");
             push[Instr](out, i_mov_imm(R_RAX(), 0));
@@ -5969,6 +5967,12 @@ fn cg_lower_native_rt(out: *ArrayList[Instr], fname: []u8, c: Call, env: *Env, s
     // keep the platform identity and retry errno normalization out of shared
     // process source. The wait uses one poll-shaped primitive, not a timerfd
     // or a backend-specific event loop.
+    if (@strEq(fname, "_zag_native_platform")) {
+        if (nargs != 0) { cg_err(cg, "native: native platform expects no arguments"); }
+        push[Instr](out, i_mov_imm(R_RAX(), native_platform_linux_x86_64() as i64));
+        push[Instr](out, i_push(R_RAX()));
+        return 1;
+    }
     if (@strEq(fname, "_zag_process_platform_capabilities")) {
         if (nargs != 0) { cg_err(cg, "native: process platform capabilities expects no arguments"); }
         push[Instr](out, i_mov_imm(R_RAX(), 61));
@@ -6095,7 +6099,7 @@ fn cg_lower_native_rt(out: *ArrayList[Instr], fname: []u8, c: Call, env: *Env, s
 fn cg_lower_iface_dispatch(out: *ArrayList[Instr], recv: *Node, mname: []u8, extra_args: ArrayList[*Node], env: *Env, syms: ArrayList[FnSym], cg: *Cg) void {
     let iname: []u8 = cg_expr_type(recv, env, syms, cg);
     if (iname.len > 1 && iname[0] == '*') { iname = iname[1..]; }
-    let M: i32 = iface_method_count(cg.*.decls, iname);
+    let M: i32 = cg_iface_method_count(cg, iname);
     let midx: i32 = 0 - 1;
     let mi: i32 = 0;
     while (mi < M) {
@@ -6150,13 +6154,13 @@ fn cg_lower_iface_dispatch(out: *ArrayList[Instr], recv: *Node, mname: []u8, ext
 // Returns the rbp-relative offset of the M+1 word fat ptr block.
 // Fat ptr layout: [fn0_ptr, fn1_ptr, ..., fnM-1_ptr, data_ptr]
 fn cg_lower_iface_coerce(out: *ArrayList[Instr], arg: *Node, concrete_ty: []u8, iname: []u8, env: *Env, syms: ArrayList[FnSym], cg: *Cg) i32 {
-    let M: i32 = iface_method_count(cg.*.decls, iname);
+    let M: i32 = cg_iface_method_count(cg, iname);
     let fat_slot: i32 = cg_slot_scratch_n(env, M + 1);
     let mi: i32 = 0;
     while (mi < M) {
         let meth: []u8 = iface_method_name(cg.*.decls, iname, mi);
         let fn_name: []u8 = _zag_str_concat(_zag_str_concat(concrete_ty, "_"), meth);
-        let fn_lbl: i32 = cg_find_fn(syms, fn_name);
+        let fn_lbl: i32 = cg_find_fn(cg, syms, fn_name);
         if (fn_lbl < 0) {
             cg_err(cg, "native: interface impl method not found");
             push[Instr](out, i_mov_imm(R_RAX(), 0));
@@ -6222,7 +6226,7 @@ fn cg_lower_call(out: *ArrayList[Instr], c: Call, env: *Env, syms: ArrayList[FnS
                     // Support `obj.m()` on it with auto-reference: pass `&obj` when obj is a
                     // value, or `obj` when it is already a pointer. (Zig has this; Sylor lacked it.)
                     let mname_ptr: []u8 = cg_ptr_method_name(rty, f.fname);
-                    if (cg_find_fn(syms, mname_ptr) >= 0) {
+                    if (cg_find_fn(cg, syms, mname_ptr) >= 0) {
                         let nargsp: ArrayList[*Node] = make[*Node](4);
                         let recvp: *Node = f.base;
                         if (recv_is_ptr == 0) { recvp = mk_un("&", f.base); }
@@ -6233,7 +6237,7 @@ fn cg_lower_call(out: *ArrayList[Instr], c: Call, env: *Env, syms: ArrayList[FnS
                         free[*Node](&nargsp);
                         return;
                     }
-                    if (cg_find_fn(syms, mname) >= 0) {
+                    if (cg_find_fn(cg, syms, mname) >= 0) {
                         let nargs2: ArrayList[*Node] = make[*Node](4);
                         push[*Node](&nargs2, f.base);
                         let ki: i32 = 0;
@@ -6246,7 +6250,7 @@ fn cg_lower_call(out: *ArrayList[Instr], c: Call, env: *Env, syms: ArrayList[FnS
                         return;
                     }
                     // Interface dispatch: rty is an interface type.
-                    if (iface_method_count(cg.*.decls, rty) > 0) {
+                    if (cg_iface_method_count(cg, rty) > 0) {
                         cg_lower_iface_dispatch(out, f.base, f.fname, c.args, env, syms, cg);
                         return;
                     }
@@ -6466,11 +6470,11 @@ fn cg_lower_call(out: *ArrayList[Instr], c: Call, env: *Env, syms: ArrayList[FnS
     if (cg_lower_math1(out, fname, c, env, syms, cg) == 1) { return; }
     // new(T{..}) heap allocation. A user-defined fn named `new` SHADOWS the builtin
     // (checked via cg_find_fn) so user code is never hijacked by the builtin name.
-    if (@strEq(fname, "new") && cg_find_fn(syms, "new") < 0) { cg_lower_new(out, c, env, syms, cg); return; }
+    if (@strEq(fname, "new") && cg_find_fn(cg, syms, "new") < 0) { cg_lower_new(out, c, env, syms, cg); return; }
     if (@strEq(fname, "_zag_script_new")) { cg_lower_script_new(out, c, env, syms, cg); return; }
     // delete(ptr) heap deallocation → _zag_free(ptr). Same user-shadow rule.
-    if (@strEq(fname, "delete") && cg_find_fn(syms, "delete") < 0) { cg_lower_delete(out, c, env, syms, cg); return; }
-    if (@strEq(fname, "close") && cg_find_fn(syms, "close") < 0) { cg_lower_close(out, c, env, syms, cg); return; }
+    if (@strEq(fname, "delete") && cg_find_fn(cg, syms, "delete") < 0) { cg_lower_delete(out, c, env, syms, cg); return; }
+    if (@strEq(fname, "close") && cg_find_fn(cg, syms, "close") < 0) { cg_lower_close(out, c, env, syms, cg); return; }
     // zalloc(n) / zfree(s): paired typed raw-slice allocation. The byte count
     // uses the same stride as indexing.
     if (@strEq(fname, "zalloc") || @strEq(fname, "zalloc_i")) {
@@ -6620,7 +6624,7 @@ fn cg_lower_call(out: *ArrayList[Instr], c: Call, env: *Env, syms: ArrayList[FnS
         return;
     }
 
-    let lbl: i32 = cg_find_fn(syms, fname);
+    let lbl: i32 = cg_find_fn(cg, syms, fname);
     if (lbl < 0) {
         cg_err(cg, _zag_str_concat("native: call to unknown function `", _zag_str_concat(fname, "`")));
         push[Instr](out, i_mov_imm(R_RAX(), 0));
@@ -6672,7 +6676,7 @@ fn cg_lower_call(out: *ArrayList[Instr], c: Call, env: *Env, syms: ArrayList[FnS
                 cg_err(cg, "native: C callback requires a direct captureless function with an exact scalar/pointer signature");
                 push[Instr](out, i_mov_imm(R_RAX(), 0));
             } else {
-                let cb_lbl: i32 = cg_find_fn(syms, cb_name);
+                let cb_lbl: i32 = cg_find_fn(cg, syms, cb_name);
                 if (cb_lbl < 0) {
                     cg_err(cg, "native: C callback function has no native label");
                     push[Instr](out, i_mov_imm(R_RAX(), 0));
@@ -6692,7 +6696,7 @@ fn cg_lower_call(out: *ArrayList[Instr], c: Call, env: *Env, syms: ArrayList[FnS
                 cg_materialize_into(out, ops, 8, arg, cg_norm_type(pt)[1..], env, syms, cg);
             }
             push[Instr](out, i_lea(R_RAX(), R_RBP(), ob));
-        } else if (iface_method_count(cg.*.decls, pt) > 0 && iface_method_count(cg.*.decls, at) == 0) {
+        } else if (cg_iface_method_count(cg, pt) > 0 && cg_iface_method_count(cg, at) == 0) {
             let fat_slot: i32 = cg_lower_iface_coerce(out, arg, at, pt, env, syms, cg);
             push[Instr](out, i_lea(R_RAX(), R_RBP(), fat_slot));
         } else if (cg_type_is_agg(cg, at) == 1 && is_slit == 0) {
@@ -6816,7 +6820,7 @@ fn cg_lower_call(out: *ArrayList[Instr], c: Call, env: *Env, syms: ArrayList[FnS
     // callee writes its return aggregate there and returns that pointer in rax;
     // the call result we push is that block's address, treated exactly like any
     // other aggregate base downstream.
-    let rt: []u8 = cg_fn_ret(syms, fname);
+    let rt: []u8 = cg_fn_ret(cg, syms, fname);
     let ret_agg: i32 = cg_type_is_agg(cg, rt);
     if (ret_agg == 1) {
         let rnf: i32 = cg_agg_words(cg, rt);
@@ -6941,7 +6945,7 @@ fn cg_bind_capture(out: *ArrayList[Instr], cap: []u8, payty: []u8, blk: i32, env
     let norm: []u8 = cg_norm_type(payty);
     if (cg_type_is_agg(cg, norm) == 1) {
         let capty: []u8 = _zag_str_concat("*", norm);
-        let cdisp: i32 = cg_slot_alloc_typed(env, cap, capty, 1);
+        let cdisp: i32 = cg_slot_alloc_br(env, cap, capty, 1, 2);
         push[Instr](out, i_lea(R_RAX(), R_RBP(), blk + 8));   // rax = &payload
         push[Instr](out, i_store(R_RBP(), cdisp, R_RAX()));   // cap = &payload
     } else {
@@ -7138,9 +7142,31 @@ fn cg_lower_arm_value(out: *ArrayList[Instr], body: ArrayList[*Node], env: *Env,
 }
 
 // ── statement lowering ───────────────────────────────────────────────────────
+// A switch capture of an aggregate is internally a pointer to the
+// payload block. A declared local of the payload type copies the block.
+// The capture marker is distinct from ordinary pointer and by-ref slots.
+fn cg_capture_copy(env: Env, n: *Node, expected: []u8) bool {
+    switch (n.*) {
+        .id => |x| {
+            if (cg_slot_byref(env, x.name) == 2) {
+                let ty: []u8 = cg_slot_type(env, x.name);
+                return ty.len > 1 && ty[0] == '*' && @strEq(ty[1..], expected);
+            }
+        }
+        else => {}
+    }
+    return false;
+}
+
 fn cg_lower_stmt(out: *ArrayList[Instr], n: *Node, env: *Env, syms: ArrayList[FnSym], cg: *Cg) void {
     switch (n.*) {
-        .let_ => |l| {
+        .let_ => |binding| {
+            let l: Let = binding;
+            let captured_payload: Node = Node{.fld = Field{.base = l.expr, .fname = "*"}};
+            if (l.has_dty == 1 && l.has_init == 1 &&
+                cg_capture_copy(env.*, l.expr, cg_norm_type(l.dty))) {
+                l.expr = &captured_payload;
+            }
             // Determine the local's coarse type: prefer the declared type, else
             // infer from the initializer (so `let p = P{..}` is struct-typed).
             let lty: []u8 = "";
@@ -7845,14 +7871,8 @@ fn cg_lower_fn(out: *ArrayList[Instr], f: FnDecl, lbl: i32, syms: ArrayList[FnSy
     let sc: ScanCtx = ScanCtx{
         .seen = &seen, .words = &words,
         .names = make[[]u8](8), .types = make[[]u8](8),
-        .fnames = make[[]u8](8), .frets = make[[]u8](8),
+        .syms = syms,
     };
-    let si: i32 = 0;
-    while (si < len[FnSym](syms)) {
-        push[[]u8](&sc.fnames, get[FnSym](syms, si).name);
-        push[[]u8](&sc.frets, get[FnSym](syms, si).ret);
-        si = si + 1;
-    }
     let pi: i32 = 0;
     while (pi < len[Param](f.params)) {
         let prm: Param = get[Param](f.params, pi);
@@ -7869,8 +7889,6 @@ fn cg_lower_fn(out: *ArrayList[Instr], f: FnDecl, lbl: i32, syms: ArrayList[FnSy
     // index containers; their strings borrow AST/symbol text and are not owned.
     free[[]u8](&sc.names);
     free[[]u8](&sc.types);
-    free[[]u8](&sc.fnames);
-    free[[]u8](&sc.frets);
     free[[]u8](&seen);
 
     let epilogue: i32 = cg_fresh(cg);
@@ -11038,6 +11056,7 @@ fn lower_program_mode_cpu(decls0in: ArrayList[*Node], errout: *i32, dataout: *Ar
     // A generic TEMPLATE (tparams > 0) emits NO code — only its concrete instances
     // (appended by expansion, tparams == 0) do — so templates are skipped here.
     let syms: ArrayList[FnSym] = make[FnSym](8);
+    let has_interfaces: bool = false;
     let dynamic_names: ArrayList[[]u8] = make[[]u8](8);
     let next_id: i32 = 1;
     let di: i32 = 0;
@@ -11045,6 +11064,7 @@ fn lower_program_mode_cpu(decls0in: ArrayList[*Node], errout: *i32, dataout: *Ar
         let d: *Node = get[*Node](decls, di);
         switch (d.*) {
             .fn_decl => |f| {
+                if (cg_starts_with(f.name, "__iface_") == 1) { has_interfaces = true; }
                 if (v2_edition == 1 && cg_fn_has_annot(f, "@cabi") == 1 && f.is_extern == 0) {
                     _zag_eprintln("native: @cabi is valid only on extern functions");
                     top_err = top_err + 1;
@@ -11153,11 +11173,20 @@ fn lower_program_mode_cpu(decls0in: ArrayList[*Node], errout: *i32, dataout: *Ar
     let rti: i32 = 0;
     while (rti < RT_COUNT()) { push[i32](&rt_used, 0); rti = rti + 1; }
     let globals: ArrayList[GlobalSym] = make[GlobalSym](8);
+    let decl_index: DeclLookup = DeclLookup{};
+    let declarations: *DeclLookup = null as *DeclLookup;
+    if (decls.len >= 128) {
+        decl_index = decl_lookup_make(decls);
+        declarations = &decl_index;
+    }
     let cg: Cg = Cg{
         .next = rt_base + RT_COUNT(),
         .err = top_err,
         .data = dataout,
         .decls = decls,
+        .declarations = declarations,
+        .has_interfaces = has_interfaces,
+        .fn_index = cg_build_fn_index(syms),
         .pi_lbl = pi_lbl,
         .ps_lbl = ps_lbl,
         .al_lbl = al_lbl,
@@ -11203,7 +11232,7 @@ fn lower_program_mode_cpu(decls0in: ArrayList[*Node], errout: *i32, dataout: *Ar
     // r15 is the stable base from which _zag_argc/_zag_arg read argc/argv. r15 is
     // RESERVED — codegen never allocates it (registers used are rax,rcx,rdx,rsi,
     // rdi,r8,r9,r10,rbp,rsp only), so it survives every call untouched.
-    let main_lbl: i32 = cg_find_fn(syms, "main");
+    let main_lbl: i32 = cg_find_fn(&cg, syms, "main");
     if (object_mode == 0) {
     if (main_lbl < 0) {
         _zag_eprintln("native: no main function found");
@@ -11213,7 +11242,7 @@ fn lower_program_mode_cpu(decls0in: ArrayList[*Node], errout: *i32, dataout: *Ar
         push[Instr](&out, i_mov_imm(R_RDI(), 0));
         push[Instr](&out, i_mov_imm(R_RAX(), 60));
         push[Instr](&out, i_syscall());
-        cg_release_program_indexes(&syms,&rt_used,&dynamic_names);
+        cg_release_program_indexes(&syms,&rt_used,&dynamic_names,declarations,&cg.fn_index);
         free[GlobalSym](&globals);
         return out;
     }
@@ -11250,7 +11279,7 @@ fn lower_program_mode_cpu(decls0in: ArrayList[*Node], errout: *i32, dataout: *Ar
                     if (cg_starts_with(f.name, "__iface_") == 1) {
                         // interface pseudo-decl: metadata only, skip body emission.
                     } else {
-                        let lbl: i32 = cg_find_fn(syms, f.name);
+                        let lbl: i32 = cg_find_fn(&cg, syms, f.name);
                         cg_lower_fn(&out, f, lbl, syms, &cg);
                     }
                 }
@@ -11301,7 +11330,7 @@ fn lower_program_mode_cpu(decls0in: ArrayList[*Node], errout: *i32, dataout: *Ar
     cg_emit_native_rt(&out, &cg);
 
     errout.* = cg.err;
-    cg_release_program_indexes(&syms,&rt_used,&dynamic_names);
+    cg_release_program_indexes(&syms,&rt_used,&dynamic_names,declarations,&cg.fn_index);
     free[GlobalSym](&globals);
     return out;
 }

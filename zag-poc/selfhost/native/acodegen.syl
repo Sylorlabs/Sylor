@@ -26,6 +26,7 @@
 @import("alibcall.syl")
 @import("amap.syl")
 @import("adecimal_flow.syl")
+@import("native_platform.syl")
 @import("archimedes_options.syl")
 @import("aloop.syl")
 @import("aoptimize.syl")
@@ -3365,6 +3366,8 @@ fn ac_emit_syscall_xlate(out: *ArrayList[AInstr], cg: *ACg) void {
     let l_flock: i32 = ac_fresh(cg);
     let l_ftruncate: i32 = ac_fresh(cg);
     let l_fstatfs: i32 = ac_fresh(cg);
+    let l_geteuid: i32 = ac_fresh(cg);
+    let l_readlink: i32 = ac_fresh(cg);
     let l_unlinkat: i32 = ac_fresh(cg);
     let l_renameat: i32 = ac_fresh(cg);
     let rl: ArrayList[i32] = make[i32](n_remaps);
@@ -3402,6 +3405,7 @@ fn ac_emit_syscall_xlate(out: *ArrayList[AInstr], cg: *ACg) void {
     push[AInstr](out, ai_cmp_imm(A_X8(), 62));  push[AInstr](out, ai_je(rl.data[24]));  // kill
     push[AInstr](out, ai_cmp_imm(A_X8(), 74));  push[AInstr](out, ai_je(rl.data[25]));  // fsync
     push[AInstr](out, ai_cmp_imm(A_X8(), 79));  push[AInstr](out, ai_je(rl.data[26]));  // getcwd
+    push[AInstr](out, ai_cmp_imm(A_X8(), 107)); push[AInstr](out, ai_je(l_geteuid));      // geteuid
     push[AInstr](out, ai_cmp_imm(A_X8(), 109)); push[AInstr](out, ai_je(rl.data[27]));  // setpgid
     push[AInstr](out, ai_cmp_imm(A_X8(), 141)); push[AInstr](out, ai_je(rl.data[28]));  // setpriority
     push[AInstr](out, ai_cmp_imm(A_X8(), 160)); push[AInstr](out, ai_je(rl.data[29]));  // setrlimit
@@ -3425,6 +3429,7 @@ fn ac_emit_syscall_xlate(out: *ArrayList[AInstr], cg: *ACg) void {
     push[AInstr](out, ai_cmp_imm(A_X8(), 83));  push[AInstr](out, ai_je(rl.data[37]));  // mkdir → mkdirat
     push[AInstr](out, ai_cmp_imm(A_X8(), 84));  push[AInstr](out, ai_je(rl.data[38]));  // rmdir → unlinkat(AT_REMOVEDIR)
     push[AInstr](out, ai_cmp_imm(A_X8(), 87));  push[AInstr](out, ai_je(rl.data[39]));  // unlink → unlinkat(0)
+    push[AInstr](out, ai_cmp_imm(A_X8(), 89));  push[AInstr](out, ai_je(l_readlink));    // readlink → readlinkat
     // An x86 syscall number that is not explicitly audited above must never be
     // interpreted as an unrelated AArch64 syscall. Use an impossible number so
     // the kernel returns -ENOSYS without performing an operation.
@@ -3474,6 +3479,7 @@ fn ac_emit_syscall_xlate(out: *ArrayList[AInstr], cg: *ACg) void {
     push[AInstr](out, ai_label(l_fcntl)); push[AInstr](out, ai_mov_imm(A_X8(), 25)); push[AInstr](out, ai_jmp(l_svc));
     push[AInstr](out, ai_label(l_flock)); push[AInstr](out, ai_mov_imm(A_X8(), 32)); push[AInstr](out, ai_jmp(l_svc));
     push[AInstr](out, ai_label(l_ftruncate)); push[AInstr](out, ai_mov_imm(A_X8(), 46)); push[AInstr](out, ai_jmp(l_svc));
+    push[AInstr](out, ai_label(l_geteuid)); push[AInstr](out, ai_mov_imm(A_X8(), 175)); push[AInstr](out, ai_jmp(l_svc));
     push[AInstr](out, ai_label(l_fstatfs)); push[AInstr](out, ai_mov_imm(A_X8(), 44)); push[AInstr](out, ai_jmp(l_svc));
     push[AInstr](out, ai_label(l_unlinkat)); push[AInstr](out, ai_mov_imm(A_X8(), 35)); push[AInstr](out, ai_jmp(l_svc));
     push[AInstr](out, ai_label(l_renameat)); push[AInstr](out, ai_mov_imm(A_X8(), 38)); push[AInstr](out, ai_jmp(l_svc));
@@ -3533,6 +3539,14 @@ fn ac_emit_syscall_xlate(out: *ArrayList[AInstr], cg: *ACg) void {
     push[AInstr](out, ai_mov_imm(A_X2(), 0));
     push[AInstr](out, ai_mov_imm(A_X8(), 35));
     push[AInstr](out, ai_jmp(l_svc));
+
+    // readlink(path, buffer, length) → readlinkat(AT_FDCWD, path, buffer, length)
+    push[AInstr](out, ai_label(l_readlink));
+    push[AInstr](out, ai_mov_rr(A_X3(), A_X2()));
+    push[AInstr](out, ai_mov_rr(A_X2(), A_X1()));
+    push[AInstr](out, ai_mov_rr(A_X1(), A_X0()));
+    push[AInstr](out, ai_mov_imm(A_X0(), 0 - 100));
+    push[AInstr](out, ai_mov_imm(A_X8(), 78));
 
     push[AInstr](out, ai_label(l_svc));
 }
@@ -5213,11 +5227,6 @@ fn ac_lower_builtin(out: *ArrayList[AInstr], fname: []u8, c: Call, env: *AEnv, s
     }
     if (@strEq(fname, "_zag_process_envp") || @strEq(fname, "_zag_launch_process_envp")) {
         if (nargs != 0) { ac_err(cg, "arm64: process envp expects no arguments"); return 1; }
-        if (@strEq(fname, "_zag_launch_process_envp") && cg.*.target_os != AC_OS_MACOS()) {
-            push[AInstr](out, ai_mov_imm(A_X0(), 0));
-            push[AInstr](out, ai_push(A_X0()));
-            return 1;
-        }
         if (cg.*.object_mode == 1) {
             ac_err(cg, "arm64: _zag_process_envp is executable-startup-only and is unavailable in object mode");
             push[AInstr](out, ai_mov_imm(A_X0(), 0));
@@ -5702,6 +5711,14 @@ fn ac_lower_builtin(out: *ArrayList[AInstr], fname: []u8, c: Call, env: *AEnv, s
     // Typed process-platform backend. The shared supervisor never names these
     // kernel mechanisms; Linux and Darwin only differ in the trap namespace and
     // their documented nonblocking errno set.
+    if (@strEq(fname, "_zag_native_platform")) {
+        if (nargs != 0) { ac_err(cg, "arm64: native platform expects no arguments"); }
+        let platform: i64 = native_platform_linux_arm64() as i64;
+        if (cg.*.target_os == AC_OS_MACOS()) { platform = native_platform_macos_arm64() as i64; }
+        push[AInstr](out, ai_mov_imm(A_X0(), platform));
+        push[AInstr](out, ai_push(A_X0()));
+        return 1;
+    }
     if (@strEq(fname, "_zag_process_platform_capabilities")) {
         if (nargs != 0) { ac_err(cg, "arm64: process platform capabilities expects no arguments"); }
         let bits: i64 = 61;
@@ -10298,9 +10315,7 @@ fn aload_program_target_metadata(decls0: ArrayList[*Node], errout: *i32, dataout
     phase_stamp = archimedes_phase(phase_stamp, "lower.infer");
     let decls: ArrayList[*Node] = cg_expand_generics(decls0rt);
     let exact_decimal: bool = v2_edition == 1 && inferred_decimal_selection() != 2;
-    if (target_os == AC_OS_MACOS() && exact_decimal) {
-        decls = ad27_program(decls, &top_err);
-    }
+    if (exact_decimal) { decls = ad27_program(decls, &top_err); }
     phase_stamp = archimedes_phase(phase_stamp, "lower.generics");
 
     // Declare dynamic_names and globals early — the decl collection loop below

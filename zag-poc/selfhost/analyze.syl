@@ -52,6 +52,7 @@
 
 @import("diag.syl")
 @import("parse.syl")
+@import("analyze_bounds.syl")
 
 // ── small helpers ─────────────────────────────────────────────────────────────
 fn az_or(a: i32, b: i32) i32 { if (a != 0) { return 1; } if (b != 0) { return 1; } return 0; }
@@ -213,11 +214,19 @@ fn az_same_ident(a: *Node, b: *Node) i32 {
 }
 
 // ── warning emitter (stderr — never touches stdout or the binary) ─────────────
-fn az_warn(code: []u8, msg: []u8, file: []u8, line: i32, note: []u8, hint: []u8) void {
+fn az_warn_location(code: []u8, msg: []u8, file: []u8, line: i32, col: i32,
+                    excerpt: []u8, note: []u8, hint: []u8) void {
     _zag_eprintln(_zag_str_concat("warning[", _zag_str_concat(code, _zag_str_concat("]: ", msg))));
-    _zag_eprintln(_zag_str_concat("  --> ", _zag_str_concat(file, _zag_str_concat(":", _zag_i64_to_str(line as i64)))));
+    let location: []u8 = _zag_str_concat(file, _zag_str_concat(":", _zag_i64_to_str(line as i64)));
+    if (col > 0) { location = _zag_str_concat(location,_zag_str_concat(":",_zag_i64_to_str(col as i64))); }
+    _zag_eprintln(_zag_str_concat("  --> ",location));
+    if (excerpt.len > 0) { _zag_eprintln(_zag_str_concat("   = expression: ",excerpt)); }
     if (note.len > 0) { _zag_eprintln(_zag_str_concat("   = note: ", note)); }
     if (hint.len > 0) { _zag_eprintln(_zag_str_concat("   = hint: ", hint)); }
+}
+
+fn az_warn(code: []u8, msg: []u8, file: []u8, line: i32, note: []u8, hint: []u8) void {
+    az_warn_location(code,msg,file,line,0,"",note,hint);
 }
 
 // ════════════════════════════════════════════════════════════════════════════
@@ -447,12 +456,12 @@ fn az_leak_stmt(n: *Node, fullbody: ArrayList[*Node], fname: []u8, fline: i32, f
 // ════════════════════════════════════════════════════════════════════════════
 //  ALGEBRAIC / EFFICIENCY LINTS
 // ════════════════════════════════════════════════════════════════════════════
-fn az_check_bin(b: Bin, fname: []u8, fline: i32, file: []u8, pedantic: i32) i32 {
+fn az_check_bin(ctx: *AzCtx, n: *Node, b: Bin, fname: []u8, fline: i32, file: []u8, pedantic: i32) i32 {
     let rlit: []u8 = az_int_text(b.r);
     let llit: []u8 = az_int_text(b.l);
     if (@strEq(b.op, "+")) {
         if (@strEq(rlit, "0") || @strEq(llit, "0")) {
-            az_warn("E0101", "adding 0 has no effect", file, fline,
+            az_warn_node(ctx,n,"E0101", "adding 0 has no effect", file, fline,
                 _zag_str_concat("in function `", _zag_str_concat(fname, "`: this addition always returns the other operand unchanged")),
                 "remove the `+ 0`");
             return 1;
@@ -461,13 +470,13 @@ fn az_check_bin(b: Bin, fname: []u8, fline: i32, file: []u8, pedantic: i32) i32 
     }
     if (@strEq(b.op, "-")) {
         if (@strEq(rlit, "0")) {
-            az_warn("E0101", "subtracting 0 has no effect", file, fline,
+            az_warn_node(ctx,n,"E0101", "subtracting 0 has no effect", file, fline,
                 _zag_str_concat("in function `", _zag_str_concat(fname, "`: this subtraction always returns the left operand unchanged")),
                 "remove the `- 0`");
             return 1;
         }
         if (az_same_ident(b.l, b.r) == 1) {
-            az_warn("E0102", "subtracting a value from itself is always 0", file, fline,
+            az_warn_node(ctx,n,"E0102", "subtracting a value from itself is always 0", file, fline,
                 _zag_str_concat("in function `", _zag_str_concat(fname, "`: `x - x` computes a constant 0")),
                 "replace the expression with `0`");
             return 1;
@@ -476,13 +485,13 @@ fn az_check_bin(b: Bin, fname: []u8, fline: i32, file: []u8, pedantic: i32) i32 
     }
     if (@strEq(b.op, "*")) {
         if (@strEq(rlit, "0") || @strEq(llit, "0")) {
-            az_warn("E0102", "multiplying by 0 is always 0", file, fline,
+            az_warn_node(ctx,n,"E0102", "multiplying by 0 is always 0", file, fline,
                 _zag_str_concat("in function `", _zag_str_concat(fname, "`: this product computes a constant 0")),
                 "replace the expression with `0`");
             return 1;
         }
         if (@strEq(rlit, "1") || @strEq(llit, "1")) {
-            az_warn("E0101", "multiplying by 1 has no effect", file, fline,
+            az_warn_node(ctx,n,"E0101", "multiplying by 1 has no effect", file, fline,
                 _zag_str_concat("in function `", _zag_str_concat(fname, "`: this product always returns the other operand unchanged")),
                 "remove the `* 1`");
             return 1;
@@ -491,7 +500,7 @@ fn az_check_bin(b: Bin, fname: []u8, fline: i32, file: []u8, pedantic: i32) i32 
             let k: i32 = az_log2_exact(az_parse_dec(rlit));
             if (k < 0) { k = az_log2_exact(az_parse_dec(llit)); }
             if (k > 0) {
-                az_warn("E0103", "multiplication by a power of two can be a left shift", file, fline,
+                az_warn_node(ctx,n,"E0103", "multiplication by a power of two can be a left shift", file, fline,
                     _zag_str_concat("in function `", _zag_str_concat(fname, "`: shifting is cheaper than a general multiply on most targets")),
                     _zag_str_concat("consider `<< ", _zag_str_concat(_zag_i64_to_str(k as i64), "`")));
                 return 1;
@@ -501,7 +510,7 @@ fn az_check_bin(b: Bin, fname: []u8, fline: i32, file: []u8, pedantic: i32) i32 
     }
     if (@strEq(b.op, "/")) {
         if (@strEq(rlit, "1")) {
-            az_warn("E0101", "dividing by 1 has no effect", file, fline,
+            az_warn_node(ctx,n,"E0101", "dividing by 1 has no effect", file, fline,
                 _zag_str_concat("in function `", _zag_str_concat(fname, "`: this division always returns the left operand unchanged")),
                 "remove the `/ 1`");
             return 1;
@@ -511,79 +520,79 @@ fn az_check_bin(b: Bin, fname: []u8, fline: i32, file: []u8, pedantic: i32) i32 
     return 0;
 }
 
-fn az_eff_expr(n: *Node, fname: []u8, fline: i32, file: []u8, pedantic: i32) i32 {
+fn az_eff_expr(ctx: *AzCtx, n: *Node, fname: []u8, fline: i32, file: []u8, pedantic: i32) i32 {
     switch (n.*) {
         .bin => |b| {
-            let c: i32 = az_check_bin(b, fname, fline, file, pedantic);
-            c = c + az_eff_expr(b.l, fname, fline, file, pedantic);
-            c = c + az_eff_expr(b.r, fname, fline, file, pedantic);
+            let c: i32 = az_check_bin(ctx,n,b, fname, fline, file, pedantic);
+            c = c + az_eff_expr(ctx, b.l, fname, fline, file, pedantic);
+            c = c + az_eff_expr(ctx, b.r, fname, fline, file, pedantic);
             return c;
         }
-        .un   => |u| { return az_eff_expr(u.e, fname, fline, file, pedantic); }
+        .un   => |u| { return az_eff_expr(ctx, u.e, fname, fline, file, pedantic); }
         .call => |c| {
             let acc: i32 = 0;
             let i: i32 = 0;
             while (i < len[*Node](c.args)) {
-                acc = acc + az_eff_expr(get[*Node](c.args, i), fname, fline, file, pedantic);
+                acc = acc + az_eff_expr(ctx, get[*Node](c.args, i), fname, fline, file, pedantic);
                 i = i + 1;
             }
             return acc;
         }
-        .idx  => |x| { return az_eff_expr(x.base, fname, fline, file, pedantic) + az_eff_expr(x.idx, fname, fline, file, pedantic); }
-        .fld  => |f| { return az_eff_expr(f.base, fname, fline, file, pedantic); }
+        .idx  => |x| { return az_eff_expr(ctx, x.base, fname, fline, file, pedantic) + az_eff_expr(ctx, x.idx, fname, fline, file, pedantic); }
+        .fld  => |f| { return az_eff_expr(ctx, f.base, fname, fline, file, pedantic); }
         .slit_ => |s| {
             let acc: i32 = 0;
             let i: i32 = 0;
             while (i < len[FieldInit](s.fields)) {
-                acc = acc + az_eff_expr(get[FieldInit](s.fields, i).val, fname, fline, file, pedantic);
+                acc = acc + az_eff_expr(ctx, get[FieldInit](s.fields, i).val, fname, fline, file, pedantic);
                 i = i + 1;
             }
             return acc;
         }
         .slice_ => |s| {
-            return az_eff_expr(s.base, fname, fline, file, pedantic)
-                 + az_eff_expr(s.lo, fname, fline, file, pedantic)
-                 + az_eff_expr(s.hi, fname, fline, file, pedantic);
+            return az_eff_expr(ctx, s.base, fname, fline, file, pedantic)
+                 + az_eff_expr(ctx, s.lo, fname, fline, file, pedantic)
+                 + az_eff_expr(ctx, s.hi, fname, fline, file, pedantic);
         }
-        .cast_ => |c| { return az_eff_expr(c.expr, fname, fline, file, pedantic); }
+        .cast_ => |c| { return az_eff_expr(ctx, c.expr, fname, fline, file, pedantic); }
         else => { return 0; }
     }
 }
-fn az_eff_body(body: ArrayList[*Node], fname: []u8, fline: i32, file: []u8, pedantic: i32) i32 {
+fn az_eff_body(ctx: *AzCtx, body: ArrayList[*Node], fname: []u8, fline: i32, file: []u8, pedantic: i32) i32 {
     let acc: i32 = 0;
     let i: i32 = 0;
     while (i < len[*Node](body)) {
-        acc = acc + az_eff_stmt(get[*Node](body, i), fname, fline, file, pedantic);
+        acc = acc + az_eff_stmt(ctx, get[*Node](body, i), fname, fline, file, pedantic);
         i = i + 1;
     }
     return acc;
 }
-fn az_eff_stmt(n: *Node, fname: []u8, fline: i32, file: []u8, pedantic: i32) i32 {
+fn az_eff_stmt(ctx: *AzCtx, n: *Node, fname: []u8, fline: i32, file: []u8, pedantic: i32) i32 {
     switch (n.*) {
-        .let_   => |l| { if (l.has_init == 1) { return az_eff_expr(l.expr, fname, fline, file, pedantic); } return 0; }
-        .ret    => |r| { if (r.has_expr == 1) { return az_eff_expr(r.expr, fname, fline, file, pedantic); } return 0; }
-        .assign => |a| { return az_eff_expr(a.target, fname, fline, file, pedantic) + az_eff_expr(a.expr, fname, fline, file, pedantic); }
-        .estmt  => |e| { return az_eff_expr(e.expr, fname, fline, file, pedantic); }
+        .let_   => |l| { if (l.has_init == 1) { return az_eff_expr(ctx, l.expr, fname, fline, file, pedantic); } return 0; }
+        .ret    => |r| { if (r.has_expr == 1) { return az_eff_expr(ctx, r.expr, fname, fline, file, pedantic); } return 0; }
+        .assign => |a| { return az_eff_expr(ctx, a.target, fname, fline, file, pedantic) + az_eff_expr(ctx, a.expr, fname, fline, file, pedantic); }
+        .estmt  => |e| { return az_eff_expr(ctx, e.expr, fname, fline, file, pedantic); }
         .if_    => |x| {
-            return az_eff_expr(x.cond, fname, fline, file, pedantic)
-                 + az_eff_body(x.then_body, fname, fline, file, pedantic)
-                 + az_eff_body(x.els_body, fname, fline, file, pedantic);
+            return az_eff_expr(ctx, x.cond, fname, fline, file, pedantic)
+                 + az_eff_body(ctx, x.then_body, fname, fline, file, pedantic)
+                 + az_eff_body(ctx, x.els_body, fname, fline, file, pedantic);
         }
         .while_ => |w| {
             // algebraic lints inside the loop, PLUS loop-invariant resource-op lints.
-            let a: i32 = az_eff_expr(w.cond, fname, fline, file, pedantic) + az_eff_body(w.body, fname, fline, file, pedantic);
+            let a: i32 = az_eff_expr(ctx, w.cond, fname, fline, file, pedantic) + az_eff_body(ctx, w.body, fname, fline, file, pedantic);
             return a + az_loop_check(w.body, fname, fline, file);
         }
-        .unsafe_ => |u| { return az_eff_body(u.body, fname, fline, file, pedantic); }
-        .defer_ => |d| { return az_eff_expr(d.expr, fname, fline, file, pedantic); }
+        .unsafe_ => |u| { return az_eff_body(ctx, u.body, fname, fline, file, pedantic); }
+        .defer_ => |d| { return az_eff_expr(ctx, d.expr, fname, fline, file, pedantic); }
         .switch_ => |sw| {
-            let acc: i32 = az_eff_expr(sw.subject, fname, fline, file, pedantic);
+            let acc: i32 = az_eff_expr(ctx, sw.subject, fname, fline, file, pedantic);
             let i: i32 = 0;
             while (i < len[SwitchArm](sw.arms)) {
-                acc = acc + az_eff_body(get[SwitchArm](sw.arms, i).body, fname, fline, file, pedantic);
+                acc = acc + az_eff_body(ctx, get[SwitchArm](sw.arms, i).body, fname, fline, file, pedantic);
                 i = i + 1;
             }
-            if (sw.has_els == 1) { acc = acc + az_eff_body(sw.els_body, fname, fline, file, pedantic); }
+            if (sw.has_els == 1) { acc = acc + az_eff_body(ctx, sw.els_body, fname, fline, file, pedantic); }
             return acc;
         }
         else => { return 0; }
@@ -893,6 +902,10 @@ struct AzCtx {
     fn_names:    ArrayList[[]u8],
     fn_rets:     ArrayList[[]u8],
     fn_lines:    ArrayList[i32],
+    origins:     ArrayList[NodeOrigin],
+    origin_slots: ArrayList[i32],
+    source:      []u8,
+    source_origin: []u8,
     allow_file:  ArrayList[[]u8],
     allow_lines: ArrayList[i32],
     allow_codes: ArrayList[[]u8],
@@ -904,11 +917,69 @@ struct AzCtx {
 // ── suppressed warning emitter (returns 1 if emitted, 0 if suppressed) ───────
 fn azx_warn(ctx: *AzCtx, code: []u8, msg: []u8, file: []u8, line: i32, note: []u8, hint: []u8) i32 {
     if (azx_is_suppressed(ctx, code, line) == 1) { return 0; }
-    _zag_eprintln(_zag_str_concat("warning[", _zag_str_concat(code, _zag_str_concat("]: ", msg))));
-    _zag_eprintln(_zag_str_concat("  --> ", _zag_str_concat(file, _zag_str_concat(":", _zag_i64_to_str(line as i64)))));
-    if (note.len > 0) { _zag_eprintln(_zag_str_concat("   = note: ", note)); }
-    if (hint.len > 0) { _zag_eprintln(_zag_str_concat("   = hint: ", hint)); }
+    az_warn(code,msg,file,line,note,hint);
     return 1;
+}
+
+// Most source checks have no algebraic findings. Build the pointer index
+// only when a warning needs it, with the newest origin taking precedence.
+fn az_origin_slot(ctx: *AzCtx, n: *Node) i32 {
+    let mask: i64 = (ctx.*.origin_slots.len - 1) as i64;
+    let address: i64 = (n as i64) >> 3;
+    let slot: i32 = ((address ^ (address >> 17)) & mask) as i32;
+    while (ctx.*.origin_slots.data[slot] > 0) {
+        let saved: i32 = ctx.*.origin_slots.data[slot] - 1;
+        if (ctx.*.origins.data[saved].node == n) { break; }
+        slot = ((slot as i64 + 1) & mask) as i32;
+    }
+    return slot;
+}
+
+fn az_origin_of(ctx: *AzCtx, n: *Node) NodeOrigin {
+    if (ctx.*.origin_slots.len == 0 && ctx.*.origins.len > 0 && ctx.*.origins.len < 268435456) {
+        let capacity: i32 = 8;
+        while (capacity < 2 * ctx.*.origins.len) { capacity = capacity * 2; }
+        let i: i32 = 0;
+        while (i < capacity) { push[i32](&ctx.*.origin_slots,0); i = i + 1; }
+        i = 0;
+        while (i < ctx.*.origins.len) {
+            let slot: i32 = az_origin_slot(ctx,ctx.*.origins.data[i].node);
+            ctx.*.origin_slots.data[slot] = i + 1;
+            i = i + 1;
+        }
+    }
+    if (ctx.*.origin_slots.len > 0) {
+        let found: i32 = ctx.*.origin_slots.data[az_origin_slot(ctx,n)] - 1;
+        if (found >= 0) { return ctx.*.origins.data[found]; }
+        return NodeOrigin{.node=n,.module="",.line=0,.col=0,.byte_start=0,
+            .byte_end=0,.stable_id=0,.exact=0};
+    }
+    return node_origin_find(ctx.*.origins,n);
+}
+
+fn az_warn_node(ctx: *AzCtx, n: *Node, code: []u8, msg: []u8, file: []u8,
+                 line: i32, note: []u8, hint: []u8) void {
+    let origin: NodeOrigin = az_origin_of(ctx,n);
+    if (origin.line <= 0 || !@strEq(origin.module,ctx.*.source_origin)) {
+        az_warn(code,msg,file,line,note,hint);
+        return;
+    }
+    // A rewritten compact statement supplies an enclosing line but may
+    // not identify the original expression's exact column or bytes.
+    let col: i32 = 0;
+    let excerpt: []u8 = "";
+    if (origin.exact == 1) {
+        col = origin.col;
+        let start: i32 = origin.byte_start;
+        let end: i32 = origin.byte_end;
+        if (start >= 0 && end > start && end <= ctx.*.source.len) {
+            let next: i32 = start;
+            while (next < end && next - start <= 160 && ctx.*.source[next] != 10 &&
+                   ctx.*.source[next] != 13) { next = next + 1; }
+            if (next > start && next - start <= 160) { excerpt = ctx.*.source[start..next]; }
+        }
+    }
+    az_warn_location(code,msg,file,origin.line,col,excerpt,note,hint);
 }
 
 // ── flag helpers ──────────────────────────────────────────────────────────────
@@ -1060,7 +1131,8 @@ fn azx_parse_suppression(ctx: *AzCtx, src: []u8) void {
 }
 
 // ── context building ─────────────────────────────────────────────────────────
-fn azx_build_ctx(decls: ArrayList[*Node]) *AzCtx {
+fn azx_build_ctx(unit: CompilationUnit) *AzCtx {
+    let decls: ArrayList[*Node] = unit.decls;
     let ctx: *AzCtx = new(AzCtx{
         .order_names = make[AzOrderBinding](8),
         .order_scope = 0,
@@ -1068,6 +1140,10 @@ fn azx_build_ctx(decls: ArrayList[*Node]) *AzCtx {
         .fn_names = make[[]u8](8),
         .fn_rets  = make[[]u8](8),
         .fn_lines    = make[i32](8),
+        .origins = unit.origins,
+        .origin_slots = make[i32](0),
+        .source = "",
+        .source_origin = "",
         .allow_file  = make[[]u8](4),
         .allow_lines = make[i32](4),
         .allow_codes = make[[]u8](4),
@@ -1081,7 +1157,6 @@ fn azx_build_ctx(decls: ArrayList[*Node]) *AzCtx {
             .fn_decl => |f| {
                 push[[]u8](&ctx.*.fn_names, f.name);
                 push[[]u8](&ctx.*.fn_rets, f.ret);
-                push[i32](&ctx.*.fn_lines, f.line);
             }
             else => { }
         }
@@ -1833,6 +1908,7 @@ fn az_bloat_expr(ctx: *AzCtx, n: *Node, fname: []u8, fline: i32, file: []u8, ped
 fn az_agent_fn(ctx: *AzCtx, f: FnDecl, file: []u8, pedantic: i32) i32 {
     if (ctx.*.agent_on == 0) { return 0; }
     let c: i32 = az_agent_block(ctx, f.body, f.name, f.line, file, pedantic);
+    c = c + az_check_inclusive_loops(ctx,f,file);
     // A0104: use-before-init — a local is read before its first assignment
     c = c + az_agent_use_before_init(ctx, f, file);
     if (pedantic == 1) {
@@ -2196,8 +2272,6 @@ fn az_agent_stmt(ctx: *AzCtx, n: *Node, fname: []u8, fline: i32, file: []u8, ped
         }
         .while_ => |w| {
             let c: i32 = az_agent_expr_cond(ctx, w.cond, fname, fline, file);
-            // A0101: off-by-one loop bound (<= with indexing)
-            c = c + az_agent_oob_while(ctx, w, fname, fline, file);
             // A0107: dead loop (direction mismatch)
             c = c + az_agent_dead_loop(ctx, w, fname, fline, file);
             c = c + az_agent_block(ctx, w.body, fname, fline, file, pedantic);
@@ -2212,72 +2286,6 @@ fn az_agent_stmt(ctx: *AzCtx, n: *Node, fname: []u8, fline: i32, file: []u8, ped
             if (sw.has_els == 1) { c = c + az_agent_block(ctx, sw.els_body, fname, fline, file, pedantic); }
             return c;
         }
-        else => { return 0; }
-    }
-}
-
-fn az_agent_oob_while(ctx: *AzCtx, w: While, fname: []u8, fline: i32, file: []u8) i32 {
-    // Check: while (i <= N) { ... arr[i] ... } or while (N >= i) { ... arr[i] ... }
-    switch (w.cond.*) {
-        .bin => |b| {
-            // For `i <= N`, the loop var is on the left; for `N >= i`, it's on the right.
-            let loop_var: []u8 = "";
-            if (@strEq(b.op, "<=")) {
-                switch (b.l.*) { .id => |d| { loop_var = d.name; } else => { } }
-            } else if (@strEq(b.op, ">=")) {
-                switch (b.r.*) { .id => |d| { loop_var = d.name; } else => { } }
-            } else {
-                return 0;
-            }
-            if (loop_var.len == 0) { return 0; }
-            // Check if the body indexes with the loop variable
-            if (az_agent_body_indexes_var(w.body, loop_var) == 1) {
-                return azx_warn(ctx, "A0101", _zag_str_concat("off-by-one: `", _zag_str_concat(loop_var, " <= N` with indexing — accesses one past the end")), file, fline,
-                    _zag_str_concat("in function `", _zag_str_concat(fname, _zag_str_concat("`: when ", _zag_str_concat(loop_var, " == N, the index is out of bounds")))),
-                    "change `<=` to `<` (or `>=` to `>`), or ensure the array has N+1 elements");
-            }
-            return 0;
-        }
-        else => { return 0; }
-    }
-}
-
-fn az_agent_body_indexes_var(body: ArrayList[*Node], var_name: []u8) i32 {
-    let i: i32 = 0;
-    while (i < len[*Node](body)) {
-        if (az_agent_stmt_indexes_var(get[*Node](body, i), var_name) == 1) { return 1; }
-        i = i + 1;
-    }
-    return 0;
-}
-
-fn az_agent_stmt_indexes_var(n: *Node, var_name: []u8) i32 {
-    switch (n.*) {
-        .assign => |a| { if (az_agent_expr_indexes_var(a.target, var_name) == 1) { return 1; } return az_agent_expr_indexes_var(a.expr, var_name); }
-        .estmt => |e| { return az_agent_expr_indexes_var(e.expr, var_name); }
-        .let_ => |l| { if (l.has_init == 1) { return az_agent_expr_indexes_var(l.expr, var_name); } return 0; }
-        .ret => |r| { if (r.has_expr == 1) { return az_agent_expr_indexes_var(r.expr, var_name); } return 0; }
-        .if_ => |x| { if (az_agent_expr_indexes_var(x.cond, var_name) == 1) { return 1; } if (az_agent_body_indexes_var(x.then_body, var_name) == 1) { return 1; } return az_agent_body_indexes_var(x.els_body, var_name); }
-        .while_ => |w| { if (az_agent_expr_indexes_var(w.cond, var_name) == 1) { return 1; } return az_agent_body_indexes_var(w.body, var_name); }
-        .unsafe_ => |u| { return az_agent_body_indexes_var(u.body, var_name); }
-        .defer_ => |d| { return az_agent_expr_indexes_var(d.expr, var_name); }
-        else => { return 0; }
-    }
-}
-
-fn az_agent_expr_indexes_var(n: *Node, var_name: []u8) i32 {
-    switch (n.*) {
-        .idx => |x| {
-            if (azx_expr_has_read(x.idx, var_name) == 1) { return 1; }
-            if (az_agent_expr_indexes_var(x.base, var_name) == 1) { return 1; }
-            return az_agent_expr_indexes_var(x.idx, var_name);
-        }
-        .bin => |b| { if (az_agent_expr_indexes_var(b.l, var_name) == 1) { return 1; } return az_agent_expr_indexes_var(b.r, var_name); }
-        .un => |u| { return az_agent_expr_indexes_var(u.e, var_name); }
-        .call => |c| { let i: i32 = 0; while (i < len[*Node](c.args)) { if (az_agent_expr_indexes_var(get[*Node](c.args, i), var_name) == 1) { return 1; } i = i + 1; } return 0; }
-        .fld => |f| { return az_agent_expr_indexes_var(f.base, var_name); }
-        .slice_ => |s| { if (az_agent_expr_indexes_var(s.base, var_name) == 1) { return 1; } if (az_agent_expr_indexes_var(s.lo, var_name) == 1) { return 1; } return az_agent_expr_indexes_var(s.hi, var_name); }
-        .cast_ => |c| { return az_agent_expr_indexes_var(c.expr, var_name); }
         else => { return 0; }
     }
 }
@@ -2452,46 +2460,68 @@ fn az_agent_expr(ctx: *AzCtx, n: *Node, fname: []u8, fline: i32, file: []u8, ped
 }
 
 // ── entry point ───────────────────────────────────────────────────────────────
-fn az_analyze_fn(ctx: *AzCtx, f: FnDecl, file: []u8, pedantic: i32) i32 {
+fn az_analyze_fn(ctx: *AzCtx, unit: CompilationUnit, f: FnDecl, file: []u8,
+                 pedantic: i32, deps: bool) i32 {
     if (f.is_extern == 1) { return 0; }
     // Compiler-generated wrappers have no user source span and must never
     // produce line-0 findings. Imported modules are dependency code: keep
     // default diagnostics focused on the invoked source, with an explicit
     // opt-in for auditing the complete dependency graph.
     if (f.line <= 0 || f.origin.len == 0) { return 0; }
-    if (azx_flag_eq("--analyze-deps") == 0 && !@strEq(f.origin, "<root>")) { return 0; }
+    if (!deps && !@strEq(f.origin, "<root>")) { return 0; }
+    az_use_source(ctx,unit,f.origin);
     if (!@strEq(f.origin, "<root>")) { file = f.origin; }
     let c: i32 = az_scan_leaks(f.body, f.body, f.name, f.line, file);
     c = c + az_strleak_body(f.body, f.name, f.line, file);
-    c = c + az_eff_body(f.body, f.name, f.line, file, pedantic);
+    c = c + az_eff_body(ctx,f.body, f.name, f.line, file, pedantic);
     c = c + az_bloat_fn(ctx, f, file, pedantic);
     c = c + az_agent_fn(ctx, f, file, pedantic);
     return c;
 }
 
-// Top-level: run the analyzer over every function; return the finding count.
-// `pedantic` enables the strength-reduction lint (E0103) and tier-2 bloat/agent lints.
-fn run_analysis(decls: ArrayList[*Node], file: []u8, pedantic: i32) i32 {
-    // Build context (allocates AzCtx with defaults)
-    let ctx: *AzCtx = azx_build_ctx(decls);
-    // Read flags
+// The source snapshot and its suppressions are local to one originating
+// module. Reuse them while its (usually consecutive) declarations are visited.
+fn az_use_source(ctx: *AzCtx, unit: CompilationUnit, origin: []u8) void {
+    if (@strEq(ctx.*.source_origin,origin)) { return; }
+    ctx.*.source_origin = origin;
+    ctx.*.fn_lines.len = 0;
+    ctx.*.allow_file.len = 0;
+    ctx.*.allow_lines.len = 0;
+    ctx.*.allow_codes.len = 0;
+    ctx.*.source = "";
+    let module: i32 = resolved_module_index(unit.modules,origin);
+    if (module < 0) { return; }
+    ctx.*.source = unit.modules.data[module].source;
+    let i: i32 = 0;
+    while (i < unit.decls.len) {
+        switch (unit.decls.data[i].*) {
+            .fn_decl => |f| {
+                if (@strEq(f.origin,origin)) { push[i32](&ctx.*.fn_lines,f.line); }
+            }
+            else => {}
+        }
+        i = i + 1;
+    }
+    azx_parse_suppression(ctx,ctx.*.source);
+}
+
+// `pedantic` enables strength reduction and tier-2 bloat and agent lints.
+fn run_analysis(unit: CompilationUnit, file: []u8, pedantic: i32) i32 {
+    let ctx: *AzCtx = azx_build_ctx(unit);
     if (azx_flag_eq("--analyze-bloat=off") == 1) { ctx.*.bloat_on = 0; }
     if (azx_flag_eq("--analyze-agent=off") == 1) { ctx.*.agent_on = 0; }
-    ctx.*.complexity = azx_flag_int("--analyze-complexity", 15);
-    // Parse suppression comments from the source file
-    let src: []u8 = _zag_read_file(file);
-    if (src.len > 0) {
-        azx_parse_suppression(ctx, src);
-    }
+    ctx.*.complexity = azx_flag_int("--analyze-complexity",15);
+    let deps: bool = azx_flag_eq("--analyze-deps") != 0;
     let total: i32 = 0;
     let i: i32 = 0;
-    while (i < len[*Node](decls)) {
-        switch (get[*Node](decls, i).*) {
-            .fn_decl => |f| { total = total + az_analyze_fn(ctx, f, file, pedantic); }
-            else => { }
+    while (i < unit.decls.len) {
+        switch (unit.decls.data[i].*) {
+            .fn_decl => |f| { total = total + az_analyze_fn(ctx,unit,f,file,pedantic,deps); }
+            else => {}
         }
         i = i + 1;
     }
     free[AzOrderBinding](&ctx.*.order_names);
+    free[i32](&ctx.*.origin_slots);
     return total;
 }

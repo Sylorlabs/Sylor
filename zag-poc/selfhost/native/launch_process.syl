@@ -1,7 +1,7 @@
 // Internal exec for trusted native compiler and package artifacts.
 @import("../../std/list.syl")
 
-extern fn _zag_process_platform_capabilities() i64 @io;
+@import("native_platform.syl")
 extern fn _zag_raw_syscall(num: i64, a1: i64, a2: i64, a3: i64, a4: i64, a5: i64, a6: i64) i64 @io;
 extern fn _zag_eprintln(message: []u8) void @io;
 extern fn _zag_exit(status: i32) void @io;
@@ -16,7 +16,7 @@ fn _zag_launch_process_envp() i64 {
     return 0;
 }
 
-fn launch_has_nul(text: []u8) bool {
+fn launch_has_nul(text: @borrows []u8) bool {
     let i: i32 = 0;
     while (i < text.len) {
         if (text[i] == 0) { return true; }
@@ -36,18 +36,39 @@ fn launch_copy_arg(block: @borrows_mut *i8, offset: i32, text: @borrows []u8) vo
     }
 }
 
-fn launch_image_matches(data: @borrows []u8, platform: i64) bool {
-    if (platform == 2) {
+// Some Linux compatibility environments expose a usable readlink target
+// even when the descriptor from opening /proc/self/exe cannot be read.
+fn launch_linux_executable_path() ArrayList[u8] {
+    let path: ArrayList[u8] = make[u8](4096);
+    let link: ArrayList[u8] = make[u8](16);
+    launch_copy_arg(link.data as *i8, 0, "/proc/self/exe");
+    let count: i64 = _zag_raw_syscall(89, link.data as i64, path.data as i64, 4096, 0, 0, 0);
+    free[u8](&link);
+    if (count <= 0 || count >= 4096) { return path; }
+    let value: []u8 = path.data[0..count as i32];
+    let deleted: []u8 = " (deleted)";
+    if (value[0] != '/' || launch_has_nul(value) || @strEq(value, "/proc/self/exe") ||
+        (value.len >= deleted.len && @strEq(value[value.len - deleted.len..], deleted))) {
+        return path;
+    }
+    path.len = count as i32;
+    return path;
+}
+
+fn launch_image_matches(data: @borrows []u8, platform: i32) bool {
+    if (platform == native_platform_macos_arm64()) {
         // Thin little-endian Mach-O 64, CPU_TYPE_ARM64, MH_EXECUTE.
         return data.len >= 32 &&
             data[0] == 207 && data[1] == 250 && data[2] == 237 && data[3] == 254 &&
             data[4] == 12 && data[5] == 0 && data[6] == 0 && data[7] == 1 &&
             data[12] == 2 && data[13] == 0 && data[14] == 0 && data[15] == 0;
     }
-    // ELF64, little endian, EM_X86_64, with an executable entry point.
+    // ELF64, little endian, and the local Linux machine type.
+    let machine: i32 = 62;
+    if (platform == native_platform_linux_arm64()) { machine = 183; }
     if (data.len < 64 || data[0] != 127 || data[1] != 'E' || data[2] != 'L' ||
         data[3] != 'F' || data[4] != 2 || data[5] != 1 || data[6] != 1 ||
-        (data[16] != 2 && data[16] != 3) || data[17] != 0 || data[18] != 62 || data[19] != 0) {
+        (data[16] != 2 && data[16] != 3) || data[17] != 0 || data[18] != machine || data[19] != 0) {
         return false;
     }
     let i: i32 = 24;
@@ -58,7 +79,7 @@ fn launch_image_matches(data: @borrows []u8, platform: i64) bool {
     return false;
 }
 
-fn launch_check_image(block: @borrows *i8, path_offset: i64, platform: i64) i64 {
+fn launch_check_image(block: @borrows *i8, path_offset: i64, platform: i32) i64 {
     // O_CLOEXEC | O_NONBLOCK. Follow the explicitly named entry, including
     // Linux /proc/self/exe. The caller retains authority over a stable path.
     let fd: i64 = _zag_raw_syscall(2, (block as i64) + path_offset, 526336, 0, 0, 0, 0);
@@ -67,7 +88,8 @@ fn launch_check_image(block: @borrows *i8, path_offset: i64, platform: i64) i64 
     let result: i64 = _zag_raw_syscall(5, fd, bytes.data as i64, 0, 0, 0, 0);
     if (result == 0) {
         let mode_high: i32 = 25;
-        if (platform == 2) { mode_high = 5; }
+        if (platform == native_platform_macos_arm64()) { mode_high = 5; }
+        if (platform == native_platform_linux_arm64()) { mode_high = 17; }
         if ((bytes.data[mode_high] & 240) != 128) { result = 0 - 8; }
     }
     if (result == 0) {
@@ -157,7 +179,7 @@ fn launch_pack_arguments(block: @borrows_mut *i8, argv_bytes: i32,
 fn launch_process(executable: []u8, args: ArrayList[[]u8], diagnostics: bool) i32 {
     let envp: i64 = _zag_launch_process_envp();
     if (envp == 0) {
-        _zag_eprintln("launch: supported only in native macOS ARM64 and Linux x86-64 executables");
+        _zag_eprintln("launch: requires a supported native macOS or Linux executable");
         return 0 - 38;
     }
     if (executable.len == 0 || executable[0] != '/' || launch_has_nul(executable)) {
@@ -194,7 +216,7 @@ fn launch_process(executable: []u8, args: ArrayList[[]u8], diagnostics: bool) i3
         return 0 - 12;
     }
     launch_pack_arguments(block, argv_bytes as i32, executable, args);
-    let platform: i64 = _zag_process_platform_capabilities() & 3;
+    let platform: i32 = _zag_native_platform();
     let checked: i64 = launch_check_image(block, argv_bytes, platform);
     let result: i32 = checked as i32;
     if (checked < 0) { _zag_eprintln("launch: expected a readable native executable for this host"); }

@@ -1,0 +1,12 @@
+// Architecture of the executing compiler, independent of its output target.
+extern fn _zag_process_platform_capabilities() i64 @io;
+
+fn native_platform_linux_x86_64() i32 { return 1; }
+fn native_platform_macos_arm64() i32 { return 2; }
+fn native_platform_linux_arm64() i32 { return 3; }
+
+// Current native backends lower this to their architecture constant. The
+// older supported seeds use their existing Linux/x86-64 or Darwin identity.
+fn _zag_native_platform() i32 {
+    return (_zag_process_platform_capabilities() & 3) as i32;
+}

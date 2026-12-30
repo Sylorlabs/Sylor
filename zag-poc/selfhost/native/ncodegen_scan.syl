@@ -46,14 +46,13 @@ fn cg_type_words(cg: *Cg, ty: []u8) i32 {
 // needs the static types of names — which the env will hold later but isn't
 // built yet. So we build a parallel, AST-only name→type map here (params + `let`
 // declared/inferred types), mirroring exactly what cg_expr_type will report,
-// plus a function name→return-type map (`fnames`/`frets`).
+// plus the completed function symbol list.
 struct ScanCtx {
     seen:    *ArrayList[[]u8],   // distinct local names already sized
     words:   *i32,               // running frame word count
     names:   ArrayList[[]u8],    // local name → declared type (parallel)
     types:   ArrayList[[]u8],
-    fnames:  ArrayList[[]u8],    // function name → return type (parallel)
-    frets:   ArrayList[[]u8],
+    syms:    ArrayList[FnSym],   // completed symbols, borrowed for this scan
 }
 
 fn cg_scan_rectype(sc: *ScanCtx, name: []u8, ty: []u8) void {
@@ -95,13 +94,10 @@ fn cg_scan_typeof(sc: *ScanCtx, cg: *Cg, n: *Node) []u8 {
             let gty: []u8 = cg_global_type(cg, x.name);
             if (gty.len > 0) { return gty; }
             // Plain function name used as a value → fat_fn.
-            let j: i32 = 0;
-            while (j < len[[]u8](sc.*.fnames)) {
-                if (@strEq(get[[]u8](sc.*.fnames, j), x.name)) {
-                    if (cg_is_desugared_const(cg, x.name) == 1) { return get[[]u8](sc.*.frets, j); }
-                    return "fat_fn";
-                }
-                j = j + 1;
+            let row: i32 = cg_find_fn_row(cg, sc.*.syms, x.name, false);
+            if (row >= 0) {
+                if (cg_is_desugared_const(cg, x.name) == 1) { return sc.*.syms.data[row].ret; }
+                return "fat_fn";
             }
             return "";
         }
@@ -193,11 +189,8 @@ fn cg_scan_typeof(sc: *ScanCtx, cg: *Cg, n: *Node) []u8 {
                     // generic call foo[T](..) → look up the mangled instance ret.
                     let fn2: []u8 = cid.name;
                     if (len[[]u8](c.targs) > 0) { fn2 = cg_mangle_generic_norm(cid.name, c.targs); }
-                    let i: i32 = 0;
-                    while (i < len[[]u8](sc.*.fnames)) {
-                        if (@strEq(get[[]u8](sc.*.fnames, i), fn2)) { return get[[]u8](sc.*.frets, i); }
-                        i = i + 1;
-                    }
+                    let i: i32 = cg_find_fn_row(cg, sc.*.syms, fn2, false);
+                    if (i >= 0) { return sc.*.syms.data[i].ret; }
                     return "";
                 }
                 .fld => |mf| {
@@ -213,16 +206,10 @@ fn cg_scan_typeof(sc: *ScanCtx, cg: *Cg, n: *Node) []u8 {
                             if (len[[]u8](c.targs) > 0) { mmname = cg_mangle_generic_norm(mmname, c.targs); }
                             // pointer-receiver method registers as *T_m — try that first.
                             let mmname_p: []u8 = cg_ptr_method_name(mrty, mf.fname);
-                            let mip: i32 = 0;
-                            while (mip < len[[]u8](sc.*.fnames)) {
-                                if (@strEq(get[[]u8](sc.*.fnames, mip), mmname_p)) { return get[[]u8](sc.*.frets, mip); }
-                                mip = mip + 1;
-                            }
-                            let mi: i32 = 0;
-                            while (mi < len[[]u8](sc.*.fnames)) {
-                                if (@strEq(get[[]u8](sc.*.fnames, mi), mmname)) { return get[[]u8](sc.*.frets, mi); }
-                                mi = mi + 1;
-                            }
+                            let mip: i32 = cg_find_fn_row(cg, sc.*.syms, mmname_p, false);
+                            if (mip >= 0) { return sc.*.syms.data[mip].ret; }
+                            let mi: i32 = cg_find_fn_row(cg, sc.*.syms, mmname, false);
+                            if (mi >= 0) { return sc.*.syms.data[mi].ret; }
                         }
                     }
                     return "";
@@ -261,7 +248,7 @@ fn cg_scan_call(cg: *Cg, sc: *ScanCtx, c: Call) void {
                 if (rty2.len > 0) {
                     // Interface dispatch: receiver is an interface type.
                     // Reserve fn_slot(1) + data_slot(1) + one slot per extra arg.
-                    if (iface_method_count(cg.*.decls, rty2) > 0) {
+                    if (cg_iface_method_count(cg, rty2) > 0) {
                         sc.*.words.* = sc.*.words.* + 2 + len[*Node](c.args);
                     }
                     let mname2: []u8 = _zag_str_concat(_zag_str_concat(rty2, "_"), f.fname);
@@ -283,11 +270,7 @@ fn cg_scan_call(cg: *Cg, sc: *ScanCtx, c: Call) void {
                     let mn2: []u8 = mname2;
                     if (len[[]u8](c.targs) > 0) { mn2 = cg_mangle_generic_norm(mname2, c.targs); }
                     let is_meth: i32 = 0;
-                    let mfi: i32 = 0;
-                    while (mfi < len[[]u8](sc.*.fnames)) {
-                        if (@strEq(get[[]u8](sc.*.fnames, mfi), mn2)) { is_meth = 1; }
-                        mfi = mfi + 1;
-                    }
+                    if (cg_find_fn_row(cg, sc.*.syms, mn2, false) >= 0) { is_meth = 1; }
                     if (is_meth == 1) {
                         sc.*.words.* = sc.*.words.* + 1;   // receiver arg spill slot
                         if (cg_type_is_agg(cg, rty2) == 1) {
@@ -421,10 +404,10 @@ fn cg_scan_call(cg: *Cg, sc: *ScanCtx, c: Call) void {
     let icci: i32 = 0;
     while (icci < len[*Node](c.args)) {
         let pt: []u8 = cg_fn_param_type(cg, fname, icci);
-        if (iface_method_count(cg.*.decls, pt) > 0) {
+        if (cg_iface_method_count(cg, pt) > 0) {
             let at2: []u8 = cg_scan_typeof(sc, cg, get[*Node](c.args, icci));
-            if (iface_method_count(cg.*.decls, at2) == 0) {
-                sc.*.words.* = sc.*.words.* + iface_method_count(cg.*.decls, pt) + 1;
+            if (cg_iface_method_count(cg, at2) == 0) {
+                sc.*.words.* = sc.*.words.* + cg_iface_method_count(cg, pt) + 1;
             }
         }
         // Optional coercion: a scalar/null arg wrapped into a ?T param builds an
@@ -441,12 +424,7 @@ fn cg_scan_call(cg: *Cg, sc: *ScanCtx, c: Call) void {
     // a stack arg for the System V >6-arg path). Reserve one word per arg.
     sc.*.words.* = sc.*.words.* + len[*Node](c.args);
     // aggregate-by-value return → one result block (sret).
-    let rt: []u8 = "";
-    let i: i32 = 0;
-    while (i < len[[]u8](sc.*.fnames)) {
-        if (@strEq(get[[]u8](sc.*.fnames, i), fname)) { rt = get[[]u8](sc.*.frets, i); }
-        i = i + 1;
-    }
+    let rt: []u8 = cg_find_fn_ret(cg, sc.*.syms, fname, true);
     if (cg_type_is_agg(cg, rt) == 1) {
         sc.*.words.* = sc.*.words.* + cg_agg_words(cg, rt);
     }
@@ -658,13 +636,7 @@ fn cg_scan_expr(cg: *Cg, sc: *ScanCtx, n: *Node) void {
             }
             // Plain function used as a value → also needs a 2-word fat_fn block.
             if (cg_is_desugared_const(cg, x.name) == 0) {
-                let j: i32 = 0;
-                while (j < len[[]u8](sc.*.fnames)) {
-                    if (@strEq(get[[]u8](sc.*.fnames, j), x.name)) {
-                        sc.*.words.* = sc.*.words.* + 2;
-                    }
-                    j = j + 1;
-                }
+                sc.*.words.* = sc.*.words.* + 2 * cg_fn_name_count(cg, sc.*.syms, x.name);
             }
         }
         else => { }

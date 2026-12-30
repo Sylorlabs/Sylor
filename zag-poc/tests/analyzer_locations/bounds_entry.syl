@@ -1,0 +1,4 @@
+// A root suppression must never affect another module.
+// znc:allow-file A0101
+@import("bounds_dep.syl") as dep
+fn main() i32 { return dep.count("12345678",0) as i32; }

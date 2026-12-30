@@ -1,0 +1,26 @@
+struct Link { number: i32, text: []u8 }
+struct Payload { tag: i32, nested: Link }
+union Choice { payload: Payload, absent: i32 }
+
+fn main() i32 {
+    let original: Choice = Choice{.payload=Payload{.tag=42,.nested=Link{.number=17,.text="capture"}}};
+    switch (original) {
+        .payload => |captured| {
+            let copied: Payload = captured;
+            copied.tag = 99;
+            copied.nested.number = 18;
+            if (captured.tag != 42 || captured.nested.number != 17 ||
+                copied.tag != 99 || copied.nested.number != 18 ||
+                !@strEq(copied.nested.text, "capture")) { return 1; }
+        }
+        else => { return 2; }
+    }
+    return switch (original) {
+        .payload => |captured| {
+            let copied: Payload = captured;
+            if (copied.tag != 42 || copied.nested.number != 17) { return 3; }
+            0;
+        }
+        else => { 4; }
+    };
+}

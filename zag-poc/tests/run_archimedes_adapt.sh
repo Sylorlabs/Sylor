@@ -159,7 +159,7 @@ for mode in ordinary checked; do
     for profile in accepted rejected watchdog; do
         compile "$work/fixture-$profile/main.syl" "$dest/fixture-$profile"
     done
-    zag_run_bounded 15 /usr/bin/env -i "$dest/process_probe" "$dest/fault_worker"
+    zag_run_bounded 30 /usr/bin/env -i "$dest/process_probe" "$dest/fault_worker"
 
     for run in off missing auto rollback failed-compiler occupied; do
         variant="$runtime_prefix$run"

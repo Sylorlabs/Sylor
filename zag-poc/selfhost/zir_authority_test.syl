@@ -72,8 +72,71 @@ fn za_break_untouched_operand(m:*ZModule,fi:i32,skip:i32)i32{
     return 0;
 }
 
+fn za_same_origin(a: NodeOrigin, b: NodeOrigin) bool {
+    return a.node == b.node && @strEq(a.module, b.module) &&
+        a.line == b.line && a.col == b.col && a.byte_start == b.byte_start &&
+        a.byte_end == b.byte_end && a.stable_id == b.stable_id && a.exact == b.exact;
+}
+
+fn za_origin_index() i32 {
+    let rows: ArrayList[NodeOrigin] = make[NodeOrigin](260);
+    let nodes: ArrayList[*Node] = make[*Node](260);
+    let n: i32 = 0;
+    while (n < 258) {
+        let node: *Node = mk_ident("same spelling, distinct node");
+        push[*Node](&nodes, node);
+        push[NodeOrigin](&rows, NodeOrigin{.node=node, .module="original",
+            .line=n+1, .col=2, .byte_start=n, .byte_end=n+1,
+            .stable_id=(n+1) as i64, .exact=1});
+        n = n + 1;
+    }
+    push[NodeOrigin](&rows, NodeOrigin{.node=nodes.data[0], .module="remapped",
+        .line=42, .col=17, .byte_start=22, .byte_end=25, .stable_id=9001, .exact=0});
+    push[NodeOrigin](&rows, NodeOrigin{.node=nodes.data[1], .module="incomplete"});
+    let index: ZirOriginIndex = zir_origin_index(rows);
+    let points: i32 = rows.len;
+    rows.len = 127;
+    let small: ZirOriginIndex = zir_origin_index(rows);
+    rows.len = points;
+    let missing: *Node = mk_ident("same spelling, distinct node");
+    let good: bool = index.slots.len > 0 && small.slots.len == 0 &&
+        za_same_origin(zir_origin_find(&index, missing), node_origin_find(rows, missing)) &&
+        za_same_origin(zir_origin_find(&small, nodes.data[1]), node_origin_find(small.rows, nodes.data[1]));
+    n = 0;
+    while (n < nodes.len) {
+        let node: *Node = nodes.data[n];
+        if (!za_same_origin(zir_origin_find(&index, node), node_origin_find(rows, node))) {
+            good = false;
+        }
+        delete(node);
+        n = n + 1;
+    }
+    delete(missing);
+    free[i32](&index.slots);
+    free[NodeOrigin](&rows);
+    free[*Node](&nodes);
+    return good as i32;
+}
+
+fn za_declaration_index() i32 {
+    let declarations: ArrayList[*Node] = parse_program_dir(
+        "fn same() i64; struct same { first: f64 } fn same(value: i32) i32 { return value; } struct same { later: u8 }", ".");
+    let index: DeclLookup = decl_lookup_make(declarations);
+    let good: bool = @strEq(zir_fn_ret_type(&index, declarations, "same"), "i64") &&
+        @strEq(zir_fn_param_type(&index, declarations, "same", 0), "i32") &&
+        @strEq(zir_struct_field_type(&index, declarations, "*same", "later"), "u8") &&
+        @strEq(zir_fn_ret_type(&index, declarations, "print_i32"), "void") &&
+        @strEq(zir_fn_ret_type(&index, declarations, "missing"), "i32") &&
+        zir_fn_param_type(&index, declarations, "same", -1).len == 0 &&
+        zir_struct_field_type(&index, declarations, "same", "missing").len == 0;
+    decl_lookup_free(&index);
+    return good as i32;
+}
+
 fn main()i32{
     let fail:i32=0;
+    za_check(za_origin_index(), "origin index preserves the latest row and missing-node identity", &fail);
+    za_check(za_declaration_index(), "ZIR declaration candidates preserve first matching kind, field and arity", &fail);
     let supported:CompilationUnit=parse_compilation_unit_dir(
         "fn add(x:i32,y:i32) i32 { return x+y; }\nfn main() i32 { return add(40,2); }\n",".");
     let supported_eff:map.StringMap[i32]=analyze(supported.decls);

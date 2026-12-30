@@ -1,0 +1,627 @@
+// A0101 stays advisory unless an inclusive loop's index bounds are proven.
+// These ranges describe local signed arithmetic and valid slice views. They
+// carry no claims about raw pointer capacity or external code effects.
+struct AzBoundRange { lo: i64, hi: i64, known: bool }
+struct AzBoundFact { name: []u8, integer: i32, value: AzBoundRange, capacity: i64 }
+struct AzBoundScope { facts: ArrayList[AzBoundFact], reliable: bool }
+
+fn azb_unknown() AzBoundRange { return AzBoundRange{.lo=0,.hi=0,.known=false}; }
+fn azb_range(lo: i64, hi: i64) AzBoundRange { return AzBoundRange{.lo=lo,.hi=hi,.known=true}; }
+fn azb_min(a: i64, b: i64) i64 { if (a < b) { return a; } return b; }
+fn azb_max(a: i64, b: i64) i64 { if (a > b) { return a; } return b; }
+fn azb_low() i64 { return 0 - 2147483648; }
+fn azb_high() i64 { return 2147483647; }
+
+fn azb_find(s: *AzBoundScope, name: []u8) i32 {
+    let i: i32 = s.*.facts.len;
+    while (i > 0) {
+        i = i - 1;
+        if (@strEq(s.*.facts.data[i].name,name)) { return i; }
+    }
+    return 0 - 1;
+}
+
+fn azb_name(n: *Node) []u8 {
+    switch (n.*) { .id => |id| { return id.name; } else => { return ""; } }
+}
+
+fn azb_type(ty: []u8) i32 {
+    if (@strEq(ty,"i32")) { return 32; }
+    if (@strEq(ty,"i64")) { return 64; }
+    return 0;
+}
+
+fn azb_domain(width: i32) AzBoundRange {
+    if (width == 32) { return azb_range(azb_low(),azb_high()); }
+    if (width == 64) { return azb_range((0 - 9223372036854775807) - 1,9223372036854775807); }
+    return azb_unknown();
+}
+
+fn azb_fit(v: AzBoundRange) bool {
+    return v.known && v.lo <= v.hi && v.lo >= azb_low() && v.hi <= azb_high();
+}
+
+fn azb_literal(text: []u8) AzBoundRange {
+    if (text.len == 0) { return azb_unknown(); }
+    let value: i64 = 0;
+    let i: i32 = 0;
+    while (i < text.len) {
+        if (text[i] < '0' || text[i] > '9') { return azb_unknown(); }
+        value = value * 10 + ((text[i] - '0') as i64);
+        if (value > azb_high()) { return azb_unknown(); }
+        i = i + 1;
+    }
+    return azb_range(value,value);
+}
+
+fn azb_eval(s: *AzBoundScope, n: *Node, depth: i32) AzBoundRange {
+    if (depth > 32) { return azb_unknown(); }
+    switch (n.*) {
+        .ilit => |lit| { return azb_literal(lit.text); }
+        .id => |id| {
+            let index: i32 = azb_find(s,id.name);
+            if (index >= 0) { return s.*.facts.data[index].value; }
+        }
+        .fld => |field| {
+            if (@strEq(field.fname,"len")) {
+                let index: i32 = azb_find(s,azb_name(field.base));
+                if (index >= 0 && s.*.facts.data[index].capacity >= 0) {
+                    return azb_range(s.*.facts.data[index].capacity,9223372036854775807);
+                }
+            }
+        }
+        .un => |u| {
+            let child: AzBoundRange = azb_eval(s,u.e,depth+1);
+            if (@strEq(u.op,"-") && azb_fit(child) && child.lo > azb_low()) {
+                return azb_range(0-child.hi,0-child.lo);
+            }
+        }
+        .cast_ => |x| {
+            let child: AzBoundRange = azb_eval(s,x.expr,depth+1);
+            if (azb_type(x.target) != 0 && azb_fit(child)) { return child; }
+        }
+        .bin => |b| {
+            let l: AzBoundRange = azb_eval(s,b.l,depth+1);
+            let r: AzBoundRange = azb_eval(s,b.r,depth+1);
+            // Every supported intermediate must also fit signed i32. This
+            // makes the i64 proof arithmetic safe and models even i32 wrap.
+            if (!azb_fit(l) || !azb_fit(r)) { return azb_unknown(); }
+            let v: AzBoundRange = azb_unknown();
+            if (@strEq(b.op,"+")) { v = azb_range(l.lo+r.lo,l.hi+r.hi); }
+            if (@strEq(b.op,"-")) { v = azb_range(l.lo-r.hi,l.hi-r.lo); }
+            if (@strEq(b.op,"*")) {
+                let a: i64 = l.lo * r.lo;
+                let z: i64 = l.hi * r.hi;
+                let b1: i64 = l.lo * r.hi;
+                let c: i64 = l.hi * r.lo;
+                v = azb_range(azb_min(azb_min(a,z),azb_min(b1,c)),
+                              azb_max(azb_max(a,z),azb_max(b1,c)));
+            }
+            if (azb_fit(v)) { return v; }
+        }
+        else => {}
+    }
+    return azb_unknown();
+}
+
+fn azb_capacity(s: *AzBoundScope, n: *Node, depth: i32) i64 {
+    if (depth > 32) { return 0 - 1; }
+    switch (n.*) {
+        .id => |id| {
+            let index: i32 = azb_find(s,id.name);
+            if (index >= 0) { return s.*.facts.data[index].capacity; }
+        }
+        .embed => |e| { return e.data.len as i64; }
+        .slice_ => |x| {
+            let base: i64 = azb_capacity(s,x.base,depth+1);
+            let lo: AzBoundRange = azb_eval(s,x.lo,0);
+            if (base < 0 || !azb_fit(lo) || lo.lo < 0 || lo.hi > base) { return 0 - 1; }
+            if (x.has_hi == 0) { return base - lo.hi; }
+            let hi: AzBoundRange = azb_eval(s,x.hi,0);
+            if (azb_fit(hi) && hi.lo >= lo.hi && hi.hi <= base) { return hi.lo - lo.hi; }
+        }
+        else => {}
+    }
+    return 0 - 1;
+}
+
+fn azb_within(s: *AzBoundScope, x: Index) bool {
+    let capacity: i64 = azb_capacity(s,x.base,0);
+    let index: AzBoundRange = azb_eval(s,x.idx,0);
+    return capacity >= 0 && azb_fit(index) && index.lo >= 0 && index.hi < capacity;
+}
+
+fn azb_pure(n: *Node, depth: i32) bool {
+    if (depth > 32) { return false; }
+    switch (n.*) {
+        .id => |_x| { return true; }
+        .ilit => |_x| { return true; }
+        .slit => |_x| { return true; }
+        .embed => |_x| { return true; }
+        .un => |u| { return (@strEq(u.op,"-") || @strEq(u.op,"!") || @strEq(u.op,"~")) && azb_pure(u.e,depth+1); }
+        .bin => |b| { return azb_pure(b.l,depth+1) && azb_pure(b.r,depth+1); }
+        .idx => |x| { return azb_pure(x.base,depth+1) && azb_pure(x.idx,depth+1); }
+        .fld => |x| { return !@strEq(x.fname,"*") && azb_pure(x.base,depth+1); }
+        .cast_ => |x| { return azb_pure(x.expr,depth+1); }
+        .slice_ => |x| {
+            return azb_pure(x.base,depth+1) && azb_pure(x.lo,depth+1) &&
+                (x.has_hi == 0 || azb_pure(x.hi,depth+1));
+        }
+        else => { return false; }
+    }
+}
+
+fn azb_clone(s: *AzBoundScope) AzBoundScope {
+    let facts: ArrayList[AzBoundFact] = make[AzBoundFact](s.*.facts.len + 4);
+    let i: i32 = 0;
+    while (i < s.*.facts.len) { push[AzBoundFact](&facts,s.*.facts.data[i]); i = i + 1; }
+    return AzBoundScope{.facts=facts,.reliable=s.*.reliable};
+}
+
+fn azb_bind(s: *AzBoundScope, name: []u8, ty: []u8, init: *Node, initialized: bool, param: bool) void {
+    let width: i32 = azb_type(ty);
+    let value: AzBoundRange = azb_unknown();
+    if (param) { value = azb_domain(width); }
+    let capacity: i64 = 0 - 1;
+    if ((param || initialized) && ty.len > 2 && ty[0] == '[' && ty[1] == ']') { capacity = 0; }
+    if (initialized) {
+        if (!azb_pure(init,0)) { s.*.reliable = false; }
+        let v: AzBoundRange = azb_eval(s,init,0);
+        if (azb_fit(v) && (width != 0 || ty.len == 0)) {
+            if (width == 0) { width = 64; }
+            value = v;
+        }
+        if (capacity == 0 || ty.len == 0) { capacity = azb_max(capacity,azb_capacity(s,init,0)); }
+    }
+    push[AzBoundFact](&s.*.facts,AzBoundFact{.name=name,.integer=width,.value=value,.capacity=capacity});
+}
+
+fn azb_forget(s: *AzBoundScope, index: i32) void {
+    if (index < 0) { return; }
+    let f: *AzBoundFact = &s.*.facts.data[index];
+    f.*.value = azb_domain(f.*.integer);
+    if (f.*.capacity > 0) { f.*.capacity = 0; }
+}
+
+// Recognize either orientation of a comparison against a point value.
+// Strict limits become closed integer limits. Branch splitting handles only
+// conjunction on a true edge and disjunction on a false edge.
+fn azb_refine(s: *AzBoundScope, cond: *Node, yes: bool, depth: i32) void {
+    if (depth > 32) { return; }
+    switch (cond.*) {
+        .un => |u| { if (@strEq(u.op,"!")) { azb_refine(s,u.e,!yes,depth+1); } }
+        .bin => |b| {
+            if ((yes && @strEq(b.op,"&&")) || (!yes && @strEq(b.op,"||"))) {
+                azb_refine(s,b.l,yes,depth+1);
+                azb_refine(s,b.r,yes,depth+1);
+                return;
+            }
+            let left: *Node = b.l;
+            let right: *Node = b.r;
+            let flipped: bool = false;
+            switch (b.l.*) {
+                .ilit => |_x| { left = b.r; right = b.l; flipped = true; }
+                else => {}
+            }
+            let c: AzBoundRange = azb_eval(s,right,0);
+            if (!azb_fit(c) || c.lo != c.hi) { return; }
+            let lower: i64 = (0 - 9223372036854775807) - 1;
+            let upper: i64 = 9223372036854775807;
+            let lt: bool = @strEq(b.op,"<");
+            let le: bool = @strEq(b.op,"<=");
+            let gt: bool = @strEq(b.op,">");
+            let ge: bool = @strEq(b.op,">=");
+            if (flipped) {
+                lt = @strEq(b.op,">"); le = @strEq(b.op,">=");
+                gt = @strEq(b.op,"<"); ge = @strEq(b.op,"<=");
+            }
+            if (yes) {
+                if (lt || le) { upper = c.lo - (lt as i64); }
+                if (gt || ge) { lower = c.lo + (gt as i64); }
+                if (@strEq(b.op,"==")) { lower = c.lo; upper = c.lo; }
+            } else {
+                if (lt || le) { lower = c.lo + (le as i64); }
+                if (gt || ge) { upper = c.lo - (ge as i64); }
+                if (@strEq(b.op,"!=")) { lower = c.lo; upper = c.lo; }
+            }
+            let idx: i32 = azb_find(s,azb_name(left));
+            if (idx >= 0 && s.*.facts.data[idx].value.known) {
+                let v: AzBoundRange = s.*.facts.data[idx].value;
+                s.*.facts.data[idx].value = azb_range(azb_max(v.lo,lower),azb_min(v.hi,upper));
+            }
+            switch (left.*) {
+                .fld => |field| {
+                    if (@strEq(field.fname,"len") && lower <= azb_high()) {
+                        let base: i32 = azb_find(s,azb_name(field.base));
+                        if (base >= 0 && s.*.facts.data[base].capacity >= 0) {
+                            s.*.facts.data[base].capacity = azb_max(s.*.facts.data[base].capacity,lower);
+                        }
+                    }
+                }
+                else => {}
+            }
+        }
+        else => {}
+    }
+}
+
+fn azb_latch(n: *Node, iterator: []u8) i64 {
+    switch (n.*) {
+        .assign => |a| {
+            if (!@strEq(azb_name(a.target),iterator)) { return 0; }
+            switch (a.expr.*) {
+                .bin => |b| {
+                    if (!@strEq(b.op,"+")) { return 0; }
+                    let step: *Node = b.r;
+                    if (!@strEq(azb_name(b.l),iterator)) {
+                        if (!@strEq(azb_name(b.r),iterator)) { return 0; }
+                        step = b.l;
+                    }
+                    let value: AzBoundRange = azb_literal(az_int_text(step));
+                    if (value.known) { return value.lo; }
+                }
+                else => {}
+            }
+        }
+        else => {}
+    }
+    return 0;
+}
+
+// Forget loop-carried writes before inspecting any access. This is also the
+// post-loop transfer. A bounded proof rejects mutations of its guard inputs,
+// shadowing, calls, and unfamiliar control transfers or indirect writes.
+fn azb_writes(s: *AzBoundScope, body: ArrayList[*Node], stop: i32,
+             iterator: []u8, bound: *Node) bool {
+    let proof: bool = bound != null as *Node;
+    let ok: bool = true;
+    let i: i32 = 0;
+    while (i < stop) {
+        switch (body.data[i].*) {
+            .assign => |a| {
+                let name: []u8 = azb_name(a.target);
+                if (name.len > 0) {
+                    if (proof && (@strEq(name,iterator) || az_expr_has_id(bound,name) != 0)) { ok = false; }
+                    azb_forget(s,azb_find(s,name));
+                } else {
+                    switch (a.target.*) {
+                        .idx => |x| {
+                            let base: i32 = azb_find(s,azb_name(x.base));
+                            if (!proof || base < 0 || s.*.facts.data[base].capacity < 0) { ok = false; }
+                        }
+                        else => { ok = false; }
+                    }
+                    if (!azb_pure(a.target,0)) { ok = false; }
+                }
+                if (!azb_pure(a.expr,0)) { ok = false; }
+            }
+            .let_ => |l| {
+                if (proof && azb_find(s,l.name) >= 0) { ok = false; }
+                if (l.has_init != 0 && !azb_pure(l.expr,0)) { ok = false; }
+            }
+            .if_ => |x| {
+                if (!azb_pure(x.cond,0) || x.has_cap != 0) { ok = false; }
+                if (!azb_writes(s,x.then_body,x.then_body.len,iterator,bound)) { ok = false; }
+                if (!azb_writes(s,x.els_body,x.els_body.len,iterator,bound)) { ok = false; }
+            }
+            .while_ => |w| {
+                if (proof || !azb_pure(w.cond,0) || w.has_cap != 0) { ok = false; }
+                if (!azb_writes(s,w.body,w.body.len,iterator,bound)) { ok = false; }
+            }
+            .unsafe_ => |u| { if (!azb_writes(s,u.body,u.body.len,iterator,bound)) { ok = false; } }
+            .ret => |r| { if (r.has_expr != 0 && !azb_pure(r.expr,0)) { ok = false; } }
+            .estmt => |e| { if (!azb_pure(e.expr,0)) { ok = false; } }
+            .break_ => |_x| {}
+            .continue_ => |_x| { if (proof) { ok = false; } }
+            else => { ok = false; }
+        }
+        i = i + 1;
+    }
+    return ok;
+}
+
+fn azb_stores_safe(s: *AzBoundScope, body: ArrayList[*Node]) bool {
+    let i: i32 = 0;
+    while (i < body.len) {
+        switch (body.data[i].*) {
+            .assign => |a| {
+                switch (a.target.*) {
+                    .id => |_x| {}
+                    .idx => |x| { if (!azb_within(s,x)) { return false; } }
+                    else => { return false; }
+                }
+            }
+            .if_ => |x| { if (!azb_stores_safe(s,x.then_body) || !azb_stores_safe(s,x.els_body)) { return false; } }
+            .unsafe_ => |x| { if (!azb_stores_safe(s,x.body)) { return false; } }
+            else => {}
+        }
+        i = i + 1;
+    }
+    return true;
+}
+
+fn azb_prove_loop(s: *AzBoundScope, w: While, iterator: []u8, bound: *Node) bool {
+    if (!s.*.reliable || w.has_cap != 0 || w.body.len == 0) { return false; }
+    let index: i32 = azb_find(s,iterator);
+    if (index < 0 || s.*.facts.data[index].integer == 0 || az_expr_has_id(bound,iterator) != 0) {
+        return false;
+    }
+    let start: AzBoundRange = s.*.facts.data[index].value;
+    let upper: AzBoundRange = azb_eval(s,bound,0);
+    if (!azb_fit(start) || !azb_fit(upper)) { return false; }
+    if (start.lo > upper.hi) { return true; }
+    let last: i32 = w.body.len - 1;
+    let step: i64 = azb_latch(w.body.data[last],iterator);
+    if (step <= 0 || upper.hi > azb_high() - step) { return false; }
+    if (!azb_writes(s,w.body,last,iterator,bound)) { return false; }
+    s.*.facts.data[index].value = azb_range(start.lo,upper.hi);
+    return azb_stores_safe(s,w.body);
+}
+
+fn azb_bad_expr(s: *AzBoundScope, n: *Node, iterator: []u8, proven: bool) *Node {
+    switch (n.*) {
+        .idx => |x| {
+            if (azx_expr_has_read(x.idx,iterator) != 0 && (!proven || !azb_within(s,x))) { return n; }
+            let base: *Node = azb_bad_expr(s,x.base,iterator,proven);
+            if (base != null as *Node) { return base; }
+            return azb_bad_expr(s,x.idx,iterator,proven);
+        }
+        .bin => |b| {
+            let left: *Node = azb_bad_expr(s,b.l,iterator,proven);
+            if (left != null as *Node) { return left; }
+            return azb_bad_expr(s,b.r,iterator,proven);
+        }
+        .un => |u| { return azb_bad_expr(s,u.e,iterator,proven); }
+        .call => |c| {
+            let callee: *Node = azb_bad_expr(s,c.callee,iterator,proven);
+            if (callee != null as *Node) { return callee; }
+            let i: i32 = 0;
+            while (i < c.args.len) {
+                let arg: *Node = azb_bad_expr(s,c.args.data[i],iterator,proven);
+                if (arg != null as *Node) { return arg; }
+                i = i + 1;
+            }
+        }
+        .fld => |x| { return azb_bad_expr(s,x.base,iterator,proven); }
+        .cast_ => |x| { return azb_bad_expr(s,x.expr,iterator,proven); }
+        .slit_ => |x| {
+            let i: i32 = 0;
+            while (i < x.fields.len) {
+                let field: *Node = azb_bad_expr(s,x.fields.data[i].val,iterator,proven);
+                if (field != null as *Node) { return field; }
+                i = i + 1;
+            }
+        }
+        .slice_ => |x| {
+            let base: *Node = azb_bad_expr(s,x.base,iterator,proven);
+            if (base != null as *Node) { return base; }
+            let lo: *Node = azb_bad_expr(s,x.lo,iterator,proven);
+            if (lo != null as *Node) { return lo; }
+            if (x.has_hi != 0) { return azb_bad_expr(s,x.hi,iterator,proven); }
+        }
+        .switch_ => |x| {
+            let sub: *Node = azb_bad_expr(s,x.subject,iterator,proven);
+            if (sub != null as *Node) { return sub; }
+            let i: i32 = 0;
+            while (i < x.arms.len) {
+                let arm: *Node = azb_bad_body(s,x.arms.data[i].body,iterator,proven);
+                if (arm != null as *Node) { return arm; }
+                i = i + 1;
+            }
+            return azb_bad_body(s,x.els_body,iterator,proven);
+        }
+        else => {}
+    }
+    return null as *Node;
+}
+
+fn azb_bad_stmt(s: *AzBoundScope, n: *Node, iterator: []u8, proven: bool) *Node {
+    switch (n.*) {
+        .assign => |a| {
+            let lhs: *Node = azb_bad_expr(s,a.target,iterator,proven);
+            if (lhs != null as *Node) { return lhs; }
+            return azb_bad_expr(s,a.expr,iterator,proven);
+        }
+        .estmt => |e| { return azb_bad_expr(s,e.expr,iterator,proven); }
+        .let_ => |l| { if (l.has_init != 0) { return azb_bad_expr(s,l.expr,iterator,proven); } }
+        .ret => |r| { if (r.has_expr != 0) { return azb_bad_expr(s,r.expr,iterator,proven); } }
+        .if_ => |x| {
+            let cond: *Node = azb_bad_expr(s,x.cond,iterator,proven);
+            if (cond != null as *Node) { return cond; }
+            let branch: *Node = azb_bad_body(s,x.then_body,iterator,proven);
+            if (branch != null as *Node) { return branch; }
+            return azb_bad_body(s,x.els_body,iterator,proven);
+        }
+        .while_ => |w| {
+            let cond: *Node = azb_bad_expr(s,w.cond,iterator,proven);
+            if (cond != null as *Node) { return cond; }
+            return azb_bad_body(s,w.body,iterator,proven);
+        }
+        .unsafe_ => |u| { return azb_bad_body(s,u.body,iterator,proven); }
+        .defer_ => |d| { return azb_bad_expr(s,d.expr,iterator,proven); }
+        .switch_ => |_x| { return azb_bad_expr(s,n,iterator,proven); }
+        else => {}
+    }
+    return null as *Node;
+}
+
+fn azb_bad_body(s: *AzBoundScope, body: ArrayList[*Node], iterator: []u8, proven: bool) *Node {
+    let i: i32 = 0;
+    while (i < body.len) {
+        let index: *Node = azb_bad_stmt(s,body.data[i],iterator,proven);
+        if (index != null as *Node) { return index; }
+        i = i + 1;
+    }
+    return null as *Node;
+}
+
+struct AzBoundGuard { iterator: []u8, bound: *Node }
+fn azb_guard(w: While) AzBoundGuard {
+    switch (w.cond.*) {
+        .bin => |b| {
+            if (@strEq(b.op,"<=")) { return AzBoundGuard{.iterator=azb_name(b.l),.bound=b.r}; }
+            if (@strEq(b.op,">=")) { return AzBoundGuard{.iterator=azb_name(b.r),.bound=b.l}; }
+        }
+        else => {}
+    }
+    return AzBoundGuard{.iterator="",.bound=null as *Node};
+}
+
+fn azb_check(ctx: *AzCtx, s: *AzBoundScope, w: While, f: FnDecl, file: []u8) i32 {
+    let guard: AzBoundGuard = azb_guard(w);
+    if (guard.iterator.len == 0) { return 0; }
+    let suspect: *Node = azb_bad_body(s,w.body,guard.iterator,false);
+    if (suspect == null as *Node) { return 0; }
+    let proof: AzBoundScope = azb_clone(s);
+    if (azb_prove_loop(&proof,w,guard.iterator,guard.bound)) {
+        // A proven empty entry range executes no body accesses.
+        let h: i32 = azb_find(&proof,guard.iterator);
+        let stop: AzBoundRange = azb_eval(&proof,guard.bound,0);
+        if (h >= 0 && stop.known && proof.facts.data[h].value.lo > stop.hi) {
+            suspect = null as *Node;
+        } else {
+            suspect = azb_bad_body(&proof,w.body,guard.iterator,true);
+        }
+    }
+    free[AzBoundFact](&proof.facts);
+    if (suspect == null as *Node || azx_is_suppressed(ctx,"A0101",f.line) != 0) { return 0; }
+    az_warn_node(ctx,suspect,"A0101",
+        _zag_str_concat("possible off-by-one: inclusive loop indexes with `",_zag_str_concat(guard.iterator,"`")),
+        file,f.line,_zag_str_concat("in function `",_zag_str_concat(f.name,"`: the index was not proven in bounds")),
+        "use an exclusive bound for a zero-based index, or guard the index against the slice length");
+    return 1;
+}
+
+fn azb_has_loop(body: ArrayList[*Node]) bool {
+    let i: i32 = 0;
+    while (i < body.len) {
+        switch (body.data[i].*) {
+            .while_ => |w| {
+                if (azb_guard(w).iterator.len > 0 || azb_has_loop(w.body)) { return true; }
+            }
+            .if_ => |x| { if (azb_has_loop(x.then_body) || azb_has_loop(x.els_body)) { return true; } }
+            .unsafe_ => |u| { if (azb_has_loop(u.body)) { return true; } }
+            .switch_ => |x| {
+                let j: i32 = 0;
+                while (j < x.arms.len) {
+                    if (azb_has_loop(x.arms.data[j].body)) { return true; }
+                    j = j + 1;
+                }
+                if (azb_has_loop(x.els_body)) { return true; }
+            }
+            else => {}
+        }
+        i = i + 1;
+    }
+    return false;
+}
+
+fn azb_fill(s: *AzBoundScope, a: Assign) void {
+    if (!azb_pure(a.expr,0)) { s.*.reliable = false; }
+    let name: []u8 = azb_name(a.target);
+    if (name.len == 0) {
+        switch (a.target.*) {
+            .idx => |x| {
+                if (!azb_pure(a.target,0) || !azb_within(s,x)) { s.*.reliable = false; }
+            }
+            else => { s.*.reliable = false; }
+        }
+        return;
+    }
+    let index: i32 = azb_find(s,name);
+    if (index < 0) { s.*.reliable = false; return; }
+    let value: AzBoundRange = azb_eval(s,a.expr,0);
+    let capacity: i64 = azb_capacity(s,a.expr,0);
+    azb_forget(s,index);
+    if (s.*.facts.data[index].integer != 0 && azb_fit(value)) { s.*.facts.data[index].value = value; }
+    if (s.*.facts.data[index].capacity >= 0) { s.*.facts.data[index].capacity = azb_max(0,capacity); }
+}
+
+fn azb_join(s: *AzBoundScope, yes: *AzBoundScope, no: *AzBoundScope) void {
+    s.*.reliable = yes.*.reliable && no.*.reliable;
+    let i: i32 = 0;
+    while (i < s.*.facts.len) {
+        let y: AzBoundFact = yes.*.facts.data[i];
+        let n: AzBoundFact = no.*.facts.data[i];
+        let value: AzBoundRange = azb_unknown();
+        if (y.value.known && n.value.known) { value = azb_range(azb_min(y.value.lo,n.value.lo),azb_max(y.value.hi,n.value.hi)); }
+        s.*.facts.data[i].value = value;
+        s.*.facts.data[i].capacity = azb_min(y.capacity,n.capacity);
+        i = i + 1;
+    }
+}
+
+fn azb_visit(ctx: *AzCtx, s: *AzBoundScope, body: ArrayList[*Node], f: FnDecl, file: []u8) i32 {
+    let count: i32 = 0;
+    let base: i32 = s.*.facts.len;
+    let i: i32 = 0;
+    while (i < body.len) {
+        switch (body.data[i].*) {
+            .let_ => |l| { azb_bind(s,l.name,l.dty,l.expr,l.has_init != 0,false); }
+            .assign => |a| { azb_fill(s,a); }
+            .estmt => |e| { if (!azb_pure(e.expr,0)) { s.*.reliable = false; } }
+            .if_ => |x| {
+                if (x.has_cap != 0 || !azb_pure(x.cond,0)) { s.*.reliable = false; }
+                let yes: AzBoundScope = azb_clone(s);
+                let no: AzBoundScope = azb_clone(s);
+                if (s.*.reliable) {
+                    azb_refine(&yes,x.cond,true,0);
+                    azb_refine(&no,x.cond,false,0);
+                }
+                count = count + azb_visit(ctx,&yes,x.then_body,f,file);
+                count = count + azb_visit(ctx,&no,x.els_body,f,file);
+                if (azx_block_terminates(x.then_body) != 0) {
+                    azb_join(s,&no,&no);
+                } else if (azx_block_terminates(x.els_body) != 0) {
+                    azb_join(s,&yes,&yes);
+                } else { azb_join(s,&yes,&no); }
+                free[AzBoundFact](&yes.facts);
+                free[AzBoundFact](&no.facts);
+            }
+            .while_ => |w| {
+                count = count + azb_check(ctx,s,w,f,file);
+                if (w.has_cap != 0 || !azb_pure(w.cond,0) ||
+                    !azb_writes(s,w.body,w.body.len,"",null as *Node)) { s.*.reliable = false; }
+                let nested: AzBoundScope = azb_clone(s);
+                // Earlier iterations could change the values entering a
+                // nested loop. Visit it for warnings without using those facts.
+                nested.reliable = false;
+                count = count + azb_visit(ctx,&nested,w.body,f,file);
+                free[AzBoundFact](&nested.facts);
+            }
+            .unsafe_ => |u| { count = count + azb_visit(ctx,s,u.body,f,file); }
+            .switch_ => |x| {
+                s.*.reliable = false;
+                let j: i32 = 0;
+                while (j < x.arms.len) {
+                    let branch: AzBoundScope = azb_clone(s);
+                    count = count + azb_visit(ctx,&branch,x.arms.data[j].body,f,file);
+                    free[AzBoundFact](&branch.facts);
+                    j = j + 1;
+                }
+                let fallback: AzBoundScope = azb_clone(s);
+                count = count + azb_visit(ctx,&fallback,x.els_body,f,file);
+                free[AzBoundFact](&fallback.facts);
+            }
+            .defer_ => |_d| { s.*.reliable = false; }
+            else => {}
+        }
+        i = i + 1;
+    }
+    s.*.facts.len = base;
+    return count;
+}
+
+fn az_check_inclusive_loops(ctx: *AzCtx, f: FnDecl, file: []u8) i32 {
+    if (!azb_has_loop(f.body)) { return 0; }
+    let scope: AzBoundScope = AzBoundScope{.facts=make[AzBoundFact](f.params.len+8),.reliable=f.caps == 0};
+    let i: i32 = 0;
+    while (i < f.params.len) {
+        let p: Param = f.params.data[i];
+        azb_bind(&scope,p.name,p.pty,null as *Node,false,true);
+        i = i + 1;
+    }
+    let issues: i32 = azb_visit(ctx,&scope,f.body,f,file);
+    free[AzBoundFact](&scope.facts);
+    return issues;
+}

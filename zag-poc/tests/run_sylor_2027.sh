@@ -17,12 +17,12 @@ trap 'exit 130' HUP INT TERM
 "$ZNC" --version
 shasum -a 256 "$ZNC"
 suites=(
-    2027_edition archimedes_frontend prepare typed_lookup param_contracts borrow_callers owner_summary_fixpoint concat_ownership
+    2027_edition archimedes_frontend prepare analyzer analyzer_locations typed_lookup param_contracts borrow_callers owner_summary_fixpoint concat_ownership
     resource_contract_syntax resource_affine callback_borrow
     v2_edition v2_edition_diagnostics v2_effect_adversarial
     v2_aggregate_provenance v2_try_borrow typed_authority semantics
     decimal inferred_decimal numeric_runtime_embed archimedes_decimal_flow archimedes_decimal_bounds archimedes_layout archimedes_numeric
-    archimedes_records archimedes_text archimedes_text_oracle archimedes_defer owner_exits x86_2027_layout x86_decimal
+    archimedes_records archimedes_text archimedes_text_oracle archimedes_defer owner_exits x86_2027_layout x86_decimal x86_index x86_capture_copy
     arm64_decl_index archimedes_modes archimedes_zero_fill
     abyte aloop aloop_bias aloop_math acall alibcall afields adivide areach areduce adot amap
     archimedes_outputs macos_checked_safety macos_heap_provenance macos_hot_reload
@@ -59,6 +59,7 @@ for suite in "${suites[@]}"; do
     case "$suite" in
         alibcall) reference=${SYLOR_BEFORE_LIBRARY_LOOPS:-} ;;
         amap) reference=${SYLOR_BEFORE_ORDERED_MAP:-} ;;
+        x86_index) reference=${SYLOR_BEFORE_X86_INDEX:-} ;;
         numeric_runtime_embed) reference=${SYLOR_BEFORE_NUMERIC_EMBED:-} ;;
         prepare) reference=${SYLOR_BEFORE_PREPARATION:-} ;;
         *) reference= ;;

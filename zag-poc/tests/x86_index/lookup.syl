@@ -1,0 +1,41 @@
+@import("../../selfhost/native/ncodegen.syl")
+
+fn main() i32 {
+    let symbols: ArrayList[FnSym] = make[FnSym](140);
+    push[FnSym](&symbols, FnSym{.name="same",.lbl=7,.ret="i64"});
+    push[FnSym](&symbols, FnSym{.name="same",.lbl=8,.ret="i32"});
+    let i: i32 = 0;
+    while (i < 138) {
+        let name: []u8 = _zag_i64_to_str(i as i64);
+        push[FnSym](&symbols, FnSym{.name=name,.lbl=i+9,.ret="u32"});
+        i = i + 1;
+    }
+    let indexed: Cg = Cg{.fn_index=cg_build_fn_index(symbols)};
+    let linear: Cg = Cg{};
+    let good: bool = indexed.fn_index.len > 0 &&
+        cg_find_fn(&indexed,symbols,"same") == 7 &&
+        cg_fn_name_count(&indexed,symbols,"same") == 2 &&
+        @strEq(cg_find_fn_ret(&indexed,symbols,"same",false),"i64") &&
+        @strEq(cg_find_fn_ret(&indexed,symbols,"same",true),"i32") &&
+        cg_find_fn(&indexed,symbols,"missing") == -1 &&
+        cg_fn_name_count(&indexed,symbols,"missing") == 0;
+    i = 0;
+    while (i < symbols.len) {
+        let name: []u8 = symbols.data[i].name;
+        if (cg_find_fn_row(&indexed,symbols,name,false) != cg_find_fn_row(&linear,symbols,name,false) ||
+            cg_find_fn_row(&indexed,symbols,name,true) != cg_find_fn_row(&linear,symbols,name,true) ||
+            cg_fn_name_count(&indexed,symbols,name) != cg_fn_name_count(&linear,symbols,name)) {
+            good = false;
+        }
+        i = i + 1;
+    }
+    free[CgFnName](&indexed.fn_index);
+    i = 2;
+    while (i < symbols.len) {
+        _zag_str_free(symbols.data[i].name);
+        i = i + 1;
+    }
+    free[FnSym](&symbols);
+    if (!good) { return 1; }
+    return 0;
+}

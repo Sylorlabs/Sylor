@@ -1,0 +1,171 @@
+fn upper(rows: []u8, n: i64) i64 {
+    if (n < 0 || n > 8 || rows.len < 8) { return 0; }
+    let h: i64 = 1;
+    let total: i64 = 0;
+    while (h <= n) {
+        total = total + rows[h] as i64;
+        h = h + 1;
+    }
+    return total;
+}
+
+fn negative(rows: []u8, n: i64) i64 {
+    if (n > 8 || rows.len < 8) { return 0; }
+    let h: i64 = 0;
+    let total: i64 = 0;
+    while (h <= n) {
+        total = total + rows[h - 1] as i64;
+        h = h + 1;
+    }
+    return total;
+}
+
+fn second_access(rows: []u8, grid: []u8, n: i64) i64 {
+    if (n < 0 || n > 8 || rows.len < 8 || grid.len < 8) { return 0; }
+    let h: i64 = 1;
+    let total: i64 = 0;
+    while (h <= n) {
+        total = total + rows[h - 1] as i64 + grid[(h - 1) * 8 + h - 1] as i64;
+        h = h + 1;
+    }
+    return total;
+}
+
+fn unknown_slice(rows: []u8, n: i64) i64 {
+    if (n < 0 || n > 8) { return 0; }
+    let h: i64 = 1;
+    let total: i64 = 0;
+    while (h <= n) {
+        total = total + rows[h - 1] as i64;
+        h = h + 1;
+    }
+    return total;
+}
+
+fn unknown_pointer(rows: *u8, n: i64) i64 {
+    if (n < 0 || n > 8) { return 0; }
+    let h: i64 = 1;
+    let total: i64 = 0;
+    unsafe {
+        while (h <= n) {
+            total = total + rows[h - 1] as i64;
+            h = h + 1;
+        }
+    }
+    return total;
+}
+
+fn wrong_guard(rows: []u8, n: i64) i64 {
+    if ((n < 0 && n > 8) || rows.len < 8) { return 0; }
+    let h: i64 = 1;
+    let total: i64 = 0;
+    while (h <= n) {
+        total = total + rows[h - 1] as i64;
+        h = h + 1;
+    }
+    return total;
+}
+
+fn changed_bound(rows: []u8, n: i64, grow: bool) i64 {
+    if (n < 0 || n > 8 || rows.len < 8) { return 0; }
+    let limit: i64 = n;
+    let h: i64 = 1;
+    let total: i64 = 0;
+    while (h <= limit) {
+        if (grow) { limit = limit + 1; }
+        total = total + rows[h - 1] as i64;
+        h = h + 1;
+    }
+    return total;
+}
+
+fn changed_offset(rows: []u8, n: i64) i64 {
+    if (n < 0 || n > 8 || rows.len < 8) { return 0; }
+    let h: i64 = 1;
+    let offset: i64 = 0;
+    let total: i64 = 0;
+    while (h <= n) {
+        total = total + rows[(h - 1) + offset] as i64;
+        offset = offset + 1;
+        h = h + 1;
+    }
+    return total;
+}
+
+fn changed_slice(source: []u8, n: i64, truncate: bool) i64 {
+    if (n < 0 || n > 8 || source.len < 8) { return 0; }
+    let rows: []u8 = source;
+    if (truncate) { rows = rows[0..1]; }
+    let h: i64 = 1;
+    let total: i64 = 0;
+    while (h <= n) {
+        total = total + rows[h - 1] as i64;
+        h = h + 1;
+    }
+    return total;
+}
+
+fn changed_counter(rows: []u8, n: i64, reset: bool) i64 {
+    if (n < 0 || n > 8 || rows.len < 8) { return 0; }
+    let h: i64 = 1;
+    let total: i64 = 0;
+    while (h <= n) {
+        if (reset) { h = 0; }
+        total = total + rows[h - 1] as i64;
+        h = h + 1;
+    }
+    return total;
+}
+
+fn shadow(rows: []u8, n: i64) i64 {
+    if (n < 0 || n > 8 || rows.len < 8) { return 0; }
+    let h: i64 = 1;
+    let total: i64 = 0;
+    while (h <= n) {
+        if (h == 1) {
+            let h: i64 = 0;
+            total = total + rows[h - 1] as i64;
+        }
+        h = h + 1;
+    }
+    return total;
+}
+
+fn index_overflow(rows: []u8, n: i32) i64 {
+    if (n < 0 || n > 8 || rows.len < 8) { return 0; }
+    let h: i32 = 1;
+    let total: i64 = 0;
+    while (h <= n) {
+        total = total + rows[(h + 2147483647) - 2147483647 - 1] as i64;
+        h = h + 1;
+    }
+    return total;
+}
+
+fn latch_overflow(rows: []u8, n: i32) i64 {
+    if (n < 2147483640 || rows.len < 8) { return 0; }
+    let h: i32 = 2147483640;
+    let total: i64 = 0;
+    while (h <= n) {
+        total = total + rows[h - 2147483640] as i64;
+        h = h + 1;
+    }
+    return total;
+}
+
+fn escaped_counter(rows: []u8, n: i64) i64 {
+    if (n < 0 || n > 8 || rows.len < 8) { return 0; }
+    let h: i64 = 1;
+    unsafe {
+        let p: *i64 = &h;
+        p.* = 0;
+    }
+    let total: i64 = 0;
+    while (h <= n) {
+        total = total + rows[h - 1] as i64;
+        h = h + 1;
+    }
+    return total;
+}
+
+fn main() i32 { return 0; }
