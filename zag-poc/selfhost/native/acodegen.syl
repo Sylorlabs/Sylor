@@ -7563,13 +7563,72 @@ fn ac_lower_switch_expr(out: *ArrayList[AInstr], sw: Switch, env: *AEnv, syms: *
     push[AInstr](out, ai_push(A_X0()));
 }
 
+fn ac_lower_range_sum(out: *ArrayList[AInstr], body: ArrayList[*Node], index: i32,
+                      previous_frame_words: i32, env: *AEnv, syms: *AFnSymbols, cg: *ACg) i32 {
+    let r: *CompactRange = compact_range_at(body,index);
+    if (r == null as *CompactRange) { return 0; }
+    let seed_name: []u8 = asum_range_seed(body,index,r);
+    if (seed_name.len == 0) { return 0; }
+    let seed: i32 = ac_slot_find(env,seed_name);
+    if (!asum_range_fresh_slot(seed,previous_frame_words,ac_slot_type(env,seed_name),
+        ac_slot_byref(env,seed_name))) { return 0; }
+    let count: []u8 = asum_range_name(r.*.last);
+    if (count.len != 0) {
+        if (!asum_range_i64_slot(ac_slot_type(env,count),ac_slot_byref(env,count))) { return 0; }
+    } else if (!asum_range_literal_bound(r.*.last)) { return 0; }
+
+    let done: i32 = ac_fresh(cg);
+    let fallback: i32 = ac_fresh(cg);
+    ac_lower_expr(out,r.*.last,env,syms,cg);
+    push[AInstr](out,ai_pop(A_X0()));
+    push[AInstr](out,ai_cmp_imm(A_X0(),1));
+    push[AInstr](out,ai_jle(done));
+    push[AInstr](out,ai_mov_imm(A_X9(),asum_range_limit()));
+    push[AInstr](out,ai_cmp(A_X0(),A_X9()));
+    push[AInstr](out,ai_jg(fallback));
+
+    push[AInstr](out,ai_asr_imm(A_X9(),A_X0(),1));
+    push[AInstr](out,ai_mov_rr(A_X10(),A_X0()));
+    push[AInstr](out,ai_sub_imm(A_X10(),1));
+    push[AInstr](out,ai_mov_imm(A_X11(),1));
+    push[AInstr](out,ai_or(A_X10(),A_X11()));
+    push[AInstr](out,ai_mul(A_X9(),A_X9(),A_X10()));
+    push[AInstr](out,ai_load(A_X11(),A_X29(),seed));
+    push[AInstr](out,ai_mov_imm(A_X10(),asum_range_max_seed_base()));
+    push[AInstr](out,ai_sub(A_X10(),A_X9()));
+    push[AInstr](out,ai_cmp(A_X11(),A_X10()));
+    push[AInstr](out,ai_jg(fallback));
+    push[AInstr](out,ai_add(A_X11(),A_X9()));
+    push[AInstr](out,ai_store(A_X29(),seed,A_X11()));
+    push[AInstr](out,ai_jmp(done));
+
+    push[AInstr](out,ai_label(fallback));
+    let mark: i32 = ac_scope_mark(env);
+    let stop: []u8 = asum_range_stop(fallback);
+    let disp: i32 = ac_slot_alloc_br(env,cg,stop,"i64",1,0);
+    push[AInstr](out,ai_store(A_X29(),disp,A_X0()));
+    let loop: ArrayList[*Node] = asum_range_fallback_loop(r,stop);
+    let i: i32 = 0;
+    while (i < loop.len) {
+        ac_lower_stmt(out,loop.data[i],env,syms,cg);
+        i = i + 1;
+    }
+    free[*Node](&loop);
+    ac_scope_end(env,mark);
+    push[AInstr](out,ai_label(done));
+    asum_range_report();
+    return r.*.lowered.len;
+}
+
 fn ac_lower_block(out: *ArrayList[AInstr], body: ArrayList[*Node], env: *AEnv, syms: *AFnSymbols, cg: *ACg) void {
     let cleanup_base: i32 = env.*.cleanups.len;
     let i: i32 = 0;
+    let previous_frame_words: i32 = cg.*.frame_words;
     if (cg.*.decimal_digits == 0 || body.len == 0) {
         while (i < body.len) {
             if (cg.*.sum_ranges) {
-                let replaced: i32 = asum_range_lower(out,body,i,env,syms,cg);
+                let replaced: i32 = ac_lower_range_sum(out,body,i,previous_frame_words,env,syms,cg);
+                previous_frame_words = cg.*.frame_words;
                 if (replaced > 0) { i = i + replaced; continue; }
             }
             ac_lower_stmt(out, body.data[i], env, syms, cg);
@@ -7581,7 +7640,8 @@ fn ac_lower_block(out: *ArrayList[AInstr], body: ArrayList[*Node], env: *AEnv, s
     let facts: ArrayList[ExactDecimalBinding] = make[ExactDecimalBinding](2);
     while (i < body.len) {
         if (cg.*.sum_ranges) {
-            let replaced: i32 = asum_range_lower(out,body,i,env,syms,cg);
+            let replaced: i32 = ac_lower_range_sum(out,body,i,previous_frame_words,env,syms,cg);
+            previous_frame_words = cg.*.frame_words;
             if (replaced > 0) {
                 // The ordinary compact range invalidates linear decimal facts.
                 exact_decimal_reset(&facts);
@@ -10841,7 +10901,7 @@ fn aload_program_target_metadata(decls0: ArrayList[*Node], errout: *i32, dataout
         .err = top_err,
         .target_os = target_os,
         .archimedes_level = archimedes_level(),
-        .sum_ranges = v2_edition == 1 && target_os == AC_OS_MACOS() && archimedes_math() == 1,
+        .sum_ranges = asum_range_enabled(decls,v2_edition),
         .promoted_loops = 0,
         .fast_calls = false,
         .literal_calls = 0,

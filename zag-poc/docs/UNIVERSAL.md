@@ -109,9 +109,10 @@ contents stay the same.
 | `--inferred-decimal-digits=4096\|16384` | `4096` | All three native targets with exact arithmetic |
 | `--safety=checked` | Standard native access mode | macOS arm64, Linux x86-64 and Linux ARM64 |
 
-The Linux math opt-in enables proven exact decimal series. On Apple Silicon
-it also permits eligible loop and reduction rewrites in performance or
-balanced mode. Each native target caches math-on separately from the
+The math opt-in enables proven exact decimal series and eligible guarded
+`i64` range sums on all three native targets. On Apple Silicon it also
+permits machine-level rewrites in performance or balanced mode.
+Each native target caches math-on separately from the
 default or explicit math-off profile. Archimedes rejects invalid values,
 repeated options, unsupported target combinations and math optimization
 with `--archimedes=off`. See the [numeric guide](REAL_NUMBERS.md)

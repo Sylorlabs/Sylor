@@ -92,7 +92,7 @@ print(sum(range(0, stop_minute, interval_minutes)))  # 330
 
 [Run or pack the snapshot schedule](../examples/script27/range_sum.syls).
 
-On macOS ARM64, `--archimedes=balanced --archimedes-math=on` can also
+On macOS ARM64, Linux ARM64 and Linux x86-64, `--archimedes-math=on` can
 optimize a simple loop over a zero-based, unit-step range. Put the fresh
 `i64` accumulator declaration immediately before the loop.
 
@@ -102,11 +102,14 @@ for point in range(count):
     total += point
 ```
 
-The fast path computes the triangular total when it can prove that every
-addition fits in signed 64 bits. Otherwise the original loop runs with its
-normal arithmetic behavior. The optimization requires a simple bound read
-or a literal and a loop body consisting of the single update. Use
-`--archimedes-report` to see when the compiler emits the guarded path.
+The optimization accepts a local `i64` bound or an eligible decimal
+literal and a loop body consisting of the single update. It reads the bound
+once. Counts of one or less leave the accumulator alone. Through a count of
+`4294967296`, the guarded path computes the triangular total when every
+addition fits in signed 64 bits. The original loop handles counts or seeds
+outside the guard with its ordinary arithmetic behavior. Small literal
+loops keep their ordinary lowering. Use `--archimedes-report` to see the
+`guarded-i64-range-sum` witness when the compiler emits this path.
 
 Use `import "helpers.syl" as helpers` or `import "std:decimal" as decimal` at
 the top level. Call a public function as `helpers.name(...)`. Import paths

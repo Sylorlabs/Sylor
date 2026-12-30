@@ -33,6 +33,7 @@
 @import("isa.syl")
 @import("ndefer.syl")
 @import("adecimal_flow.syl")
+@import("asum_range.syl")
 @import("archimedes_options.syl")
 @import("native_platform.syl")
 @import("../parse.syl")   // AST (Node/Param/Bin/Call/FnDecl/...) + ArrayList + @strEq + _zag_str_to_i64
@@ -454,6 +455,7 @@ struct Cg {
     use_pf: i32,    // 1 if __print_f64 is referenced
     print_real_lbl: i32, // private 2027 shortest-roundtrip IEEE renderer
     decimal_digits: i32,
+    sum_ranges: bool,
     use_ps: i32,    // 1 if __print_str is referenced
     use_al: i32,    // 1 if __alloc is referenced
     use_se: i32,    // 1 if __streq is referenced
@@ -7899,12 +7901,81 @@ fn cg_lower_stmt(out: *ArrayList[Instr], n: *Node, env: *Env, syms: ArrayList[Fn
     }
 }
 
+fn cg_lower_range_sum(out: *ArrayList[Instr], body: ArrayList[*Node], index: i32,
+                      previous_frame_words: i32, env: *Env, syms: ArrayList[FnSym], cg: *Cg) i32 {
+    let r: *CompactRange = compact_range_at(body,index);
+    if (r == null as *CompactRange) { return 0; }
+    let seed_name: []u8 = asum_range_seed(body,index,r);
+    if (seed_name.len == 0) { return 0; }
+    let seed: i32 = cg_slot_find(env.*,seed_name);
+    if (seed == cg_not_found() ||
+        !asum_range_fresh_slot(seed,previous_frame_words,cg_slot_type(env.*,seed_name),
+         cg_slot_byref(env.*,seed_name))) { return 0; }
+    let count: []u8 = asum_range_name(r.*.last);
+    if (count.len != 0) {
+        if (!asum_range_i64_slot(cg_slot_type(env.*,count),cg_slot_byref(env.*,count))) { return 0; }
+    } else if (!asum_range_literal_bound(r.*.last)) { return 0; }
+
+    let done: i32 = cg_fresh(cg);
+    let fallback: i32 = cg_fresh(cg);
+    cg_lower_expr(out,r.*.last,env,syms,cg);
+    push[Instr](out,i_pop(R_RAX()));
+    push[Instr](out,i_cmp_imm(R_RAX(),1));
+    push[Instr](out,i_jle(done));
+    push[Instr](out,i_mov_imm(R_RCX(),asum_range_limit()));
+    push[Instr](out,i_cmp(R_RAX(),R_RCX()));
+    push[Instr](out,i_jg(fallback));
+
+    push[Instr](out,i_mov_imm(R_RCX(),1));
+    push[Instr](out,i_mov_rr(R_RDX(),R_RAX()));
+    push[Instr](out,i_sar_cl(R_RDX()));
+    push[Instr](out,i_mov_rr(R_R8(),R_RAX()));
+    push[Instr](out,i_sub_imm(R_R8(),1));
+    push[Instr](out,i_or(R_R8(),R_RCX()));
+    push[Instr](out,i_imul(R_RDX(),R_R8()));
+    push[Instr](out,i_load(R_R9(),R_RBP(),seed));
+    push[Instr](out,i_mov_imm(R_R8(),asum_range_max_seed_base()));
+    push[Instr](out,i_sub(R_R8(),R_RDX()));
+    push[Instr](out,i_cmp(R_R9(),R_R8()));
+    push[Instr](out,i_jg(fallback));
+    push[Instr](out,i_add(R_R9(),R_RDX()));
+    push[Instr](out,i_store(R_RBP(),seed,R_R9()));
+    push[Instr](out,i_jmp(done));
+
+    push[Instr](out,i_label(fallback));
+    let mark: CgScopeMark = cg_scope_begin(env);
+    let stop: []u8 = asum_range_stop(fallback);
+    let disp: i32 = cg_slot_alloc_typed(env,stop,"i64",1);
+    push[Instr](out,i_store(R_RBP(),disp,R_RAX()));
+    let loop: ArrayList[*Node] = asum_range_fallback_loop(r,stop);
+    let i: i32 = 0;
+    while (i < loop.len) {
+        cg_lower_stmt(out,loop.data[i],env,syms,cg);
+        i = i + 1;
+    }
+    free[*Node](&loop);
+    cg_scope_end(env,mark);
+    push[Instr](out,i_label(done));
+    asum_range_report();
+    return r.*.lowered.len;
+}
+
 fn cg_lower_block(out: *ArrayList[Instr], body: ArrayList[*Node], env: *Env, syms: ArrayList[FnSym], cg: *Cg) void {
     let cleanup_base: i32 = env.*.cleanups.len;
     let i: i32 = 0;
+    let previous_frame_words: i32 = env.*.frame_words;
     if (cg.*.decimal_digits > 0) {
         let facts: ArrayList[ExactDecimalBinding] = make[ExactDecimalBinding](2);
         while (i < body.len) {
+            if (cg.*.sum_ranges) {
+                let replaced: i32 = cg_lower_range_sum(out,body,i,previous_frame_words,env,syms,cg);
+                previous_frame_words = env.*.frame_words;
+                if (replaced > 0) {
+                    exact_decimal_reset(&facts);
+                    i = i + replaced;
+                    continue;
+                }
+            }
             let original: *Node = body.data[i];
             let error: []u8 = "";
             let prepared: *Node = native_decimal_stmt(original,&facts,cg.*.decimal_digits,&error);
@@ -7919,6 +7990,11 @@ fn cg_lower_block(out: *ArrayList[Instr], body: ArrayList[*Node], env: *Env, sym
         free[ExactDecimalBinding](&facts);
     } else {
         while (i < body.len) {
+            if (cg.*.sum_ranges) {
+                let replaced: i32 = cg_lower_range_sum(out,body,i,previous_frame_words,env,syms,cg);
+                previous_frame_words = env.*.frame_words;
+                if (replaced > 0) { i = i + replaced; continue; }
+            }
             cg_lower_stmt(out, body.data[i], env, syms, cg);
             i = i + 1;
         }
@@ -11406,6 +11482,7 @@ fn lower_x86_ast_mode(decls0in: ArrayList[*Node], errout: *i32, dataout: *ArrayL
         .safety_checked=safety_checked,
         .sanitize_memory=sanitize_memory,
         .v2_edition=v2_edition,
+        .sum_ranges=asum_range_enabled(decls,v2_edition),
         .globals=&globals,
     };
     cg_collect_globals(decls, &cg, &globals);

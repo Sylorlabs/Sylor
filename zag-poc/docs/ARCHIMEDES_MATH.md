@@ -141,3 +141,57 @@ These [raw measurements](../benchmarks/apple-silicon-2027/exact-runtime-series.t
 compare two Sylor policies on one machine. At small counts launch
 overhead dominates. Run `ZNC="$PWD/archimedes" bash tests/run_exact_runtime_series.sh`
 for signed limits, wide arithmetic, rejected shortcuts and checked execution.
+
+## Exact range totals
+
+`sum(range(start, stop, step))` in compact Script computes a signed
+64-bit result directly on the three native targets. It evaluates each
+argument once in source order. A zero step is an error. An empty range
+with a valid step sums to zero. A nonempty range has
+
+```
+intervals = floor((distance - 1) / abs(step))
+count = intervals + 1
+last = start + intervals * step
+total = count * (start + last) / 2
+```
+
+The compiler-owned helper maps signed endpoints into unsigned order by
+toggling bit 63. Its distance and span fit one unsigned word, even for a
+range crossing zero. A singleton returns immediately. For two or more
+terms, the distinct signed endpoints have a combined magnitude below
+2^64. If count is odd then the two endpoints have the same parity, so
+their sum is even. Divide the even factor before multiplication, then
+compare to a quotient of the signed limit to check the product. This
+avoids rounding and intermediate signed overflow.
+
+A loop with a fresh `i64` accumulator and just `total += i` over
+`range(n)` can take the related guarded path with
+`--archimedes-math=on`. Its initial value need not be zero. For positive
+`n` up to 2^32, half the even factor times the other factor fits a signed
+word. Every increment is nonnegative. The final sum fitting proves that
+each update fits. The compiler emits the ordinary loop as a fallback for
+unproven cases, retaining its original behavior and a single evaluation
+of the bound. Run `tests/run_archimedes_range_sum.sh` for the dynamic
+boundary, overflow, shadowing and side-effect cases.
+
+### Variable sampling intervals
+
+The [window example](../examples/script27/range_windows.syls) changes both
+the start and the step. Build it with an edition-2027 manifest and the
+default settings on Apple Silicon. Supply 128 or 10000000 as the first
+argument. Both variants use the range formula. The later one uses native
+unsigned division and comparison directly, removing the software emulation
+previously needed for values above the signed range.
+
+| Windows | Result | Earlier median | Candidate median | Earlier instructions | Candidate instructions |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 128 | 175089387 | <0.01 s | <0.01 s | 10,238,064 | 10,204,258 |
+| 10,000,000 | 13678476723635 | 0.34 s | 0.27 s | 6,996,053,009 | 5,407,762,154 |
+
+The [nine alternating pairs per input](../benchmarks/apple-silicon-2027/range-windows.tsv)
+are from one M5. Digests identify the baseline as `5feba6e312e640ea`
+and the isolated candidate as `3057ef018e2dfd96`. Text shrank from
+9,424 to 8,704 bytes. Measurements include process launch and output,
+exclude compilation, and could overlap other work. The small case was
+below the timing resolution. All 36 results matched.

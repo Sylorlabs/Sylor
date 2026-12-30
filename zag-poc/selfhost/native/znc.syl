@@ -7768,7 +7768,8 @@ fn build_linux_x86_with_layout(path: []u8, output: []u8, layout: i32) i32 {
         project_root,src,unit.modules,published);
     // A forced rebuild, checked image, or incomplete graph does not consume
     // a machine-cache key. Delay the full-image read until a consumer exists.
-    let cache_wanted: bool = universal_prepare_active() == 0 && cache_semantic.valid == 1 &&
+    let cache_wanted: bool = universal_prepare_active() == 0 && archimedes_report_enabled() == 0 &&
+        cache_semantic.valid == 1 &&
         has_flag("--no-foreground-cache") == 0 && safety_checked == 0 &&
         x86_object_mode == 0 && foreground_transform == 0 && build_evidence.enabled == 0;
     let compiler_identity: ZagdHash = zagd_hash_empty();
@@ -7842,6 +7843,8 @@ fn build_linux_x86_with_layout(path: []u8, output: []u8, layout: i32) i32 {
         policy_text=_zag_str_concat(policy_text,script_runtime_identity);
         policy_text=_zag_str_concat(policy_text,_zag_str_concat("|edition=",v2_project_edition(path)));
         if (v2_edition == 1) {
+            policy_text = _zag_str_concat(policy_text,
+                _zag_str_concat("|math=",_zag_i64_to_str(archimedes_math() as i64)));
             policy_text = _zag_str_concat(policy_text,
                 _zag_str_concat("|exact_decimal=", _zag_i64_to_str((inferred_decimal_selection() != 2) as i64)));
             policy_text = _zag_str_concat(policy_text,

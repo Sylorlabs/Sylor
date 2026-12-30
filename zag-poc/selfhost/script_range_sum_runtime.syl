@@ -1,27 +1,6 @@
 // Compiler-owned, allocation-free arithmetic for compact sum(range(...)).
 // Left operands of arithmetic use explicit types so ordinary user-defined
 // operator contracts cannot replace operations inside this helper.
-fn __zag_script_range_unsigned_less(a: u64, b: u64) bool {
-    let high: u64 = (1 as u64) << 63;
-    return ((a ^ high) as i64) < ((b ^ high) as i64);
-}
-
-fn __zag_script_range_unsigned_div(n: u64, d: u64) u64 {
-    // d is nonzero. Use signed division only on positive 63-bit magnitudes.
-    if ((d as i64) < 0) {
-        if (__zag_script_range_unsigned_less(n,d)) { return 0; }
-        return 1;
-    }
-    if ((n as i64) >= 0) { return ((n as i64) / (d as i64)) as u64; }
-    // Doubling the quotient of floor(n/2) leaves a remainder below 2*d.
-    // The final unsigned comparison supplies the missing low quotient bit.
-    let half: i64 = ((n >> 1) & 9223372036854775807) as i64;
-    let twice: u64 = (((half as i64) / (d as i64)) as u64) << 1;
-    let remainder: u64 = (n as u64) - (twice as u64) * d;
-    if (__zag_script_range_unsigned_less(remainder,d)) { return twice; }
-    return (twice as u64) + 1;
-}
-
 fn __zag_script_range_magnitude(x: i64) u64 {
     if (x >= 0) { return x as u64; }
     return ((-((x as i64) + 1)) as u64) + 1;
@@ -45,7 +24,7 @@ fn __zag_script_sum_range_i64(start: i64, stop: i64, step: i64) i64 {
     if (descending) { distance = (from as u64) - to; }
     else { distance = (to as u64) - from; }
     let stride: u64 = __zag_script_range_magnitude(step);
-    let intervals: u64 = __zag_script_range_unsigned_div((distance as u64) - 1,stride);
+    let intervals: u64 = ((distance as u64) - 1) / stride;
     if (intervals == 0) { return start; }
     let span: u64 = (intervals as u64) * stride;
     let edge: u64 = 0;
@@ -60,7 +39,7 @@ fn __zag_script_sum_range_i64(start: i64, stop: i64, step: i64) i64 {
     if (negative == (last < 0)) {
         // Distinct same-sign signed endpoints have a sum magnitude < 2^64.
         magnitude = (a as u64) + b;
-    } else if (__zag_script_range_unsigned_less(a,b)) {
+    } else if ((a as u64) < b) {
         magnitude = (b as u64) - a;
         negative = !negative;
     } else {
@@ -75,7 +54,7 @@ fn __zag_script_sum_range_i64(start: i64, stop: i64, step: i64) i64 {
     else { magnitude = (magnitude >> 1) & 9223372036854775807; }
     let limit: u64 = (high as u64) - 1;
     if (negative) { limit = high; }
-    if (__zag_script_range_unsigned_less(__zag_script_range_unsigned_div(limit,magnitude),count)) {
+    if (((limit as u64) / magnitude) < count) {
         _zag_eprintln("sum(range(...)): mathematical total is outside signed i64");
         _zag_exit(1);
         return 0;

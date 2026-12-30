@@ -1,0 +1,8 @@
+# Offsets of samples in a sliding window with a changing interval.
+repeats: i64 = _zag_str_to_i64(_zag_arg(1))
+ticks: i64 = 0
+for k in range(repeats):
+    step: i64 = (k & 15) + 1
+    start: i64 = (k & 255) - 127
+    ticks += sum(range(start, 3600, step))
+print(ticks)
