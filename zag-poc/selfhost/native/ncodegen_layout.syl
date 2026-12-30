@@ -58,7 +58,7 @@ fn cg_find_struct(cg: *Cg, sname: []u8, out: *StructDecl) i32 {
 // Field index of `fname` within struct `sname`, or -1 if unknown. The byte
 // offset is 8 * the returned index.
 fn cg_field_index(cg: *Cg, sname: []u8, fname: []u8) i32 {
-    let sd: StructDecl = StructDecl{ .name = "", .fields = make[Param](1), .tparams = make[[]u8](1), .origin = "<root>", .repr_c = 0 };
+    let sd: StructDecl = StructDecl{};
     if (cg_find_struct(cg, sname, &sd) == 0) { return 0 - 1; }
     let i: i32 = 0;
     while (i < len[Param](sd.fields)) {
@@ -71,7 +71,7 @@ fn cg_field_index(cg: *Cg, sname: []u8, fname: []u8) i32 {
 // Number of fields of struct `sname`, or -1 if unknown. (NOT size/8 anymore —
 // a field can be >1 word; use cg_type_size / cg_agg_words for byte/word counts.)
 fn cg_struct_nfields(cg: *Cg, sname: []u8) i32 {
-    let sd: StructDecl = StructDecl{ .name = "", .fields = make[Param](1), .tparams = make[[]u8](1), .origin = "<root>", .repr_c = 0 };
+    let sd: StructDecl = StructDecl{};
     if (cg_find_struct(cg, sname, &sd) == 0) { return 0 - 1; }
     return len[Param](sd.fields);
 }
@@ -106,8 +106,7 @@ fn cg_c_leaf_size(ty0: []u8) i32 {
 fn cg_c_leaf_alignment(ty: []u8) i32 { return cg_c_leaf_size(ty); }
 
 fn cg_struct_repr_c(cg: *Cg, sname: []u8) i32 {
-    let sd: StructDecl = StructDecl{ .name = "", .fields = make[Param](1),
-        .tparams = make[[]u8](1), .origin = "<root>", .repr_c = 0 };
+    let sd: StructDecl = StructDecl{};
     if (cg_find_struct(cg, cg_norm_type(sname), &sd) == 0) { return 0; }
     return sd.repr_c;
 }
@@ -133,8 +132,7 @@ fn cg_struct_explicit_align(sd: StructDecl) i32 {
     return result;
 }
 fn cg_struct_is_packed(cg: *Cg, sname: []u8) i32 {
-    let sd: StructDecl = StructDecl{ .name = "", .fields = make[Param](1),
-        .tparams = make[[]u8](1), .origin = "<root>", .repr_c = 0 };
+    let sd: StructDecl = StructDecl{};
     if (cg_find_struct(cg, cg_norm_type(sname), &sd) == 0) { return 0; }
     return cg_struct_layout_annot(sd, "@repr(packed)");
 }
@@ -194,7 +192,7 @@ fn cg_type_size(cg: *Cg, ty0: []u8) i32 {
         return 8 + cg_round8(cg_type_size(cg, ty[1..]));
     }
     // struct: sum of 8-aligned field sizes.
-    let sd: StructDecl = StructDecl{ .name = "", .fields = make[Param](1), .tparams = make[[]u8](1), .origin = "<root>", .repr_c = 0 };
+    let sd: StructDecl = StructDecl{};
     if (cg_find_struct(cg, ty, &sd) == 1) {
         if (sd.repr_c == 1) {
             let csize: i32 = cg_c_struct_size(sd);
@@ -225,7 +223,7 @@ fn cg_type_size(cg: *Cg, ty0: []u8) i32 {
         return total;
     }
     // tagged union: 8 (tag) + max payload size, payload stored INLINE @8.
-    let ud: UnionDecl = UnionDecl{ .name = "", .fields = make[Param](1) };
+    let ud: UnionDecl = UnionDecl{};
     if (cg_find_union(cg, ty, &ud) == 1) {
         let maxp: i32 = 0;
         let j: i32 = 0;
@@ -265,8 +263,7 @@ fn cg_type_alignment(cg: *Cg, ty: []u8) i32 {
     let width: i32 = cg_compact_width(cg, ty);
     if (width > 0) { return width; }
     if (cg_elem_is_byte(ty) == 1) { return 1; }
-    let sd: StructDecl = StructDecl{ .name = "", .fields = make[Param](1),
-        .tparams = make[[]u8](1), .origin = "<root>", .repr_c = 0 };
+    let sd: StructDecl = StructDecl{};
     if (cg_find_struct(cg, cg_norm_type(ty), &sd) == 1) {
         if (cg_struct_layout_annot(sd, "@repr(packed)") == 1) {
             let packed: i32 = cg_struct_explicit_align(sd);
@@ -288,7 +285,7 @@ fn cg_type_alignment(cg: *Cg, ty: []u8) i32 {
 // BYTE offset of field `fname` within struct `sname` = cumulative 8-aligned sum
 // of the sizes of all PRECEDING fields. Returns -1 if the field/struct is unknown.
 fn cg_field_offset(cg: *Cg, sname: []u8, fname: []u8) i32 {
-    let sd: StructDecl = StructDecl{ .name = "", .fields = make[Param](1), .tparams = make[[]u8](1), .origin = "<root>", .repr_c = 0 };
+    let sd: StructDecl = StructDecl{};
     if (cg_find_struct(cg, sname, &sd) == 0) { return 0 - 1; }
     let off: i32 = 0;
     let i: i32 = 0;
@@ -314,7 +311,7 @@ fn cg_field_offset(cg: *Cg, sname: []u8, fname: []u8) i32 {
 fn cg_type_is_struct(cg: *Cg, ty: []u8) i32 {
     if (ty.len == 0) { return 0; }
     if (ty[0] == '*') { return 0; }
-    let sd: StructDecl = StructDecl{ .name = "", .fields = make[Param](1), .tparams = make[[]u8](1), .origin = "<root>", .repr_c = 0 };
+    let sd: StructDecl = StructDecl{};
     return cg_find_struct(cg, ty, &sd);
 }
 
@@ -522,13 +519,13 @@ fn cg_find_union(cg: *Cg, uname: []u8, out: *UnionDecl) i32 {
 
 // True if `name` names a declared tagged union.
 fn cg_type_is_union(cg: *Cg, name: []u8) i32 {
-    let ud: UnionDecl = UnionDecl{ .name = "", .fields = make[Param](1) };
+    let ud: UnionDecl = UnionDecl{};
     return cg_find_union(cg, name, &ud);
 }
 
 // Index of variant `tag` within union `uname` (the stored tag value), or -1.
 fn cg_union_variant_index(cg: *Cg, uname: []u8, tag: []u8) i32 {
-    let ud: UnionDecl = UnionDecl{ .name = "", .fields = make[Param](1) };
+    let ud: UnionDecl = UnionDecl{};
     if (cg_find_union(cg, uname, &ud) == 0) { return 0 - 1; }
     let i: i32 = 0;
     while (i < len[Param](ud.fields)) {
@@ -540,7 +537,7 @@ fn cg_union_variant_index(cg: *Cg, uname: []u8, tag: []u8) i32 {
 
 // Declared payload type of variant `tag` in union `uname` (or "" if unknown).
 fn cg_union_payload_type(cg: *Cg, uname: []u8, tag: []u8) []u8 {
-    let ud: UnionDecl = UnionDecl{ .name = "", .fields = make[Param](1) };
+    let ud: UnionDecl = UnionDecl{};
     if (cg_find_union(cg, uname, &ud) == 0) { return ""; }
     let i: i32 = 0;
     while (i < len[Param](ud.fields)) {
@@ -587,8 +584,7 @@ fn cg_find_enum(cg: *Cg, ename: []u8, out: *EnumDecl) i32 {
 
 // Integer value (member index) of `Ename.member`, or -1 if unknown.
 fn cg_enum_member_index(cg: *Cg, ename: []u8, member: []u8) i32 {
-    let ed: EnumDecl = EnumDecl{ .name = "", .members = make[[]u8](1),
-        .annots = make[[]u8](1), .is_pub = 0 };
+    let ed: EnumDecl = EnumDecl{};
     if (cg_find_enum(cg, ename, &ed) == 0) { return 0 - 1; }
     let i: i32 = 0;
     while (i < len[[]u8](ed.members)) {

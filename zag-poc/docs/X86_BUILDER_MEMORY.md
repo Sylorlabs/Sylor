@@ -1,0 +1,74 @@
+# x86-64 preparation memory
+
+The x86 driver owns each instruction stream from lowering to encoding. It
+releases the raw stream after register allocation, or after the vector pass
+has replaced it. It releases the vector-width intermediate after vector register
+allocation, and releases the register allocation and optimization outputs
+after their last readers. Native views retain the instruction counts and the
+final instruction stream they display. Hot patching keeps its original
+scalar pipeline. Object and executable encoding keep their existing output
+formats and relocation handling.
+
+The driver skips the two vector passes only if the target and width
+contract agree and no instruction has a vector field according to the
+existing descriptor. The scalar stream stays in place. Streams containing
+vector operations and unsupported vector targets still enter the original
+passes and retain their refusal checks.
+
+Several hot x86 declaration queries initialized output records with small
+heap-backed lists, then overwrote the records with borrowed declarations.
+Empty records now serve as the output slots. Lookup order, types and numeric
+lowering are unchanged.
+
+## Verify
+
+Run from the compiler checkout with the native Apple Silicon before and
+after compiler images. The focused test compares x86-64 scalar, vector-on,
+vector-off, checked and relocatable object bytes. It also compares the
+native vector views. The existing vector pipeline gate exercises the shared
+IR checks on the host.
+
+```sh
+BASE_ZNC=/path/to/before ZNC=/path/to/after bash tests/run_x86_builder_memory.sh
+ZNC=/path/to/after bash tests/run_vector_pipeline.sh
+```
+
+For the full comparison, run both compilers from the same frozen compiler
+source directory. Give each run a fresh output filename outside the source
+tree and use an existing empty directory for PATH.
+
+```sh
+env -i PATH=/path/to/empty /usr/bin/time -lp /path/to/compiler \
+    selfhost/native/znc.syl --target linux-x86_64 \
+    --no-zagd --no-analyze --no-foreground-cache -o /path/to/output
+```
+
+Compare the ELF images with `cmp`. The Linux images were cross-emitted
+on macOS. The native macOS bootstrap verifies that building the compiler
+again yields identical bytes.
+
+## Core74b results
+
+Three serial pairs on Apple Silicon used the same frozen source and options.
+The full x86-64 ELF outputs compared equal on every pair.
+
+| Measurement | Before median | After median |
+| --- | ---: | ---: |
+| Wall time | 11.80 s | 8.02 s |
+| User CPU time | 11.43 s | 7.74 s |
+| Retired instructions | 213.13 billion | 144.55 billion |
+| Darwin peak memory footprint | 3.132 GB | 2.212 GB |
+
+The first pass shortened stream lifetimes and removed the placeholder
+allocations. A quiet three-pair comparison of that intermediate compiler
+had median wall time of 11.81 s versus 11.50 s before the change. The final
+patch also uses the existing declaration index for the generic-template
+check performed at ordinary x86 call sites. That eliminated repeated full
+declaration walks without changing the exact-name predicate or the small
+program's direct-scan fallback.
+
+An eight-pair run of a one-function executable had median wall time of
+0.10 s on both compilers. Median user CPU time was 0.095 s before and
+0.100 s after, within the observed range of the time tool. The emitted
+ELF bytes matched. The local cache smoke tests reported an unavailable
+cache, so they confirmed byte parity only with a fresh lowering.

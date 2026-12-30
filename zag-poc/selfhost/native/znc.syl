@@ -3043,25 +3043,64 @@ fn znc_vector_zero_regs() VRegStats {
     return VRegStats{ .allocated = 0, .reused = 0, .spilled = 0,
         .max_pressure = 0, .report = "" };
 }
-fn znc_machine_vector_stage(prog:ArrayList[Instr],target:i32,ok:*i32)ArrayList[Instr]{
-    let ws:VecWidthStats=znc_vector_zero_width();
-    let lowered:ArrayList[Instr]=vecwidth_lower_st(prog,target,&ws);
-    if(ws.rejected!=0){
+// A scalar stream has no work for either vector pass. Keep their
+// target checks and their original refusal path whenever needed.
+fn znc_vector_stage_needed(prog: ArrayList[Instr], target: i32) bool {
+    if (vecw_target_valid(target) == 0 || vreg_target_valid(target) == 0 ||
+        vecw_ceiling(target) != vecw_chunk_lanes(vecw_native_w(target))) { return true; }
+    let i: i32 = 0;
+    while (i < prog.len) {
+        if (vecw_fields(prog.data[i].kind) != 0) { return true; }
+        i = i + 1;
+    }
+    return false;
+}
+
+// Each pass returns fresh storage. This helper owns the intermediate width
+// stream, while the caller still owns the original machine instructions.
+fn znc_machine_vector_stage(prog: ArrayList[Instr], target: i32, ok: *i32) ArrayList[Instr] {
+    let ws: VecWidthStats = znc_vector_zero_width();
+    let lowered: ArrayList[Instr] = vecwidth_lower_st(prog, target, &ws);
+    if (ws.rejected != 0) {
         znc_eprintln(": a vector operation has no encoding at the selected CPU width; refusing to emit");
         _zag_print(ws.report);
-        ok.*=0;
+        ok.* = 0;
         return lowered;
     }
-    let rs:VRegStats=znc_vector_zero_regs();
-    let assigned:ArrayList[Instr]=vregalloc_st(lowered,target,&rs);
-    if(rs.spilled!=0){
+    let rs: VRegStats = znc_vector_zero_regs();
+    let assigned: ArrayList[Instr] = vregalloc_st(lowered, target, &rs);
+    free[Instr](&lowered);
+    if (rs.spilled != 0) {
         znc_eprintln(": vector register allocation refused this function; refusing to emit");
         _zag_print(rs.report);
-        ok.*=0;
-        return assigned;
+        ok.* = 0;
     }
     return assigned;
 }
+
+// Takes the private lowering stream and releases each backing list after its
+// last reader. A refused vector pass never reaches scalar optimization.
+fn znc_select_x86_instructions(raw: *ArrayList[Instr], target: i32, vectors: bool, ok: *i32) ArrayList[Instr] {
+    if (vectors && znc_vector_stage_needed(raw.*, target)) {
+        let staged: ArrayList[Instr] = znc_machine_vector_stage(raw.*, target, ok);
+        free[Instr](raw);
+        raw.* = staged;
+    }
+    if (ok.* == 0) {
+        let refused: ArrayList[Instr] = raw.*;
+        raw.* = ArrayList[Instr]{};
+        return refused;
+    }
+    let allocated: ArrayList[Instr] = regalloc(raw.*);
+    free[Instr](raw);
+    let optimized: ArrayList[Instr] = optimize(allocated);
+    free[Instr](&allocated);
+    let selected: ArrayList[Instr] = peephole(optimized);
+    free[Instr](&optimized);
+    raw.* = ArrayList[Instr]{};
+    return selected;
+}
+
 fn znc_authority_with_module(a: ZirAuthority, m: ZModule) ZirAuthority {
     return ZirAuthority{ .module = m, .ast_bridge = a.ast_bridge,
         .valid = a.valid, .verify_errors = a.verify_errors,
@@ -5084,11 +5123,14 @@ fn znc_native_view(path:[]u8,source:[]u8,operation:[]u8)i32 {
         (@strEq(v2_project_edition(path),"2027")) as i32,0,&route);
     if(errors>0){znc_eprintln(" view: native lowering failed");return 1;}
     let vok:i32=1;
-    let staged:ArrayList[Instr]=znc_machine_vector_stage(raw,znc_vectorize_target(selected.features),&vok);
-    if(vok==0){znc_eprintln(" view: vector lowering refused");return 1;}
-    let allocated:ArrayList[Instr]=regalloc(staged);
-    let optimized:ArrayList[Instr]=optimize(allocated);
-    let selected_instrs:ArrayList[Instr]=peephole(optimized);
+    let raw_count: i32 = raw.len;
+    let selected_instrs: ArrayList[Instr] = znc_select_x86_instructions(
+        &raw, znc_vectorize_target(selected.features), true, &vok);
+    if (vok == 0) {
+        free[Instr](&selected_instrs);
+        znc_eprintln(" view: vector lowering refused");
+        return 1;
+    }
     let bytes:ArrayList[u8]=encode(selected_instrs);
     let rendered:ArrayList[u8]=print_mlir(authority.module);
     _zag_print(rendered.data[0..rendered.len]);
@@ -5105,7 +5147,7 @@ fn znc_native_view(path:[]u8,source:[]u8,operation:[]u8)i32 {
     _zag_print(" artifact_transform_consumed=");_zag_println(_zag_i64_to_str(
         ((route==1&&authority.transform_count==1) as i32) as i64));
     _zag_print("// machine-pipeline=regalloc,optimize,peephole raw-instructions=");
-    _zag_print(_zag_i64_to_str(raw.len as i64));_zag_print(" selected-instructions=");
+    _zag_print(_zag_i64_to_str(raw_count as i64));_zag_print(" selected-instructions=");
     _zag_print(_zag_i64_to_str(selected_instrs.len as i64));
     _zag_print(" machine-code-bytes=");_zag_println(_zag_i64_to_str(bytes.len as i64));
     // Vector report: the request, the resolved width rung, and the pass's own
@@ -6942,13 +6984,9 @@ fn znc_hot_patch(path: []u8) i32 {
         selected_cpu.features.bmi1, selected_cpu.features.avx2, safety_checked, sanitize_memory,
         v2_edition, 0);
     if (nerr > 0) { znc_println(" hot-patch: build failed — unsupported constructs (see messages above)"); return 1; }
-    let hp_prog2: ArrayList[Instr] = regalloc(prog);
-    let hp_prog3: ArrayList[Instr] = optimize(hp_prog2);
-    let hp_opt: ArrayList[Instr] = peephole(hp_prog3);
+    let selected: i32 = 1;
+    let hp_opt: ArrayList[Instr] = znc_select_x86_instructions(&prog, 0, false, &selected);
     let code: ArrayList[u8] = encode(hp_opt);
-    free[Instr](&prog);
-    free[Instr](&hp_prog2);
-    free[Instr](&hp_prog3);
     free[Instr](&hp_opt);
 
     // Layout guard: an in-place swap is only safe if the code (and the absolute-
@@ -7588,11 +7626,47 @@ fn build_linux_x86_64(path: []u8, output: []u8) i32 {
         else{
             free[u8](&cached.code);free[u8](&cached.data);let nerr:i32=0;lower_calls=lower_calls+1;let prog:ArrayList[Instr]=lower_zir_program_mode_cpu(zir_authority,&nerr,&data,dynamic_mode,selected_cpu.features.popcnt,selected_cpu.features.bmi1,selected_cpu.features.avx2,safety_checked,sanitize_memory,v2_edition,x86_object_mode);
             if(nerr>0){znc_println(": build aborted — unsupported constructs (see messages above)");return 1;}
-            let vtarget:i32=znc_vectorize_target(selected_cpu.features);let vok:i32=1;let vstaged:ArrayList[Instr]=znc_machine_vector_stage(prog,vtarget,&vok);if(vok==0){znc_println(": hot reload aborted — vector lowering refused (see messages above)");return 1;}let prog2:ArrayList[Instr]=regalloc(vstaged);let prog3:ArrayList[Instr]=optimize(prog2);let opt:ArrayList[Instr]=peephole(prog3);free[u8](&code);code=encode(opt);free[Instr](&prog);free[Instr](&vstaged);free[Instr](&prog2);free[Instr](&prog3);free[Instr](&opt);
+            let vok: i32 = 1;
+            let opt: ArrayList[Instr] = znc_select_x86_instructions(
+                &prog, znc_vectorize_target(selected_cpu.features), true, &vok);
+            if (vok == 0) {
+                free[Instr](&opt);
+                znc_println(": hot reload aborted — vector lowering refused (see messages above)");
+                return 1;
+            }
+            free[u8](&code);
+            code = encode(opt);
+            free[Instr](&opt);
             cache_stored=foreground_cache_store(project_root,cache_key,code,data,cache_config.max_cache_bytes);
         }
     }else{
-        let nerr:i32=0;lower_calls=lower_calls+1;let prog:ArrayList[Instr]=lower_zir_program_mode_cpu(zir_authority,&nerr,&data,dynamic_mode,selected_cpu.features.popcnt,selected_cpu.features.bmi1,selected_cpu.features.avx2,safety_checked,sanitize_memory,v2_edition,x86_object_mode);if(nerr>0){znc_println(": build aborted — unsupported constructs (see messages above)");return 1;}let vtarget:i32=znc_vectorize_target(selected_cpu.features);let vok:i32=1;let vstaged:ArrayList[Instr]=znc_machine_vector_stage(prog,vtarget,&vok);if(vok==0){znc_println(": build aborted — vector lowering refused (see messages above)");return 1;}let prog2:ArrayList[Instr]=regalloc(vstaged);let prog3:ArrayList[Instr]=optimize(prog2);let opt:ArrayList[Instr]=peephole(prog3);free[u8](&code);if(x86_object_mode==1){let encoded:X86Encoded=encode_with_labels_mode(opt,driver_module_mode);code=encoded.text;object_labels=encoded.labels;object_relocs=encoded.relocs;}else{code=encode(opt);}free[Instr](&prog);free[Instr](&vstaged);free[Instr](&prog2);free[Instr](&prog3);free[Instr](&opt);
+        let nerr: i32 = 0;
+        lower_calls = lower_calls + 1;
+        let prog: ArrayList[Instr] = lower_zir_program_mode_cpu(
+            zir_authority, &nerr, &data, dynamic_mode, selected_cpu.features.popcnt,
+            selected_cpu.features.bmi1, selected_cpu.features.avx2, safety_checked,
+            sanitize_memory, v2_edition, x86_object_mode);
+        if (nerr > 0) {
+            free[Instr](&prog);
+            znc_println(": build aborted — unsupported constructs (see messages above)");
+            return 1;
+        }
+        let vok: i32 = 1;
+        let opt: ArrayList[Instr] = znc_select_x86_instructions(
+            &prog, znc_vectorize_target(selected_cpu.features), true, &vok);
+        if (vok == 0) {
+            free[Instr](&opt);
+            znc_println(": build aborted — vector lowering refused (see messages above)");
+            return 1;
+        }
+        free[u8](&code);
+        if (x86_object_mode == 1) {
+            let encoded: X86Encoded = encode_with_labels_mode(opt, driver_module_mode);
+            code = encoded.text;
+            object_labels = encoded.labels;
+            object_relocs = encoded.relocs;
+        } else { code = encode(opt); }
+        free[Instr](&opt);
     }
     if(cache_hit==1&&(lower_calls!=0||zagd_hash_equal(cache_expected_code,zagd_content_hash(code.data[0..code.len]))==0||zagd_hash_equal(cache_expected_data,zagd_content_hash(data.data[0..data.len]))==0)){znc_eprintln(": internal error: foreground cache hit did not preserve the validated code/data substitution boundary");return 1;}
     if(cache_hit==0&&lower_calls!=1){znc_eprintln(": internal error: foreground cache miss did not execute exactly one authoritative lowering");return 1;}

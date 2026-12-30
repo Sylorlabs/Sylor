@@ -144,7 +144,7 @@ fn cg_scan_typeof(sc: *ScanCtx, cg: *Cg, n: *Node) []u8 {
             // struct field: peel a leading '*' (p.*.field collapses *S → S).
             let sname: []u8 = obt0;
             if (sname.len > 1) { if (sname[0] == '*') { sname = sname[1..]; } }
-            let sd: StructDecl = StructDecl{ .name = "", .fields = make[Param](1), .tparams = make[[]u8](1), .origin = "<root>" };
+            let sd: StructDecl = StructDecl{};
             if (cg_find_struct(cg, sname, &sd) == 1) {
                 let i: i32 = 0;
                 while (i < len[Param](sd.fields)) {

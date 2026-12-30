@@ -497,7 +497,7 @@ fn cg_inst_struct(e: *Exp, base: []u8, targs: ArrayList[[]u8], orig: ArrayList[*
     }
     let mangled: []u8 = cg_mangle_generic_norm(base, targs);
     if (cg_exp_seen(e, mangled) == 1) { return; }
-    let sd: StructDecl = StructDecl{ .name = "", .fields = make[Param](1), .tparams = make[[]u8](1), .origin = "<root>" };
+    let sd: StructDecl = StructDecl{};
     if (cg_find_generic_struct(orig, base, &sd) == 0) { return; }
     // mark seen up front (struct fields can be self-referential through a pointer)
     push[[]u8](&e.*.seen, mangled);
@@ -570,7 +570,7 @@ fn cg_inst_fn_expr(e: *Exp, n: *Node, orig: ArrayList[*Node]) void {
                 }
                 let mangled: []u8 = cg_mangle_generic_norm(cn, c.targs);
                 if (cg_exp_seen(e, mangled) == 0) {
-                    let f: FnDecl = FnDecl{ .name = "", .tparams = make[[]u8](1), .params = make[Param](1), .ret = "", .annots = make[[]u8](1), .body = make[*Node](1), .is_extern = 0, .ret_eff = "", .caps = 0, .cap_names = "", .cap_types = "", .line = 0, .is_pub = 0, .origin = "" };
+                    let f: FnDecl = FnDecl{};
                     if (cg_find_generic_fn(orig, cn, &f) == 1) {
                         push[[]u8](&e.*.seen, mangled);
                         // clone body with tp→targs; build concrete params/ret.

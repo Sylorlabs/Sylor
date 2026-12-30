@@ -964,7 +964,7 @@ fn cg_expr_type(n: *Node, env: *Env, syms: ArrayList[FnSym], cg: *Cg) []u8 {
             if (sname.len > 1) {
                 if (sname[0] == '*') { sname = sname[1..]; }
             }
-            let sd: StructDecl = StructDecl{ .name = "", .fields = make[Param](1), .tparams = make[[]u8](1), .origin = "<root>" };
+            let sd: StructDecl = StructDecl{};
             if (cg_find_struct(cg, sname, &sd) == 1) {
                 let i: i32 = 0;
                 while (i < len[Param](sd.fields)) {
@@ -2381,7 +2381,7 @@ fn cg_materialize_union_into(out: *ArrayList[Instr], pslot: i32, off: i32, s: St
 
 // Declared type of field `fname` in struct `sname` (normalised), or "" if unknown.
 fn cg_field_type(cg: *Cg, sname: []u8, fname: []u8) []u8 {
-    let sd: StructDecl = StructDecl{ .name = "", .fields = make[Param](1), .tparams = make[[]u8](1), .origin = "<root>" };
+    let sd: StructDecl = StructDecl{};
     if (cg_find_struct(cg, sname, &sd) == 0) { return ""; }
     let i: i32 = 0;
     while (i < len[Param](sd.fields)) {
@@ -6178,6 +6178,21 @@ fn cg_lower_iface_coerce(out: *ArrayList[Instr], arg: *Node, concrete_ty: []u8, 
 }
 
 // ── calls ────────────────────────────────────────────────────────────────────
+fn cg_has_generic_fn(cg: *Cg, name: []u8) bool {
+    let index: *DeclLookup = cg_decl_index(cg, name);
+    let i: i32 = decl_lookup_first(index, name);
+    while (i < cg.*.decls.len) {
+        switch (cg.*.decls.data[i].*) {
+            .fn_decl => |f| {
+                if (f.tparams.len > 0 && @strEq(f.name, name)) { return true; }
+            }
+            else => {}
+        }
+        i = decl_lookup_next(index, i);
+    }
+    return false;
+}
+
 fn cg_lower_call(out: *ArrayList[Instr], c: Call, env: *Env, syms: ArrayList[FnSym], cg: *Cg) void {
     let nargs: i32 = len[*Node](c.args);
     // callee must be a plain Ident naming a known function or a print builtin
@@ -6263,7 +6278,7 @@ fn cg_lower_call(out: *ArrayList[Instr], c: Call, env: *Env, syms: ArrayList[FnS
                         push[Instr](out, i_pop(R_RSI()));
                         // field offset: look up the struct's field index for fname
                         let foff: i32 = 0;
-                        let fsd: StructDecl = StructDecl{ .name = "", .fields = make[Param](1), .tparams = make[[]u8](1), .origin = "<root>" };
+                        let fsd: StructDecl = StructDecl{};
                         if (cg_find_struct(cg, rty, &fsd) == 1) {
                             let fi2: i32 = 0;
                             while (fi2 < len[Param](fsd.fields)) {
@@ -6505,8 +6520,7 @@ fn cg_lower_call(out: *ArrayList[Instr], c: Call, env: *Env, syms: ArrayList[FnS
     } else {
         // If callee is a known generic fn and targs is STILL empty, type inference
         // failed — emit loud error rather than silently calling the wrong symbol.
-        let gcheck: FnDecl = FnDecl{ .name = "", .tparams = make[[]u8](1), .params = make[Param](1), .ret = "", .annots = make[[]u8](1), .body = make[*Node](1), .is_extern = 0, .ret_eff = "", .caps = 0, .cap_names = "", .cap_types = "", .line = 0, .is_pub = 0, .origin = "" };
-        if (cg_find_generic_fn(cg.*.decls, fname, &gcheck) == 1) {
+        if (cg_has_generic_fn(cg, fname)) {
             cg_err(cg, "native: could not infer type arguments for generic call (provide them explicitly as foo[T](...))");
         }
     }
@@ -6875,8 +6889,7 @@ fn cg_switch_kind(cg: *Cg, sw: Switch, subject_ty0: []u8, uname: *[]u8) i32 {
     let subject_ty: []u8 = cg_norm_type(subject_ty0);
     if (subject_ty.len > 1 && subject_ty[0] == '*') { subject_ty = subject_ty[1..]; }
     if (cg_type_is_union(cg, subject_ty) == 1) { uname.* = subject_ty; return 2; }
-    let subject_enum: EnumDecl = EnumDecl{ .name = "", .members = make[[]u8](1),
-        .annots = make[[]u8](1), .is_pub = 0 };
+    let subject_enum: EnumDecl = EnumDecl{};
     if (cg_find_enum(cg, subject_ty, &subject_enum) == 1) { uname.* = subject_ty; return 1; }
     if (len[SwitchArm](sw.arms) == 0) { uname.* = ""; return 0; }
     let a0: SwitchArm = get[SwitchArm](sw.arms, 0);
