@@ -15,10 +15,11 @@ modes rather than silently downgrading. Other sanitizer modes remain rejected.
   raw-pointer null/alignment checks plus bounds and freed-region checks for
   up to 3,072 ordinary `_zag_malloc`/`new`/`_zag_realloc` allocations on the
   implemented native x86-64 and ARM64 paths.
-  The table records allocator capacity (small blocks are class-rounded), so an
-  access whose root and final address stay within that tracked live region is
-  allowed; a one-past or wider access traps before the load/store. A tracked
-  freed region traps before access. Checked small blocks are quarantined rather
+  Edition 2027 records the requested byte length for ordinary allocations.
+  An eight-byte request holds two four-byte elements, even when the allocator
+  reserves a larger size class. Access from a tracked allocation base must
+  fit the complete element within that length. A tracked freed region traps
+  before access. Checked small blocks are quarantined rather
   than recycled, and any later ordinary allocation at a tombstoned address
   terminates before its pointer is returned. Checked `_zag_free` and
   `_zag_realloc` additionally require
@@ -38,10 +39,8 @@ modes rather than silently downgrading. Other sanitizer modes remain rejected.
 - `--safety=release` is not implemented and is rejected by the v2 option gate;
   no release-mode check-elision or safety contract exists.
 - `--sanitize=memory` currently enables the same bounded ordinary-allocation
-  provenance checks as `--safety=checked`, but records each ordinary
-  allocation's exact requested length rather than its class-rounded physical
-  capacity, so a checked raw access into small-block class slack traps at the
-  access site. It also fails process exit on a nonzero ordinary-allocation live
+  provenance checks and logical lengths as `--safety=checked` in edition
+  2027. It also fails process exit on a nonzero ordinary-allocation live
   witness. Dedicated sanitizer allocations larger than 512 KiB additionally
   reserve one trailing `PROT_NONE` guard page: 4 KiB on the native x86-64
   backend and 16 KiB on Apple Silicon macOS. ARM64 lowering uses the target's

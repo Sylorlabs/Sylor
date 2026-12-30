@@ -728,14 +728,10 @@ if (cd "$tmp/v2-checked-heap-class-slack" && "$ZNC" main.syl -o out --safety=che
   "$tmp/v2-checked-heap-class-slack/out" 2>"$tmp/v2-checked-heap-class-slack/err.log"
   checked_heap_class_slack_rc=$?
   set -e
-  # ARM64 tracks the requested logical length at the allocation site.
-  # The x86 checked allocator has class-capacity bounds outside sanitizer mode.
-  if [[ "$native_platform" = *-arm64 ]] && [ "$checked_heap_class_slack_rc" -eq 1 ] &&
+  # Edition 2027 tracks the logical length on both native architectures.
+  if [ "$checked_heap_class_slack_rc" -eq 1 ] &&
        grep -q 'zag safety: allocator pointer access out of bounds' "$tmp/v2-checked-heap-class-slack/err.log"; then
     echo "  ok  checked safety enforces the requested length inside class capacity"
-    pass=$((pass + 1))
-  elif [[ "$native_platform" != *-arm64 ]] && [ "$checked_heap_class_slack_rc" -eq 7 ]; then
-    echo "  ok  checked safety retains physical small-block capacity"
     pass=$((pass + 1))
   else
     echo "  XX  checked safety class capacity witness (exit=$checked_heap_class_slack_rc)"; fail=$((fail + 1))

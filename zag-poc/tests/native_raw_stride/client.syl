@@ -1,0 +1,73 @@
+extern fn read_i32(p: @borrows *i32, i: i64) i64 @cabi;
+extern fn sign_i32(p: @borrows *i32, i: i64) i32 @cabi;
+extern fn read_u32(p: @borrows *u32, i: i64) u64 @cabi;
+extern fn read_f32(p: @borrows *f32, i: i64) f32 @cabi;
+extern fn addr_i32(p: @borrows *i32, i: i64) i64 @cabi;
+extern fn write_i32(p: @borrows_mut *i32, i: i64, v: i32) void @cabi;
+extern fn write_u32(p: @borrows_mut *u32, i: i64, v: u32) void @cabi;
+extern fn write_f32(p: @borrows_mut *f32, i: i64, v: f32) void @cabi;
+
+fn put_word(p: @borrows_mut *u8, off: i64, value: u64) void {
+    unsafe {
+        p[off] = value as u8;
+        p[off+1] = (value >> 8) as u8;
+        p[off+2] = (value >> 16) as u8;
+        p[off+3] = (value >> 24) as u8;
+    }
+}
+
+fn word_at(p: @borrows *u8, off: i64) u64 {
+    unsafe {
+        return (p[off] as u64) | ((p[off+1] as u64) << 8) |
+            ((p[off+2] as u64) << 16) | ((p[off+3] as u64) << 24);
+    }
+}
+
+fn exercise(raw: @borrows_mut *u8) i32 {
+    unsafe {
+        put_word(raw, 0, 0x11223344);
+        put_word(raw, 4, 0x80000013);
+        put_word(raw, 8, 0xdecafbad);
+        put_word(raw, 12, 0x55667788);
+        put_word(raw, 16, 0x3fc00000);
+        put_word(raw, 20, 0xc0100000);
+        put_word(raw, 24, 0x89abcdef);
+        put_word(raw, 28, 0xfeedc0de);
+        let failure: i32 = 0;
+
+        let signed: *i32 = raw as *i32;
+        if (addr_i32(signed, 1) != 4 || addr_i32(signed, 2) != 8) { failure = failure | 1; }
+        if (read_i32(signed, 1) != -2147483629 || sign_i32(signed, 1) != 1 ||
+            read_i32(signed, 3) != 1432778632) { failure = failure | 2; }
+        let middle: *i32 = (&raw[4]) as *i32;
+        if (read_i32(middle, -1) != 287454020) { failure = failure | 4; }
+        write_i32(signed, 1, -2);
+        if (word_at(raw, 0) != 0x11223344 || word_at(raw, 4) != 0xfffffffe ||
+            word_at(raw, 8) != 0xdecafbad || word_at(raw, 12) != 0x55667788) { failure = failure | 8; }
+
+        let unsigned: *u32 = raw as *u32;
+        if (read_u32(unsigned, 1) != 0xfffffffe || read_u32(unsigned, 2) != 0xdecafbad) { failure = failure | 16; }
+        write_u32(unsigned, 2, 0x81828384 as u32);
+        if (word_at(raw, 4) != 0xfffffffe || word_at(raw, 8) != 0x81828384 ||
+            word_at(raw, 12) != 0x55667788) { failure = failure | 32; }
+
+        let real: *f32 = (&raw[16]) as *f32;
+        if (read_f32(real, 0) != 1.5 || read_f32(real, 1) != -2.25) { failure = failure | 64; }
+        let negative_zero: f32 = -0.0;
+        write_f32(real, 1, negative_zero);
+        if (word_at(raw, 16) != 0x3fc00000 || word_at(raw, 20) != 0x80000000 ||
+            word_at(raw, 24) != 0x89abcdef || word_at(raw, 28) != 0xfeedc0de) { failure = failure | 128; }
+        return failure;
+    }
+}
+
+fn main() i32 {
+    unsafe {
+        let raw: *u8 = _zag_malloc(32) as *u8;
+        let failure: i32 = exercise(raw);
+        _zag_free(raw as *i8);
+        if (failure != 0) { print_i32(failure); return 1; }
+        _zag_println("native pointer stride ok");
+        return 0;
+    }
+}

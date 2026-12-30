@@ -1,0 +1,24 @@
+pub fn read_i32(p: @borrows *i32, i: i64) i64 @cabi_export {
+    unsafe { return p[i] as i64; }
+}
+pub fn sign_i32(p: @borrows *i32, i: i64) i32 @cabi_export {
+    unsafe { return (p[i] < 0) as i32; }
+}
+pub fn read_u32(p: @borrows *u32, i: i64) u64 @cabi_export {
+    unsafe { return p[i] as u64; }
+}
+pub fn read_f32(p: @borrows *f32, i: i64) f32 @cabi_export {
+    unsafe { return p[i]; }
+}
+pub fn addr_i32(p: @borrows *i32, i: i64) i64 @cabi_export {
+    unsafe { return ((&p[i]) as i64) - (p as i64); }
+}
+pub fn write_i32(p: @borrows_mut *i32, i: i64, v: i32) void @cabi_export {
+    unsafe { p[i] = v; }
+}
+pub fn write_u32(p: @borrows_mut *u32, i: i64, v: u32) void @cabi_export {
+    unsafe { p[i] = v; }
+}
+pub fn write_f32(p: @borrows_mut *f32, i: i64, v: f32) void @cabi_export {
+    unsafe { p[i] = v; }
+}

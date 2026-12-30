@@ -9271,6 +9271,8 @@ fn cg_emit_alloc_access_probe(out:*ArrayList[Instr],cg:*Cg)void{
     push[Instr](out,i_cmp(R_RDI(),R_RDX()));
     push[Instr](out,i_jl(next));
     push[Instr](out,i_load(R_R10(),R_R10(),8));
+    // An exact base still belongs to a zero-length 2027 allocation.
+    if(cg.*.v2_edition==1){push[Instr](out,i_je(contains));}
     push[Instr](out,i_mov_rr(R_R8(),R_RDI()));
     push[Instr](out,i_sub(R_R8(),R_RDX()));
     push[Instr](out,i_cmp(R_R8(),R_R10()));
@@ -9559,17 +9561,14 @@ fn cg_emit_sanitize_redzone_validate(out:*ArrayList[Instr],cg:*Cg)void{
     push[Instr](out,i_label(done));push[Instr](out,i_pop(R_RSI()));push[Instr](out,i_pop(R_RDI()));
 }
 
-// Publish an ordinary allocation to the access registry.  Checked mode keeps
-// the allocator's physical class capacity: that is the existing raw-allocation
-// contract.  Memory-sanitizer mode instead publishes the caller's exact
-// requested length saved at the top of __malloc's stack.  This lets sanitizer
-// instrumentation reject writes into small-block class slack at the access
-// site, without changing free-list layout or allocator telemetry.
+// Publish an ordinary allocation to the access registry. Edition 2027 checked
+// mode and memory-sanitizer mode record the exact request, so class padding
+// is outside the allocation. Legacy checked mode records physical capacity.
 //
 // Input: rax=user pointer, rsi=physical capacity, [rsp]=requested length.
 // Preserves rax and rsi.  The caller owns and eventually removes [rsp].
 fn cg_emit_alloc_access_acquire_mode(out:*ArrayList[Instr],cg:*Cg)void{
-    if(cg.*.sanitize_memory==0){cg_emit_alloc_access_acquire(out,cg);return;}
+    if(cg.*.sanitize_memory==0 && cg.*.v2_edition==0){cg_emit_alloc_access_acquire(out,cg);return;}
     push[Instr](out,i_push(R_RSI()));
     push[Instr](out,i_load(R_RSI(),R_RSP(),8));
     cg_emit_alloc_access_acquire(out,cg);
@@ -9589,9 +9588,8 @@ fn cg_emit_malloc(out: *ArrayList[Instr], lbl: i32, cg: *Cg) void {
     let l_large_guard_ok: i32 = cg_fresh(cg);
 
     push[Instr](out, i_label(lbl));
-    // Retain the exact request across arena refill and syscall paths.  The
-    // allocator keeps a class-rounded physical capacity, while sanitizer mode
-    // records this logical length in its access registry.
+    // Keep the exact request across arena refill and syscall paths. The
+    // allocator still uses the class-rounded physical capacity.
     push[Instr](out, i_push(R_RDI()));
     // The size-class search would otherwise classify every negative value as
     // a 16-byte allocation. Reject it before selecting or mutating a class so
