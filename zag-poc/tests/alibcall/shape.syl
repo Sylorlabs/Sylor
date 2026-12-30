@@ -1,0 +1,60 @@
+// Parse the emitted client image using the Mach-O text section, not the file
+// size. Require the exact call to the first binding, a distinct observation
+// call to the second, and a balanced callee-save region around the hot path.
+fn word(s:@borrows []u8,p:i32)i64 {
+    return (s[p] as i64)+(s[p+1] as i64)*256+(s[p+2] as i64)*65536+
+           (s[p+3] as i64)*16777216;
+}
+fn stub(s:@borrows []u8,p:i32)bool {
+    return (word(s,p)&0x9f00001f)==0x90000010 &&
+        (word(s,p+4)&0xffc003ff)==0x91000210 &&
+        word(s,p+8)==0xf9400210 && word(s,p+12)==0xd61f0200;
+}
+fn promoted(s:@borrows []u8,p:i32)bool {
+    return word(s,p-48)==0x540002aa &&
+        word(s,p-44)==0xf81c03b3 && word(s,p-40)==0xf81c83b4 && word(s,p-36)==0xf81d03b5 &&
+        word(s,p-32)==0xaa0c03f4 && word(s,p-28)==0xaa0c03f3 && word(s,p-24)==0xcb0b0273 &&
+        word(s,p-20)==0xb85d83a0 && word(s,p-16)==0x93407c00 &&
+        word(s,p-12)==0xb85f03b5 && word(s,p-8)==0x93407eb5 &&
+        // MOV X1,X21, BL dyld, SXTW X0,W0, SUBS X19,X19,#1, B.NE -16
+        word(s,p-4)==0xaa1503e1 && word(s,p+4)==0x93407c00 &&
+        word(s,p+8)==0xf1000673 && word(s,p+12)==0x54ffff81 &&
+        word(s,p+16)==0xf81d83a0 && word(s,p+20)==0xf81e83b4 &&
+        word(s,p+24)==0xf85c03b3 && word(s,p+28)==0xf85c83b4 && word(s,p+32)==0xf85d03b5;
+}
+fn inspect(s:@borrows []u8,active:bool)i32 {
+    if(s.len<256||word(s,0)!=0xfeedfacf||word(s,4)!=0x100000c||
+       !@strEq(s[176..182],"__text")||word(s,220)!=0){return 1;}
+    let base:i64=word(s,224);
+    let length:i64=word(s,216);
+    if(base<256||length<160||base+length>s.len){return 2;}
+    let limit:i32=(base+length) as i32;
+    if(!stub(s,limit-32)||!stub(s,limit-16)){return 3;}
+    let p:i32=base as i32;
+    let first:i32=0;
+    let second:i32=0;
+    let loops:i32=0;
+    while(p<limit-32){
+        let op:i64=word(s,p);
+        if((op&0xfc000000)==0x94000000){
+            let target:i64=(p as i64)+(op&0x03ffffff)*4;
+            if(target==limit-32){
+                first=first+1;
+                if(p>=base+48&&p+36<=limit-32&&promoted(s,p)){loops=loops+1;}
+            }
+            if(target==limit-16){second=second+1;}
+        }
+        p=p+4;
+    }
+    if(first!=1||second!=1){return 4;}
+    if(active&&loops!=1){return 5;}
+    if(!active&&loops!=0){return 6;}
+    return 0;
+}
+fn main()i32{
+    if(_zag_argc()!=3){return 7;}
+    let data:[]u8=_zag_read_file(_zag_arg(1));
+    let status:i32=inspect(data,@strEq(_zag_arg(2),"yes"));
+    unsafe{_zag_free(_zag_slice_ptr(data));}
+    return status;
+}

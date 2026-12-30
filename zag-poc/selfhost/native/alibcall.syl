@@ -1,0 +1,284 @@
+// Carry private integer state across a real, independently bound import.
+// The ordinary call has already passed through name resolution, ABI lowering
+// and diagnostics. The selected import, call count and order never change.
+@import("areduce.syl")
+@import("acall.syl")
+
+struct ALibOperand {
+    slot: i32, width: i32, imm: i64, reg: i32, init: bool,
+}
+struct ALibPlan {
+    slots: AReduce,
+    args: ArrayList[ALibOperand],
+    add: bool, feed: bool, indexed: bool,
+    next: i32, ordinal: i32, name: []u8,
+}
+
+// Private inputs are either the previous result, current index, invariant
+// bound, or another immutable scalar. Deduplicate by slot and effective type.
+// X19 and X20 hold loop control. Leave X26..X28 to the runtime.
+fn alib_argument(p: *ALibPlan, n: *Node, ty: []u8, env: *AEnv) bool {
+    let a: ALibOperand = ALibOperand{};
+    a.width = acall_width(ty)/8;
+    switch (n.*) {
+        .id => |_id| {
+            let name: []u8 = areduce_name(n);
+            if (areduce_width(env,name) != a.width || !@strEq(ac_slot_type(env,name),ty)) { return false; }
+            a.slot = ac_slot_find(env,name);
+        }
+        .ilit => |v| {
+            if (ac_is_int_text(v.text) != 1 || cg_is_float_text(v.text) != 0) { return false; }
+            a.imm = ac_parse_i64(v.text);
+        }
+        else => { return false; }
+    }
+    if (a.slot == p.*.slots.sum) {
+        p.*.feed = true;
+        a.reg = 0;
+        if (p.*.add) { a.reg = 21; }
+    } else if (a.slot == p.*.slots.index) {
+        p.*.indexed = true;
+        a.reg = 19;
+    } else if (a.slot != 0 && a.slot == p.*.slots.limit) {
+        a.reg = 20;
+    } else {
+        let i: i32 = 0;
+        while (i < p.*.args.len) {
+            let old: ALibOperand = p.*.args.data[i];
+            if (old.slot == a.slot && old.width == a.width && old.imm == a.imm) {
+                a.reg = old.reg;
+                break;
+            }
+            i = i+1;
+        }
+        if (a.reg == 0) {
+            if (p.*.next > 25) { return false; }
+            a.reg = p.*.next;
+            a.init = true;
+            p.*.next = p.*.next+1;
+        }
+    }
+    push[ALibOperand](&p.*.args,a);
+    return true;
+}
+
+fn alib_match(p: *ALibPlan, cond: *Node, body: ArrayList[*Node], env: *AEnv,
+              syms: *AFnSymbols, cg: *ACg) bool {
+    let call: *Node = null as *Node;
+    let value: []u8 = "";
+    switch (body.data[0].*) {
+        .assign => |a| {
+            value = areduce_name(a.target);
+            p.*.slots.sum_width = areduce_width(env,value);
+            if (p.*.slots.sum_width == 0) { return false; }
+            p.*.slots.sum = ac_slot_find(env,value);
+            call = a.expr;
+            switch (a.expr.*) {
+                .bin => |b| {
+                    if (!@strEq(b.op,"+") || !@strEq(areduce_name(b.l),value)) { return false; }
+                    p.*.add = true;
+                    call = b.r;
+                }
+                else => {}
+            }
+        }
+        else => { return false; }
+    }
+    switch (cond.*) {
+        .bin => |b| {
+            if (!@strEq(b.op,"<")) { return false; }
+            let index: []u8 = areduce_name(b.l);
+            p.*.slots.index_width = areduce_width(env,index);
+            if (p.*.slots.index_width == 0 || !areduce_unit_step(body.data[1],index)) { return false; }
+            p.*.slots.index = ac_slot_find(env,index);
+            if (p.*.slots.index == p.*.slots.sum || !areduce_limit(&p.*.slots,b.r,env)) { return false; }
+        }
+        else => { return false; }
+    }
+    switch (call.*) {
+        .call => |c| {
+            let name: []u8 = acall_name(c.callee);
+            if (name.len == 0 || c.targs.len != 0 || ac_slot_find(env,name) != 0) { return false; }
+            let ordinal: i32 = ac_find_extern(syms,name);
+            if (ordinal < 0) { return false; }
+            let pos: i32 = acall_unique(cg,name);
+            if (pos < 0) { return false; }
+            switch (cg.*.decls.data[pos].*) {
+                .fn_decl => |f| {
+                    if (f.is_extern != 1 || !acall_signature(f,"@cabi") ||
+                        f.params.len != c.args.len || !@strEq(f.ret,ac_slot_type(env,value))) { return false; }
+                    p.*.name = name;
+                    p.*.ordinal = ordinal;
+                    p.*.next = 21;
+                    if (p.*.add) { p.*.next = 22; }
+                    let i: i32 = 0;
+                    while (i < c.args.len) {
+                        if (!alib_argument(p,c.args.data[i],f.params.data[i].pty,env)) { return false; }
+                        i = i+1;
+                    }
+                    return true;
+                }
+                else => { return false; }
+            }
+        }
+        else => { return false; }
+    }
+}
+
+// Confirm the actual lowered import, all argument bindings and the signed
+// result projection. Reject hidden calls or unexpected frame writes.
+fn alib_witness(code: ArrayList[AInstr], start: i32, p: ALibPlan) bool {
+    let hit: i32 = -1;
+    let stores: i32 = 0;
+    let i: i32 = start;
+    while (i < code.len) {
+        let op: AInstr = code.data[i];
+        let k: i32 = op.kind;
+        if (k == AK_EXTERN_CALL()) {
+            if (hit >= 0 || op.imm != p.ordinal || op.disp != 0) { return false; }
+            hit = i;
+        } else if (k == AK_STORE()) {
+            if (op.dst != A_X29() || op.src != A_X0() || hit < 0) { return false; }
+            if (stores == 0 && op.disp != p.slots.sum) { return false; }
+            if (stores == 1 && op.disp != p.slots.index) { return false; }
+            stores = stores+1;
+        } else if (k == AK_LOAD() || k == AK_LOADW()) {
+            if (op.src != A_X29() || op.disp >= 0) { return false; }
+        } else if (k != AK_LABEL() && k != AK_MOV_IMM() && k != AK_ADD_RR() &&
+                   k != AK_CMP_RR() && k != AK_CMP_IMM() && k != AK_PUSH() &&
+                   k != AK_POP() && k != AK_SXTW() && k != AK_JMP() &&
+                   k != AK_JE() && k != AK_JGE()) { return false; }
+        i = i+1;
+    }
+    if (hit <= start || stores != 2 || hit+1 >= code.len) { return false; }
+    let result: i32 = hit+1;
+    if (p.slots.sum_width == 4) {
+        let norm: AInstr = code.data[hit+1];
+        if (norm.kind != AK_SXTW() || norm.dst != 0 || norm.src != 0) { return false; }
+        result = result+1;
+    }
+    if (result >= code.len || code.data[result].kind != AK_PUSH() || code.data[result].dst != 0) { return false; }
+    i = p.args.len;
+    while (i > 0) {
+        i = i-1;
+        let a: ALibOperand = p.args.data[i];
+        if (a.width == 4) {
+            hit = hit-1;
+            if (hit < start) { return false; }
+            let ext: AInstr = code.data[hit];
+            if (ext.kind != AK_SXTW() || ext.dst != i || ext.src != i) { return false; }
+        }
+        hit = hit-1;
+        if (hit < start) { return false; }
+        let op: AInstr = code.data[hit];
+        if (op.dst != i) { return false; }
+        if (a.slot == 0) {
+            if (op.kind != AK_MOV_IMM() || op.imm != a.imm) { return false; }
+        } else {
+            let kind: i32 = AK_LOAD();
+            if (a.width == 4) { kind = AK_LOADW(); }
+            if (op.kind != kind || op.src != A_X29() || op.disp != a.slot) { return false; }
+        }
+    }
+    return true;
+}
+
+fn alib_emit(out: *ArrayList[AInstr], p: ALibPlan, cg: *ACg) void {
+    let s: AReduce = p.slots;
+    let top: i32 = ac_fresh(cg);
+    let end: i32 = ac_fresh(cg);
+    let save: i32 = ac_slot_scratch(cg,p.next-19);
+    areduce_load(out,11,A_X29(),s.index,s.index_width);
+    if (s.limit == 0) { push[AInstr](out,ai_mov_imm(12,s.literal)); }
+    else { areduce_load(out,12,A_X29(),s.limit,s.limit_width); }
+    push[AInstr](out,ai_cmp(11,12));
+    push[AInstr](out,ai_jge(end));
+    let r: i32 = 19;
+    while (r < p.next) {
+        push[AInstr](out,ai_store(A_X29(),save+8*(r-19),r));
+        r = r+1;
+    }
+    push[AInstr](out,ai_mov_rr(20,12));
+    if (p.indexed) { push[AInstr](out,ai_mov_rr(19,11)); }
+    else {
+        push[AInstr](out,ai_mov_rr(19,12));
+        push[AInstr](out,ai_sub(19,11));
+    }
+    let result: i32 = 0;
+    if (p.add) { result = 21; }
+    if (p.add || p.feed) { areduce_load(out,result,A_X29(),s.sum,s.sum_width); }
+    let j: i32 = 0;
+    while (j < p.args.len) {
+        let a: ALibOperand = p.args.data[j];
+        if (a.init) {
+            if (a.slot == 0) {
+                push[AInstr](out,ai_mov_imm(a.reg,a.imm));
+                if (a.width == 4) { push[AInstr](out,ai_sxtw(a.reg,a.reg)); }
+            } else { areduce_load(out,a.reg,A_X29(),a.slot,a.width); }
+        }
+        j = j+1;
+    }
+    push[AInstr](out,ai_label(top));
+    // X0 can be both last result and source of any number of arguments.
+    // Copy to X1..X7 first, then replace X0 when necessary.
+    j = p.args.len;
+    while (j > 0) {
+        j = j-1;
+        let source: i32 = p.args.data[j].reg;
+        if (j != source) { push[AInstr](out,ai_mov_rr(j,source)); }
+    }
+    push[AInstr](out,ai_extern_call(p.ordinal));
+    if (s.sum_width == 4) { push[AInstr](out,ai_sxtw(0,0)); }
+    if (p.add) {
+        push[AInstr](out,ai_add(result,0));
+        if (s.sum_width == 4) { push[AInstr](out,ai_sxtw(result,result)); }
+    }
+    if (p.indexed) {
+        push[AInstr](out,ai_add_imm(19,1));
+        push[AInstr](out,ai_cmp(19,20));
+        push[AInstr](out,ai_jl(top));
+    } else {
+        push[AInstr](out,ai_subs_one(19));
+        push[AInstr](out,ai_jne(top));
+    }
+    // Preserve the entire normalized word written by ac_frame_store, even
+    // for signed i32 locals whose ordinary loads only read the low word.
+    push[AInstr](out,ai_store(A_X29(),s.sum,result));
+    push[AInstr](out,ai_store(A_X29(),s.index,20));
+    r = 19;
+    while (r < p.next) {
+        push[AInstr](out,ai_load(r,A_X29(),save+8*(r-19)));
+        r = r+1;
+    }
+    push[AInstr](out,ai_label(end));
+}
+
+fn alib_try(out: *ArrayList[AInstr], start: i32, cond: *Node, body: ArrayList[*Node],
+            env: *AEnv, syms: *AFnSymbols, cg: *ACg) bool {
+    if (cg.*.compact_scalars != 1 || env.*.cleanups.len != 0 || body.len != 2 ||
+        start < 0 || start > out.*.len || out.*.len-start > 128) { return false; }
+    switch (body.data[0].*) {
+        .assign => |a| {
+            switch (a.expr.*) {
+                .call => {}
+                .bin => |b| { switch (b.r.*) { .call => {} else => { return false; } } }
+                else => { return false; }
+            }
+        }
+        else => { return false; }
+    }
+    let prefix: ArrayList[AInstr] = out.*;
+    prefix.len = start;
+    if (aloop_private(&prefix,env) == 0) { return false; }
+    let p: ALibPlan = ALibPlan{};
+    p.args = make[ALibOperand](8);
+    let accepted: bool = alib_match(&p,cond,body,env,syms,cg) && alib_witness(out.*,start,p) &&
+        archimedes_library_loops() == 1;
+    if (accepted) {
+        out.*.len = start;
+        alib_emit(out,p,cg);
+        acall_report("dyld-loop",p.name);
+    }
+    free[ALibOperand](&p.args);
+    return accepted;
+}

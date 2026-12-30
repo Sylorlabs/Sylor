@@ -24,7 +24,7 @@ suites=(
     decimal archimedes_decimal_flow archimedes_decimal_bounds archimedes_layout archimedes_numeric
     archimedes_records archimedes_text archimedes_text_oracle archimedes_defer owner_exits x86_2027_layout
     arm64_decl_index archimedes_modes archimedes_zero_fill
-    abyte aloop aloop_bias aloop_math acall afields adivide areach areduce adot
+    abyte aloop aloop_bias aloop_math acall alibcall afields adivide areach areduce adot
     archimedes_outputs macos_checked_safety macos_heap_provenance macos_hot_reload
     script27 script_init script_frontend script_cli script_allocator_policy script_lazy_arena resource_embed
     manifest_diagnostic package_resolution foreground_cache_integration

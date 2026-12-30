@@ -1,0 +1,12 @@
+// Both levels of this chain use the same callee-saved registers. Clobbering
+// any caller state in this exported loop breaks the outer recurrence.
+extern fn step(value:i32,factor:i32)i32 @cabi;
+extern fn seen(pass:i32)i32 @cabi;
+pub fn block(value:i32,factor:i32)i32 @cabi_export {
+    let i:i32=0;
+    unsafe {while(i<3){value=step(value,factor);i=i+1;}}
+    return value;
+}
+pub fn observed(pass:i32)i32 @cabi_export {
+    unsafe {return seen(pass);}
+}

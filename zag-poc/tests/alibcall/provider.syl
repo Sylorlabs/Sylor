@@ -1,0 +1,4 @@
+pub fn step(value:i32,factor:i32)i32 @cabi_export {
+    return (value*factor+17)&16777215;
+}
+pub fn seen(pass:i32)i32 @cabi_export {return pass;}

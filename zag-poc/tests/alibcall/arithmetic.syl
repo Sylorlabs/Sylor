@@ -1,0 +1,14 @@
+pub fn weighted(a:i32,b:i32,c:i32,d:i32,e:i32,f:i32,g:i32,h:i32)i32 @cabi_export {
+    return a*3+b*7+c*11+d*13+e*17+f*19+g*23+h*29;
+}
+pub fn widen(a:i64,b:i64,c:i64)i64 @cabi_export {
+    return (a+b)*c;
+}
+pub fn adjust(a:i32,b:i32)i32 @cabi_export {return a*31+b;}
+pub fn touches(address:i64,v:i32)i32 @cabi_export {
+    unsafe {
+        let bound:*i32=address as *i32;
+        bound.*=bound.*-1;
+        return v+bound.*;
+    }
+}

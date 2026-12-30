@@ -1,0 +1,9 @@
+// Same ABI, but the output of one invocation now depends on every earlier one.
+global let count:i32;
+global let trace:i32;
+pub fn step(value:i32,factor:i32)i32 @cabi_export {
+    count=count+1;
+    trace=(trace*7+value+factor+count)&65535;
+    return (value*factor+count)&16777215;
+}
+pub fn seen(pass:i32)i32 @cabi_export {return pass+count*65536+trace;}

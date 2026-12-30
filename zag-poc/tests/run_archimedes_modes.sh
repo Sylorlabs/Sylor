@@ -21,6 +21,11 @@ reject() {
     fi
     grep -q "$diagnostic" error.log || { cat error.log >&2; exit 1; }
 }
+reject A2710 --archimedes-library-loops=
+reject A2710 --archimedes-library-loops
+reject A2710 --archimedes-library-loops=unknown
+reject A2710 --archimedes-library-loops=auto --archimedes-library-loops=auto
+reject A2702 --target wasm --archimedes-library-loops=plain
 reject A2709 --archimedes-data=bogus
 reject A2709 --archimedes-data
 reject A2709 --archimedes-data=auto --archimedes-data=full
@@ -58,6 +63,11 @@ cmp default balanced
 native main.syl -o explicit --archimedes-data=auto --cache-report >explicit.log 2>&1
 grep -q 'cache: HIT.*lowering_calls=0' explicit.log
 cmp default explicit
+native main.syl -o shared --archimedes-library-loops=auto --cache-report >shared.log 2>&1
+grep -q 'cache: HIT.*lowering_calls=0' shared.log
+cmp default shared
+case_build library --archimedes-library-loops=plain
+cmp default library
 case_build full --archimedes-data=full
 if cmp -s default full; then echo 'missing zero-fill distinction' >&2; exit 1; fi
 case_build keep --archimedes-reachability=keep
@@ -75,7 +85,7 @@ grep -q 'lowering_calls=1' report.log
 cmp report default
 native main.syl --hot -o live --no-foreground-cache >build.log 2>&1
 grep -q ';edition2027=1;archimedes=2;math=0;' .zag_hotlayout
-for option in --archimedes=performance --archimedes-math=on --archimedes-reachability=keep --archimedes-data=full; do
+for option in --archimedes=performance --archimedes-math=on --archimedes-reachability=keep --archimedes-data=full --archimedes-library-loops=plain; do
     if native hot-patch main.syl "$option" >patch.log 2>&1 || [ -s .zag_hotpatch ]; then
         echo "hot reload accepted changed policy $option" >&2
         exit 1

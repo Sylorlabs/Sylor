@@ -1,0 +1,20 @@
+extern fn step(value:i32,factor:i32)i32 @cabi;
+extern fn seen(pass:i32)i32 @cabi;
+fn run(seed:i32,factor:i32,i:i32,n:i32)i32 {
+    let v:i32=seed;
+    unsafe {
+        while(i<n){v=step(v,factor);i=i+1;}
+    }
+    return v;
+}
+fn main()i32 {
+    if(_zag_argc()!=5){return 10;}
+    let v:i32=_zag_str_to_i64(_zag_arg(1)) as i32;
+    let factor:i32=_zag_str_to_i64(_zag_arg(2)) as i32;
+    let start:i32=_zag_str_to_i64(_zag_arg(3)) as i32;
+    let stop:i32=_zag_str_to_i64(_zag_arg(4)) as i32;
+    let answer:i32=run(v,factor,start,stop);
+    _zag_println(_zag_i64_to_str(answer as i64));
+    unsafe {_zag_println(_zag_i64_to_str(seen(0) as i64));}
+    return 0;
+}

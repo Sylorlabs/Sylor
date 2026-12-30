@@ -2054,6 +2054,7 @@ fn znc_macos_cache_key(compiler_identity:ZagdHash,project_root:[]u8,
     zagd_text_append(&policy,";math=");zagd_text_append_i64(&policy,archimedes_math());
     zagd_text_append(&policy,";recurrence=");zagd_text_append_i64(&policy,archimedes_recurrence());
     zagd_text_append(&policy,";reachability=");zagd_text_append_i64(&policy,archimedes_reachability());
+    zagd_text_append(&policy,";library-loops=");zagd_text_append_i64(&policy,archimedes_library_loops());
     zagd_text_append(&policy,";data=");zagd_text_append_i64(&policy,archimedes_data());
     zagd_text_append(&policy,"|safety_checked=");zagd_text_append_i64(&policy,safety_checked);
     zagd_text_append(&policy,"|sanitize_memory=");zagd_text_append_i64(&policy,sanitize_memory);
@@ -6809,6 +6810,8 @@ fn znc_macos_hot_layout(imports: ArrayList[[]u8], v2_edition: i32,
     layout = _zag_str_concat(layout, _zag_i64_to_str(archimedes_recurrence() as i64));
     layout = _zag_str_concat(layout, ";reachability=");
     layout = _zag_str_concat(layout, _zag_i64_to_str(archimedes_reachability() as i64));
+    layout = _zag_str_concat(layout, ";library-loops=");
+    layout = _zag_str_concat(layout, _zag_i64_to_str(archimedes_library_loops() as i64));
     layout = _zag_str_concat(layout, ";data=");
     layout = _zag_str_concat(layout, _zag_i64_to_str(archimedes_data() as i64));
     layout = _zag_str_concat(layout, ";safety-checked=");
@@ -7050,6 +7053,7 @@ fn znc_print_help() void {
         _zag_println("    --archimedes-math=off|on  allow verified algorithm changes (default off)");
         _zag_println("    --archimedes-data=auto|full  use zero-fill for empty pages or store all bytes");
         _zag_println("    --archimedes-reachability=auto|keep  retain only reachable bodies or keep them all");
+        _zag_println("    --archimedes-library-loops=auto|plain  choose register promotion around imported calls");
         _zag_println("    --archimedes-recurrence=auto|plain  select register encoding for same-step loops");
         _zag_println("    --archimedes-report  show compilation timings, loop and IR counts during fresh Apple Silicon lowering");
         _zag_println("    --no-foreground-cache force fresh backend lowering (recovery/testing)");
@@ -7163,12 +7167,17 @@ fn main() i32 {
         znc_eprintln(" A2708: choose one --archimedes-reachability=auto|keep");
         return 1;
     }
+    let libraries: i32 = archimedes_library_loops_selection();
+    if (libraries < 0) {
+        znc_eprintln(" A2710: choose one --archimedes-library-loops=auto|plain");
+        return 1;
+    }
     let data_policy: i32 = archimedes_data_selection();
     if (data_policy < 0) {
         znc_eprintln(" A2709: choose one --archimedes-data=auto|full");
         return 1;
     }
-    if ((policy > 0 || math > 0 || representation > 0 || reach > 0 || data_policy > 0 || archimedes_report_enabled() == 1) && macos_arm64_target() == 0) {
+    if ((policy > 0 || math > 0 || representation > 0 || reach > 0 || libraries > 0 || data_policy > 0 || archimedes_report_enabled() == 1) && macos_arm64_target() == 0) {
         znc_eprintln(" A2702: explicit Archimedes modes currently require --target macos-arm64");
         return 1;
     }

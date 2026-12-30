@@ -1,0 +1,8 @@
+extern fn step(value:i32,factor:i32)i32 @cabi;
+extern fn seen(pass:i32)i32 @cabi;
+pub fn forwarded(value:i32,factor:i32)i32 @cabi_export {
+    unsafe {return step(value,factor);}
+}
+pub fn observed(pass:i32)i32 @cabi_export {
+    unsafe {return seen(pass);}
+}
