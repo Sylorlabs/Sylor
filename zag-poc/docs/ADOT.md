@@ -95,7 +95,7 @@ one element per read gives base + (start + j) × stride at iteration j.
 
 For a nonempty slice reduction, the entry guards also prove
 `0 <= start` and `bound <= length` for every stream. This keeps each
-executed subscript within its descriptor's length. Floating loops read one
+executed subscript within its descriptor's length. Ordered floating loops read one
 element per stream per iteration. Integer slice dots process fewer than
 four pairs in an ordered scalar block without SIMD setup.
 A failed bounds proof enters the original loop before reading the
@@ -106,7 +106,7 @@ For the four-lane loops, logical shift and masking give N = 4q + r,
 0 ≤ r < 4. The two 16-byte loads for each group cover exactly indices
 4j through 4j + 3 relative to start. The two signed scalar loads per tail
 step cover the final r pairs. With q = 0 the original counter is already r.
-The floating and i64 cases process one index at a time. Coincident or
+The ordered floating and i64 cases process one index at a time. Coincident or
 partially overlapping inputs are safe because neither stream is written.
 The only visible writes are the final accumulator and index set to bound.
 
@@ -150,7 +150,7 @@ ordinary lowering before any block runs.
 
 ### Floating precision
 
-Arithmetic stays in source order, with the accumulator as the first
+By default, arithmetic stays in source order, with the accumulator as the first
 addition operand. Every product is rounded separately before addition
 at the requested precision. There is no contraction, reassociation or
 horizontal reduction. For binary32 the raw seed and elements keep the
@@ -168,6 +168,48 @@ Carrying the result in S0 preserves each subsequent input to FADD by
 induction. Floating slice reductions enter the original loop whenever
 FPCR is nonzero. The raw-pointer pass assumes the ordinary floating
 environment described above.
+
+### Exact widening on a 1/256 grid
+
+Add `--archimedes-math=on --archimedes-report` to try the
+`guarded-dyadic-f32-f64` reduction. This choice applies only to a
+product of two slice elements explicitly widened from f32 to f64,
+accumulated in f64. The option is off by default. The bounds guards and
+FPCR check above run first. The fast path needs 64 through 1,048,576 pairs.
+
+Let each accepted input be `a/256` with integer a in [−65,536, 65,535].
+Let the initial score be +0 or a nonzero exact multiple of 2⁻¹⁶ with
+magnitude at most 2³⁶. In units of 2⁻¹⁶ the bound is
+
+```text
+|seed| × 2¹⁶ + Σ |aᵢ bᵢ| ≤ 2⁵² + 2²⁰ × 2³² = 2⁵³
+```
+
+Every product, partial sum and original ordered prefix is exactly
+representable as binary64. Every nonzero result is normal. Exact
+cancellation under the required rounding mode gives +0. A +0 seed
+cannot become −0 by adding zero products. A −0 seed stays on the
+ordered path.
+
+The generated code saves the thread's floating-point status and clears
+it during the proof. Multiplication by 2¹⁶ and signed conversion check
+the initial score. In each block, four-lane FCVTZS scales by 256 and
+signals any inexact or invalid conversion. Signed saturation on shifting
+the converted lanes left by 15 sets QC exactly outside the allowed
+interval. Signed widening products run provisionally in parallel.
+Only a clean cumulative status allows those lane sums into the score.
+A rejected block rewinds both input cursors. The exact prefix is converted
+back once and the original ordered instructions resume at the first
+unaccepted pair. All paths restore the caller's status before any
+ordered operation. No call, store to program data, or user callback
+occurs during the probe.
+
+The first check covers 64 pairs. Later blocks cover up to 1,024 pairs
+at a time, leaving at most three scalars after the last full group.
+This bounds the repeated reads on a failed proof. As with the other
+slice algorithms, inputs must be ordinary stable memory. Code that
+depends on observing transient thread status asynchronously must keep
+this option off.
 
 ## Verification
 
@@ -332,3 +374,36 @@ See [integrated samples](../benchmarks/apple-silicon-2027/ordered-integer-dot-in
 and [isolated change](../benchmarks/apple-silicon-2027/ordered-integer-dot.tsv).
 Set `ADOT_TIMING=1` with `BASE_ZNC` and `ZNC` when running
 `tests/run_adot_int_slices.sh` to collect both wall time and instructions.
+
+## Measured cost of the optional grid check
+
+On one Apple M5, seven alternating pairs per input compared the same
+balanced compiler (`4ddafea2fd32ceee`) with math off and on. The math-off
+program matched the previous compiler's output byte for byte. Each
+executable occupied 33,152 bytes. The 322 timed processes and 69 untimed
+checks all matched the independent integer oracle. The harness includes
+startup, allocation, filling and releasing both inputs, and printing the
+checksum. Peak resident medians matched for all 23 inputs.
+
+| Input | Math off | Math on | Median instructions in millions, off / on |
+| --- | ---: | ---: | ---: |
+| 3 pairs, 131,072 calls | 4 ms | 4 ms | 28.6 / 28.9 |
+| 16,381 pairs, 2,048 calls | 24 ms | 9 ms | 281.8 / 98.1 |
+| Same with a 1.25 seed | 24 ms | 9 ms | 281.8 / 98.1 |
+| Same with a 2⁻¹⁸ seed | 24 ms | 24 ms | 281.8 / 281.8 |
+| First input outside the bound | 24 ms | 24 ms | 281.7 / 282.1 |
+| Middle input outside the bound | 24 ms | 18 ms | 281.8 / 206.0 |
+| Last full group outside the bound | 24 ms | 10 ms | 281.7 / 113.7 |
+| 1,048,576 pairs, one call | 13 ms | 12 ms | 196.9 / 191.0 |
+| One call with an immediate rejection | 12 ms | 13 ms | 196.8 / 196.8 |
+
+Every paired time improved for the repeated, qualifying 16,381-pair
+cases. Single-pass results are sensitive to startup and measurement
+noise. A failed check adds work, which is why this stays opt-in.
+See the [input matrix](../benchmarks/apple-silicon-2027/dyadic-inputs.tsv)
+and [raw timings](../benchmarks/apple-silicon-2027/dyadic-dot.tsv).
+
+```sh
+ZNC="$PWD/archimedes" bash tests/run_adot_dyadic.sh
+ZNC="$PWD/archimedes" BASE_ZNC=/path/to/previous bash tests/run_adot_dyadic_bench.sh /path/to/new-results
+```

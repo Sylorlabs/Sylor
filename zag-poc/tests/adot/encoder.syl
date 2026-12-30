@@ -24,5 +24,12 @@ fn main() i32 {
     if (!rejected(ains6(AK_VSMLAL(),0,2,av_desc(VW_128(),8),3,-1))) { return 10; }
     if (a_is_veclike(AK_VSMLAL()) != 1 || a_is_veclike(AK_LOAD_NEXT()) != 0 ||
         a_is_veclike(AK_MSUB_RRR()) != 0) { return 11; }
+    if (a_is_veclike(AK_VFCVTZS_8()) != 1 || a_is_veclike(AK_VSQSHL_15()) != 1 ||
+        a_is_veclike(AK_MRS_FPCR()) != 0 || a_is_veclike(AK_MRS_FPSR()) != 0 ||
+        a_is_veclike(AK_MSR_FPSR()) != 0) { return 12; }
+    if (!rejected(ai_vfcvtzs_8(0,32)) || !rejected(ai_vsqshl_15(-1,0))) { return 13; }
+    if (!rejected(ains6(AK_VSQSHL_15(),1,3,av_desc(VW_128(),8),0,-1))) { return 14; }
+    if (!rejected(ains6(AK_VFCVTZS_8(),1,3,av_desc(VW_128(),2),0,-1))) { return 15; }
+    if (!rejected(ai_mrs_fpsr(31)) || !rejected(ai_msr_fpsr(32))) { return 16; }
     return 0;
 }

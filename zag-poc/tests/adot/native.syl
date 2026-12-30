@@ -133,6 +133,44 @@ fn fp_guard(s: @borrows []u8, start: i32, p: i32, end: i32) bool {
     return false;
 }
 
+// Dylibs start with __TEXT rather than the executable's __PAGEZERO.
+// Check both guarded widenings in the actual machine code, including the
+// 16-byte stride register, the block rewind and restoration of old FPSR.
+fn dyadic(s: @borrows []u8, enabled: bool) i32 {
+    if (s.len < 256 || word(s,0) != 0xfeedfacf || word(s,4) != 0x100000c ||
+        !@strEq(s[104..110],"__text")) { return 40; }
+    let start: i64 = word(s,152);
+    let end: i64 = start+word(s,144);
+    if (start < 256 || end > s.len || word(s,148) != 0) { return 41; }
+    let p: i32 = start as i32;
+    let hits: i32 = 0;
+    while (p+4 <= end) {
+        if (word(s,p) == 0x4f38fc42) {
+            if (!enabled || p < start+136 || p+44 > end ||
+                !fp_guard(s,start as i32,p-136,end as i32) ||
+                word(s,p-136) != 0xd53b4421 || word(s,p-132) != 0xd2800204 ||
+                word(s,p-128) != 0xd51b443f ||
+                word(s,p-48) != 0x9e780027 || word(s,p-44) != 0xd53b4426 ||
+                word(s,p-32) != 0xd51b4421 ||
+                word(s,p-8) != 0x4cc479a2 || word(s,p-4) != 0x4cc479c3 ||
+                word(s,p+4) != 0x4f38fc63 || word(s,p+8) != 0x0ea38040 ||
+                word(s,p+12) != 0x4ea38041 || word(s,p+16) != 0x4f2f7442 ||
+                word(s,p+20) != 0x4f2f7463 || word(s,p+24) != 0xf10005ef ||
+                word(s,p+28) != 0x54fffee1 || word(s,p+32) != 0xd53b4426 ||
+                word(s,p+36) != 0xf10000df) { return 42; }
+            let reject: i64 = forward(s,p+40,1);
+            if (reject <= p+40 || reject+12 > end ||
+                word(s,reject as i32) != 0xcb0809ad ||
+                word(s,(reject+4) as i32) != 0xcb0809ce ||
+                word(s,(reject+8) as i32) != 0xd51b4421) { return 43; }
+            hits = hits+1;
+        }
+        p=p+4;
+    }
+    if (enabled && hits != 2) { return 44; }
+    return 0;
+}
+
 fn inspect(s: @borrows []u8, active: bool, slices: bool, integers: bool) i32 {
     if (s.len < 256 || word(s,0) != 0xfeedfacf || word(s,4) != 0x100000c ||
         !@strEq(s[176..182],"__text")) { return 3; }
@@ -166,7 +204,12 @@ fn main() i32 {
     let data: []u8 = _zag_read_file(_zag_arg(1));
     let slices: bool = @strEq(_zag_arg(2),"slices");
     let integers: bool = @strEq(_zag_arg(2),"intslices");
-    let status: i32 = inspect(data,@strEq(_zag_arg(2),"yes") || slices || integers,slices,integers);
+    let status: i32 = 0;
+    if (@strEq(_zag_arg(2),"grid") || @strEq(_zag_arg(2),"no-grid")) {
+        status = dyadic(data,@strEq(_zag_arg(2),"grid"));
+    } else {
+        status = inspect(data,@strEq(_zag_arg(2),"yes") || slices || integers,slices,integers);
+    }
     unsafe { _zag_free(_zag_slice_ptr(data)); }
     return status;
 }

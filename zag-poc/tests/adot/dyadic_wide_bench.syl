@@ -1,0 +1,63 @@
+// Strict widening reduction used by every timed trial.
+fn correlate(left: @borrows []f32, right: @borrows []f32, seed: f64) f64 {
+    let i: i64 = 0;
+    let score: f64 = seed;
+    while (i < left.len) {
+        score = score + (left[i] as f64) * (right[i] as f64);
+        i = i + 1;
+    }
+    return score;
+}
+
+fn print_bits(sum: f64) void {
+    unsafe {
+        let raw: i64 = ((&sum) as *i64)[0];
+        print_i64((raw >> 32) & 0xffffffff);
+        print_i64(raw & 0xffffffff);
+    }
+}
+
+fn main() i32 {
+    if (_zag_argc() != 5) { return 2; }
+    let n: i64 = _zag_str_to_i64(_zag_arg(1));
+    let passes: i64 = _zag_str_to_i64(_zag_arg(2));
+    let kind: i64 = _zag_str_to_i64(_zag_arg(3));
+    let seed_numerator: i64 = _zag_str_to_i64(_zag_arg(4));
+    if (n < 0 || n > 1048576 || passes < 0 || passes > 131072 ||
+        kind < 0 || kind > 7 || seed_numerator < 0 || seed_numerator > 327680) { return 2; }
+    if (passes == 0) { print_bits(0.0); return 0; }
+    let left: []f32 = zalloc(n);
+    let right: []f32 = zalloc(n);
+    let i: i64 = 0;
+    while (i < n) {
+        let a: i64 = ((i + 13) & 63) - 32;
+        let b: i64 = ((5*i + 17) & 63) - 32;
+        if (kind == 0) {
+            left[i] = a as f32;
+            right[i] = b as f32;
+        } else if (kind == 2) {
+            left[i] = ((2*a + 1) as f32) / 512.0;
+            right[i] = ((2*b - 1) as f32) / 512.0;
+        } else {
+            left[i] = (a as f32) / 256.0;
+            right[i] = (b as f32) / 256.0;
+        }
+        i = i + 1;
+    }
+    if (kind == 3 && n > 0) { left[0] = 256.0; }
+    if (kind == 4 && n > 0) { left[n/2] = 256.0; }
+    if (kind == 5 && n > 0) { left[n-1] = 256.0; }
+    if (kind == 6 && n >= 4) { left[n-4] = 256.0; }
+    if (kind == 7 && n >= 4) { left[n-4] = 0.001953125; }
+    let seed: f64 = (seed_numerator as f64) / 262144.0;
+    let checksum: f64 = 0.0;
+    let pass: i64 = 0;
+    while (pass < passes) {
+        checksum = checksum + correlate(left, right, seed);
+        pass = pass + 1;
+    }
+    zfree(right);
+    zfree(left);
+    print_bits(checksum);
+    return 0;
+}

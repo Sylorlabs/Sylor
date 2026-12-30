@@ -1276,6 +1276,25 @@ fn a_encode_one_mode_err(buf: *ArrayList[u8], ins: AInstr, labels: ArrayList[i32
     if (k == AK_STLXR()) { emit_stlxr(buf, ins.dst, ins.src, ins.imm as i32); return; }
     if (k == AK_MRS_CNTVCT()) { emit_mrs_cntvct(buf, ins.dst); return; }
     if (k == AK_MRS_CNTFRQ()) { emit_mrs_cntfrq(buf, ins.dst); return; }
+    if (k == AK_VFCVTZS_8() || k == AK_VSQSHL_15()) {
+        // FCVTZS Vd.4S, Vn.4S, #8 or SQSHL Vd.4S, Vn.4S, #15.
+        if (ins.dst < 0 || ins.dst > 31 || ins.src < 0 || ins.src > 31 ||
+            ins.imm != av_desc(VW_128(),4)) { push[i32](errors,k); return; }
+        let bits: i32 = ins.src * 32 + ins.dst;
+        if (k == AK_VFCVTZS_8()) { emit_pack(buf, a_lo3(bits), 252 + bits / 256, 56, 79); }
+        else { emit_pack(buf, a_lo3(bits), 116 + bits / 256, 47, 79); }
+        return;
+    }
+    if (k == AK_MRS_FPSR()) {
+        if (ins.dst < 0 || ins.dst > 30) { push[i32](errors,k); return; }
+        emit_pack(buf, 32 + ins.dst, 68, 59, 213);
+        return;
+    }
+    if (k == AK_MSR_FPSR()) {
+        if (ins.src < 0 || ins.src > 31) { push[i32](errors,k); return; }
+        emit_pack(buf, 32 + ins.src, 68, 27, 213);
+        return;
+    }
     if (k == AK_MRS_FPCR()) {
         if (ins.dst < 0 || ins.dst > 30) { push[i32](errors,k); return; }
         emit_pack(buf, ins.dst, 68, 59, 213); // MRS Xd, FPCR  (0xd53b4400 | rd)

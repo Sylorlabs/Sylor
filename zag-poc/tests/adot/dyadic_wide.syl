@@ -112,7 +112,13 @@ fn seed_case(k: i32) f64 {
     if (k == 5) { return value(0x7ff0000000000123); }
     if (k == 6) { return value(0xfff0000000000000); }
     if (k == 7) { return value(1); }
-    return 9007199254740992.0;
+    if (k == 8) { return 9007199254740992.0; }
+    if (k == 9) { return 68719476736.0; }
+    if (k == 10) { return -68719476736.0; }
+    if (k == 11) { return 68719476737.0; }
+    if (k == 12) { return 0.0000152587890625; }
+    if (k == 13) { return -0.00000762939453125; }
+    return value(0x7fefffffffffffff);
 }
 
 fn control_case(k: i32) i64 {
@@ -153,6 +159,7 @@ fn fill(left: @borrows_mut *f32, right: @borrows_mut *f32, count: i64, pattern: 
             if (pattern == 12 && i == count-1) { right[i] = -0.001953125; }
             if (pattern == 13) { left[i] = 127.99609375; right[i] = -127.99609375; }
             if (pattern == 14) { left[i] = 0.0; right[i] = 1.0; }
+            if (pattern == 15) { left[i] = -256.0; right[i] = -256.0; }
             i = i + 1;
         }
     }
@@ -172,7 +179,7 @@ fn suite(left: @borrows_mut *f32, right: @borrows_mut *f32) bool {
             let mode: i32 = 0;
             while (mode < 8) {
                 let k: i32 = 0;
-                while (k < 9) {
+                while (k < 15) {
                     let mask: i64 = 0x0800009f; // QC, IDC, IXC, UFC, OFC, DZC, IOC
                     if (!compare(left[0..65], right[0..65], 0, seed_case(k), control_case(mode), 0, pattern) ||
                         !compare(left[0..65], right[0..65], 0, seed_case(k), control_case(mode), mask, pattern)) { return false; }
@@ -202,15 +209,52 @@ fn suite(left: @borrows_mut *f32, right: @borrows_mut *f32) bool {
             j = j + 1;
         }
 
+        // At 2^44 the middle 2^-16 contribution is rounded away.
+        // The operands still fit scaled i32, so this detects a missing
+        // saturation check even if all conversions are lossless. Exercise
+        // every lane in both the first block and after two accepted blocks.
+        let lane: i64 = 0;
+        while (lane < 4) {
+            let base: i64 = 4;
+            while (base <= 1100) {
+                let at: i64 = base+lane;
+                let end: i64 = base+64;
+                fill(left, right, end+3, 14);
+                left[at] = 4194304.0; right[at] = 4194304.0;
+                left[at+1] = 0.00390625; right[at+1] = 0.00390625;
+                left[at+2] = -4194304.0; right[at+2] = 4194304.0;
+                if (!compare(left[0..end], right[0..end], 0, 0.0, 0, 0, 30) ||
+                    !compare(left[0..end], right[0..end], 0, 0.0, 0, 0x0800009f, 31)) { return false; }
+                // Same-lane refinement at 1/512 is invisible to truncation
+                // unless the inexact flag forces an ordered retry.
+                fill(left, right, end+3, 1);
+                right[at] = 0.001953125;
+                left[at] = 1.0;
+                if (!compare(left[0..end], right[0..end], 0, 0.0, 0, 0x08000010, 32)) { return false; }
+                right[at] = 0.00390625;
+                left[at] = -256.0;
+                if (!compare(left[0..end+3], right[0..end+3], 3, 0.0, 0, 16, 33)) { return false; }
+                base = base+1096;
+            }
+            lane = lane+1;
+        }
+
         let n: i64 = 1048576;
         pattern = 0;
-        while (pattern < 15) {
+        while (pattern < 16) {
             if (pattern <= 1 || pattern >= 7) {
                 fill(left, right, n, pattern);
                 if (!compare(left[0..n], right[0..n], 0, 0.0, 0, 0, pattern)) { return false; }
             }
             pattern = pattern + 1;
         }
+        // At the exact bound, one sign reaches 2^53 scaled units and
+        // the other cancels to +0.
+        if (!compare(left[0..n], right[0..n], 0, seed_case(9), 0, 0x08000010, 35) ||
+            !compare(left[0..n], right[0..n], 0, seed_case(10), 0, 0, 36)) { return false; }
+        // One beyond the allowed length.
+        left[n] = 0.001953125; right[n] = -1.0;
+        if (!compare(left[0..n+1], right[0..n+1], 0, 0.0, 0, 0, 34)) { return false; }
         return true;
     }
 }
@@ -232,7 +276,7 @@ pub fn dyadic_wide_test(trap_case: i32) i32 @cabi_export {
             _zag_free(x as *i8);
             return 2;
         }
-        let size: i64 = 1048576;
+        let size: i64 = 1048577;
         let raw_l: *i32 = _zag_malloc((size + 2) * 4) as *i32;
         let raw_r: *i32 = _zag_malloc((size + 2) * 4) as *i32;
         raw_l[0] = 0x7fc01234; raw_l[size+1] = 0x7f800000;

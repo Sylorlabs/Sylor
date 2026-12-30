@@ -26,7 +26,7 @@ trap 'exit 130' HUP INT TERM
 ulimit -c 0
 ulimit -t 120
 mkdir -p "$work/project" "$work/empty-path" "$work/emitter/tests/amap"
-cp "$root/tests/adot/"{dyadic_wide,dyadic_wide_app}.syl "$work/project/"
+cp "$root/tests/adot/"{dyadic_wide,dyadic_wide_app,native}.syl "$work/project/"
 cp "$root/tests/amap/fp_registers.syl" "$work/emitter/tests/amap/"
 ln -s "$root/selfhost" "$work/emitter/selfhost"
 ln -s "$root/std" "$work/emitter/std"
@@ -45,13 +45,22 @@ build() {
 (cd "$work/emitter" && build tests/amap/fp_registers.syl "$work/register-emitter" --archimedes=off)
 isolated "$work/register-emitter" "$work/registers.o"
 cd "$work/project"
+build native.syl "$work/inspect" --archimedes=off
 for mode in default math-on; do
     mkdir "$work/$mode"
-    options=(--emit-dylib)
+    options=(--emit-dylib --archimedes-report)
     if [ "$mode" = math-on ]; then options+=(--archimedes-math=on); fi
     build dyadic_wide.syl "$work/$mode/libdyadicwide.dylib" \
         --static-input "$work/registers.o" \
         --install-name @rpath/libdyadicwide.dylib "${options[@]}"
+    lib="$work/$mode/libdyadicwide.dylib"
+    if [ "$mode" = math-on ]; then
+        test "$(grep -cx 'Archimedes reduction=guarded-dyadic-f32-f64' "$lib.build.log")" -eq 2
+        isolated "$work/inspect" "$lib" grid
+    else
+        test "$(grep -cx 'Archimedes reduction=ordered-fp' "$lib.build.log")" -eq 2
+        isolated "$work/inspect" "$lib" no-grid
+    fi
     app="$work/$mode/dot"
     build dyadic_wide_app.syl "$app" --dynamic -L "$work/$mode" -l dyadicwide -rpath "$work/$mode"
     if ! isolated "$app" suite >"$app.stdout" 2>"$app.stderr"; then
