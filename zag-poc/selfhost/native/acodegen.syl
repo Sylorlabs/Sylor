@@ -7514,6 +7514,19 @@ fn ac_lower_block(out: *ArrayList[AInstr], body: ArrayList[*Node], env: *AEnv, s
 
 // ── functions ────────────────────────────────────────────────────────────────
 
+fn ac_zero_scalar_fallthrough(f: FnDecl) bool {
+    let ret: []u8 = f.ret;
+    if (f.body.len == 0 || ret.len == 0) { return false; }
+    if (ret[0] == '*' || (ac_layout_scalar_size(ret) == 0 &&
+        !(@strEq(ret, "void") && @strEq(f.name, "main")))) { return false; }
+    // An explicit final return already branches to the epilogue. Avoid
+    // inserting unreachable bytes in the common straight-line ending.
+    switch (f.body.data[f.body.len - 1].*) {
+        .ret => { return false; }
+        else => { return true; }
+    }
+}
+
 fn ac_lower_fn(out: *ArrayList[AInstr], f: FnDecl, lbl: i32, syms: *AFnSymbols, cg: *ACg) void {
     cg.*.inside_allocator = (cg.*.allocation_runtime == 1 && aa_private(f.name)) as i32;
     if (acall_entry(out, f, lbl, syms, cg) == 1) { return; }
@@ -7804,6 +7817,12 @@ fn ac_lower_fn(out: *ArrayList[AInstr], f: FnDecl, lbl: i32, syms: *AFnSymbols, 
     }
 
     if (@strEq(cg.*.ret_ty, "!void")) { ac_error_void(out, cg); }
+    else if (cg.*.v2_edition == 1 && ac_zero_scalar_fallthrough(f)) {
+        // Match the x86 native result on normal fallthrough. The all-zero
+        // bit pattern is also +0.0; Darwin's export epilogue converts it to
+        // the required floating-point result register.
+        push[AInstr](out, ai_mov_imm(A_X0(), 0));
+    }
     if (env.cleanup_code.len > 0) { push[AInstr](out, ai_jmp(pre_epi)); }
 
     // Each exit already called its own active lexical cleanups. Append

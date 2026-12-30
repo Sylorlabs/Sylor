@@ -85,6 +85,16 @@ rejection is impossible.  Unsafe operations are either defined, checked/trap,
 or explicitly undefined by their owning specification; there is no ambient C
 undefined behavior.
 
+## Native scalar fallthrough
+
+In edition 2027 on Linux x86-64, Linux AArch64, and Apple Silicon macOS,
+reaching the end of a native function returning a built-in integer,
+`bool`, `f32`, or `f64` produces zero, `false`, or positive floating-point
+zero respectively. Reaching the end of an `i32` or `void` program entry
+`main` exits with status zero. Explicit return values and existing Script
+and error-return conventions are preserved. This default defines only these
+scalar results and the process status.
+
 ## Integer and conversion semantics
 
 Fixed-width signed and unsigned integer arithmetic is checked by default.

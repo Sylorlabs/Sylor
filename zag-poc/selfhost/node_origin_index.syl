@@ -22,7 +22,8 @@ fn zir_origin_slot(index: *ZirOriginIndex, node: *Node) i32 {
 }
 
 fn zir_origin_index(origins: ArrayList[NodeOrigin]) ZirOriginIndex {
-    let index: ZirOriginIndex = ZirOriginIndex{.rows = origins};
+    let index: ZirOriginIndex = ZirOriginIndex{.rows=origins,
+        .slots=ArrayList[i32]{.data=null as *i32,.len=0,.cap=0}};
     // Small modules and lengths beyond the safe table range use the
     // ordinary scan. The probe always has an empty slot at half load.
     if (origins.len < 128 || origins.len > 134217728) { return index; }

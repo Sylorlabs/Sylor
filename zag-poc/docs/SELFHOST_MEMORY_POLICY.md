@@ -228,3 +228,35 @@ matched and both wall medians were 0.01 seconds.
 | Body lowering | 711 ms | 579 ms |
 | Peak resident bytes | 489,472,000 | 471,498,752 |
 | Retired instructions | 101,172,459,531 | 98,053,368,677 |
+
+## Frontend allocation lifetimes on Apple Silicon
+
+On the executable build path, the driver releases the source-origin
+record array after frontend checks and evidence capture. Machine lowering
+and debug information still use the original declarations and source
+buffers. Effect analysis releases temporary maps, bindings and traversal
+stacks after the last read. Generic lookup keeps retained names alive and
+discards temporary names and type descriptor arrays. The generic name test
+measured 372,736 bytes retained across 4,096 lookups before the change and
+zero afterward.
+
+In seven alternating pairs on an Apple M5, both compilers built the frozen
+`30fd292` source with the daemon and foreground cache disabled and an
+empty executable search path. All 14 outputs matched the pinned compiler.
+The [individual samples](../benchmarks/apple-silicon-2027/arm64-front-lifetimes.tsv)
+identify the earlier compiler as `d2e77285afa87234` and the candidate as
+`9821bd81ab4e29ae`.
+
+| Median | Earlier | Candidate |
+| --- | ---: | ---: |
+| Full build resident peak in bytes | 478,298,112 | 418,447,360 |
+| Full build instructions retired | 98,983,504,872 | 98,775,134,877 |
+| Full build seconds | 4.90 | 4.91 |
+| Tiny program resident peak in bytes | 5,963,776 | 5,980,160 |
+| Tiny program instructions retired | 248,442,040 | 248,375,560 |
+| Tiny program build seconds | 0.01 | 0.01 |
+
+Full-build peaks were stable within each group, a 12.5% reduction. The
+tiny program used one extra 16 KiB page. All nine tiny pairs produced
+identical artifacts and output. Other work could overlap these timings.
+The measurements support a memory saving on the compiler workload.

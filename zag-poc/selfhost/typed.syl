@@ -7079,7 +7079,8 @@ fn typed_check_program(decls0: ArrayList[*Node], file: []u8) i32 {
 
 fn typed_check_program_with_origins(decls0: ArrayList[*Node], file: []u8, origins: ArrayList[NodeOrigin]) i32 {
     let phase_stamp: i64 = archimedes_start_clock();
-    let diagnostic_index: ZirOriginIndex = ZirOriginIndex{.rows=origins};
+    let diagnostic_index: ZirOriginIndex = ZirOriginIndex{.rows=origins,
+        .slots=ArrayList[i32]{.data=null as *i32,.len=0,.cap=0}};
     // Declaration names and order are fixed throughout type checking.
     // Each bucket preserves source order, including duplicate names.
     let table: DeclLookup = decl_lookup_make(decls0);

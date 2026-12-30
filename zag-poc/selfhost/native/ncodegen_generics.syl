@@ -224,11 +224,14 @@ fn cg_unify_bind(pty: []u8, aty: []u8, tp: []u8) []u8 {
         let pargs: ArrayList[[]u8] = split_args(pty[pl + 1..pty.len - 1]);
         let aargs: ArrayList[[]u8] = split_args(aty[al + 1..aty.len - 1]);
         let k: i32 = 0;
-        while (k < len[[]u8](pargs) && k < len[[]u8](aargs)) {
-            let b: []u8 = cg_unify_bind(get[[]u8](pargs, k), get[[]u8](aargs, k), tp);
-            if (b.len > 0) { return b; }
+        let binding: []u8 = "";
+        while (k < pargs.len && k < aargs.len && binding.len == 0) {
+            binding = cg_unify_bind(pargs.data[k], aargs.data[k], tp);
             k = k + 1;
         }
+        free[[]u8](&pargs);
+        free[[]u8](&aargs);
+        return binding;
     }
     return "";
 }
@@ -496,9 +499,9 @@ fn cg_inst_struct(e: *Exp, base: []u8, targs: ArrayList[[]u8], orig: ArrayList[*
         ti = ti + 1;
     }
     let mangled: []u8 = cg_mangle_generic_norm(base, targs);
-    if (cg_exp_seen(e, mangled) == 1) { return; }
+    if (cg_exp_seen(e, mangled) == 1) { _zag_str_free(mangled); return; }
     let sd: StructDecl = StructDecl{};
-    if (cg_find_generic_struct(orig, base, &sd) == 0) { return; }
+    if (cg_find_generic_struct(orig, base, &sd) == 0) { _zag_str_free(mangled); return; }
     // mark seen up front (struct fields can be self-referential through a pointer)
     push[[]u8](&e.*.seen, mangled);
     // substitute field types, recording nested generic struct deps first.
@@ -532,6 +535,7 @@ fn cg_inst_type(e: *Exp, t: []u8, orig: ArrayList[*Node]) void {
     let base: []u8 = u[0..lb];
     let arglist: ArrayList[[]u8] = split_args(u[lb + 1..u.len - 1]);
     cg_inst_struct(e, base, arglist, orig);
+    free[[]u8](&arglist);
 }
 
 // Walk an expression, registering generic struct instances (struct lits, casts).
@@ -601,8 +605,8 @@ fn cg_inst_fn_expr(e: *Exp, n: *Node, orig: ArrayList[*Node]) void {
                             .ret = nret, .annots = f.annots, .body = cb, .is_extern = 0,
                             .ret_eff = f.ret_eff, .caps = 0, .cap_names = "", .cap_types = "",
                             .line = f.line, .is_pub = 0, .origin = f.origin } }));
-                    }
-                }
+                    } else { _zag_str_free(mangled); }
+                } else { _zag_str_free(mangled); }
             }
         }
         .bin   => |b| { cg_inst_fn_expr(e, b.l, orig); cg_inst_fn_expr(e, b.r, orig); }

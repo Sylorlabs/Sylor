@@ -229,47 +229,34 @@ fn cg_is_float_text(s: []u8) i32 {
 }
 
 // Sanitize one type arg into an identifier fragment (* → p, [] → _, drop ]).
-fn cg_mangle_targ(t: []u8) []u8 {
-    let buf: ArrayList[u8] = make[u8](8);
+fn cg_append_mangled_targ(buf: *ArrayList[u8], t: []u8) void {
     let i: i32 = 0;
     while (i < t.len) {
         let c: i32 = t[i] as i32;
-        if (c == '*') { push[u8](&buf, 'p'); }
-        else if (c == '[') { push[u8](&buf, '_'); }
+        if (c == '*') { push[u8](buf, 'p'); }
+        else if (c == '[') { push[u8](buf, '_'); }
         else if (c == ']') { }
-        else if (c == ',') { push[u8](&buf, '_'); }
-        else { push[u8](&buf, t[i]); }
+        else if (c == ',') { push[u8](buf, '_'); }
+        else { push[u8](buf, t[i]); }
         i = i + 1;
     }
-    return buf.data[0..buf.len];
 }
 
-// name + "_" + each sanitized targ, e.g. ("id", ["i32"]) → "id_i32".
-fn cg_mangle_generic(name: []u8, targs: ArrayList[[]u8]) []u8 {
-    let s: []u8 = name;
-    let i: i32 = 0;
-    while (i < len[[]u8](targs)) {
-        s = _zag_str_concat(s, "_");
-        s = _zag_str_concat(s, cg_mangle_targ(get[[]u8](targs, i)));
-        i = i + 1;
-    }
-    return s;
-}
-
-// Normalize each type-arg (recursively for nested generic apps like
-// ArrayList[i32]) then mangle. Keeps instance names and call-site symbols
-// aligned when compound types are used as generic arguments.
-fn cg_norm_targs(targs: ArrayList[[]u8]) ArrayList[[]u8] {
-    let out: ArrayList[[]u8] = make[[]u8](len[[]u8](targs) + 1);
-    let i: i32 = 0;
-    while (i < len[[]u8](targs)) {
-        push[[]u8](&out, cg_norm_type(get[[]u8](targs, i)));
-        i = i + 1;
-    }
-    return out;
-}
+// Build the normalized specialization name in one owned byte buffer.
+// Instance names and call-site names share this spelling.
 fn cg_mangle_generic_norm(name: []u8, targs: ArrayList[[]u8]) []u8 {
-    return cg_mangle_generic(name, cg_norm_targs(targs));
+    if (targs.len == 0) { return name; }
+    let buf: ArrayList[u8] = make[u8](name.len + 16);
+    let i: i32 = 0;
+    while (i < name.len) { push[u8](&buf, name[i]); i = i + 1; }
+    i = 0;
+    while (i < targs.len) {
+        push[u8](&buf, '_');
+        cg_append_mangled_targ(&buf, cg_norm_type(targs.data[i]));
+        i = i + 1;
+    }
+    push[u8](&buf, 0);
+    return buf.data[0..buf.len - 1];
 }
 
 // Substitute generic type-params (names) with concrete args (vals) in a type
@@ -299,6 +286,7 @@ fn cg_subst_type(t: []u8, names: ArrayList[[]u8], vals: ArrayList[[]u8]) []u8 {
             s = _zag_str_concat(s, cg_subst_type(get[[]u8](arglist, k), names, vals));
             k = k + 1;
         }
+        free[[]u8](&arglist);
         return _zag_str_concat(s, "]");
     }
     return t;
@@ -332,14 +320,9 @@ fn cg_norm_type(t: []u8) []u8 {
         let lb: i32 = index_of(t, '[');
         let base: []u8 = t[0..lb];
         let arglist: ArrayList[[]u8] = split_args(t[lb + 1..t.len - 1]);
-        // normalise each arg too (nested generic args), then mangle.
-        let norm: ArrayList[[]u8] = make[[]u8](2);
-        let k: i32 = 0;
-        while (k < len[[]u8](arglist)) {
-            push[[]u8](&norm, cg_norm_type(get[[]u8](arglist, k)));
-            k = k + 1;
-        }
-        return cg_mangle_generic(base, norm);
+        let mangled: []u8 = cg_mangle_generic_norm(base, arglist);
+        free[[]u8](&arglist);
+        return mangled;
     }
     return t;
 }

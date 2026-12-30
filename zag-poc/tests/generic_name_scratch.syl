@@ -1,0 +1,29 @@
+@import("../selfhost/native/ncodegen_types.syl")
+
+extern fn _zag_allocator_live_bytes() i64;
+
+fn main() i32 {
+    let args: ArrayList[[]u8] = make[[]u8](4);
+    push[[]u8](&args, "*[]u8");
+    push[[]u8](&args, "bool");
+    push[[]u8](&args, "Box[ArrayList[bool]]");
+    let nested: []u8 = cg_mangle_generic_norm("probe", args);
+    if (!@strEq(nested, "probe_p_u8_i32_Box_ArrayList_i32")) { return 1; }
+    _zag_str_free(nested);
+    let removed: []u8 = pop[[]u8](&args);
+
+    // The remaining types normalize to borrowed spellings. Only the result
+    // name should need allocating, and this caller releases it each time.
+    let before: i64 = _zag_allocator_live_bytes();
+    let i: i32 = 0;
+    while (i < 4096) {
+        let name: []u8 = cg_mangle_generic_norm("probe", args);
+        if (!@strEq(name, "probe_p_u8_i32")) { return 2; }
+        _zag_str_free(name);
+        i = i + 1;
+    }
+    let growth: i64 = _zag_allocator_live_bytes() - before;
+    free[[]u8](&args);
+    print_i64(growth);
+    return (growth != 0) as i32;
+}

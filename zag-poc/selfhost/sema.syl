@@ -648,6 +648,7 @@ fn total_unsafe_stmt(n: *Node, nz: *ArrayList[[]u8], eff: map.StringMap[i32]) i3
 fn fn_total_safe(f: FnDecl, eff: map.StringMap[i32]) i32 {
     let nz: ArrayList[[]u8] = make[[]u8](8);
     let bad: i32 = total_unsafe_body(f.body, &nz, eff);
+    free[[]u8](&nz);
     return (bad == 0) as i32;
 }
 
@@ -1196,7 +1197,9 @@ fn call_user_fn2(f: FnDecl, c: Call, env: *map.StringMap[i32], decls: *DeclLooku
         let known:i32=map.get[i32](eff,f.name) orelse 0;
         if(known!=effect_universe()){return known;}
         let precise_env:map.StringMap[i32]=map.make[i32](16);
-        return fn_latent(f,&precise_env,decls,eff,depth+1);
+        let mask:i32=fn_latent(f,&precise_env,decls,eff,depth+1);
+        map.free[i32](&precise_env);
+        return mask;
     }
     // Bind each fn-typed parameter to the latent effect of its actual argument,
     // then re-walk the callee body under that binding.
@@ -1211,13 +1214,17 @@ fn call_user_fn2(f: FnDecl, c: Call, env: *map.StringMap[i32], decls: *DeclLooku
         }
         j = j + 1;
     }
-    return fn_latent(f, &cenv, decls, eff, depth + 1);
+    let mask: i32 = fn_latent(f, &cenv, decls, eff, depth + 1);
+    map.free[i32](&cenv);
+    return mask;
 }
 
 // ── violation report: annotated functions ───────────────────────────────────
 fn fn_violation_mask(f: FnDecl, decls: *DeclLookup, eff: map.StringMap[i32]) i32 {
     let env: map.StringMap[i32] = map.make[i32](16);
-    return fn_latent(f, &env, decls, eff, 0);
+    let mask: i32 = fn_latent(f, &env, decls, eff, 0);
+    map.free[i32](&env);
+    return mask;
 }
 
 // ── rendered effect witnesses ──────────────────────────────────────────────
@@ -1383,6 +1390,7 @@ fn trace_call(c: Call, bindings: *ArrayList[TraceBinding], decls: *DeclLookup,
         if (ti >= 0) {
             let child_bindings: ArrayList[TraceBinding] = make[TraceBinding](8);
             let child: []u8 = trace_fn_node(decls.*.nodes.data[ti], &child_bindings, decls, eff, bit, stack, root_origin);
+            free[TraceBinding](&child_bindings);
             if (child.len > 0) {
                 return trace_join(_zag_str_concat(cn, _zag_str_concat(" (callback=", _zag_str_concat(trace_fn_label_from_node(decls.*.nodes.data[ti], root_origin), ")"))), child);
             }
@@ -1399,6 +1407,7 @@ fn trace_call(c: Call, bindings: *ArrayList[TraceBinding], decls: *DeclLookup,
         let child_bindings: ArrayList[TraceBinding] = make[TraceBinding](8);
         trace_bind_call(decls.*.nodes.data[fi], c, bindings, &child_bindings);
         let child: []u8 = trace_fn_node(decls.*.nodes.data[fi], &child_bindings, decls, eff, bit, stack, root_origin);
+        free[TraceBinding](&child_bindings);
         if (child.len > 0) { return child; }
         // An extern or body-less declaration is itself the source boundary.
         let known: i32 = map.get[i32](eff, cn) orelse 0;
@@ -1538,7 +1547,10 @@ fn trace_body(body: ArrayList[*Node], bindings: *ArrayList[TraceBinding], decls:
 fn effect_witness(f: FnDecl, decls: *DeclLookup, eff: map.StringMap[i32], bit: i32) []u8 {
     let bindings: ArrayList[TraceBinding] = make[TraceBinding](8);
     let stack: ArrayList[[]u8] = make[[]u8](8);
-    return trace_fn_effect(f, &bindings, decls, eff, bit, &stack, f.origin);
+    let trace: []u8 = trace_fn_effect(f, &bindings, decls, eff, bit, &stack, f.origin);
+    free[[]u8](&stack);
+    free[TraceBinding](&bindings);
+    return trace;
 }
 
 fn witness_notes(f: FnDecl, decls: *DeclLookup, eff: map.StringMap[i32], violated: i32) []u8 {
@@ -1648,7 +1660,9 @@ fn store_fn(f: FnDecl, decls: *DeclLookup, eff: map.StringMap[i32], src: []u8, f
     let env: map.StringMap[i32] = map.make[i32](16);
     seed_params(f, &env);
     seed_struct_params(f, &env, decls);
-    return store_body(f.body, &env, f, decls, eff, src, file);
+    let count: i32 = store_body(f.body, &env, f, decls, eff, src, file);
+    map.free[i32](&env);
+    return count;
 }
 fn store_body(body: ArrayList[*Node], env: *map.StringMap[i32], f: FnDecl, decls: *DeclLookup, eff: map.StringMap[i32], src: []u8, file: []u8) i32 {
     let acc: i32 = 0;

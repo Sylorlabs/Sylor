@@ -1671,13 +1671,15 @@ fn znc_check_prepared_unit(path: []u8, src: []u8,
     let viols: i32 = report_violations(decls, eff, src, path);
     if (viols > 0) {
         znc_emit_total_cex(decls, eff);
+        map__free[i32](&eff);
         znc_println(": capability check FAILED");
         return 1;
     }
     phase_stamp = archimedes_phase(phase_stamp, "front.effects");
-    if (run_analyzer(unit.*, path) != 0) { return 1; }
+    if (run_analyzer(unit.*, path) != 0) { map__free[i32](&eff); return 1; }
     phase_stamp = archimedes_phase(phase_stamp, "front.lints");
     published.* = znc_publish_semantics(path, src, unit.*, decls, eff);
+    map__free[i32](&eff);
     znc_maybe_regular_advisory(path, unit.*, published.*);
     phase_stamp = archimedes_phase(phase_stamp, "front.publish");
     return 0;
@@ -2067,7 +2069,8 @@ fn znc_macos_lower_code(code_decls:ArrayList[*Node],imports:ArrayList[[]u8],
 }
 
 fn znc_macos_cache_key(compiler_identity:ZagdHash,project_root:[]u8,
-    path:[]u8,src:[]u8,unit:CompilationUnit,imports:ArrayList[[]u8],
+    path:[]u8,src:[]u8,profile:ModuleProfile,modules:ArrayList[ResolvedModule],
+    resources:ArrayList[ResolvedResource],imports:ArrayList[[]u8],
     semantic_graph:ZagdHash,v2_edition:i32,safety_checked:i32,
     sanitize_memory:i32,hot_page_layout:i32)ForegroundCacheKey {
     // The compiler image already invalidates implementation changes. These
@@ -2077,7 +2080,7 @@ fn znc_macos_cache_key(compiler_identity:ZagdHash,project_root:[]u8,
     zagd_text_append(&target,"macos-arm64|cpu=apple-silicon-baseline-v1");
     zagd_text_append(&target,"|cpu-request=");
     zagd_text_append(&target,znc_effective_cpu(path,
-        (unit.profile==ModuleProfile.script) as i32));
+        (profile==ModuleProfile.script) as i32));
     let abi:ArrayList[u8]=zagd_text(256);
     zagd_text_append(&abi,"zag-arm64-macho-code-v4|pie=true|adhoc-signature=true|data-address=adrp-add|hot=");
     zagd_text_append_i64(&abi,hot_page_layout);
@@ -2103,7 +2106,7 @@ fn znc_macos_cache_key(compiler_identity:ZagdHash,project_root:[]u8,
     zagd_text_append(&policy,"|safety_checked=");zagd_text_append_i64(&policy,safety_checked);
     zagd_text_append(&policy,"|sanitize_memory=");zagd_text_append_i64(&policy,sanitize_memory);
     zagd_text_append(&policy,"|profile=");
-    if(unit.profile==ModuleProfile.script){
+    if(profile==ModuleProfile.script){
         zagd_text_append(&policy,"script");
         let cfg:PlannerConfig=znc_project_config(project_root,0);
         let resolved:PlannerResolution=planner_resolve(1,"",cfg,
@@ -2118,7 +2121,7 @@ fn znc_macos_cache_key(compiler_identity:ZagdHash,project_root:[]u8,
         zagd_text_append(&policy,"strict");
     }
     let key:ForegroundCacheKey=fc_key_identity(compiler_identity,zag_version(),
-        project_root,path,src,unit.modules,unit.resources,semantic_graph,
+        project_root,path,src,modules,resources,semantic_graph,
         target.data[0..target.len],abi.data[0..abi.len],policy.data[0..policy.len]);
     free[u8](&target);free[u8](&abi);free[u8](&policy);
     return key;
@@ -2665,6 +2668,10 @@ fn build_macos_arm64_output(path: []u8, output: []u8) i32 {
     let cache_config:PlannerConfig=znc_project_config(project_root,0);
     let cache_eligible:i32=(compiler_available==1&&cache_semantic.valid==1&&
         has_flag("--no-foreground-cache")==0) as i32;
+    // Frontend checks and evidence capture have finished using the source
+    // span index. Lowering and debug emission use the declarations directly.
+    // The cache uses module and resource contents, independent of the index.
+    free[NodeOrigin](&lower_unit.origins);
     phase_stamp = archimedes_phase(phase_stamp, "build.context");
     let code:ArrayList[u8]=make[u8](1);
     let data:ArrayList[u8]=make[u8](1);
@@ -2673,7 +2680,8 @@ fn build_macos_arm64_output(path: []u8, output: []u8) i32 {
     let cache_expected_data:ZagdHash=zagd_hash_empty();
     if(cache_eligible==1){
         let key:ForegroundCacheKey=znc_macos_cache_key(compiler_identity,
-            project_root,path,src,lower_unit,imports,cache_semantic.graph,
+            project_root,path,src,lower_unit.profile,lower_unit.modules,
+            lower_unit.resources,imports,cache_semantic.graph,
             v2_edition,safety_checked,sanitize_memory,hot_page_layout);
         let cached:ForegroundCacheResult=foreground_cache_load(project_root,key,
             cache_config.max_cache_bytes);
