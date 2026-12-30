@@ -1,0 +1,47 @@
+@import("astjson.syl")
+fn token_wire(toks:ArrayList[Token])void{
+ print_i32(toks.len);let i:i32=0;
+ while(i<toks.len){
+  let t:Token=toks.data[i];print_i32(tk_code(t.kind));print_i32(t.line);print_i32(t.col);print_i32(t.byte_start);print_i32(t.byte_end);print_i32(t.val.len);_zag_print(t.val);_zag_print("\n");i=i+1;
+ }
+}
+fn main()i32{
+ if(_zag_argc()!=4){return 2;}
+ let mode:[]u8=_zag_arg(1);let run:[]u8=_zag_arg(2);
+ let src:[]u8=_zag_read_file(_zag_arg(3));if(src.len<0){return 3;}
+ if(@strEq(run,"mut")){
+    let buf:ArrayList[u8]=make[u8](3);push[u8](&buf,'a');push[u8](&buf,'b');push[u8](&buf,'c');
+    let stable:ArrayList[Token]=parser_lex_probe(buf.data[0..buf.len],0);
+    let borrowed:ArrayList[Token]=parser_lex_probe(buf.data[0..buf.len],1);
+    buf.data[0]='z';
+    _zag_println(stable.data[0].val);_zag_println(borrowed.data[0].val);return 0;
+ }
+ if(@strEq(run,"mask")){print_i32(parser_first_mask(src));return 0;}
+ if(@strEq(run,"ast")){
+    let json:ArrayList[u8]=ast_json(src);_zag_print(json.data[0..json.len]);return 0;
+ }
+ if(@strEq(run,"parseclock")){
+    let start:i64=_zag_clock_monotonic_ms();
+    let unit:ArrayList[*Node]=parse_program(src);
+    let finish:i64=_zag_clock_monotonic_ms();
+    print_i32(unit.len);print_i64(finish-start);return 0;
+ }
+ let start:i64=_zag_clock_monotonic_ms();
+ let toks:ArrayList[Token]=parser_lex(src);
+ let finish:i64=_zag_clock_monotonic_ms();
+ if(@strEq(run,"wire")){token_wire(toks);return 0;}
+ if(@strEq(run,"clock")){print_i32(toks.len);print_i64(finish-start);return 0;}
+ if(@strEq(run,"stats")){
+    let i:i32=0;let strs:i32=0;
+    while(i<toks.len){if(tk_code(toks.data[i].kind)==tk_code(Tk.Str)){strs=strs+1;}i=i+1;}
+    print_i32(toks.len);print_i32(strs);return 0;
+ }
+ if(@strEq(run,"owner")){
+  let i:i32=0;let same:i32=0;let ident:i32=0;
+  while(i<toks.len){let t:Token=toks.data[i];
+   if(tk_code(t.kind)==tk_code(Tk.Ident)&&t.val.len>0){ident=ident+1;if(&t.val[0]==&src[t.byte_start]){same=same+1;}}
+   i=i+1;
+  }print_i32(ident);print_i32(same);return 0;
+ }
+ return 4;
+}

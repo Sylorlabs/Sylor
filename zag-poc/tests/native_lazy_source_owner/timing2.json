@@ -1,0 +1,847 @@
+{
+  "cpu": 0,
+  "measured": 760,
+  "warm": 40,
+  "cases": {
+    "parser": {
+      "bytes": 185720,
+      "tokens": 40828,
+      "kernel_ms": {
+        "medians": {
+          "off": 15.0,
+          "repeat": 17.0,
+          "on": 13.0,
+          "restore": 15.0
+        },
+        "on_off": {
+          "wins": 11,
+          "nonzero": 19,
+          "median": 0.8666666666666667,
+          "interval": [
+            0.7692307692307693,
+            1.0833333333333333
+          ]
+        },
+        "aa": {
+          "wins": 4,
+          "nonzero": 19,
+          "median": 1.0,
+          "interval": [
+            1.0,
+            1.2142857142857142
+          ]
+        },
+        "restore_off": {
+          "wins": 9,
+          "nonzero": 19,
+          "median": 1.0,
+          "interval": [
+            0.8947368421052632,
+            1.0
+          ]
+        },
+        "on_restore": {
+          "wins": 12,
+          "nonzero": 19,
+          "median": 0.9285714285714286,
+          "interval": [
+            0.8461538461538461,
+            1.125
+          ]
+        }
+      },
+      "process_wall_ms": {
+        "medians": {
+          "off": 15.4651,
+          "repeat": 17.722734,
+          "on": 15.18592,
+          "restore": 16.12307
+        },
+        "on_off": {
+          "wins": 11,
+          "nonzero": 19,
+          "median": 0.9337067802052764,
+          "interval": [
+            0.8038123819769111,
+            1.1078317035605876
+          ]
+        },
+        "aa": {
+          "wins": 6,
+          "nonzero": 19,
+          "median": 1.0743677909255602,
+          "interval": [
+            0.9524157020526485,
+            1.2677516956782164
+          ]
+        },
+        "restore_off": {
+          "wins": 11,
+          "nonzero": 19,
+          "median": 0.9606694908287968,
+          "interval": [
+            0.9214373890340982,
+            1.1375280481226457
+          ]
+        },
+        "on_restore": {
+          "wins": 14,
+          "nonzero": 19,
+          "median": 0.9303971523126677,
+          "interval": [
+            0.8700152056788751,
+            1.0006779492578028
+          ]
+        }
+      }
+    },
+    "typed": {
+      "bytes": 480912,
+      "tokens": 115007,
+      "kernel_ms": {
+        "medians": {
+          "off": 41.0,
+          "repeat": 41.0,
+          "on": 35.0,
+          "restore": 38.0
+        },
+        "on_off": {
+          "wins": 17,
+          "nonzero": 19,
+          "median": 0.8372093023255814,
+          "interval": [
+            0.75,
+            0.9
+          ]
+        },
+        "aa": {
+          "wins": 9,
+          "nonzero": 19,
+          "median": 1.0,
+          "interval": [
+            0.9074074074074074,
+            1.0961538461538463
+          ]
+        },
+        "restore_off": {
+          "wins": 10,
+          "nonzero": 19,
+          "median": 0.9615384615384616,
+          "interval": [
+            0.875,
+            1.1162790697674418
+          ]
+        },
+        "on_restore": {
+          "wins": 16,
+          "nonzero": 19,
+          "median": 0.8529411764705882,
+          "interval": [
+            0.7575757575757576,
+            0.967741935483871
+          ]
+        }
+      },
+      "process_wall_ms": {
+        "medians": {
+          "off": 43.901867,
+          "repeat": 42.793867,
+          "on": 37.415897,
+          "restore": 41.682633
+        },
+        "on_off": {
+          "wins": 17,
+          "nonzero": 19,
+          "median": 0.8170403752198537,
+          "interval": [
+            0.7345967737030885,
+            0.8906344005825538
+          ]
+        },
+        "aa": {
+          "wins": 11,
+          "nonzero": 19,
+          "median": 0.9745658424959467,
+          "interval": [
+            0.8852481040421577,
+            1.0881180947882052
+          ]
+        },
+        "restore_off": {
+          "wins": 11,
+          "nonzero": 19,
+          "median": 0.934563092188029,
+          "interval": [
+            0.8598032645514371,
+            1.1224768916541212
+          ]
+        },
+        "on_restore": {
+          "wins": 17,
+          "nonzero": 19,
+          "median": 0.8700514144512921,
+          "interval": [
+            0.7275247727280902,
+            0.9707351483810601
+          ]
+        }
+      }
+    },
+    "native": {
+      "bytes": 759500,
+      "tokens": 165497,
+      "kernel_ms": {
+        "medians": {
+          "off": 67.0,
+          "repeat": 60.0,
+          "on": 52.0,
+          "restore": 53.0
+        },
+        "on_off": {
+          "wins": 17,
+          "nonzero": 19,
+          "median": 0.8032786885245902,
+          "interval": [
+            0.6585365853658537,
+            0.9215686274509803
+          ]
+        },
+        "aa": {
+          "wins": 13,
+          "nonzero": 19,
+          "median": 0.9491525423728814,
+          "interval": [
+            0.8688524590163934,
+            1.0392156862745099
+          ]
+        },
+        "restore_off": {
+          "wins": 18,
+          "nonzero": 19,
+          "median": 0.8163265306122449,
+          "interval": [
+            0.7317073170731707,
+            0.9191919191919192
+          ]
+        },
+        "on_restore": {
+          "wins": 13,
+          "nonzero": 19,
+          "median": 0.9787234042553191,
+          "interval": [
+            0.8958333333333334,
+            1.0
+          ]
+        }
+      },
+      "process_wall_ms": {
+        "medians": {
+          "off": 68.415651,
+          "repeat": 63.041141,
+          "on": 55.850449,
+          "restore": 54.556486
+        },
+        "on_off": {
+          "wins": 17,
+          "nonzero": 19,
+          "median": 0.8342235587256998,
+          "interval": [
+            0.6671613926468375,
+            0.9120286229036109
+          ]
+        },
+        "aa": {
+          "wins": 13,
+          "nonzero": 19,
+          "median": 0.9374050862848216,
+          "interval": [
+            0.8718880993117936,
+            1.0472178016624836
+          ]
+        },
+        "restore_off": {
+          "wins": 18,
+          "nonzero": 19,
+          "median": 0.8410646527824103,
+          "interval": [
+            0.7285730433885186,
+            0.9103390395657524
+          ]
+        },
+        "on_restore": {
+          "wins": 13,
+          "nonzero": 19,
+          "median": 0.9772256293655797,
+          "interval": [
+            0.8998091081435396,
+            1.026041253420198
+          ]
+        }
+      }
+    },
+    "lexer": {
+      "bytes": 13488,
+      "tokens": 2943,
+      "kernel_ms": {
+        "medians": {
+          "off": 2.0,
+          "repeat": 1.0,
+          "on": 1.0,
+          "restore": 1.0
+        },
+        "on_off": {
+          "wins": 10,
+          "nonzero": 19,
+          "median": 0.75,
+          "interval": [
+            0.5,
+            1.0
+          ]
+        },
+        "aa": {
+          "wins": 8,
+          "nonzero": 19,
+          "median": 1.0,
+          "interval": [
+            0.5,
+            1.0
+          ]
+        },
+        "restore_off": {
+          "wins": 10,
+          "nonzero": 19,
+          "median": 0.75,
+          "interval": [
+            0.5,
+            1.0
+          ]
+        },
+        "on_restore": {
+          "wins": 6,
+          "nonzero": 19,
+          "median": 1.0,
+          "interval": [
+            0.5,
+            1.0
+          ]
+        }
+      },
+      "process_wall_ms": {
+        "medians": {
+          "off": 3.157957,
+          "repeat": 2.765659,
+          "on": 2.775104,
+          "restore": 2.577026
+        },
+        "on_off": {
+          "wins": 14,
+          "nonzero": 19,
+          "median": 0.7739725348660123,
+          "interval": [
+            0.7296375007526159,
+            1.008667826240545
+          ]
+        },
+        "aa": {
+          "wins": 12,
+          "nonzero": 19,
+          "median": 0.8062276656355261,
+          "interval": [
+            0.5274268528840323,
+            1.7270206588161887
+          ]
+        },
+        "restore_off": {
+          "wins": 14,
+          "nonzero": 19,
+          "median": 0.8315995228282754,
+          "interval": [
+            0.5875409073256577,
+            1.2470445664791263
+          ]
+        },
+        "on_restore": {
+          "wins": 8,
+          "nonzero": 19,
+          "median": 1.0540292665134579,
+          "interval": [
+            0.5747289315809953,
+            1.1948622171448795
+          ]
+        }
+      }
+    },
+    "tiny": {
+      "bytes": 27,
+      "tokens": 11,
+      "kernel_ms": {
+        "medians": {
+          "off": 0.0,
+          "repeat": 0.0,
+          "on": 0.0,
+          "restore": 0.0
+        },
+        "on_off": {
+          "wins": 0,
+          "nonzero": 0
+        },
+        "aa": {
+          "wins": 0,
+          "nonzero": 0
+        },
+        "restore_off": {
+          "wins": 0,
+          "nonzero": 0
+        },
+        "on_restore": {
+          "wins": 1,
+          "nonzero": 1
+        }
+      },
+      "process_wall_ms": {
+        "medians": {
+          "off": 0.797718,
+          "repeat": 1.010211,
+          "on": 0.722375,
+          "restore": 1.503367
+        },
+        "on_off": {
+          "wins": 11,
+          "nonzero": 19,
+          "median": 0.6890970397255844,
+          "interval": [
+            0.3676605313143199,
+            1.953710310867564
+          ]
+        },
+        "aa": {
+          "wins": 10,
+          "nonzero": 19,
+          "median": 0.9341917749219358,
+          "interval": [
+            0.312803522046638,
+            1.649100247308589
+          ]
+        },
+        "restore_off": {
+          "wins": 8,
+          "nonzero": 19,
+          "median": 1.0997587644079148,
+          "interval": [
+            0.6533851475510971,
+            2.948706093880434
+          ]
+        },
+        "on_restore": {
+          "wins": 14,
+          "nonzero": 19,
+          "median": 0.8623307389776177,
+          "interval": [
+            0.3795319331720412,
+            1.0029594737269552
+          ]
+        }
+      }
+    },
+    "nested": {
+      "bytes": 101,
+      "tokens": 18,
+      "kernel_ms": {
+        "medians": {
+          "off": 0.0,
+          "repeat": 0.0,
+          "on": 0.0,
+          "restore": 0.0
+        },
+        "on_off": {
+          "wins": 0,
+          "nonzero": 0
+        },
+        "aa": {
+          "wins": 0,
+          "nonzero": 0
+        },
+        "restore_off": {
+          "wins": 0,
+          "nonzero": 0
+        },
+        "on_restore": {
+          "wins": 0,
+          "nonzero": 0
+        }
+      },
+      "process_wall_ms": {
+        "medians": {
+          "off": 1.502617,
+          "repeat": 0.668086,
+          "on": 0.848441,
+          "restore": 1.484302
+        },
+        "on_off": {
+          "wins": 13,
+          "nonzero": 19,
+          "median": 0.7582870339888679,
+          "interval": [
+            0.33924167413120787,
+            1.312113578497958
+          ]
+        },
+        "aa": {
+          "wins": 12,
+          "nonzero": 19,
+          "median": 0.8742482124462546,
+          "interval": [
+            0.3921957551344422,
+            1.0735192959984818
+          ]
+        },
+        "restore_off": {
+          "wins": 12,
+          "nonzero": 19,
+          "median": 0.8037834221056258,
+          "interval": [
+            0.5182799678759733,
+            2.866219133902484
+          ]
+        },
+        "on_restore": {
+          "wins": 10,
+          "nonzero": 19,
+          "median": 0.9924705349719936,
+          "interval": [
+            0.5454038514119894,
+            1.1101728292868538
+          ]
+        }
+      }
+    },
+    "prefix": {
+      "bytes": 86,
+      "tokens": 28,
+      "kernel_ms": {
+        "medians": {
+          "off": 0.0,
+          "repeat": 0.0,
+          "on": 0.0,
+          "restore": 0.0
+        },
+        "on_off": {
+          "wins": 1,
+          "nonzero": 1
+        },
+        "aa": {
+          "wins": 1,
+          "nonzero": 1
+        },
+        "restore_off": {
+          "wins": 1,
+          "nonzero": 1
+        },
+        "on_restore": {
+          "wins": 1,
+          "nonzero": 1
+        }
+      },
+      "process_wall_ms": {
+        "medians": {
+          "off": 0.543762,
+          "repeat": 1.475711,
+          "on": 1.522939,
+          "restore": 1.506954
+        },
+        "on_off": {
+          "wins": 8,
+          "nonzero": 19,
+          "median": 1.4044551167655337,
+          "interval": [
+            0.7340826835087183,
+            3.9565747065747066
+          ]
+        },
+        "aa": {
+          "wins": 5,
+          "nonzero": 19,
+          "median": 1.5605398625243916,
+          "interval": [
+            0.9087698606640036,
+            3.8249757870566854
+          ]
+        },
+        "restore_off": {
+          "wins": 5,
+          "nonzero": 19,
+          "median": 1.6313485548050117,
+          "interval": [
+            0.9536249324061874,
+            3.95581358076278
+          ]
+        },
+        "on_restore": {
+          "wins": 12,
+          "nonzero": 19,
+          "median": 0.8643373082334406,
+          "interval": [
+            0.46918393490005483,
+            1.6687045763117963
+          ]
+        }
+      }
+    },
+    "lookalikes": {
+      "bytes": 73,
+      "tokens": 26,
+      "kernel_ms": {
+        "medians": {
+          "off": 0.0,
+          "repeat": 0.0,
+          "on": 0.0,
+          "restore": 0.0
+        },
+        "on_off": {
+          "wins": 0,
+          "nonzero": 0
+        },
+        "aa": {
+          "wins": 0,
+          "nonzero": 0
+        },
+        "restore_off": {
+          "wins": 0,
+          "nonzero": 0
+        },
+        "on_restore": {
+          "wins": 0,
+          "nonzero": 0
+        }
+      },
+      "process_wall_ms": {
+        "medians": {
+          "off": 1.663283,
+          "repeat": 1.459723,
+          "on": 0.699773,
+          "restore": 1.357643
+        },
+        "on_off": {
+          "wins": 13,
+          "nonzero": 19,
+          "median": 0.8455521697873648,
+          "interval": [
+            0.3433828016100049,
+            1.4158686656993928
+          ]
+        },
+        "aa": {
+          "wins": 10,
+          "nonzero": 19,
+          "median": 0.981487452308023,
+          "interval": [
+            0.6319445316982665,
+            1.7808419335913719
+          ]
+        },
+        "restore_off": {
+          "wins": 10,
+          "nonzero": 19,
+          "median": 0.9473508982885438,
+          "interval": [
+            0.47199906555398374,
+            1.7563359679174855
+          ]
+        },
+        "on_restore": {
+          "wins": 9,
+          "nonzero": 19,
+          "median": 1.0294805943936298,
+          "interval": [
+            0.3346629391873091,
+            1.608868865442707
+          ]
+        }
+      }
+    },
+    "interpolation_bulk": {
+      "bytes": 208890,
+      "tokens": 34001,
+      "kernel_ms": {
+        "medians": {
+          "off": 16.0,
+          "repeat": 15.0,
+          "on": 15.0,
+          "restore": 14.0
+        },
+        "on_off": {
+          "wins": 9,
+          "nonzero": 19,
+          "median": 1.0,
+          "interval": [
+            0.8823529411764706,
+            1.3333333333333333
+          ]
+        },
+        "aa": {
+          "wins": 9,
+          "nonzero": 19,
+          "median": 1.0,
+          "interval": [
+            0.8571428571428571,
+            1.2142857142857142
+          ]
+        },
+        "restore_off": {
+          "wins": 7,
+          "nonzero": 19,
+          "median": 1.0526315789473684,
+          "interval": [
+            0.8235294117647058,
+            1.1666666666666667
+          ]
+        },
+        "on_restore": {
+          "wins": 9,
+          "nonzero": 19,
+          "median": 1.0,
+          "interval": [
+            0.8888888888888888,
+            1.2941176470588236
+          ]
+        }
+      },
+      "process_wall_ms": {
+        "medians": {
+          "off": 16.85555,
+          "repeat": 16.778531,
+          "on": 16.147653,
+          "restore": 15.917491
+        },
+        "on_off": {
+          "wins": 10,
+          "nonzero": 19,
+          "median": 0.9715384172551195,
+          "interval": [
+            0.8809818457477652,
+            1.307146614381832
+          ]
+        },
+        "aa": {
+          "wins": 10,
+          "nonzero": 19,
+          "median": 0.9820361683187461,
+          "interval": [
+            0.8517800626385416,
+            1.1686394000663494
+          ]
+        },
+        "restore_off": {
+          "wins": 9,
+          "nonzero": 19,
+          "median": 1.0506314513689567,
+          "interval": [
+            0.8715576341156976,
+            1.1622142238403421
+          ]
+        },
+        "on_restore": {
+          "wins": 7,
+          "nonzero": 19,
+          "median": 1.0361879346969802,
+          "interval": [
+            0.8540415889221373,
+            1.3136914258283663
+          ]
+        }
+      }
+    },
+    "late": {
+      "bytes": 220101,
+      "tokens": 18,
+      "kernel_ms": {
+        "medians": {
+          "off": 5.0,
+          "repeat": 5.0,
+          "on": 6.0,
+          "restore": 5.0
+        },
+        "on_off": {
+          "wins": 3,
+          "nonzero": 19,
+          "median": 1.25,
+          "interval": [
+            1.0,
+            1.5
+          ]
+        },
+        "aa": {
+          "wins": 8,
+          "nonzero": 19,
+          "median": 1.0,
+          "interval": [
+            0.8,
+            1.25
+          ]
+        },
+        "restore_off": {
+          "wins": 6,
+          "nonzero": 19,
+          "median": 1.0,
+          "interval": [
+            0.8,
+            1.25
+          ]
+        },
+        "on_restore": {
+          "wins": 4,
+          "nonzero": 19,
+          "median": 1.2,
+          "interval": [
+            1.0,
+            1.6
+          ]
+        }
+      },
+      "process_wall_ms": {
+        "medians": {
+          "off": 6.469867,
+          "repeat": 5.678405,
+          "on": 7.520281,
+          "restore": 6.297609
+        },
+        "on_off": {
+          "wins": 4,
+          "nonzero": 19,
+          "median": 1.178303773784591,
+          "interval": [
+            1.03009860798464,
+            1.5887550702356015
+          ]
+        },
+        "aa": {
+          "wins": 7,
+          "nonzero": 19,
+          "median": 1.0139463932385062,
+          "interval": [
+            0.8284518633232463,
+            1.2441177589327184
+          ]
+        },
+        "restore_off": {
+          "wins": 7,
+          "nonzero": 19,
+          "median": 1.2253800307800462,
+          "interval": [
+            0.9472312933520087,
+            1.3311561289294986
+          ]
+        },
+        "on_restore": {
+          "wins": 10,
+          "nonzero": 19,
+          "median": 0.9904902496688408,
+          "interval": [
+            0.8412426069202533,
+            1.3388042071918398
+          ]
+        }
+      }
+    }
+  }
+}
