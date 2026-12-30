@@ -1,0 +1,9 @@
+12e0: movzx  r8d,BYTE PTR [rdx+rax*1]
+12e5: lea    r9d,[r8-0x30]
+12e9: cmp    r9b,0x9
+12ed: ja     121e <main+0x13e>
+12f3: imul   rcx,rcx,0xa
+12f7: inc    rax
+12fa: lea    rcx,[rcx+r8*1-0x30]
+12ff: cmp    rdi,rax
+1302: jg     12e0 <main+0x200>

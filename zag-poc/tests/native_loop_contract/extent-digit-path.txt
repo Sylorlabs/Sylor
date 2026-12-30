@@ -1,0 +1,13 @@
+5e4: cmp    rcx,rdx
+5e7: jge    0x630
+5ed: movzx  r11,BYTE PTR [r8+0x0]
+5f5: sub    r11,0x30
+5fc: cmp    r11,0x0
+603: jl     0x645
+609: cmp    r11,0x9
+610: jg     0x645
+616: imul   rax,rdi
+61a: add    rax,r11
+61d: add    rcx,0x1
+624: add    r8,0x1
+62b: jmp    0x5e4

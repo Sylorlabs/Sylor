@@ -1,0 +1,24 @@
+  ok  compiler-owned ZGK1 bundle decodes as the complete supported ISA and PM4 contract
+  ok  virtual command processor executes decoded instructions
+  ok  virtual ISA execution preserves the guard word
+  ok  nonzero reserved dispatch bits fail closed
+  ok  unknown or shifted register programming fails closed
+  ok  out-of-bounds virtual dispatch is rejected before execution
+  ok  shader and target virtual addresses must match mapped objects
+  ok  queue requires an explicit CPU-to-device ownership release
+  ok  ordered queue submission retires a monotonic fence
+  ok  device-to-CPU acquire requires the exact retired fence
+  ok  a stale fence or ownership anomaly quarantines the queue
+  ok  compiler-owned depth bundle validates every load compare branch and store
+  ok  depth ISA executes signed compare and conditional color/depth stores
+  ok  depth dispatch rejects either-buffer overflow before execution
+  ok  two-lane signed equality and negative depth, exact fences and guards
+  ok  depth queue uses the same ownership and exact-fence protocol
+  ok  compiler-owned blend bundle validates all 59 instruction words
+  ok  blend ISA executes fixed-point RGB and depth rejection exactly
+  ok  alpha zero preserves color while retiring accepted depth
+  ok  alpha 256 replaces all packed RGB channels
+  ok  out-of-range fixed-point alpha fails before execution
+  ok  blend dispatch rejects either-buffer overflow
+  ok  blend queue uses explicit ownership and exact fences
+GFX1010 VM: ALL PASS

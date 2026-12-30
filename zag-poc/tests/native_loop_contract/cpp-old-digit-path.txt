@@ -1,0 +1,11 @@
+1230: lea    rdx,[rdx+rdx*4]
+1234: lea    rdx,[rsi+rdx*2-0x30]
+1239: cmp    rdx,r11
+123c: jg     1257 <main+0x177>
+123e: inc    rcx
+1241: cmp    rcx,rdi
+1244: je     1303 <main+0x223>
+124a: movzx  esi,BYTE PTR [rcx]
+124d: lea    r10d,[rsi-0x30]
+1251: cmp    r10b,0x9
+1255: jbe    1230 <main+0x150>

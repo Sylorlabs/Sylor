@@ -1,0 +1,36 @@
+@import("ncodegen.syl")
+@import("x86.syl")
+@import("elf.syl")
+@import("regalloc.syl")
+@import("optimize.syl")
+@import("peephole.syl")
+// This focused driver is only invoked on verified generated fixtures.
+// The external proof binds the entire raw stream, label, and exact interval.
+fn main() i32 {
+ if(_zag_argc()!=6){return 2;}
+ let u:CompilationUnit=parse_compilation_unit_dir(_zag_read_file(_zag_arg(1)),".");
+ if(u.profile!=ModuleProfile.strict){return 3;}
+ let err:i32=0; let data:ArrayList[u8]=make[u8](128);
+ let p:ArrayList[Instr]=lower_program_mode_cpu(u.decls,&err,&data,0,0,0,0,0,0,0,0);
+ if(err!=0){return 4;}
+ let orig:[]u8=_zag_read_file(_zag_arg(2)); let pr:*u8=p.data as *u8;
+ if(orig.len!=p.len*48){return 5;}
+ let i:i32=0; while(i<orig.len){if(pr[i]!=orig[i]){return 6;} i=i+1;}
+ // Only the proof-produced raw stream is consumed, exact size, no other edits.
+ let changed:[]u8=_zag_read_file(_zag_arg(3));
+ if(changed.len%48!=0){return 7;}
+ let revised:ArrayList[Instr]=make[Instr](changed.len/48);
+ let n:i32=changed.len/48;
+ i=0;while(i<n){push[Instr](&revised,i_label(0));i=i+1;}
+ let dst:*u8=revised.data as *u8;
+ i=0;while(i<changed.len){dst[i]=changed[i];i=i+1;}
+ let r:ArrayList[Instr]=regalloc(revised);
+ let o:ArrayList[Instr]=optimize(r);
+ let q:ArrayList[Instr]=peephole(o);
+ let qr:*u8=q.data as *u8;
+ if(_zag_write_file(_zag_arg(4),qr[0..q.len*48])!=0){return 8;}
+ let e:X86Encoded=encode_with_labels(q);
+ if(e.errors!=0||e.relocs.len!=0){return 9;}
+ let image:ArrayList[u8]=build_elf_exec_data(e.text,0,data);
+ return _zag_write_exec(_zag_arg(5),image.data[0..image.len]);
+}
