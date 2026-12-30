@@ -1,4 +1,4 @@
-// Exact arithmetic over mutable locals in Apple Silicon edition 2027.
+// Exact arithmetic over mutable locals in native edition 2027.
 // A plan sees the whole function after type checking. It must account for
 // every use of each candidate. The word representation never reaches user
 // calls, casts, pointers, aggregates, captured environments or return values.
@@ -13,7 +13,7 @@ struct ADPlan {
     recipe_roots: ArrayList[*Node],
     required: ArrayList[i32],
     facts: ArrayList[ExactDecimalBinding],
-    types: ArrayList[ZTBind],
+    types: ArrayList[ADTypeBinding],
     shadows: bool,
     scale: i32,
     valid: bool,
@@ -41,7 +41,7 @@ fn ad27_local(p: *ADPlan, name: []u8) i32 {
 
 fn ad27_scope_name(p: *ADPlan, name: []u8, ty: []u8, slot: i32) void {
     push[ExactDecimalBinding](&p.*.facts,ExactDecimalBinding{.name=name,.text="",.slot=slot});
-    push[ZTBind](&p.*.types,ZTBind{.name=name,.ty=ty});
+    push[ADTypeBinding](&p.*.types,ADTypeBinding{.name=name,.ty=ty});
 }
 
 fn ad27_declared(p: *ADPlan, name: []u8) []u8 {
@@ -194,7 +194,7 @@ fn ad27_ordinary(p: *ADPlan, n: *Node) void {
         .fld => |a| {
             // A pointer-receiver method can form an implicit address.
             if (p.*.proof != null as *ADProof && p.*.proof.*.loop &&
-                @strEq(areduce_name(a.base),p.*.proof.*.counter)) { p.*.proof.*.ok = false; }
+                @strEq(ad27_name(a.base),p.*.proof.*.counter)) { p.*.proof.*.ok = false; }
             ad27_ordinary(p, a.base);
         }
         .slice_ => |s| {
@@ -813,7 +813,7 @@ fn ad27_function(n: *Node, f: FnDecl, err: *i32, runtime: *ADRuntime, decls: Arr
                  recipe_roots: ArrayList[*Node]) *Node {
     if (f.body.len == 0 || f.tparams.len != 0) { return n; }
     let p: ADPlan = ADPlan{.vars=make[ExactDecimalBinding](2),.locals=make[*Node](2),.recipe_roots=recipe_roots,
-        .required=make[i32](2),.facts=make[ExactDecimalBinding](8),.types=make[ZTBind](8),
+        .required=make[i32](2),.facts=make[ExactDecimalBinding](8),.types=make[ADTypeBinding](8),
         .shadows=false,.scale=0,.valid=true,.emit=false,.barrier=false,.dynamic=false,
         .oversized=false,.changed=true,.proof=null as *ADProof,.fixed=false,.prints=false,
         .decls=decls,.ret=f.ret,.binary=false,.recipe_escape=false};
@@ -884,7 +884,7 @@ fn ad27_function(n: *Node, f: FnDecl, err: *i32, runtime: *ADRuntime, decls: Arr
     free[*Node](&p.locals);
     free[i32](&p.required);
     free[ExactDecimalBinding](&p.facts);
-    free[ZTBind](&p.types);
+    free[ADTypeBinding](&p.types);
     return result;
 }
 

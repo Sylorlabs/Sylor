@@ -3,7 +3,7 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 znc_bin=${ZNC:-./znc}
-tmp_dir=$(mktemp -d /tmp/zag-process-platform.XXXXXX)
+tmp_dir=$(mktemp -d "${TMPDIR:-/tmp}/zag-process-platform.XXXXXX")
 container=
 trap 'if [ -n "$container" ]; then docker rm -f "$container" >/dev/null; fi; rm -rf "$tmp_dir"' EXIT
 
@@ -70,7 +70,7 @@ if [ -n "${PROCESS_TEST_CLI:-}" ]; then
         if "$PROCESS_TEST_CLI" "tests/$fixture.syl" -o "$tmp_dir/spoof" --no-analyze --no-zagd --no-foreground-cache >"$tmp_dir/rejected" 2>&1; then
             echo "accepted forged process bridge: $fixture" >&2; exit 1
         fi
-        grep -q 'znc script helper body:.*_zag_process_wait_readable' "$tmp_dir/rejected"
+        grep -Eq '^(znc|archimedes) script helper body:.*_zag_process_wait_readable' "$tmp_dir/rejected"
         test ! -e "$tmp_dir/spoof"
     done
     echo "Script CLI process authority: PASS"

@@ -32,6 +32,8 @@
 
 @import("isa.syl")
 @import("ndefer.syl")
+@import("adecimal_flow.syl")
+@import("archimedes_options.syl")
 @import("../parse.syl")   // AST (Node/Param/Bin/Call/FnDecl/...) + ArrayList + @strEq + _zag_str_to_i64
 @import("ncodegen_types.syl")   // type predicates, mangling, normalization
 @import("ncodegen_strings.syl")   // string decoding, data blob interning
@@ -444,6 +446,8 @@ struct Cg {
     pf_lbl: i32,    // label of the __print_f64 support routine (print_f64/print_f32)
     use_pi: i32,    // 1 if __print_int is referenced
     use_pf: i32,    // 1 if __print_f64 is referenced
+    print_real_lbl: i32, // private 2027 shortest-roundtrip IEEE renderer
+    exact_decimal: bool,
     use_ps: i32,    // 1 if __print_str is referenced
     use_al: i32,    // 1 if __alloc is referenced
     use_se: i32,    // 1 if __streq is referenced
@@ -3203,6 +3207,24 @@ fn cg_lower_print(out: *ArrayList[Instr], fname: []u8, c: Call, env: *Env, syms:
         if (cg_type_is_slice(cg, script_ty) == 0) {
             cg_lower_expr(out, script_arg, env, syms, cg);
             push[Instr](out, i_pop(R_RDI()));
+            if (cg.*.v2_edition == 1 && cg_is_float_ty(script_ty) == 1) {
+                if (cg.*.print_real_lbl == 0) { cg.*.print_real_lbl = cg_fresh(cg); }
+                let single: bool = @strEq(script_ty, "f32");
+                if (single) {
+                    cg_pack_f32(out, R_RDI());
+                    push[Instr](out, i_mov_imm(R_RAX(), 4294967295));
+                    push[Instr](out, i_and(R_RDI(), R_RAX()));
+                }
+                push[Instr](out, i_mov_imm(R_RSI(), single as i64));
+                // The shared renderer uses 400 words of aligned scratch.
+                push[Instr](out, i_sub_imm(R_RSP(), 3200));
+                push[Instr](out, i_mov_rr(R_RDX(), R_RSP()));
+                push[Instr](out, i_call(cg.*.print_real_lbl));
+                push[Instr](out, i_add_imm(R_RSP(), 3200));
+                push[Instr](out, i_mov_imm(R_RAX(), 0));
+                push[Instr](out, i_push(R_RAX()));
+                return 1;
+            }
             cg.*.use_pi = 1;
             push[Instr](out, i_call(cg.*.pi_lbl));
             let nloff: i32 = cg_intern_str(cg, "", 1);
@@ -7715,9 +7737,26 @@ fn cg_lower_stmt(out: *ArrayList[Instr], n: *Node, env: *Env, syms: ArrayList[Fn
 fn cg_lower_block(out: *ArrayList[Instr], body: ArrayList[*Node], env: *Env, syms: ArrayList[FnSym], cg: *Cg) void {
     let cleanup_base: i32 = env.*.cleanups.len;
     let i: i32 = 0;
-    while (i < len[*Node](body)) {
-        cg_lower_stmt(out, get[*Node](body, i), env, syms, cg);
-        i = i + 1;
+    if (cg.*.exact_decimal) {
+        let facts: ArrayList[ExactDecimalBinding] = make[ExactDecimalBinding](2);
+        while (i < body.len) {
+            let original: *Node = body.data[i];
+            let error: []u8 = "";
+            let prepared: *Node = native_decimal_stmt(original, &facts, &error);
+            if (error.len > 0) { cg_err(cg, error); }
+            else {
+                if (prepared == original) { exact_decimal_reset(&facts); }
+                cg_lower_stmt(out, prepared, env, syms, cg);
+            }
+            i = i + 1;
+        }
+        exact_decimal_reset(&facts);
+        free[ExactDecimalBinding](&facts);
+    } else {
+        while (i < body.len) {
+            cg_lower_stmt(out, body.data[i], env, syms, cg);
+            i = i + 1;
+        }
     }
     cg_finish_scope(out, env, cg, cleanup_base);
 }
@@ -11134,6 +11173,8 @@ fn lower_program_mode_cpu(decls0in: ArrayList[*Node], errout: *i32, dataout: *Ar
     // the backend then only ever sees concrete, mangled names; the layout / fn /
     // type-tracking machinery works unchanged.
     let decls: ArrayList[*Node] = cg_expand_generics(decls0);
+    let exact_decimal: bool = v2_edition == 1 && inferred_decimal_selection() != 2;
+    if (exact_decimal) { decls = ad27_program(decls, &top_err); }
 
     // ── pass 1: assign each (non-extern, non-generic-template) FnDecl a label ──
     // A generic TEMPLATE (tparams > 0) emits NO code — only its concrete instances
@@ -11270,6 +11311,8 @@ fn lower_program_mode_cpu(decls0in: ArrayList[*Node], errout: *i32, dataout: *Ar
         .pf_lbl = pf_lbl,
         .use_pi = 0,
         .use_pf = 0,
+        .print_real_lbl = 0,
+        .exact_decimal = exact_decimal,
         .use_ps = 0,
         .use_al = 0,
         .use_se = 0,
@@ -11357,6 +11400,20 @@ fn lower_program_mode_cpu(decls0in: ArrayList[*Node], errout: *i32, dataout: *Ar
             else => { }
         }
         di = di + 1;
+    }
+
+
+    // The formatter has its own label and introduces no callable source name.
+    if (cg.print_real_lbl != 0) {
+        let renderer: ArrayList[*Node] = parse_program_dir(#embed("float_text_runtime.syl"), "");
+        if (renderer.len != 1) { cg_err(&cg, "E2706: invalid binary output routine"); }
+        else {
+            switch (renderer.data[0].*) {
+                .fn_decl => |render| { cg_lower_fn(&out, render, cg.print_real_lbl, syms, &cg); }
+                else => { cg_err(&cg, "E2706: missing binary output routine"); }
+            }
+        }
+        free[*Node](&renderer);
     }
 
     // ── support routines — emitted ONLY if referenced (conditional bloat fix) ──

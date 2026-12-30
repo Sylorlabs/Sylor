@@ -7296,10 +7296,13 @@ fn ac_lower_block(out: *ArrayList[AInstr], body: ArrayList[*Node], env: *AEnv, s
     }
     let facts: ArrayList[ExactDecimalBinding] = make[ExactDecimalBinding](2);
     while (i < body.len) {
-        let stmt: *Node = body.data[i];
-        if (!ac_decimal_stmt(out, stmt, env, syms, cg, &facts)) {
-            exact_decimal_reset(&facts);
-            ac_lower_stmt(out, stmt, env, syms, cg);
+        let original: *Node = body.data[i];
+        let error: []u8 = "";
+        let prepared: *Node = native_decimal_stmt(original, &facts, &error);
+        if (error.len > 0) { ac_err(cg, error); }
+        else {
+            if (prepared == original) { exact_decimal_reset(&facts); }
+            ac_lower_stmt(out, prepared, env, syms, cg);
         }
         i = i + 1;
     }

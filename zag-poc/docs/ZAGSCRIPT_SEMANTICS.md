@@ -98,12 +98,12 @@ values until shutdown and expose no individual Script free operation.
 
 Under the default arena, the configured limit covers explicit `script_alloc`,
 Script collections/builders/string concatenation, returned `read_file` data, and
-bounded-process setup, capture capacity, arena-resident result handles, and
-compiler-owned `new`
-in root top-level statements. The bounded heap routes those same
-compiler-bound allocation calls through its tracked blocks and adds the
-per-block header charge, including the 32-byte process-result handle (48 charged
-bytes and one tracked native block). Ordinary `make` in a Script root is rejected
+bounded-process command and output capacity, aligned process-result headers,
+and compiler-owned `new` in root top-level statements. A bounded process
+reserves the command copy, output bytes and result header in one block before
+it starts the child. The bounded heap routes those same compiler-bound
+allocations through its tracked blocks and adds one ownership header per
+block. Ordinary `make` in a Script root is rejected
 because it cannot be charged; use a Script collection/builder, `script_alloc`,
 or an explicit strict-Sylor allocator. Allocator metadata, imported strict
 `make`, and imported strict `new` remain outside the Script budget and are

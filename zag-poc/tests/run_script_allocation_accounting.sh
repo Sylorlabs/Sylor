@@ -10,7 +10,7 @@ case "$znc_bin" in
     *) znc_bin="$PWD/${znc_bin#./}" ;;
 esac
 repo_root=$PWD
-tmp_dir=$(mktemp -d /tmp/zag-script-accounting.XXXXXX)
+tmp_dir=$(mktemp -d "${TMPDIR:-/tmp}/zag-script-accounting.XXXXXX")
 trap 'rm -rf "$tmp_dir"' EXIT
 mkdir -p "$tmp_dir/compiler"
 ln -s "$znc_bin" "$tmp_dir/compiler/znc"
@@ -48,11 +48,39 @@ printf 'script;\nlet first:[]u8=read_file("sparse-over-limit.bin");\nlet second:
 printf 'script;\nlet data:[]u8=read_file("does-not-exist");\nif(data.len>=0){return 1;}\nif(script_alloc_used()!=0){return 2;}\nreturn 0;\n' >"$tmp_dir/read_missing.syl"
 (cd "$tmp_dir" && "$znc_bin" read_missing.syl -o read_missing --no-zagd >/dev/null && ./read_missing)
 
-printf 'script;\nlet result=process_run_timeout("printf bounded",1000,1048400);\nif(process_result_state(result)!=process_state_exited()){return 1;}\nif(!@strEq(process_result_output(result),"bounded")){return 2;}\nif(script_alloc_used()!=1048520){return 3;}\nreturn 0;\n' >"$tmp_dir/process_ok.syl"
-(cd "$tmp_dir" && "$znc_bin" process_ok.syl -o process_ok --no-zagd >/dev/null && ./process_ok)
+# The request includes the four-word result, worst-case 8-byte alignment,
+# NUL-terminated command and one extra byte to detect stdout overflow.
+for policy in script_process_arena script_bounded_heap; do
+    overhead=0
+    if [ "$policy" = script_bounded_heap ]; then overhead=16; fi
+    command='printf bounded'
+    capture=1048400
+    expected=$((32 + 7 + ${#command} + 1 + capture + 1 + overhead))
+    cat >"$tmp_dir/process_ok.syl" <<ZAG
+script;
+let result=process_run_timeout("$command",1000,$capture);
+if(process_result_state(result)!=process_state_exited()){return 1;}
+if(!@strEq(process_result_output(result),"bounded")){return 2;}
+if(script_alloc_used()!=$expected){return 3;}
+return 0;
+ZAG
+    (cd "$tmp_dir" && "$znc_bin" process_ok.syl -o process_ok --no-zagd \
+        --script-allocator "$policy" >/dev/null && ./process_ok)
 
-printf 'script;\nlet result=process_run_timeout("printf blocked",1000,1048576);\nreturn 0;\n' >"$tmp_dir/process_over.syl"
-(cd "$tmp_dir" && "$znc_bin" process_over.syl -o process_over --no-zagd >/dev/null && ./process_over 2>process_over.err && grep -q 'memory limit exceeded by process capture' process_over.err)
+    cat >"$tmp_dir/process_over.syl" <<'ZAG'
+script;
+let result=process_run_timeout("printf launched > over-budget-marker",1000,1048576);
+if(process_result_state(result)!=process_state_runtime_error() ||
+   process_result_status(result)!=-1 ||
+   process_result_output(result).len!=0){return 1;}
+if(script_alloc_used()!=0){return 2;}
+return 0;
+ZAG
+    (cd "$tmp_dir" && "$znc_bin" process_over.syl -o process_over --no-zagd \
+        --script-allocator "$policy" >/dev/null && ./process_over 2>process_over.err &&
+        grep -q 'memory limit exceeded by process capture' process_over.err &&
+        test ! -e over-budget-marker)
+done
 
 printf 'script;\nstruct Pair{x:i64,y:i64}\nlet p:*Pair=new(Pair{.x=7,.y=9});\nif(p==null as *Pair){return 1;}\nif(p.*.x+p.*.y!=16){return 2;}\nif(script_alloc_used()!=16){return 3;}\nreturn 0;\n' >"$tmp_dir/new_ok.syl"
 (cd "$tmp_dir" && "$znc_bin" new_ok.syl -o new_ok --no-zagd >/dev/null && ./new_ok)

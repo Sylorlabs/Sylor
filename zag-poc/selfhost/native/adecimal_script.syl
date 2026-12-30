@@ -4,10 +4,12 @@
 // drop an argument, change its order, or rewrite an explicitly typed helper.
 @import("../exact_decimal.syl")
 
+struct ADTypeBinding { name: []u8, ty: []u8 }
+
 struct ADRecipes {
     functions: ArrayList[FnDecl],
     names: ArrayList[ExactDecimalBinding],
-    types: ArrayList[ZTBind],
+    types: ArrayList[ADTypeBinding],
     decls: ArrayList[*Node],
     roots: ArrayList[*Node],
     failed: []u8,
@@ -119,7 +121,7 @@ fn ad27_recipe_bind(s: *ADRecipes, name: []u8, ty: []u8, decimal: bool) void {
     let slot: i32 = 0 - 1;
     if (decimal) { slot = 0; }
     push[ExactDecimalBinding](&s.*.names,ExactDecimalBinding{.name=name,.text="",.slot=slot});
-    push[ZTBind](&s.*.types,ZTBind{.name=name,.ty=ty});
+    push[ADTypeBinding](&s.*.types,ADTypeBinding{.name=name,.ty=ty});
 }
 
 fn ad27_recipe_binary_arg(s: *ADRecipes, n: *Node) bool {
@@ -351,7 +353,7 @@ fn ad27_expand_calls(n: *Node, f: FnDecl, recipes: ArrayList[FnDecl], decls: Arr
                      roots: *ArrayList[*Node], err: *i32) *Node {
     if (cg_fn_has_annot(f,"@inferred_decimal") == 1) { return n; }
     let s: ADRecipes = ADRecipes{.functions=recipes,.names=make[ExactDecimalBinding](4),
-        .types=make[ZTBind](4),.decls=decls,.roots=roots.*,.failed=""};
+        .types=make[ADTypeBinding](4),.decls=decls,.roots=roots.*,.failed=""};
     let i: i32 = 0;
     while (i < f.params.len) {
         let param: Param = f.params.data[i];
@@ -361,7 +363,7 @@ fn ad27_expand_calls(n: *Node, f: FnDecl, recipes: ArrayList[FnDecl], decls: Arr
     let result: FnDecl = f;
     result.body = ad27_expand_body(&s,f.body);
     free[ExactDecimalBinding](&s.names);
-    free[ZTBind](&s.types);
+    free[ADTypeBinding](&s.types);
     roots.* = s.roots;
     if (s.failed.len != 0) { ad27_refuse(f,s.failed,err); return n; }
     if (result.body.data != f.body.data) { return new(Node{.fn_decl=result}); }

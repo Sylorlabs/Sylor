@@ -76,11 +76,12 @@ The Linux implementations and the scoped Apple Silicon runtime adapter
 perform all of these together:
 
 1. Create a pipe and mark the parent observation end nonblocking.
-2. Fork and place the child shell in a new process group before `execve`.
+2. Fork and let the child create its process group before `execve`.
 3. Close unused descriptors in both processes.
 4. Drain stdout while checking `wait4(..., WNOHANG)` and a monotonic deadline.
 5. Enforce a caller-provided output cap without deadlocking a verbose child.
-6. On timeout or output overflow, signal the entire child process group.
+6. On timeout or output overflow, establish the group if startup may be in
+   progress, then signal the group and any unreaped child.
 7. Reap the child after termination; the normal reap loop retries interruption.
 8. Close descriptors on every syscall failure path.
 9. Return a statically typed result containing captured bytes, exit status,
@@ -93,14 +94,25 @@ fail closed. There is no libc, C compiler, linker, or external `timeout` program
 A regression specifically covers a child that closes stdout and keeps running, so EOF cannot
 bypass the deadline.
 
-The result boundary is implemented independently: `ProcessResult` contains a
-compiler-owned opaque handle. Typed ordinary-Sylor getters expose status, state,
-and captured output. The handle layout is fixed at four 64-bit words (status,
-state, output pointer, output length), so module name prefixing cannot change the
-runtime ABI. The supervisor constructs this handle directly. A root Script owns
-the handle through its selected allocator: the arena charges 32 bytes, while
-the bounded heap charges 48 bytes and links the complete header-plus-payload
-block for deterministic shutdown reclamation.
+The supervisor returns a `ProcessResult` with a four-word opaque handle
+containing status, state, output pointer, and output length. Module prefixes
+preserve that ABI.
+
+Before opening a pipe or starting a child, the supervisor reserves one block
+for the 32-byte result header, seven bytes of alignment space, the command plus
+its terminator, and the output cap plus one overflow-detection byte. The
+short-lived argument vector, pipe descriptors, and wait status use stack
+storage. The arena charges the full reservation. The bounded heap charges it
+plus one 16-byte ownership header and tracks the block until shutdown.
+A refused reservation consumes no Script payload capacity and launches no
+child. A pipe or launch failure after admission yields an empty runtime-error
+result within the admitted block.
+
+On Darwin, a parent that sets the group during an ordinary launch can cause
+the child's own setup call to fail with EPERM. Startup uses the child's group
+operation alone. Cancellation may establish the group before signaling when
+the child is still unreaped. The child establishes its group before it can
+run the shell.
 
 Adding only a timer around the current call,
 killing only the shell PID, or returning partial output as success would be an

@@ -2,7 +2,7 @@
 
 ## Pick a representation
 
-On Apple Silicon, the following compact Script uses the 2027 edition. Its
+The following edition-2027 Script runs on Apple Silicon and Linux x86-64. Its
 first comparison succeeds exactly. The second calculation requests binary
 floating point and prints `0.30000000000000004`.
 
@@ -26,7 +26,7 @@ compiler directory or from the unpacked Mac developer kit.
 ./frost
 ```
 
-On Apple Silicon, edition 2027 uses exact decimal addition and subtraction
+On Apple Silicon and Linux x86-64, edition 2027 uses exact decimal addition and subtraction
 for closed inferred expressions in compact Script and ordinary Sylor.
 Decimal and scientific notation are read from the source digits. Integer
 literals in the same expression share its decimal scale.
@@ -92,7 +92,7 @@ storage or a coefficient beyond 4,096 digits. An operation that may allocate
 also produces a compile-time E2705 under `@noalloc` or `@realtime`.
 Decimal printing still uses allocating storage even with proven arithmetic.
 The independent front-end restrictions on real-time loops remain in effect.
-Use `--archimedes-report` to find `exact_decimal_i64` functions. Run
+On Apple Silicon, use `--archimedes-report` to find `exact_decimal_i64` functions. Run
 `bash tests/run_archimedes_decimal_bounds.sh` to check the proof and fallback.
 
 ### When the compiler cannot keep a value exact
@@ -106,7 +106,7 @@ pointer can follow the existing binary ABI when it has no such additive use.
 For checked storage, exact operations outside this scope, or caller-chosen
 capacity, use [`std:decimal`](../std/decimal.syl). If you want binary
 arithmetic for a value, give the original declaration an `f32` or `f64`
-type. For a project-wide build override on Apple Silicon, pass
+type. For a project-wide build override on Apple Silicon or Linux x86-64, pass
 `--inferred-decimal=binary`. The default is `--inferred-decimal=exact`.
 This setting is independent of the Archimedes optimization level.
 
@@ -115,12 +115,12 @@ negation and comparison over closed groups. It uses a shared scale per
 lowered function. Widely different magnitudes can exhaust its digit budget.
 Choose a checked decimal operation when you need an explicit storage or
 overflow policy. These native control-flow and IEEE conversion guarantees
-apply to the Apple Silicon build of edition 2027.
+apply to Apple Silicon and Linux x86-64 builds of edition 2027.
 
 ## Printing typed binary values
 
-The native 2027 ARM64 implementation uses integer arithmetic and a
-3,200-byte stack workspace to choose a shortest decimal spelling. It
+The Apple Silicon and Linux x86-64 edition-2027 backends share an integer
+renderer with a 3,200-byte stack workspace to choose a shortest decimal spelling. It
 emits signed zero, infinity and NaN directly. For finite positive
 `x = m × 2^e`, let `g` be one for an exact normal power of two above
 the smallest normal and two otherwise. In units of `2^(e−2)` the

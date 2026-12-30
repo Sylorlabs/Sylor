@@ -3120,7 +3120,7 @@ fn validate_macos_arm64_cpu_flag() i32 {
 // receive the host ELF/ABI.  i686 aliases are routed to the dedicated ELF32
 // driver before this validator is reached, but remain accepted here so this
 // shared validation helper does not publish a stale "not implemented" claim.
-fn validate_x86_target_flag() i32 {
+fn znc_x86_target_name() []u8 {
     let target: []u8 = flag_value("--target");
     let i: i32 = 1;
     let inline_target: []u8 = "";
@@ -3129,10 +3129,18 @@ fn validate_x86_target_flag() i32 {
         if (starts_with(a, "--target=") == 1) { inline_target = a[9..]; }
         i = i + 1;
     }
-    let selected: []u8 = target;
-    if (inline_target.len > 0) { selected = inline_target; }
-    if (selected.len == 0 || @strEq(selected, "x86_64") ||
-        @strEq(selected, "x86-64") || @strEq(selected, "linux-x86_64")) { return 0; }
+    if (inline_target.len > 0) { return inline_target; }
+    return target;
+}
+
+fn znc_x86_64_target_name(name: []u8) bool {
+    return name.len == 0 || @strEq(name, "x86_64") ||
+        @strEq(name, "x86-64") || @strEq(name, "linux-x86_64");
+}
+
+fn validate_x86_target_flag() i32 {
+    let selected: []u8 = znc_x86_target_name();
+    if (znc_x86_64_target_name(selected)) { return 0; }
     if (@strEq(selected, "i686") || @strEq(selected, "x86") ||
         @strEq(selected, "linux-i686")) { return 0; }
     znc_eprintln(_zag_str_concat(": unsupported target: ", selected));
@@ -6836,6 +6844,11 @@ fn znc_macos_hot_layout(imports: ArrayList[[]u8], v2_edition: i32,
 // `znc hot-patch <src>`: re-assemble the (edited) program and, if it keeps the
 // same code+data layout as the --hot build, stage the new `.text` bytes in
 // `.zag_hotpatch` for the running process to memcpy over its live code.
+fn znc_x86_hot_layout() []u8 {
+    if (inferred_decimal_selection() == 2) { return "linux-x86_64-2027-v1:decimal-binary"; }
+    return "linux-x86_64-2027-v1:decimal-exact";
+}
+
 fn znc_hot_patch(path: []u8) i32 {
     if (path.len == 0) { znc_println(" hot-patch: no source file"); return 1; }
     if (v2_validate_options() != 0) { return 1; }
@@ -6940,6 +6953,13 @@ fn znc_hot_patch(path: []u8) i32 {
     if (want_c.len <= 0) {
         znc_println(" hot-patch: no .zag_hotlen found — build the program with `--hot` first");
         return 1;
+    }
+    if (v2_edition == 1) {
+        let layout: []u8 = _zag_read_file(".zag_hotlayout");
+        if (layout.len <= 0 || !@strEq(layout, znc_x86_hot_layout())) {
+            znc_eprintln(" hot-patch: decimal mode changed or layout missing; rebuild required");
+            return 1;
+        }
     }
     let got_c: []u8 = _zag_i64_to_str(code.len as i64);
     if (@strEq(want_c, got_c) == 0) {
@@ -7190,8 +7210,12 @@ fn main() i32 {
         znc_eprintln(" A2711: choose one --inferred-decimal=exact|binary");
         return 1;
     }
-    if ((policy > 0 || math > 0 || representation > 0 || reach > 0 || libraries > 0 || data_policy > 0 || decimal > 0 || archimedes_report_enabled() == 1) && macos_arm64_target() == 0) {
+    if ((policy > 0 || math > 0 || representation > 0 || reach > 0 || libraries > 0 || data_policy > 0 || archimedes_report_enabled() == 1) && macos_arm64_target() == 0) {
         znc_eprintln(" A2702: explicit Archimedes modes currently require --target macos-arm64");
+        return 1;
+    }
+    if (decimal > 0 && macos_arm64_target() == 0 && !znc_x86_64_target_name(znc_x86_target_name())) {
+        znc_eprintln(" A2712: --inferred-decimal requires macos-arm64 or linux-x86_64");
         return 1;
     }
     if (znc_build_evidence_preflight() != 0) { return 1; }
@@ -7546,6 +7570,10 @@ fn build_linux_x86_64(path: []u8, output: []u8) i32 {
         policy_text=_zag_str_concat(policy_text,"|script_runtime=");
         policy_text=_zag_str_concat(policy_text,script_runtime_identity);
         policy_text=_zag_str_concat(policy_text,_zag_str_concat("|edition=",v2_project_edition(path)));
+        if (v2_edition == 1) {
+            policy_text = _zag_str_concat(policy_text,
+                _zag_str_concat("|exact_decimal=", _zag_i64_to_str((inferred_decimal_selection() != 2) as i64)));
+        }
         let cache_key:ForegroundCacheKey=fc_key_identity(compiler_identity,zag_version(),project_root,path,src,unit.modules,unit.resources,cache_semantic.graph,selected_cpu.cache_key,abi_text,policy_text);
         let cached:ForegroundCacheResult=foreground_cache_load(project_root,cache_key,cache_config.max_cache_bytes);
         if(cached.hit==1){free[u8](&code);free[u8](&data);code=cached.code;data=cached.data;cache_expected_code=zagd_content_hash(code.data[0..code.len]);cache_expected_data=zagd_content_hash(data.data[0..data.len]);cache_hit=1;}
@@ -7709,7 +7737,13 @@ fn build_linux_x86_64(path: []u8, output: []u8) i32 {
 
     // --hot: record the code/data sizes so `znc hot-patch` can verify a later
     // patch keeps the same layout (see hot_rt.syl).
-    if (has_flag("--hot") == 1) { znc_write_hotlen(code.len, data.len); }
+    if (has_flag("--hot") == 1) {
+        if (v2_edition == 1 && _zag_write_file(".zag_hotlayout", znc_x86_hot_layout()) != 0) {
+            znc_eprintln(" hot: failed to record decimal mode layout");
+            return 1;
+        }
+        znc_write_hotlen(code.len, data.len);
+    }
 
     if (has_flag("--run") == 1) {
         let runcmd: []u8 = out;

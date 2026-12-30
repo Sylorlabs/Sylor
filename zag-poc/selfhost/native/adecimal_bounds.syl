@@ -1,7 +1,17 @@
 // A sufficient induction proof for closed decimal groups. No machine float
 // or guessed loop count participates. Failure leaves tagged promotion intact.
 @import("adecimal.syl")
-@import("areduce.syl")
+
+fn ad27_name(n: *Node) []u8 {
+    switch (n.*) {
+        .id => |id| {
+            if (@strEq(id.name, "_") || @strEq(id.name, "true") ||
+                @strEq(id.name, "false") || @strEq(id.name, "null")) { return ""; }
+            return id.name;
+        }
+        else => { return ""; }
+    }
+}
 
 struct ADSpan { lo: i64, hi: i64 }
 
@@ -102,11 +112,11 @@ fn ad27_delta(q: *ADProof, a: Assign, index: i32) ADSpan {
     let name: []u8 = q.*.vars.data[index].name;
     switch (a.expr.*) {
         .bin => |b| {
-            if (@strEq(areduce_name(b.l),name)) {
+            if (@strEq(ad27_name(b.l),name)) {
                 let step: ADSpan = ad27_span(q,b.r,true);
                 if (@strEq(b.op,"-")) { return ad27_flip(step); }
                 if (@strEq(b.op,"+")) { return step; }
-            } else if (@strEq(b.op,"+") && @strEq(areduce_name(b.r),name)) {
+            } else if (@strEq(b.op,"+") && @strEq(ad27_name(b.r),name)) {
                 return ad27_span(q,b.l,true);
             }
         }
@@ -181,7 +191,7 @@ fn ad27_natural(n: *Node) i64 {
 fn ad27_step(q: *ADProof, a: Assign) i64 {
     switch (a.expr.*) {
         .bin => |b| {
-            if (!@strEq(areduce_name(b.l),q.*.counter)) { return 0; }
+            if (!@strEq(ad27_name(b.l),q.*.counter)) { return 0; }
             if ((q.*.descending && @strEq(b.op,"-")) ||
                 (!q.*.descending && @strEq(b.op,"+"))) { return ad27_natural(b.r); }
         }
@@ -202,7 +212,7 @@ fn ad27_guard(q: *ADProof, n: *Node) *Node {
             }
             if (@strEq(b.op,"<") || @strEq(b.op,"<=") ||
                 @strEq(b.op,">") || @strEq(b.op,">=")) {
-                let name: []u8 = areduce_name(b.l);
+                let name: []u8 = ad27_name(b.l);
                 if (name.len > 0 && (ad27_natural(b.r) >= 0 ||
                     exact_decimal_find(q.*.vars,name) >= 0)) { return n; }
             }
@@ -273,7 +283,7 @@ fn ad27_prepare_loop(q: *ADProof, before: *Node, w: While) void {
     if (guard == null as *Node) { q.*.ok = false; return; }
     switch (guard.*) {
         .bin => |b| {
-            q.*.counter = areduce_name(b.l);
+            q.*.counter = ad27_name(b.l);
             q.*.descending = @strEq(b.op,">") || @strEq(b.op,">=");
             let i: i32 = 0;
             while (i < q.*.vars.len) {
