@@ -22,16 +22,24 @@ lowering are unchanged.
 
 ## Verify
 
-Run from the compiler checkout with the native Apple Silicon before and
-after compiler images. The focused test compares x86-64 scalar, vector-on,
-vector-off, checked and relocatable object bytes. It also compares the
-native vector views. The existing vector pipeline gate exercises the shared
-IR checks on the host.
+Build the Apple Silicon reference from the same checkout as the candidate.
+The `x86-builder` comparison applies a reverse overlay in a new directory.
+It restores the earlier instruction lifetimes, unconditional vector passes,
+declaration query placeholders and generic lookup. Both builds use the
+same current encoder and checked allocator rules.
 
 ```sh
-BASE_ZNC=/path/to/before ZNC=/path/to/after bash tests/run_x86_builder_memory.sh
+ZNC=/path/to/after bash tools/build-comparison-compiler.sh x86-builder /tmp/sylor-builder-before
+BASE_ZNC=/tmp/sylor-builder-before/archimedes ZNC=/path/to/after bash tests/run_x86_builder_memory.sh
 ZNC=/path/to/after bash tests/run_vector_pipeline.sh
 ```
+
+The focused test compares x86-64 scalar, vector-on, vector-off, checked
+and relocatable object bytes and the native vector views. With the matching
+reference it checks both checked PIE and fixed images. Revision `749009d`
+changed edition-2027 x86 allocation checks to use the logical request
+length. Its instruction changes explain why adjusting the image layout
+alone leaves a mismatch against the historical pre-builder compiler.
 
 For the full comparison, run both compilers from the same frozen compiler
 source directory. Give each run a fresh output filename outside the source
@@ -74,9 +82,10 @@ the speed of a user's executable or about competing compilers.
 | New macOS compiler | `2458d93d7ab2291e0ad9ac0c7360833637641e46561968493016568aa2e7a53f` |
 | Linux x86-64 compiler output | `5160fe178d89d525fa93153cab414bd262c1bc3969007a2fd4a2bdf0d3083bde` |
 
-Set `SYLOR_BEFORE_X86_BUILDER` to the absolute path of the earlier
-compiler when running `tests/run_sylor_2027.sh`. Without that optional
-reference the focused gate checks repeatability and distinct vector modes.
+Set `SYLOR_BEFORE_X86_BUILDER` to the absolute path of the matching
+comparison compiler when running `tests/run_sylor_2027.sh`. Without that
+optional reference the focused gate checks repeatability and distinct
+vector modes.
 
 ## Earlier development measurements
 

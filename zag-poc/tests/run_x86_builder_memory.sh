@@ -47,16 +47,28 @@ compare_image() {
         { cat after.log >&2; exit 1; }
     local comparable="$label.after"
     if [ "$label" = checked ]; then
-        # Preserve the pre-PIE byte comparison when using the original
-        # reference. Verify that today's ordinary 2027 path also emits PIE.
+        # Compare like image layouts and verify today's default is PIE.
         test "$(od -An -j16 -N2 -tu1 "$label.after" | tr -d '[:space:]')" = 30
-        if [ "$(od -An -j16 -N2 -tu1 "$label.before" | tr -d '[:space:]')" = 20 ]; then
+        compile "$candidate" "$@" --image-layout=fixed -o "$label.fixed" >fixed.log 2>&1 ||
+            { cat fixed.log >&2; exit 1; }
+        test "$(od -An -j16 -N2 -tu1 "$label.fixed" | tr -d '[:space:]')" = 20
+        local before_layout
+        before_layout=$(od -An -j16 -N2 -tu1 "$label.before" | tr -d '[:space:]')
+        if [ "$before_layout" = 20 ]; then
             comparable="$label.fixed"
-            compile "$candidate" "$@" --image-layout=fixed -o "$comparable" >fixed.log 2>&1 ||
-                { cat fixed.log >&2; exit 1; }
+        else
+            test "$before_layout" = 30
+            compile "$previous" "$@" --image-layout=fixed -o "$label.fixed.before" >fixed-before.log 2>&1 ||
+                { cat fixed-before.log >&2; exit 1; }
+            cmp "$label.fixed.before" "$label.fixed"
         fi
     fi
-    cmp "$label.before" "$comparable"
+    if ! cmp "$label.before" "$comparable"; then
+        if [ "$label" = checked ]; then
+            printf '%s\n' 'For checked parity, build a matching reference with tools/build-comparison-compiler.sh x86-builder.' >&2
+        fi
+        return 1
+    fi
     printf 'Identical %s output\n' "$label"
 }
 

@@ -1,0 +1,383 @@
+diff --git a/selfhost/native/ncodegen.syl b/selfhost/native/ncodegen.syl
+index 107ae4a..0bc2502 100644
+--- a/selfhost/native/ncodegen.syl
++++ b/selfhost/native/ncodegen.syl
+@@ -994,7 +994,7 @@ fn cg_expr_type(n: *Node, env: *Env, syms: ArrayList[FnSym], cg: *Cg) []u8 {
+             if (sname.len > 1) {
+                 if (sname[0] == '*') { sname = sname[1..]; }
+             }
+-            let sd: StructDecl = StructDecl{};
++            let sd: StructDecl = StructDecl{ .name = "", .fields = make[Param](1), .tparams = make[[]u8](1), .origin = "<root>" };
+             if (cg_find_struct(cg, sname, &sd) == 1) {
+                 let i: i32 = 0;
+                 while (i < len[Param](sd.fields)) {
+@@ -2393,7 +2393,7 @@ fn cg_materialize_union_into(out: *ArrayList[Instr], pslot: i32, off: i32, s: St
+
+ // Declared type of field `fname` in struct `sname` (normalised), or "" if unknown.
+ fn cg_field_type(cg: *Cg, sname: []u8, fname: []u8) []u8 {
+-    let sd: StructDecl = StructDecl{};
++    let sd: StructDecl = StructDecl{ .name = "", .fields = make[Param](1), .tparams = make[[]u8](1), .origin = "<root>" };
+     if (cg_find_struct(cg, sname, &sd) == 0) { return ""; }
+     let i: i32 = 0;
+     while (i < len[Param](sd.fields)) {
+@@ -6297,21 +6297,6 @@ fn cg_lower_iface_coerce(out: *ArrayList[Instr], arg: *Node, concrete_ty: []u8,
+ }
+
+ // ── calls ────────────────────────────────────────────────────────────────────
+-fn cg_has_generic_fn(cg: *Cg, name: []u8) bool {
+-    let index: *DeclLookup = cg_decl_index(cg, name);
+-    let i: i32 = decl_lookup_first(index, name);
+-    while (i < cg.*.decls.len) {
+-        switch (cg.*.decls.data[i].*) {
+-            .fn_decl => |f| {
+-                if (f.tparams.len > 0 && @strEq(f.name, name)) { return true; }
+-            }
+-            else => {}
+-        }
+-        i = decl_lookup_next(index, i);
+-    }
+-    return false;
+-}
+-
+ fn cg_lower_call(out: *ArrayList[Instr], c: Call, env: *Env, syms: ArrayList[FnSym], cg: *Cg) void {
+     let nargs: i32 = len[*Node](c.args);
+     // callee must be a plain Ident naming a known function or a print builtin
+@@ -6397,7 +6382,7 @@ fn cg_lower_call(out: *ArrayList[Instr], c: Call, env: *Env, syms: ArrayList[FnS
+                         push[Instr](out, i_pop(R_RSI()));
+                         // field offset: look up the struct's field index for fname
+                         let foff: i32 = 0;
+-                        let fsd: StructDecl = StructDecl{};
++                        let fsd: StructDecl = StructDecl{ .name = "", .fields = make[Param](1), .tparams = make[[]u8](1), .origin = "<root>" };
+                         if (cg_find_struct(cg, rty, &fsd) == 1) {
+                             let fi2: i32 = 0;
+                             while (fi2 < len[Param](fsd.fields)) {
+@@ -6639,7 +6624,8 @@ fn cg_lower_call(out: *ArrayList[Instr], c: Call, env: *Env, syms: ArrayList[FnS
+     } else {
+         // If callee is a known generic fn and targs is STILL empty, type inference
+         // failed — emit loud error rather than silently calling the wrong symbol.
+-        if (cg_has_generic_fn(cg, fname)) {
++        let gcheck: FnDecl = FnDecl{ .name = "", .tparams = make[[]u8](1), .params = make[Param](1), .ret = "", .annots = make[[]u8](1), .body = make[*Node](1), .is_extern = 0, .ret_eff = "", .caps = 0, .cap_names = "", .cap_types = "", .line = 0, .is_pub = 0, .origin = "" };
++        if (cg_find_generic_fn(cg.*.decls, fname, &gcheck) == 1) {
+             cg_err(cg, "native: could not infer type arguments for generic call (provide them explicitly as foo[T](...))");
+         }
+     }
+@@ -7008,7 +6994,8 @@ fn cg_switch_kind(cg: *Cg, sw: Switch, subject_ty0: []u8, uname: *[]u8) i32 {
+     let subject_ty: []u8 = cg_norm_type(subject_ty0);
+     if (subject_ty.len > 1 && subject_ty[0] == '*') { subject_ty = subject_ty[1..]; }
+     if (cg_type_is_union(cg, subject_ty) == 1) { uname.* = subject_ty; return 2; }
+-    let subject_enum: EnumDecl = EnumDecl{};
++    let subject_enum: EnumDecl = EnumDecl{ .name = "", .members = make[[]u8](1),
++        .annots = make[[]u8](1), .is_pub = 0 };
+     if (cg_find_enum(cg, subject_ty, &subject_enum) == 1) { uname.* = subject_ty; return 1; }
+     if (len[SwitchArm](sw.arms) == 0) { uname.* = ""; return 0; }
+     let a0: SwitchArm = get[SwitchArm](sw.arms, 0);
+diff --git a/selfhost/native/ncodegen_generics.syl b/selfhost/native/ncodegen_generics.syl
+index 058e79f..ca96db7 100644
+--- a/selfhost/native/ncodegen_generics.syl
++++ b/selfhost/native/ncodegen_generics.syl
+@@ -500,7 +500,7 @@ fn cg_inst_struct(e: *Exp, base: []u8, targs: ArrayList[[]u8], orig: ArrayList[*
+     }
+     let mangled: []u8 = cg_mangle_generic_norm(base, targs);
+     if (cg_exp_seen(e, mangled) == 1) { _zag_str_free(mangled); return; }
+-    let sd: StructDecl = StructDecl{};
++    let sd: StructDecl = StructDecl{ .name = "", .fields = make[Param](1), .tparams = make[[]u8](1), .origin = "<root>" };
+     if (cg_find_generic_struct(orig, base, &sd) == 0) { _zag_str_free(mangled); return; }
+     // mark seen up front (struct fields can be self-referential through a pointer)
+     push[[]u8](&e.*.seen, mangled);
+@@ -574,7 +574,7 @@ fn cg_inst_fn_expr(e: *Exp, n: *Node, orig: ArrayList[*Node]) void {
+                 }
+                 let mangled: []u8 = cg_mangle_generic_norm(cn, c.targs);
+                 if (cg_exp_seen(e, mangled) == 0) {
+-                    let f: FnDecl = FnDecl{};
++                    let f: FnDecl = FnDecl{ .name = "", .tparams = make[[]u8](1), .params = make[Param](1), .ret = "", .annots = make[[]u8](1), .body = make[*Node](1), .is_extern = 0, .ret_eff = "", .caps = 0, .cap_names = "", .cap_types = "", .line = 0, .is_pub = 0, .origin = "" };
+                     if (cg_find_generic_fn(orig, cn, &f) == 1) {
+                         push[[]u8](&e.*.seen, mangled);
+                         // clone body with tp→targs; build concrete params/ret.
+diff --git a/selfhost/native/ncodegen_layout.syl b/selfhost/native/ncodegen_layout.syl
+index 41d116d..447b38a 100644
+--- a/selfhost/native/ncodegen_layout.syl
++++ b/selfhost/native/ncodegen_layout.syl
+@@ -58,7 +58,7 @@ fn cg_find_struct(cg: *Cg, sname: []u8, out: *StructDecl) i32 {
+ // Field index of `fname` within struct `sname`, or -1 if unknown. The byte
+ // offset is 8 * the returned index.
+ fn cg_field_index(cg: *Cg, sname: []u8, fname: []u8) i32 {
+-    let sd: StructDecl = StructDecl{};
++    let sd: StructDecl = StructDecl{ .name = "", .fields = make[Param](1), .tparams = make[[]u8](1), .origin = "<root>", .repr_c = 0 };
+     if (cg_find_struct(cg, sname, &sd) == 0) { return 0 - 1; }
+     let i: i32 = 0;
+     while (i < len[Param](sd.fields)) {
+@@ -71,7 +71,7 @@ fn cg_field_index(cg: *Cg, sname: []u8, fname: []u8) i32 {
+ // Number of fields of struct `sname`, or -1 if unknown. (NOT size/8 anymore —
+ // a field can be >1 word; use cg_type_size / cg_agg_words for byte/word counts.)
+ fn cg_struct_nfields(cg: *Cg, sname: []u8) i32 {
+-    let sd: StructDecl = StructDecl{};
++    let sd: StructDecl = StructDecl{ .name = "", .fields = make[Param](1), .tparams = make[[]u8](1), .origin = "<root>", .repr_c = 0 };
+     if (cg_find_struct(cg, sname, &sd) == 0) { return 0 - 1; }
+     return len[Param](sd.fields);
+ }
+@@ -106,7 +106,8 @@ fn cg_c_leaf_size(ty0: []u8) i32 {
+ fn cg_c_leaf_alignment(ty: []u8) i32 { return cg_c_leaf_size(ty); }
+
+ fn cg_struct_repr_c(cg: *Cg, sname: []u8) i32 {
+-    let sd: StructDecl = StructDecl{};
++    let sd: StructDecl = StructDecl{ .name = "", .fields = make[Param](1),
++        .tparams = make[[]u8](1), .origin = "<root>", .repr_c = 0 };
+     if (cg_find_struct(cg, cg_norm_type(sname), &sd) == 0) { return 0; }
+     return sd.repr_c;
+ }
+@@ -132,7 +133,8 @@ fn cg_struct_explicit_align(sd: StructDecl) i32 {
+     return result;
+ }
+ fn cg_struct_is_packed(cg: *Cg, sname: []u8) i32 {
+-    let sd: StructDecl = StructDecl{};
++    let sd: StructDecl = StructDecl{ .name = "", .fields = make[Param](1),
++        .tparams = make[[]u8](1), .origin = "<root>", .repr_c = 0 };
+     if (cg_find_struct(cg, cg_norm_type(sname), &sd) == 0) { return 0; }
+     return cg_struct_layout_annot(sd, "@repr(packed)");
+ }
+@@ -192,7 +194,7 @@ fn cg_type_size(cg: *Cg, ty0: []u8) i32 {
+         return 8 + cg_round8(cg_type_size(cg, ty[1..]));
+     }
+     // struct: sum of 8-aligned field sizes.
+-    let sd: StructDecl = StructDecl{};
++    let sd: StructDecl = StructDecl{ .name = "", .fields = make[Param](1), .tparams = make[[]u8](1), .origin = "<root>", .repr_c = 0 };
+     if (cg_find_struct(cg, ty, &sd) == 1) {
+         if (sd.repr_c == 1) {
+             let csize: i32 = cg_c_struct_size(sd);
+@@ -223,7 +225,7 @@ fn cg_type_size(cg: *Cg, ty0: []u8) i32 {
+         return total;
+     }
+     // tagged union: 8 (tag) + max payload size, payload stored INLINE @8.
+-    let ud: UnionDecl = UnionDecl{};
++    let ud: UnionDecl = UnionDecl{ .name = "", .fields = make[Param](1) };
+     if (cg_find_union(cg, ty, &ud) == 1) {
+         let maxp: i32 = 0;
+         let j: i32 = 0;
+@@ -263,7 +265,8 @@ fn cg_type_alignment(cg: *Cg, ty: []u8) i32 {
+     let width: i32 = cg_compact_width(cg, ty);
+     if (width > 0) { return width; }
+     if (cg_elem_is_byte(ty) == 1) { return 1; }
+-    let sd: StructDecl = StructDecl{};
++    let sd: StructDecl = StructDecl{ .name = "", .fields = make[Param](1),
++        .tparams = make[[]u8](1), .origin = "<root>", .repr_c = 0 };
+     if (cg_find_struct(cg, cg_norm_type(ty), &sd) == 1) {
+         if (cg_struct_layout_annot(sd, "@repr(packed)") == 1) {
+             let packed: i32 = cg_struct_explicit_align(sd);
+@@ -285,7 +288,7 @@ fn cg_type_alignment(cg: *Cg, ty: []u8) i32 {
+ // BYTE offset of field `fname` within struct `sname` = cumulative 8-aligned sum
+ // of the sizes of all PRECEDING fields. Returns -1 if the field/struct is unknown.
+ fn cg_field_offset(cg: *Cg, sname: []u8, fname: []u8) i32 {
+-    let sd: StructDecl = StructDecl{};
++    let sd: StructDecl = StructDecl{ .name = "", .fields = make[Param](1), .tparams = make[[]u8](1), .origin = "<root>", .repr_c = 0 };
+     if (cg_find_struct(cg, sname, &sd) == 0) { return 0 - 1; }
+     let off: i32 = 0;
+     let i: i32 = 0;
+@@ -311,7 +314,7 @@ fn cg_field_offset(cg: *Cg, sname: []u8, fname: []u8) i32 {
+ fn cg_type_is_struct(cg: *Cg, ty: []u8) i32 {
+     if (ty.len == 0) { return 0; }
+     if (ty[0] == '*') { return 0; }
+-    let sd: StructDecl = StructDecl{};
++    let sd: StructDecl = StructDecl{ .name = "", .fields = make[Param](1), .tparams = make[[]u8](1), .origin = "<root>", .repr_c = 0 };
+     return cg_find_struct(cg, ty, &sd);
+ }
+
+@@ -515,13 +518,13 @@ fn cg_find_union(cg: *Cg, uname: []u8, out: *UnionDecl) i32 {
+
+ // True if `name` names a declared tagged union.
+ fn cg_type_is_union(cg: *Cg, name: []u8) i32 {
+-    let ud: UnionDecl = UnionDecl{};
++    let ud: UnionDecl = UnionDecl{ .name = "", .fields = make[Param](1) };
+     return cg_find_union(cg, name, &ud);
+ }
+
+ // Index of variant `tag` within union `uname` (the stored tag value), or -1.
+ fn cg_union_variant_index(cg: *Cg, uname: []u8, tag: []u8) i32 {
+-    let ud: UnionDecl = UnionDecl{};
++    let ud: UnionDecl = UnionDecl{ .name = "", .fields = make[Param](1) };
+     if (cg_find_union(cg, uname, &ud) == 0) { return 0 - 1; }
+     let i: i32 = 0;
+     while (i < len[Param](ud.fields)) {
+@@ -533,7 +536,7 @@ fn cg_union_variant_index(cg: *Cg, uname: []u8, tag: []u8) i32 {
+
+ // Declared payload type of variant `tag` in union `uname` (or "" if unknown).
+ fn cg_union_payload_type(cg: *Cg, uname: []u8, tag: []u8) []u8 {
+-    let ud: UnionDecl = UnionDecl{};
++    let ud: UnionDecl = UnionDecl{ .name = "", .fields = make[Param](1) };
+     if (cg_find_union(cg, uname, &ud) == 0) { return ""; }
+     let i: i32 = 0;
+     while (i < len[Param](ud.fields)) {
+@@ -580,7 +583,8 @@ fn cg_find_enum(cg: *Cg, ename: []u8, out: *EnumDecl) i32 {
+
+ // Integer value (member index) of `Ename.member`, or -1 if unknown.
+ fn cg_enum_member_index(cg: *Cg, ename: []u8, member: []u8) i32 {
+-    let ed: EnumDecl = EnumDecl{};
++    let ed: EnumDecl = EnumDecl{ .name = "", .members = make[[]u8](1),
++        .annots = make[[]u8](1), .is_pub = 0 };
+     if (cg_find_enum(cg, ename, &ed) == 0) { return 0 - 1; }
+     let i: i32 = 0;
+     while (i < len[[]u8](ed.members)) {
+diff --git a/selfhost/native/ncodegen_scan.syl b/selfhost/native/ncodegen_scan.syl
+index 34e0714..907f5a4 100644
+--- a/selfhost/native/ncodegen_scan.syl
++++ b/selfhost/native/ncodegen_scan.syl
+@@ -144,7 +144,7 @@ fn cg_scan_typeof(sc: *ScanCtx, cg: *Cg, n: *Node) []u8 {
+             // struct field: peel a leading '*' (p.*.field collapses *S → S).
+             let sname: []u8 = obt0;
+             if (sname.len > 1) { if (sname[0] == '*') { sname = sname[1..]; } }
+-            let sd: StructDecl = StructDecl{};
++            let sd: StructDecl = StructDecl{ .name = "", .fields = make[Param](1), .tparams = make[[]u8](1), .origin = "<root>" };
+             if (cg_find_struct(cg, sname, &sd) == 1) {
+                 let i: i32 = 0;
+                 while (i < len[Param](sd.fields)) {
+diff --git a/selfhost/native/znc.syl b/selfhost/native/znc.syl
+index bdd8067..33ae019 100644
+--- a/selfhost/native/znc.syl
++++ b/selfhost/native/znc.syl
+@@ -3083,21 +3083,8 @@ fn znc_vector_zero_regs() VRegStats {
+     return VRegStats{ .allocated = 0, .reused = 0, .spilled = 0,
+         .max_pressure = 0, .report = "" };
+ }
+-// A scalar stream has no work for either vector pass. Keep their
+-// target checks and their original refusal path whenever needed.
+-fn znc_vector_stage_needed(prog: ArrayList[Instr], target: i32) bool {
+-    if (vecw_target_valid(target) == 0 || vreg_target_valid(target) == 0 ||
+-        vecw_ceiling(target) != vecw_chunk_lanes(vecw_native_w(target))) { return true; }
+-    let i: i32 = 0;
+-    while (i < prog.len) {
+-        if (vecw_fields(prog.data[i].kind) != 0) { return true; }
+-        i = i + 1;
+-    }
+-    return false;
+-}
+-
+-// Each pass returns fresh storage. This helper owns the intermediate width
+-// stream, while the caller still owns the original machine instructions.
++// Comparison control: keep the original unconditional vector pipeline and
++// historical vector-width stream lifetime.
+ fn znc_machine_vector_stage(prog: ArrayList[Instr], target: i32, ok: *i32) ArrayList[Instr] {
+     let ws: VecWidthStats = znc_vector_zero_width();
+     let lowered: ArrayList[Instr] = vecwidth_lower_st(prog, target, &ws);
+@@ -3109,7 +3096,6 @@ fn znc_machine_vector_stage(prog: ArrayList[Instr], target: i32, ok: *i32) Array
+     }
+     let rs: VRegStats = znc_vector_zero_regs();
+     let assigned: ArrayList[Instr] = vregalloc_st(lowered, target, &rs);
+-    free[Instr](&lowered);
+     if (rs.spilled != 0) {
+         znc_eprintln(": vector register allocation refused this function; refusing to emit");
+         _zag_print(rs.report);
+@@ -3118,29 +3104,6 @@ fn znc_machine_vector_stage(prog: ArrayList[Instr], target: i32, ok: *i32) Array
+     return assigned;
+ }
+
+-// Takes the private lowering stream and releases each backing list after its
+-// last reader. A refused vector pass never reaches scalar optimization.
+-fn znc_select_x86_instructions(raw: *ArrayList[Instr], target: i32, vectors: bool, ok: *i32) ArrayList[Instr] {
+-    if (vectors && znc_vector_stage_needed(raw.*, target)) {
+-        let staged: ArrayList[Instr] = znc_machine_vector_stage(raw.*, target, ok);
+-        free[Instr](raw);
+-        raw.* = staged;
+-    }
+-    if (ok.* == 0) {
+-        let refused: ArrayList[Instr] = raw.*;
+-        raw.* = ArrayList[Instr]{};
+-        return refused;
+-    }
+-    let allocated: ArrayList[Instr] = regalloc(raw.*);
+-    free[Instr](raw);
+-    let optimized: ArrayList[Instr] = optimize(allocated);
+-    free[Instr](&allocated);
+-    let selected: ArrayList[Instr] = peephole(optimized);
+-    free[Instr](&optimized);
+-    raw.* = ArrayList[Instr]{};
+-    return selected;
+-}
+-
+ fn znc_authority_with_module(a: ZirAuthority, m: ZModule) ZirAuthority {
+     return ZirAuthority{ .module = m, .ast_bridge = a.ast_bridge,
+         .valid = a.valid, .verify_errors = a.verify_errors,
+@@ -5174,14 +5137,11 @@ fn znc_native_view(path:[]u8,source:[]u8,operation:[]u8)i32 {
+         (@strEq(v2_project_edition(path),"2027")) as i32,0,&route);
+     if(errors>0){znc_eprintln(" view: native lowering failed");return 1;}
+     let vok:i32=1;
+-    let raw_count: i32 = raw.len;
+-    let selected_instrs: ArrayList[Instr] = znc_select_x86_instructions(
+-        &raw, znc_vectorize_target(selected.features), true, &vok);
+-    if (vok == 0) {
+-        free[Instr](&selected_instrs);
+-        znc_eprintln(" view: vector lowering refused");
+-        return 1;
+-    }
++    let staged: ArrayList[Instr] = znc_machine_vector_stage(raw, znc_vectorize_target(selected.features), &vok);
++    if (vok == 0) { znc_eprintln(" view: vector lowering refused"); return 1; }
++    let allocated: ArrayList[Instr] = regalloc(staged);
++    let optimized: ArrayList[Instr] = optimize(allocated);
++    let selected_instrs: ArrayList[Instr] = peephole(optimized);
+     let bytes:ArrayList[u8]=encode(selected_instrs);
+     let rendered:ArrayList[u8]=print_mlir(authority.module);
+     _zag_print(rendered.data[0..rendered.len]);
+@@ -5198,7 +5158,7 @@ fn znc_native_view(path:[]u8,source:[]u8,operation:[]u8)i32 {
+     _zag_print(" artifact_transform_consumed=");_zag_println(_zag_i64_to_str(
+         ((route==1&&authority.transform_count==1) as i32) as i64));
+     _zag_print("// machine-pipeline=regalloc,optimize,peephole raw-instructions=");
+-    _zag_print(_zag_i64_to_str(raw_count as i64));_zag_print(" selected-instructions=");
++    _zag_print(_zag_i64_to_str(raw.len as i64));_zag_print(" selected-instructions=");
+     _zag_print(_zag_i64_to_str(selected_instrs.len as i64));
+     _zag_print(" machine-code-bytes=");_zag_println(_zag_i64_to_str(bytes.len as i64));
+     // Vector report: the request, the resolved width rung, and the pass's own
+@@ -7081,9 +7041,13 @@ fn znc_hot_patch(path: []u8) i32 {
+         selected_cpu.features.bmi1, selected_cpu.features.avx2, safety_checked, sanitize_memory,
+         v2_edition, 0);
+     if (nerr > 0) { znc_println(" hot-patch: build failed — unsupported constructs (see messages above)"); return 1; }
+-    let selected: i32 = 1;
+-    let hp_opt: ArrayList[Instr] = znc_select_x86_instructions(&prog, 0, false, &selected);
++    let hp_allocated: ArrayList[Instr] = regalloc(prog);
++    let hp_optimized: ArrayList[Instr] = optimize(hp_allocated);
++    let hp_opt: ArrayList[Instr] = peephole(hp_optimized);
+     let code: ArrayList[u8] = encode(hp_opt);
++    free[Instr](&prog);
++    free[Instr](&hp_allocated);
++    free[Instr](&hp_optimized);
+     free[Instr](&hp_opt);
+
+     // Layout guard: an in-place swap is only safe if the code (and the absolute-
+@@ -7876,13 +7840,16 @@ fn build_linux_x86_with_layout(path: []u8, output: []u8, layout: i32) i32 {
+             return 1;
+         }
+         let vok: i32 = 1;
+-        let opt: ArrayList[Instr] = znc_select_x86_instructions(
+-            &prog, znc_vectorize_target(selected_cpu.features), true, &vok);
++        let staged: ArrayList[Instr] = znc_machine_vector_stage(prog, znc_vectorize_target(selected_cpu.features), &vok);
+         if (vok == 0) {
+-            free[Instr](&opt);
++            free[Instr](&prog);
++            free[Instr](&staged);
+             znc_println(": build aborted — vector lowering refused (see messages above)");
+             return 1;
+         }
++        let allocated: ArrayList[Instr] = regalloc(staged);
++        let optimized: ArrayList[Instr] = optimize(allocated);
++        let opt: ArrayList[Instr] = peephole(optimized);
+         free[u8](&code);
+         if (x86_object_mode == 1) {
+             let encoded: X86Encoded = encode_with_labels_mode(opt, driver_module_mode);
+@@ -7896,12 +7863,20 @@ fn build_linux_x86_with_layout(path: []u8, output: []u8, layout: i32) i32 {
+             free[X86ObjectReloc](&encoded_pie.relocs);
+             code = encoded_pie.text;
+             if (failed) {
++                free[Instr](&prog);
++                free[Instr](&staged);
++                free[Instr](&allocated);
++                free[Instr](&optimized);
+                 free[Instr](&opt);
+                 free[u8](&code);
+                 znc_eprintln(" A2713: static PIE lowering has unresolved references");
+                 return 1;
+             }
+         } else { code = encode(opt); }
++        free[Instr](&prog);
++        free[Instr](&staged);
++        free[Instr](&allocated);
++        free[Instr](&optimized);
+         free[Instr](&opt);
+         if (cache_allowed) {
+             cache_stored = foreground_cache_store(project_root, cache_key, code, data, cache_max_bytes);
