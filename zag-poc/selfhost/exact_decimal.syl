@@ -1,0 +1,131 @@
+// Decimal evaluation over pure source expressions. Source digits arrive
+// before any binary floating-point conversion. Both the compiler and an
+// application using the decimal module execute the same arithmetic.
+@import("ast.syl")
+@import("../std/decimal.syl")
+
+struct ExactDecimalBinding { name: []u8, text: []u8 }
+
+fn exact_decimal_reset(facts: *ArrayList[ExactDecimalBinding]) void {
+    let i: i32 = 0;
+    while (i < facts.*.len) {
+        _zag_free(_zag_slice_ptr(facts.*.data[i].text));
+        i = i + 1;
+    }
+    facts.*.len = 0;
+}
+
+fn exact_decimal_find(facts: ArrayList[ExactDecimalBinding], name: []u8) i32 {
+    let i: i32 = facts.len;
+    while (i > 0) {
+        i = i - 1;
+        if (@strEq(facts.data[i].name, name)) { return i; }
+    }
+    return 0 - 1;
+}
+
+// Only plain decimal tokens enter this path. An explicit cast, untracked
+// binding, call or unsupported operator leaves the original expression alone.
+fn exact_decimal_shape(n: *Node, facts: ArrayList[ExactDecimalBinding], depth: i32) bool {
+    if (depth > 256) { return false; }
+    switch (n.*) {
+        .ilit => |x| {
+            let dot: bool = false;
+            let i: i32 = 0;
+            while (i < x.text.len) {
+                let b: u8 = x.text[i];
+                if (b == '.') { dot = true; }
+                else if (b < '0' || b > '9') { return false; }
+                i = i + 1;
+            }
+            return dot;
+        }
+        .id => |id| { return exact_decimal_find(facts, id.name) >= 0; }
+        .un => |u| {
+            return @strEq(u.op, "-") && exact_decimal_shape(u.e, facts, depth + 1);
+        }
+        .bin => |b| {
+            return (@strEq(b.op, "+") || @strEq(b.op, "-")) &&
+                exact_decimal_shape(b.l, facts, depth + 1) &&
+                exact_decimal_shape(b.r, facts, depth + 1);
+        }
+        else => { return false; }
+    }
+}
+
+fn exact_decimal_eval(n: *Node, facts: ArrayList[ExactDecimalBinding], limit: i32) Decimal {
+    switch (n.*) {
+        .ilit => |x| { return decimal_parse(x.text, limit); }
+        .id => |id| {
+            let index: i32 = exact_decimal_find(facts, id.name);
+            if (index >= 0) { return decimal_parse(facts.data[index].text, limit); }
+        }
+        .un => |u| {
+            let neg: Decimal = exact_decimal_eval(u.e, facts, limit);
+            neg.sign = 0 - neg.sign;
+            return neg;
+        }
+        .bin => |b| {
+            let a: Decimal = exact_decimal_eval(b.l, facts, limit);
+            let z: Decimal = exact_decimal_eval(b.r, facts, limit);
+            if (@strEq(b.op, "-")) { z.sign = 0 - z.sign; }
+            let result: Decimal = decimal_add(&a, &z, limit);
+            decimal_free(&a);
+            decimal_free(&z);
+            return result;
+        }
+        else => { }
+    }
+    return decimal_parse("", limit);
+}
+
+fn exact_decimal_predicate(op: []u8, order: i32) i32 {
+    if (@strEq(op, "==")) { return (order == 0) as i32; }
+    if (@strEq(op, "!=")) { return (order != 0) as i32; }
+    if (@strEq(op, "<")) { return (order < 0) as i32; }
+    if (@strEq(op, "<=")) { return (order <= 0) as i32; }
+    if (@strEq(op, ">")) { return (order > 0) as i32; }
+    if (@strEq(op, ">=")) { return (order >= 0) as i32; }
+    return 0 - 1;
+}
+
+// -1 means the original expression must be evaluated, -2 is a resource
+// failure. Neither case is a false comparison.
+fn exact_decimal_test(n: *Node, facts: ArrayList[ExactDecimalBinding], limit: i32) i32 {
+    switch (n.*) {
+        .bin => |b| {
+            if (exact_decimal_predicate(b.op, 0) < 0) { return 0 - 1; }
+            if (!exact_decimal_shape(b.l, facts, 0) || !exact_decimal_shape(b.r, facts, 0)) {
+                return 0 - 1;
+            }
+            let left: Decimal = exact_decimal_eval(b.l, facts, limit);
+            let right: Decimal = exact_decimal_eval(b.r, facts, limit);
+            let order: i32 = 0;
+            let status: i32 = decimal_compare(&left, &right, &order);
+            decimal_free(&left);
+            decimal_free(&right);
+            if (status != decimal_ok()) { return 0 - 2; }
+            return exact_decimal_predicate(b.op, order);
+        }
+        else => { return 0 - 1; }
+    }
+}
+
+// Caller owns the canonical text. A whole decimal keeps a fractional digit
+// when we hand it back to the parser's numeric node, preserving its category.
+fn exact_decimal_text(value: *Decimal) []u8 {
+    let n: i32 = decimal_format_size(value);
+    if (n <= 0) { return ""; }
+    let data: *u8 = _zag_malloc(n + 2) as *u8;
+    if (data == null as *u8) { return ""; }
+    if (decimal_format(value, data[0..n]) != n) {
+        _zag_free(data as *i8);
+        return "";
+    }
+    if (value.*.scale == 0) {
+        data[n] = '.';
+        data[n + 1] = '0';
+        n = n + 2;
+    }
+    return data[0..n];
+}

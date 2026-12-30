@@ -1,0 +1,69 @@
+#!/usr/bin/env bash
+# Complete Apple Silicon correctness gate. Performance comparisons have
+# separate predeclared trial counts and should run on an idle machine.
+set -euo pipefail
+root=$(cd "$(dirname "$0")/.." && pwd -P)
+export ZNC=${ZNC:-"$root/archimedes-macos-arm64"}
+case "$ZNC" in /*) ;; *) ZNC="$PWD/$ZNC" ;; esac
+if [[ $(uname -s) != Darwin || $(uname -m) != arm64 || ! -x "$ZNC" ]]; then
+    echo 'This gate requires Apple Silicon macOS and a native Archimedes compiler. Set ZNC to its path.' >&2
+    exit 2
+fi
+cd "$root"
+ulimit -c 0
+umask 077
+work=$(mktemp -d "${TMPDIR:-/tmp}/sylor-2027-gates.XXXXXX")
+trap 'exit 130' HUP INT TERM
+"$ZNC" --version
+shasum -a 256 "$ZNC"
+suites=(
+    2027_edition archimedes_frontend borrow_callers owner_summary_fixpoint
+    v2_edition v2_aggregate_provenance v2_try_borrow typed_authority semantics
+    decimal archimedes_decimal_flow archimedes_layout archimedes_numeric
+    archimedes_records x86_2027_layout
+    arm64_decl_index archimedes_modes archimedes_zero_fill
+    aloop aloop_bias aloop_math acall afields adivide areach areduce
+    archimedes_outputs macos_checked_safety macos_heap_provenance macos_hot_reload
+    script27 script_frontend script_cli script_allocator_policy resource_embed
+    manifest_diagnostic package_resolution foreground_cache_integration
+    archimedes_nearest archimedes_policy archimedes_history archimedes_settings
+    archimedes_device archimedes_adapt archimedes_universal
+    native_wasm hostbridge_scalar hostbridge
+)
+if [[ $# -gt 0 ]]; then
+    subset=()
+    for selected in "$@"; do
+        accepted=no
+        for suite in "${suites[@]}"; do
+            if [[ $suite = "$selected" ]]; then accepted=yes; break; fi
+        done
+        if [[ $accepted != yes ]]; then
+            echo "Unknown Sylor 2027 suite $selected" >&2
+            exit 2
+        fi
+        subset+=("$selected")
+    done
+    suites=("${subset[@]}")
+fi
+total=0
+failed=0
+for suite in "${suites[@]}"; do
+    total=$((total + 1))
+    log="$work/$suite.log"
+    printf '[%2d/%2d] %-34s ' "$total" "${#suites[@]}" "$suite"
+    if bash "tests/run_$suite.sh" >"$log" 2>&1; then
+        echo PASS
+    else
+        status=$?
+        echo "FAIL ($status)"
+        tail -10 "$log" >&2
+        failed=$((failed + 1))
+    fi
+done
+echo "Sylor 2027 passed $((total - failed)) of $total suites"
+if [[ "$failed" -ne 0 || ${SYLOR_KEEP_LOGS:-0} == 1 ]]; then
+    echo "Logs kept in $work"
+else
+    rm -rf "$work"
+fi
+[[ "$failed" -eq 0 ]]

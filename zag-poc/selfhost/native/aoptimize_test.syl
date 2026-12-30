@@ -103,10 +103,12 @@ fn main() i32 {
     push[AInstr](&r, ai(AK_PUSH(), A_X0(), 0, 0));
     push[AInstr](&r, ai(AK_POP(), A_X2(), 0, 0));
     let ro: ArrayList[AInstr] = aoptimize(r);
-    // The push/pop pair around the constant folds away; the add and both of its
-    // operands must remain. A correct run leaves 5 instructions; a buggy one
-    // deletes the `mov` that defines x1 and leaves 4 with x1 never written.
-    if (len[AInstr](ro) < 5) {
+    // Forward both the constant and the live sum, requiring the exact
+    // def-use chain. A length-only test would miss a wrong source register.
+    if (ro.len != 4 || ro.data[0].kind != AK_MOV_IMM() || ro.data[0].dst != A_X1() ||
+        ro.data[0].imm != 5000 || ro.data[1].kind != AK_POP() || ro.data[1].dst != A_X0() ||
+        ro.data[2].kind != AK_ADD_RR() || ro.data[2].dst != A_X0() ||
+        ro.data[3].kind != AK_MOV_RR() || ro.data[3].src != A_X0() || ro.data[3].dst != A_X2()) {
         ao_show("two-address add keeps its source live", &fails);
     }
     let add_seen: i32 = 0;
@@ -170,16 +172,47 @@ fn main() i32 {
         ao_show("folding must not grow the program", &fails);
     }
 
-    // ── NEGATIVE: an unknown value must NOT be juggled ─────────────────────
-    // load x0,[x1] ; push x0 ; pop x2  ->  all three survive
+    // An unknown value still lives in its register at the pop.
     let p3: ArrayList[AInstr] = make[AInstr](8);
     push[AInstr](&p3, ai(AK_LOAD(), A_X0(), A_X1(), 0));
     push[AInstr](&p3, ai(AK_PUSH(), A_X0(), 0, 0));
     push[AInstr](&p3, ai(AK_POP(), A_X2(), 0, 0));
     let o3: ArrayList[AInstr] = aoptimize(p3);
-    if (len[AInstr](o3) != 3) { ao_show("unknown-value push/pop survives verbatim", &fails); }
-    if (get[AInstr](o3, 1).kind != AK_PUSH()) { ao_show("the push was not deleted", &fails); }
-    if (get[AInstr](o3, 2).kind != AK_POP()) { ao_show("the pop was not rewritten", &fails); }
+    if (o3.len != 2 || o3.data[0].kind != AK_LOAD() || o3.data[1].kind != AK_MOV_RR() ||
+        o3.data[1].src != A_X0() || o3.data[1].dst != A_X2()) {
+        ao_show("live unknown push/pop becomes mov x2, x0", &fails);
+    }
+    let pair: ArrayList[AInstr] = make[AInstr](8);
+    push[AInstr](&pair, ai(AK_PUSH(), A_X0(), 0, 0));
+    push[AInstr](&pair, ai(AK_POP(), A_X0(), 0, 0));
+    ao_shape("same-register pair vanishes", pair, 0, 0, 0 - 1, &fails);
+    pair.len = 1;
+    push[AInstr](&pair, ai_mov_imm(A_X0(), 3));
+    push[AInstr](&pair, ai(AK_POP(), A_X1(), 0, 0));
+    ao_shape("clobbered register remains on stack", pair, 3, 0, AK_PUSH(), &fails);
+    pair.data[1] = ai(AK_STORE(), A_X2(), A_X28(), 0);
+    ao_shape("storing x28 observes stack movement", pair, 3, 0, AK_PUSH(), &fails);
+    pair.data[1] = ai(AK_LOAD(), A_X28(), A_X2(), 0);
+    ao_shape("writing x28 blocks forwarding", pair, 3, 0, AK_PUSH(), &fails);
+    pair.data[1] = ai(AK_CALL_REG(), A_X2(), 0, 0);
+    ao_shape("indirect call blocks forwarding", pair, 3, 0, AK_PUSH(), &fails);
+    pair.data[0] = ai(AK_PUSH(), A_X16(), 0, 0);
+    pair.data[1] = ai_store(A_X2(), 65536, A_X0());
+    ao_shape("wide store may use x16", pair, 3, 0, AK_PUSH(), &fails);
+    pair.data[0] = ai(AK_PUSH(), A_X9(), 0, 0);
+    pair.data[1] = ai_cmp_imm(A_X1(), 65536);
+    ao_shape("wide compare may use x9", pair, 3, 0, AK_PUSH(), &fails);
+    pair.len = 0;
+    push[AInstr](&pair, ai_mov_imm(A_X0(), 68));
+    push[AInstr](&pair, ai(AK_PUSH(), A_X0(), 0, 0));
+    push[AInstr](&pair, ai(AK_PUSH(), A_X1(), 0, 0));
+    push[AInstr](&pair, ai(AK_POP(), A_X29(), 0, 0));
+    push[AInstr](&pair, ai(AK_POP(), A_X2(), 0, 0));
+    let paired: ArrayList[AInstr] = aoptimize(pair);
+    if (paired.len != 4 || paired.data[1].kind != AK_PUSH() || paired.data[2].kind != AK_POP() ||
+        paired.data[3].kind != AK_MOV_IMM() || paired.data[3].imm != 68 || paired.data[3].dst != A_X2()) {
+        ao_show("reserved pop retains its push and consumes its model entry", &fails);
+    }
 
     // ── NEGATIVE: a breaker between push and pop ───────────────────────────
     // mov x0,7 ; push x0 ; jmp L ; pop x1 ; L: ret
@@ -196,9 +229,7 @@ fn main() i32 {
     if (get[AInstr](o4, 4).kind != AK_POP()) { ao_show("pop after a jmp survives", &fails); }
 
     // ── NEGATIVE: constants must not leak across a label ───────────────────
-    // mov x0,7 ; L: push x0 ; pop x1  ->  the push is NOT removable, because a
-    // label can be reached by fall-through carrying flags/state, and the pass
-    // treats a label as a breaker.
+    // The value *after* the label is unknown. Read it from x0 at run time.
     let p5: ArrayList[AInstr] = make[AInstr](8);
     push[AInstr](&p5, ai(AK_MOV_IMM(), A_X0(), 0, 7));
     push[AInstr](&p5, ai(AK_LABEL(), 0, 0, 0));
@@ -206,8 +237,10 @@ fn main() i32 {
     push[AInstr](&p5, ai(AK_POP(), A_X1(), 0, 0));
     push[AInstr](&p5, ai(AK_RET(), 0, 0, 0));
     let o5: ArrayList[AInstr] = aoptimize(p5);
-    if (len[AInstr](o5) != 5) { ao_show("a label ends the run", &fails); }
-    if (get[AInstr](o5, 2).kind != AK_PUSH()) { ao_show("push after a label is not rematerialized", &fails); }
+    if (o5.len != 4 || o5.data[2].kind != AK_MOV_RR() ||
+        o5.data[2].src != A_X0() || o5.data[2].dst != A_X1()) {
+        ao_show("a label discards incoming constants", &fails);
+    }
 
     // ── NEGATIVE: side-effecting instructions are never removed ────────────
     let p6: ArrayList[AInstr] = make[AInstr](8);

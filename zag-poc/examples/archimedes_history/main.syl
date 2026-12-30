@@ -1,0 +1,130 @@
+@import("std:archimedes") as arch
+@import("std:archimedes_history") as history
+
+// Valid for the example's positive counts and bounded input range. Both
+// variants sum the same stream of integers with i64 arithmetic.
+fn sequential(count: i64) i64 {
+    let sum: i64 = 0;
+    let index: i64 = 1;
+    while (index <= count) {
+        sum = sum + index;
+        index = index + 1;
+    }
+    return sum;
+}
+
+fn arithmetic_series(count: i64) i64 { return count * (count + 1) / 2; }
+
+fn example_scope() history.HistoryScope {
+    return history.HistoryScope{
+        // Opaque application IDs used only for this explicitly chosen file.
+        .identity = history.HistoryIdentity{
+            .user = 1, .app = 7301, .device = 1, .workload = 1,
+            .baseline_revision = 1, .candidate_revision = 1,
+        },
+        .preferences = arch.archimedes_default_preferences(),
+        .host = arch.ArchimedesMemoryHost{
+            .shared = true, .available_system_bytes = 1048576, .available_graphics_bytes = 0,
+        },
+    };
+}
+
+fn example_evidence() arch.ArchimedesEvidence {
+    // Frame metrics are neutral for this numerical example. The policy
+    // uses a positive equal sentinel for the inapplicable frame durations.
+    return arch.ArchimedesEvidence{
+        .comparable = true, .is_reference = false, .behavior_equivalent = true, .appearance_equivalent = true,
+        .performance = arch.ArchimedesPerformance{
+            .median_frame_us = 1, .p99_frame_us = 1, .input_latency_us = 0, .missed_frames_ppm = 0,
+        },
+        .memory = arch.ArchimedesFootprint{ .system_bytes = 4096, .graphics_bytes = 0 },
+        .energy_measured = false, .energy_microjoules = 0,
+    };
+}
+
+fn paired_trial(record: *history.ArchimedesHistory, scope: *history.HistoryScope, controls: history.HistoryControls,
+    input_count: i64, candidate_first: bool) bool {
+    let baseline_result: i64 = 0;
+    let candidate_result: i64 = 0;
+    let baseline_ms: i64 = 0;
+    let candidate_ms: i64 = 0;
+    let start: i64 = _zag_clock_monotonic_ms();
+    if (candidate_first) {
+        candidate_result = arithmetic_series(input_count);
+        candidate_ms = _zag_clock_monotonic_ms() - start;
+        start = _zag_clock_monotonic_ms();
+        baseline_result = sequential(input_count);
+        baseline_ms = _zag_clock_monotonic_ms() - start;
+    } else {
+        baseline_result = sequential(input_count);
+        baseline_ms = _zag_clock_monotonic_ms() - start;
+        start = _zag_clock_monotonic_ms();
+        candidate_result = arithmetic_series(input_count);
+        candidate_ms = _zag_clock_monotonic_ms() - start;
+    }
+    if (baseline_ms < 0 || candidate_ms < 0 || baseline_result != candidate_result ||
+        (input_count == 4000000 && baseline_result != 8000002000000)) { return false; }
+    // One lower-bound millisecond for the baseline and one upper-bound
+    // millisecond for the candidate account for the coarse native clock.
+    let baseline_us: i64 = 0;
+    if (baseline_ms > 0) { baseline_us = (baseline_ms - 1) * 1000; }
+    return history.archimedes_history_observe(record, scope, controls, example_evidence(), example_evidence(),
+        history.HistoryTrial{
+            .work_units = 1, .baseline_us = baseline_us, .candidate_us = (candidate_ms + 1) * 1000,
+            // Both variants enter as ordinary calls with no setup or
+            // migration. Reserve one coarse-clock tick for dispatch.
+            .startup_us = 0, .switch_us = 1000,
+        });
+}
+
+fn main() i32 {
+    if (_zag_argc() != 3) {
+        _zag_eprintln("Usage: history-example train|replay|reset RECORD");
+        return 2;
+    }
+    let mode: []u8 = _zag_arg(1);
+    let path: []u8 = _zag_arg(2);
+    let scope: history.HistoryScope = example_scope();
+    let controls: history.HistoryControls = history.archimedes_history_defaults();
+    controls.persist = true;
+    let record: history.ArchimedesHistory = history.archimedes_history_new(&scope);
+    if (@strEq(mode, "reset")) {
+        if (history.archimedes_history_reset(path, &scope, &record) == history.HistoryFile.ok) { return 0; }
+        return 2;
+    }
+    let status: history.HistoryFile = history.archimedes_history_load(path, controls, &scope, &record);
+    if (@strEq(mode, "train")) {
+        if (status != history.HistoryFile.ok && status != history.HistoryFile.absent &&
+            status != history.HistoryFile.stale) { return 2; }
+        let trial: i64 = 0;
+        while (trial < 7) {
+            if (!paired_trial(&record, &scope, controls, 4000000 + trial * 65537, (trial & 1) != 0)) {
+                _zag_eprintln("A CPU pair failed output validation or could not produce a valid observation");
+                return 1;
+            }
+            trial = trial + 1;
+        }
+        if (history.archimedes_history_save(path, controls, &scope, &record) != history.HistoryFile.ok) { return 2; }
+        _zag_println("saved seven matched CPU trials");
+    } else if (!@strEq(mode, "replay") || status != history.HistoryFile.ok) {
+        return 2;
+    }
+    let plan: history.HistoryHorizon = history.HistoryHorizon{
+        .remaining_work_units = 50, .remaining_session_us = 1000000,
+        .startup_us = 0, .switch_us = 1000, .rollback_us = 1000,
+        .candidate_active = false, .safe_point = true,
+        .activation_peak = arch.ArchimedesFootprint{ .system_bytes = 8192, .graphics_bytes = 0 },
+    };
+    let decision: history.HistoryDecision = history.archimedes_history_decide(
+        &record, &scope, controls, example_evidence(), example_evidence(), plan);
+    let result: i64 = 0;
+    if (decision.action == history.HistoryAction.switch_now) {
+        result = arithmetic_series(4000000);
+        _zag_println("chose the arithmetic variant at this safe point");
+    } else {
+        result = sequential(4000000);
+        _zag_println("kept the sequential variant");
+    }
+    if (result != 8000002000000) { return 1; }
+    return 0;
+}

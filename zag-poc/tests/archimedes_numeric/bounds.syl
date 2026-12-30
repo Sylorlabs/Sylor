@@ -1,0 +1,18 @@
+fn at_end(owner: @borrows_mut *i8) i32 {
+    unsafe {
+        let p: *i32 = owner as *i32;
+        p[0] = 3;
+        p[1] = 5;
+        let pair: []i32 = p[0..2];
+        return pair[2];
+    }
+}
+
+fn main() i32 {
+    unsafe {
+        let owner: *i8 = _zag_malloc(8);
+        let result: i32 = at_end(owner);
+        _zag_free(owner);
+        return result;
+    }
+}

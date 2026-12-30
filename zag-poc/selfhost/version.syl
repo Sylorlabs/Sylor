@@ -1,11 +1,6 @@
-// selfhost/version.syl — single source of truth for the compiler version.
-//
-// Both zagc (the C-emitting differential oracle) and znc (the supported native
-// compiler) @import this file so that `--version` / `-v` / `version` always
-// prints the same string.
-//
+// Public version of Archimedes and the default source edition for new projects.
 // During development the version string carries a `-dev` suffix.  Before
 // tagging a release, remove `-dev` and commit; restore it immediately after.
 
-fn zag_version() []u8 { return "2026.07.0-dev"; }
-fn zag_edition() []u8 { return "2026"; }
+fn zag_version() []u8 { return "2027.0.0-dev"; }
+fn zag_edition() []u8 { return "2027"; }

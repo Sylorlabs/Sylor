@@ -101,7 +101,8 @@ fn AK_DATA_ADDR() i32 { return 63; } // dst = address of target data blob + imm
 fn AK_SYSCALL() i32 { return 64; }   // target syscall identified by Linux arm64 number in imm
 fn AK_SYSCALL_REG() i32 { return 65; } // target raw syscall number held in src
 // Call an imported Mach-O symbol through the per-image dyld pointer/stub table.
-// `imm` is the import-table index. ELF backends deliberately do not lower it.
+// `imm` is the import-table index. disp=1 selects a sibling branch (B)
+// instead of BL. Both are optimizer barriers. ELF never lowers this kind.
 fn AK_EXTERN_CALL() i32 { return 66; }
 // Darwin syscall number carried directly in imm. This is distinct from the
 // target-neutral Linux-number AK_SYSCALL and from dynamic AK_SYSCALL_REG.
@@ -137,6 +138,9 @@ fn AK_CLZ64() i32 { return 83; }     // clz x(dst), x(src)
 fn AK_RBIT64() i32 { return 84; }    // rbit x(dst), x(src)
 fn AK_BIC64() i32 { return 85; }     // bic x(dst), x(lhs), x(rhs)
 fn AK_LSHR_RR() i32 { return 86; }   // lsrv dst, dst, src (logical)
+fn AK_MADD_RRR() i32 { return 87; }  // dst = src * X[imm] + X[disp]
+fn AK_SUBS_ONE() i32 { return 88; }  // subs dst, dst, #1 (writes NZCV)
+fn AK_ADD_SHIFTED() i32 { return 89; } // add dst, dst, src, lsl #imm (0..63)
 
 // ── Advanced SIMD: the width-parameteric vector kinds ────────────────────────
 // The pre-vector backend wrote `.4S` into the mnemonic of every NEON kind, which
@@ -152,8 +156,7 @@ fn AK_LSHR_RR() i32 { return 86; }   // lsrv dst, dst, src (logical)
 //   * a combination this backend cannot encode (a width class above 128 bits,
 //     an element width A64 has no `size` code for) is rejected by the encoder
 //     and counted, never guessed at.
-// Numbers 90.. are the vector surface; 87..89 are deliberately left free so an
-// unrelated scalar kind can be added without renumbering the vector ABI.
+// Numbers 90.. are the vector surface.
 fn AK_VMUL() i32 { return 90; }      // mul v.T,vn.T,vm.T        (8B/16B/32-bit lanes)
 fn AK_VSHL() i32 { return 91; }      // ushl v.T,vn.T,vm.T       (shift count in vm)
 fn AK_VSHR_S() i32 { return 92; }    // sshr v.T,vn.T,#imm       (arithmetic, signed)
@@ -178,6 +181,14 @@ fn AK_VONES() i32 { return 110; }    // mvn v.16b, v.16b  (src must be a zero ve
 fn AK_VLOAD1() i32 { return 111; }   // ld1 {v.T}, [xn], xm  (element-scaled index)
 fn AK_VSTORE1() i32 { return 112; }  // st1 {v.T}, [xn], xm  (element-scaled index)
 
+// Scalar extensions outside the vector range. No implicit scratch registers
+// or writes to NZCV. The ordinary peephole optimizer treats these as opaque.
+fn AK_SMULH() i32 { return 113; }
+fn AK_ASR_IMM() i32 { return 114; }
+fn AK_ADD_LSR() i32 { return 115; }
+fn AK_SUB_LSL() i32 { return 116; }
+fn AK_MSUB_RRR() i32 { return 117; }
+
 // A VECTOR kind is any kind in the range above, plus the pre-existing NEON kinds
 // 49..56 and 79..80 that this file already carried.  The predicate is a range
 // test on purpose: adding a vector kind must not also mean editing a list.
@@ -187,7 +198,7 @@ fn a_is_veclike(kind: i32) i32 {
     if (kind < AK_VEC_FIRST()) { return 0; }
     if (kind > AK_VEC_LAST()) { return 0; }
     // 57..78 and 81..89 are scalar (AK_LOADH .. AK_FCVT_DS, AK_PREFETCH ..
-    // AK_LSHR_RR and the deliberately free 87..89); the vector surface is
+    // AK_ADD_SHIFTED); the vector surface is
     // 49..56, 79..80 and 90..112.
     if (kind >= 57 && kind <= 78) { return 0; }
     if (kind >= 81 && kind <= 89) { return 0; }
@@ -337,6 +348,28 @@ fn ai_mov_rr(dst: i32, src: i32)  AInstr { return ains6(2,  dst, src, 0, 0, 0 - 
 fn ai_add(dst: i32, src: i32)     AInstr { return ains6(3,  dst, src, 0, 0, 0 - 1); }
 fn ai_sub(dst: i32, src: i32)     AInstr { return ains6(4,  dst, src, 0, 0, 0 - 1); }
 fn ai_mul(dst: i32, a: i32, b: i32) AInstr { return ains6(5, dst, a, b as i64, 0, 0 - 1); }
+fn ai_madd(dst: i32, a: i32, b: i32, c: i32) AInstr {
+    return ains6(AK_MADD_RRR(), dst, a, b as i64, c, 0 - 1);
+}
+fn ai_smulh(dst: i32, a: i32, b: i32) AInstr {
+    return ains6(AK_SMULH(), dst, a, b as i64, 0, -1);
+}
+fn ai_asr_imm(dst: i32, src: i32, shift: i32) AInstr {
+    return ains6(AK_ASR_IMM(), dst, src, shift as i64, 0, -1);
+}
+fn ai_add_lsr(dst: i32, a: i32, b: i32, shift: i32) AInstr {
+    return ains6(AK_ADD_LSR(), dst, a, b as i64, shift, -1);
+}
+fn ai_sub_lsl(dst: i32, a: i32, b: i32, shift: i32) AInstr {
+    return ains6(AK_SUB_LSL(), dst, a, b as i64, shift, -1);
+}
+fn ai_msub(dst: i32, a: i32, b: i32, c: i32) AInstr {
+    return ains6(AK_MSUB_RRR(), dst, a, b as i64, c, -1);
+}
+fn ai_subs_one(dst: i32) AInstr { return ains6(AK_SUBS_ONE(), dst, 0, 1, 0, 0 - 1); }
+fn ai_add_shifted(dst: i32, src: i32, shift: i32) AInstr {
+    return ains6(AK_ADD_SHIFTED(), dst, src, shift as i64, 0, 0 - 1);
+}
 fn ai_sdiv(dst: i32, a: i32, b: i32) AInstr { return ains6(6, dst, a, b as i64, 0, 0 - 1); }
 fn ai_cmp(dst: i32, src: i32)     AInstr { return ains6(7,  dst, src, 0, 0, 0 - 1); }
 fn ai_cmp_imm(dst: i32, v: i64)   AInstr { return ains6(8,  dst, 0,   v, 0, 0 - 1); }
@@ -370,11 +403,24 @@ fn ai_shr(dst: i32, src: i32)     AInstr { return ains6(35, dst, src, 0, 0, 0 - 
 fn ai_lshr(dst: i32, src: i32)    AInstr { return ains6(86, dst, src, 0, 0, 0 - 1); }
 fn ai_fmov_dx(dst: i32, src: i32) AInstr { return ains6(36, dst, src, 0, 0, 0 - 1); }
 fn ai_fmov_xd(dst: i32, src: i32) AInstr { return ains6(37, dst, src, 0, 0, 0 - 1); }
+// Non-zero imm=32 on scalar FP arithmetic selects the single precision
+// instruction. Double precision remains the default for existing builders.
+fn ai_f32_op(kind: i32, dst: i32, src: i32) AInstr {
+    return ains6(kind, dst, src, 32, 0, 0 - 1);
+}
 fn ai_fadd(dst: i32, src: i32)    AInstr { return ains6(38, dst, src, 0, 0, 0 - 1); }
 fn ai_fsub(dst: i32, src: i32)    AInstr { return ains6(39, dst, src, 0, 0, 0 - 1); }
 fn ai_fmul(dst: i32, src: i32)    AInstr { return ains6(40, dst, src, 0, 0, 0 - 1); }
 fn ai_fdiv(dst: i32, src: i32)    AInstr { return ains6(41, dst, src, 0, 0, 0 - 1); }
 fn ai_fcmp(dst: i32, src: i32)    AInstr { return ains6(42, dst, src, 0, 0, 0 - 1); }
+// For integer conversions, imm=32 selects a single precision result and
+// disp=1 selects the unsigned integer variant. Existing defaults are signed.
+fn ai_int_to_fp(dst: i32, src: i32, single: bool, unsigned: bool) AInstr {
+    let width: i64 = 0;
+    if (single) { width = 32; }
+    return ains6(43, dst, src, width, unsigned as i32, 0 - 1);
+}
+fn ai_fp_to_uint(dst: i32, src: i32) AInstr { return ains6(44, dst, src, 0, 1, 0 - 1); }
 fn ai_scvtf(dst: i32, src: i32)   AInstr { return ains6(43, dst, src, 0, 0, 0 - 1); }
 fn ai_fcvtzs(dst: i32, src: i32)  AInstr { return ains6(44, dst, src, 0, 0, 0 - 1); }
 fn ai_call_reg(r: i32)            AInstr { return ains6(45, r,   0,   0, 0, 0 - 1); }
@@ -393,6 +439,7 @@ fn ai_data_addr(dst: i32, off: i32) AInstr { return ains6(63, dst, 0, off as i64
 fn ai_syscall(num: i32)             AInstr { return ains6(64, 0,   0, num as i64, 0, 0 - 1); }
 fn ai_syscall_reg(src: i32)         AInstr { return ains6(65, 0, src, 0, 0, 0 - 1); }
 fn ai_extern_call(index: i32)       AInstr { return ains6(66, 0, 0, index as i64, 0, 0 - 1); }
+fn ai_extern_tail(index: i32)       AInstr { return ains6(66, 0, 0, index as i64, 1, 0 - 1); }
 fn ai_darwin_syscall(num: i32)      AInstr { return ains6(67, 0, 0, num as i64, 0, 0 - 1); }
 fn ai_ldar(dst: i32, base: i32)     AInstr { return ains6(68, dst, base, 0, 0, 0 - 1); }
 fn ai_stlr(base: i32, value: i32)   AInstr { return ains6(69, base, value, 0, 0, 0 - 1); }

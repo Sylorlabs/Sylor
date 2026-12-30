@@ -1,0 +1,196 @@
+@import("decode.syl")
+@import("services.syl")
+@import("scan.syl")
+
+// The only consumers of arithmetic flags emitted by this compiler are
+// branches and SETcc. Compare the original operands directly for SUB/CMP
+// to retain signed overflow and unsigned borrow information.
+fn hb_cond(m: *HBMachine, cc: i32, how: i32, x: i64, y: i64) bool {
+    if (how == 0) { hb_fault(m, "unsupported flag dependence", cc); }
+    let equal: bool = x == y;
+    let less: bool = x < y;
+    let below: bool = (x ^ (-9223372036854775807-1)) < (y ^ (-9223372036854775807-1));
+    if (how == 2) {
+        let sum: i64 = x + y;
+        equal = sum == 0;
+        less = (sum < 0) != ((((x ^ sum) & (y ^ sum)) < 0));
+        below = (sum ^ (-9223372036854775807-1)) < (x ^ (-9223372036854775807-1));
+    }
+    if (how == 3) {
+        // Ordered UCOMISD clears OF, SF, and PF. The ordinal gives ZF and CF.
+        equal = x == 0;
+        less = false;
+        below = x < 0;
+        if (cc == 10) { return false; }
+        if (cc == 11) { return true; }
+    }
+    if (cc == 4) { return equal; }
+    if (cc == 5) { return !equal; }
+    if (cc == 12) { return less; }
+    if (cc == 13) { return !less; }
+    if (cc == 14) { return less || equal; }
+    if (cc == 15) { return !less && !equal; }
+    if (cc == 2) { return below; }
+    if (cc == 3) { return !below; }
+    if (cc == 6) { return below || equal; }
+    if (cc == 7) { return !below && !equal; }
+    hb_fault(m, "unsupported condition", cc);
+    return false;
+}
+
+fn hb_copy(m: *HBMachine) void {
+    let r: *i64 = m.*.reg;
+    let n: i64 = r[1];
+    if (n == 0) { return; }
+    if (n < 0 || n > 16777216) { hb_fault(m, "string operation limit exceeded", n); }
+    let from: *u8 = hb_span(m, r[6], n, 1);
+    let to: *u8 = hb_span(m, r[7], n, 2);
+    if (r[7] >= r[6] + n || r[6] >= r[7] + n) {
+        _zag_memcpy(to as *i8, from as *i8, n as i32);
+    } else {
+        let j: i64 = 0;
+        while (j < n) { to[j] = from[j]; j = j + 1; }
+    }
+    r[1] = 0; r[6] = r[6] + n; r[7] = r[7] + n;
+    m.*.instructions = m.*.instructions + n;
+}
+
+fn hb_run(m: *HBMachine, budget: i64) i32 {
+    return hb_execute(m,budget,false);
+}
+
+fn hb_execute(m: *HBMachine, budget: i64, optimized: bool) i32 {
+    let resume: HBExit = HBExit{.next=0,.how=0,.x=0,.y=0};
+    let r: *i64 = m.*.reg;
+    let cache: *HBOp = m.*.cache;
+    let how: i32 = 0;
+    let x: i64 = 0;
+    let y: i64 = 0;
+    let r11_unknown: bool = false;
+    while (m.*.halted == 0) {
+        let pc: i64 = m.*.pc;
+        if (pc < 0x4000e8 || pc >= m.*.code_end) { hb_fault(m, "control transfer outside text", pc); }
+        if (m.*.instructions >= budget) { hb_fault(m, "instruction limit exceeded", budget); }
+        let q: *HBOp = &cache[pc & 131071];
+        if (q.*.pc != pc) { hb_decode(m,q); }
+        let k: i32 = q.*.kind;
+        let d: i32 = q.*.dst;
+        // Linux SYSCALL clobbers R11. Do not invent a saved RFLAGS value
+        // if subsequent guest code reads it before a full overwrite.
+        if (r11_unknown) {
+            if (q.*.src == 11) { hb_fault(m,"read of syscall-clobbered R11",k); }
+            if (d == 11 && ((k != 7 && k != 10 && k < 25) || k == HB_SSE())) {
+                if (k != 1 && k != 2 && k != 5 && k != 24 && k != HB_SSE()) {
+                    hb_fault(m,"read of syscall-clobbered R11",k);
+                }
+                r11_unknown = false;
+            }
+        }
+        let v: i64 = r[q.*.src] + q.*.imm;
+        let next: i64 = q.*.next;
+        m.*.instructions = m.*.instructions + 1;
+        if (k == 1) { r[d] = v; }
+        else if (k == 2 || k == 3) {
+            let size: i32 = q.*.width;
+            let p: *u8 = hb_span(m,v,size as i64,k-1);
+            if (k == 2) {
+                if (size == 8) { r[d] = (p as *i64)[0]; }
+                else if (size == 1) { r[d] = p[0] as i64; }
+                else {
+                    let value: i64 = (p[0] as i64) | ((p[1] as i64) << 8);
+                    if (size == 4) { value = value | ((p[2] as i64) << 16) | ((p[3] as i64) << 24); }
+                    r[d] = value;
+                }
+            } else {
+                let value: i64 = r[d];
+                if (size == 8) { (p as *i64)[0] = value; }
+                else {
+                    p[0] = value as u8;
+                    if (size >= 2) { p[1] = (value >> 8) as u8; }
+                    if (size == 4) { p[2] = (value >> 16) as u8; p[3] = (value >> 24) as u8; }
+                }
+            }
+        } else if (k == 4 || k == 10) {
+            let p: *i64 = hb_span(m,r[4]-8,8,2) as *i64;
+            if (k == 4) { p[0] = r[d]; }
+            else { p[0] = next; next = v; }
+            r[4] = r[4] - 8;
+        } else if (k == 5 || k == 11) {
+            let p: *i64 = hb_span(m,r[4],8,1) as *i64;
+            if (k == 5) { r[d] = p[0]; }
+            else { next = p[0]; }
+            r[4] = r[4] + 8;
+        } else if (k == 6) { x = r[d]; y = v; how = 1; }
+        else if (k == 7) { if (hb_cond(m,d,how,x,y)) { next = v; } }
+        else if (k == 8) { x = r[d]; y = v; how = 2; r[d] = x + y; }
+        else if (k == 9) { x = r[d]; y = v; how = 1; r[d] = x - y; }
+        else if (k == 12) {
+            next = v;
+            if (optimized && v < pc && hb_scan(m,v,budget,r11_unknown,&resume)) {
+                next = resume.next;
+                x = resume.x; y = resume.y; how = resume.how;
+            }
+        }
+        else if (k == 13) {
+            let bit: i64 = 0;
+            if (hb_cond(m,v as i32,how,x,y)) { bit = 1; }
+            r[d] = (r[d] & -256) | bit;
+        } else if (k >= 14 && k <= 16) {
+            if (k == 14) { r[d] = r[d] & v; }
+            if (k == 15) { r[d] = r[d] | v; }
+            if (k == 16) { r[d] = r[d] ^ v; }
+            x = r[d]; y = 0; how = 1;
+        } else if (k == 17) { r[d] = r[d] * v; how = 0; }
+        else if (k == 18) { x = 0; y = r[d]; how = 1; r[d] = 0 - y; }
+        else if (k == 19) {
+            let amount: i64 = r[1] & 63;
+            if (amount != 0) {
+                if (v == 4) { r[d] = r[d] << amount; }
+                else if (v == 5) { r[d] = ((r[d] as u64) >> amount) as i64; }
+                else { r[d] = r[d] >> amount; }
+                how = 0;
+            }
+        } else if (k == 20) { r[2] = r[0] >> 63; }
+        else if (k == 21) {
+            let a: i64 = r[0];
+            let b: i64 = r[d];
+            if (b == 0 || (b == -1 && a == -9223372036854775807-1) || r[2] != (a >> 63)) {
+                hb_fault(m, "unsupported or trapping signed division", b);
+            }
+            r[0] = a / b; r[2] = a - r[0] * b; how = 0;
+        } else if (k == 22) {
+            r[0] = hb_service(m);
+            r[1] = next;
+            r11_unknown = true;
+            how = 0;
+        } else if (k == 23) {
+            if (r[1] > budget - m.*.instructions) { hb_fault(m,"instruction limit exceeded",budget); }
+            hb_copy(m);
+        }
+        else if (k == 24) { r[d] = v & 255; }
+        else if (k == 25 || k == 26) {
+            // MOVDQU permits unaligned memory. Check both words as one span.
+            let p: *i64 = hb_span(m,v,16,k-24) as *i64;
+            let pair: i32 = 17 + 2*d;
+            if (k == 25) { r[pair] = p[0]; r[pair+1] = p[1]; }
+            else { p[0] = r[pair]; p[1] = r[pair+1]; }
+        }
+        else if (k == HB_SSE()) {
+            if (q.*.imm == HB_SSE_COMPARE_DOUBLE() as i64) {
+                x = hb_scalar_compare(m, r[d], r[q.*.src]);
+                y = 0;
+                how = 3;
+            } else { hb_scalar_execute(m, q); }
+        }
+        else { hb_fault(m, "unimplemented operation", k); }
+        m.*.pc = next;
+    }
+    if (m.*.trace == 1) {
+        hb_note("instructions=",m.*.instructions);
+        hb_note("decoded=",m.*.decoded);
+        hb_note("scan instructions=",m.*.fused);
+        hb_note("services=",m.*.calls);
+        hb_note("guest status=",m.*.status);
+    }
+    return m.*.status;
+}

@@ -1,0 +1,3 @@
+// This sibling file exists only in the host workspace, outside the guest set.
+@import("hidden.syl")
+fn main() i32 { return hidden(); }

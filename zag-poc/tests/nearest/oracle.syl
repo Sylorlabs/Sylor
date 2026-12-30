@@ -1,0 +1,157 @@
+@import("std:nearest") as near
+
+// Independent distance oracle. Schoolbook base-65536 digits, with carries
+// propagated before encoding the result in the public 62-bit limb format.
+struct Metric { high: i64, low: i64 }
+struct Point { id: i64, x: i32, y: i32 }
+
+fn square_sum(x: i64, y: i64) Metric {
+    if (x < 0) { x = -x; }
+    if (y < 0) { y = -y; }
+    let u: i64 = x % 65536;
+    let v: i64 = y % 65536;
+    let p: i64 = x / 65536;
+    let q: i64 = y / 65536;
+    let a: i64 = u*u + v*v;
+    let b: i64 = a/65536 + 2*(p*u+q*v);
+    let c: i64 = b/65536 + p*p+q*q;
+    let lo: i64 = (c%1073741824)*4294967296 + (b%65536)*65536 + a%65536;
+    return Metric{.high=c/1073741824,.low=lo};
+}
+
+fn location(i: i32, frame: i32, mode: i32) Point {
+    let id: i64 = ((i*37)%17-8) as i64;
+    if (i == 1) { id = -9223372036854775807-1; }
+    if (i == 2) { id = 9223372036854775807; }
+    let x: i32 = (i*331 + frame*571)%1597-800;
+    let y: i32 = (i*i*13+frame*353)%907-450;
+    if (mode == 1) { x = 42; }
+    if (mode == 2) { x = 4; y = -4; }
+    if (mode == 3) {
+        x = (((i as i64)*251006227+(frame as i64)*1690222379) & 4294967295) as i32;
+        y = (((i as i64)*1770138817-(frame as i64)*253337) & 4294967295) as i32;
+        if (i == 0) { x = -2147483648; y = 2147483647; }
+        if (i == 1) { x = 2147483647; y = -2147483648; }
+    }
+    if (mode == 4 && frame > 0) {
+        if (i%3 == 0) { x = 2147483647; }
+        if (i%5 == 0) { y = -2147483648; }
+    }
+    return Point{.x=x,.y=y,.id=id};
+}
+
+fn earlier(a: near.Hit, b: near.Hit, by_id: bool) bool {
+    if (a.high != b.high) { return a.high < b.high; }
+    if (a.low != b.low) { return a.low < b.low; }
+    if (by_id && a.id != b.id) { return a.id < b.id; }
+    return a.index < b.index;
+}
+
+fn expected(i: i32, frame: i32, mode: i32, qx: i32, qy: i32) near.Hit {
+    let p: Point = location(i,frame,mode);
+    let d: Metric = square_sum((p.x as i64)-(qx as i64),(p.y as i64)-(qy as i64));
+    return near.Hit{.index=i,.valid=true,.id=p.id,.x=p.x,.y=p.y,.high=d.high,.low=d.low};
+}
+
+fn same(a: near.Hit, b: near.Hit) bool {
+    return a.valid && b.valid && a.index == b.index && a.id == b.id && a.x == b.x && a.y == b.y &&
+           a.high == b.high && a.low == b.low;
+}
+
+// This proof uses no cell lookup, insertion code or gap formula from the
+// implementation. Verify the rank of the last hit by independently counting
+// strictly earlier targets. In a strict total order, k distinct sorted hits
+// ending at rank k-1 then have to be precisely the first k.
+fn certify(s: @borrows *near.Scene, ref: @borrows *near.Scene, frame: i32,
+           mode: i32, qx: i32, qy: i32, k: i32, by_id: bool) i32 {
+    if (s.*.found != k || ref.*.found != k || !s.*.used_grid || ref.*.used_grid) { return 11; }
+    if (ref.*.distance_tests != ref.*.count || s.*.count != 131) { return 12; }
+    let last: near.Hit = near.hit(s,k-1);
+    let i: i32 = 0;
+    while (i < k) {
+        let h: near.Hit = near.hit(s,i);
+        if (h.index < 0 || h.index >= 131 || !same(h,near.hit(ref,i))) { return 13; }
+        if (!same(h,expected(h.index,frame,mode,qx,qy))) { return 14; }
+        if (i > 0 && !earlier(near.hit(s,i-1),h,by_id)) { return 15; }
+        i = i+1;
+    }
+    let rank: i32 = 0;
+    let inside: i32 = 0;
+    if (s.*.cells_visited != (s.*.right+1-s.*.left)*(s.*.top+1-s.*.bottom)) { return 16; }
+    i = 0;
+    while (i < 131) {
+        let h: near.Hit = expected(i,frame,mode,qx,qy);
+        if (earlier(h,last,by_id)) { rank = rank+1; }
+        let x: i64 = h.x as i64;
+        let y: i64 = h.y as i64;
+        let outside: bool =
+            (s.*.left > 0 && x < s.*.origin_x+(s.*.left as i64)*s.*.dx) ||
+            (s.*.bottom > 0 && y < s.*.origin_y+(s.*.bottom as i64)*s.*.dy) ||
+            (s.*.right+1 < s.*.cols && x >= s.*.origin_x+((s.*.right+1) as i64)*s.*.dx) ||
+            (s.*.top+1 < s.*.rows && y >= s.*.origin_y+((s.*.top+1) as i64)*s.*.dy);
+        if (outside) {
+            if (h.high < last.high || (h.high == last.high && h.low <= last.low)) { return 17; }
+        } else { inside = inside+1; }
+        i = i+1;
+    }
+    if (rank != k-1 || inside != s.*.distance_tests) { return 18; }
+    return 0;
+}
+
+fn exercise(grid: @borrows_mut *near.Scene, ref: @borrows_mut *near.Scene,
+            mode: i32, by_id: bool) i32 {
+    let frame: i32 = 0;
+    while (frame < 6) {
+        let i: i32 = 0;
+        while (i < 131) {
+            let p: Point = location(i,frame,mode);
+            if (frame == 0) {
+                if (near.add(grid,p.id,p.x,p.y) != i || near.add(ref,p.id,p.x,p.y) != i) { return 1; }
+            } else if (near.move_to(grid,i,p.x,p.y) != 0 || near.move_to(ref,i,p.x,p.y) != 0) { return 2; }
+            i = i+1;
+        }
+        if (frame == 3 && near.prepare(grid) != 0) { return 3; }
+        let j: i32 = 0;
+        while (j < 7) {
+            let k: i32 = 1 << j;
+            let x: i32 = (j*431+frame*139)%1667-800;
+            let y: i32 = (frame*73+j*277)%919-450;
+            if (j == 0) { x = -2147483648; y = 2147483647; }
+            if (j == 1) { x = 2147483647; y = -2147483648; }
+            if (j == 2) { x = 4; y = -4; }
+            if (near.nearest(grid,x,y,k) != k || near.reference(ref,x,y,k) != k) { return 4; }
+            let rc: i32 = certify(grid,ref,frame,mode,x,y,k,by_id);
+            if (rc != 0) { return rc; }
+            j = j+1;
+        }
+        frame = frame+1;
+    }
+    return 0;
+}
+
+fn failed_trial(trial: i32) void {
+    let detail: []u8 = _zag_i64_to_str(trial as i64);
+    _zag_eprintln(detail);
+    _zag_str_free(detail);
+}
+
+fn main() i32 {
+    let trial: i32 = 0;
+    while (trial < 10) {
+        let opt: near.Options = near.options();
+        opt.strategy = near.Strategy.grid;
+        opt.max_hits = 64;
+        opt.id_first = trial >= 5;
+        opt.cells_per_axis = 7;
+        let grid: near.Scene = near.configured(131,opt);
+        opt.strategy = near.Strategy.linear;
+        let ref: near.Scene = near.configured(131,opt);
+        let rc: i32 = exercise(&grid,&ref,trial%5,opt.id_first);
+        near.release(&ref);
+        near.release(&grid);
+        if (rc != 0) { failed_trial(trial); return rc; }
+        trial = trial+1;
+    }
+    _zag_println("420 exact ordered queries certified");
+    return 0;
+}

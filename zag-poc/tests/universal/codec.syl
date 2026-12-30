@@ -1,0 +1,33 @@
+@import("../../selfhost/native/universal_format.syl")
+
+fn main() i32 {
+    let package: UniversalPackage = universal_package_empty();
+    package.entry = "main.syl";
+    push[UniversalSource](&package.files, UniversalSource{.path="main.syl", .source="fn main() i32 { return 0; }"});
+    let bytes: ArrayList[u8] = make[u8](128);
+    if (universal_encode(package, &bytes) == 0) { return 1; }
+    let decoded: UniversalPackage = universal_decode(bytes.data[0..bytes.len]);
+    if (decoded.error.len != 0 || decoded.files.len != 1 || !@strEq(decoded.entry, package.entry)) { return 2; }
+
+    // Encode internally to produce checksum-valid hostile records for the
+    // untrusted decoder. Neither validation nor decoding touches the host FS.
+    bytes.len = 0;
+    push[UniversalSource](&package.files, UniversalSource{.path="../outside.syl", .source=""});
+    if (universal_encode(package, &bytes) == 0) { return 3; }
+    let traversal: UniversalPackage = universal_decode(bytes.data[0..bytes.len]);
+    if (traversal.error.len == 0) { return 4; }
+    if (_zag_argc() == 2 && _zag_write_file(_zag_arg(1), bytes.data[0..bytes.len]) != 0) { return 5; }
+
+    bytes.len = 0;
+    package.files.data[1] = package.files.data[0];
+    if (universal_encode(package, &bytes) == 0) { return 6; }
+    let duplicate: UniversalPackage = universal_decode(bytes.data[0..bytes.len]);
+    if (duplicate.error.len == 0) { return 7; }
+
+    bytes.len = 0;
+    package.files.data[1] = UniversalSource{.path="main.syl/child.syl", .source=""};
+    if (universal_encode(package, &bytes) == 0) { return 8; }
+    let conflict: UniversalPackage = universal_decode(bytes.data[0..bytes.len]);
+    if (conflict.error.len == 0) { return 9; }
+    return 0;
+}

@@ -885,7 +885,11 @@ fn az_strleak_stmt(n: *Node, fname: []u8, fline: i32, file: []u8) i32 {
 // module-level mutable globals (E0204), so every lint function takes `ctx` as
 // its first parameter.
 
+struct AzOrderBinding { name: []u8, ty: []u8 }
 struct AzCtx {
+    order_names: ArrayList[AzOrderBinding],
+    order_scope: i32,
+    order_depth: i32,
     fn_names:    ArrayList[[]u8],
     fn_rets:     ArrayList[[]u8],
     fn_lines:    ArrayList[i32],
@@ -1058,6 +1062,9 @@ fn azx_parse_suppression(ctx: *AzCtx, src: []u8) void {
 // ── context building ─────────────────────────────────────────────────────────
 fn azx_build_ctx(decls: ArrayList[*Node]) *AzCtx {
     let ctx: *AzCtx = new(AzCtx{
+        .order_names = make[AzOrderBinding](8),
+        .order_scope = 0,
+        .order_depth = 0,
         .fn_names = make[[]u8](8),
         .fn_rets  = make[[]u8](8),
         .fn_lines    = make[i32](8),
@@ -1359,8 +1366,47 @@ fn azx_expr_has_read(n: *Node, name: []u8) i32 {
 //  BLOAT LINTS
 // ════════════════════════════════════════════════════════════════════════════
 
+// A negated inequality cannot be inverted on floats when either value
+// could be NaN. Even x == x is not a tautology. Keep these suggestions
+// to declared, totally ordered scalars. A nested capture can shadow any
+// outer name, so only claim bindings proved in the current scope.
+fn azx_total_order(ctx: *AzCtx, n: *Node) bool {
+    let number: []u8 = az_int_text(n);
+    if (number.len > 0) {
+        let digit: i32 = 0;
+        while (digit < number.len) {
+            if (number[digit] < '0' || number[digit] > '9') { return false; }
+            digit = digit + 1;
+        }
+        return true;
+    }
+    switch (n.*) {
+        .id => |id| {
+            let i: i32 = ctx.*.order_names.len;
+            while (i > ctx.*.order_scope) {
+                i = i - 1;
+                let b: AzOrderBinding = ctx.*.order_names.data[i];
+                if (@strEq(b.name, id.name)) {
+                    return @strEq(b.ty, "bool") || @strEq(b.ty, "u8") || @strEq(b.ty, "i8") ||
+                        @strEq(b.ty, "i16") || @strEq(b.ty, "u16") || @strEq(b.ty, "i32") ||
+                        @strEq(b.ty, "u32") || @strEq(b.ty, "i64") || @strEq(b.ty, "u64");
+                }
+            }
+        }
+        else => { }
+    }
+    return false;
+}
+
 fn az_bloat_fn(ctx: *AzCtx, f: FnDecl, file: []u8, pedantic: i32) i32 {
     if (ctx.*.bloat_on == 0) { return 0; }
+    ctx.*.order_names.len = 0;
+    let pi: i32 = 0;
+    while (pi < f.params.len) {
+        let p: Param = f.params.data[pi];
+        push[AzOrderBinding](&ctx.*.order_names, AzOrderBinding{.name=p.name, .ty=p.pty});
+        pi = pi + 1;
+    }
     let c: i32 = az_bloat_block(ctx, f.body, f.name, f.line, file, pedantic);
     c = c + az_bloat_unused_locals(ctx, f, file, pedantic);
     if (pedantic == 1) {
@@ -1492,6 +1538,10 @@ fn az_bloat_overwritten(ctx: *AzCtx, body: ArrayList[*Node], idx: i32, stmt: *No
 }
 
 fn az_bloat_block(ctx: *AzCtx, body: ArrayList[*Node], fname: []u8, fline: i32, file: []u8, pedantic: i32) i32 {
+    let first: i32 = ctx.*.order_names.len;
+    let saved: i32 = ctx.*.order_scope;
+    if (ctx.*.order_depth > 0) { ctx.*.order_scope = first; }
+    ctx.*.order_depth = ctx.*.order_depth + 1;
     let acc: i32 = 0;
     let i: i32 = 0;
     let dead: i32 = 0;
@@ -1503,6 +1553,12 @@ fn az_bloat_block(ctx: *AzCtx, body: ArrayList[*Node], fname: []u8, fline: i32, 
                 "remove the dead code, or move the return/break/continue to the correct position");
         } else {
             acc = acc + az_bloat_stmt(ctx, stmt, fname, fline, file, pedantic);
+            switch (stmt.*) {
+                .let_ => |l| {
+                    push[AzOrderBinding](&ctx.*.order_names, AzOrderBinding{.name=l.name, .ty=l.dty});
+                }
+                else => { }
+            }
             if (azx_is_terminator(stmt) == 1) { dead = 1; }
             // B0104: assignment overwritten before read — check if this statement
             // assigns to a variable that is reassigned by the next statement without
@@ -1521,6 +1577,9 @@ fn az_bloat_block(ctx: *AzCtx, body: ArrayList[*Node], fname: []u8, fline: i32, 
         }
         i = i + 1;
     }
+    ctx.*.order_names.len = first;
+    ctx.*.order_scope = saved;
+    ctx.*.order_depth = ctx.*.order_depth - 1;
     return acc;
 }
 
@@ -1688,7 +1747,7 @@ fn az_bloat_expr(ctx: *AzCtx, n: *Node, fname: []u8, fline: i32, file: []u8, ped
             }
             // B0110: tautological self-comparison (skip != for NaN safety)
             if (azx_is_cmp_op(b.op) == 1 && @strEq(b.op, "!=") == 0) {
-                if (az_same_ident(b.l, b.r) == 1) {
+                if (az_same_ident(b.l, b.r) == 1 && azx_total_order(ctx, b.l)) {
                     c = c + azx_warn(ctx, "B0110", _zag_str_concat("tautological self-comparison `x ", _zag_str_concat(b.op, " x`")), file, fline,
                         _zag_str_concat("in function `", _zag_str_concat(fname, "`: comparing a value to itself is always the same")),
                         "remove the comparison and use the constant result directly");
@@ -1739,7 +1798,8 @@ fn az_bloat_expr(ctx: *AzCtx, n: *Node, fname: []u8, fline: i32, file: []u8, ped
                     .bin => |b| {
                         if (azx_is_cmp_op(b.op) == 1) {
                             let neg: []u8 = azx_negated_cmp(b.op);
-                            if (neg.len > 0) {
+                            if (neg.len > 0 && (@strEq(b.op, "==") || @strEq(b.op, "!=") ||
+                                (azx_total_order(ctx, b.l) && azx_total_order(ctx, b.r)))) {
                                 return azx_warn(ctx, "B0108", _zag_str_concat("negated comparison `!(", _zag_str_concat(b.op, _zag_str_concat(")` — use `", _zag_str_concat(neg, "` instead")))), file, fline,
                                     _zag_str_concat("in function `", _zag_str_concat(fname, "`: the negated form is clearer and avoids a precedence trap")),
                                     _zag_str_concat("replace with `", _zag_str_concat(neg, "`")));
@@ -2400,6 +2460,7 @@ fn az_analyze_fn(ctx: *AzCtx, f: FnDecl, file: []u8, pedantic: i32) i32 {
     // opt-in for auditing the complete dependency graph.
     if (f.line <= 0 || f.origin.len == 0) { return 0; }
     if (azx_flag_eq("--analyze-deps") == 0 && !@strEq(f.origin, "<root>")) { return 0; }
+    if (!@strEq(f.origin, "<root>")) { file = f.origin; }
     let c: i32 = az_scan_leaks(f.body, f.body, f.name, f.line, file);
     c = c + az_strleak_body(f.body, f.name, f.line, file);
     c = c + az_eff_body(f.body, f.name, f.line, file, pedantic);
@@ -2431,5 +2492,6 @@ fn run_analysis(decls: ArrayList[*Node], file: []u8, pedantic: i32) i32 {
         }
         i = i + 1;
     }
+    free[AzOrderBinding](&ctx.*.order_names);
     return total;
 }

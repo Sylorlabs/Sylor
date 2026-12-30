@@ -1,0 +1,16 @@
+# The entry has no profile marker. The suffix selects edition-2027 Script.
+import "lib/asset.syl" as asset # strict local helper
+import "lib/range.syl" as settings
+
+def twice(value: int) -> int:
+    return value * 2
+
+total: int = 0
+for value in range(settings.start(), settings.stop()):
+    total += twice(value)
+
+if asset.valid():
+    print(total)
+    print("portable # resourced script")
+else:
+    return 17

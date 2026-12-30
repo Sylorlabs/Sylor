@@ -1,0 +1,41 @@
+// Direct checks of the machine invariants, using a fresh local compiler
+// output. The command-line bridge has no entry point for an arbitrary ELF.
+@import("../../tools/hostbridge/execute.syl")
+
+fn main() i32 {
+    if (_zag_argc() != 2) { return 2; }
+    let mode: []u8 = _zag_arg(1);
+    if (@strEq(mode, "identity")) {
+        let image: []u8 = hb_read_local("znc",8337204);
+        let bytes: *u8 = _zag_slice_ptr(image) as *u8;
+        bytes[image.len-1] = (bytes[image.len-1] ^ 1) as u8;
+        hb_authenticate(image);
+        return 3;
+    }
+    if (@strEq(mode, "existing")) { hb_output("already exists"); return 4; }
+    let guest: []u8 = hb_read_local("result.elf",2097152);
+    let m: HBMachine = hb_new(guest,"",0,0);
+    if (@strEq(mode, "protect")) { let ptr: *u8 = hb_span(&m,0x4000e8,1,2); return 5; }
+    if (@strEq(mode, "straddle")) { let ptr: *u8 = hb_span(&m,0x803ffff,8,1); return 6; }
+    if (@strEq(mode, "limit")) { return hb_run(&m,2); }
+    if (@strEq(mode, "service")) { m.reg[0] = 9999; let bad: i64 = hb_service(&m); return 7; }
+    if (!@strEq(mode, "check")) { return 8; }
+    let minimum: i64 = -9223372036854775807-1;
+    let maximum: i64 = 9223372036854775807;
+    if (!hb_cond(&m,12,1,minimum,maximum) || hb_cond(&m,2,1,minimum,maximum)) { return 9; }
+    if (!hb_cond(&m,2,1,0,-1) || hb_cond(&m,2,1,-1,0)) { return 10; }
+    if (hb_cond(&m,12,2,maximum,1) || !hb_cond(&m,12,2,minimum,-1)) { return 11; }
+    if (!hb_cond(&m,2,2,-1,1) || !hb_cond(&m,4,2,-1,1)) { return 12; }
+    if (hb_elf(guest[0..200])) { return 13; }
+    let bytes: *u8 = _zag_slice_ptr(guest) as *u8;
+    bytes[68] = 7;
+    if (hb_elf(guest)) { return 14; }
+    // A four-byte forward overlapping REP MOVSB must repeat the first byte.
+    let p: *u8 = hb_span(&m,0x8000000,5,2);
+    p[0] = 37;
+    m.reg[6] = 0x8000000; m.reg[7] = 0x8000001; m.reg[1] = 4;
+    hb_copy(&m);
+    if (p[4] != 37 || m.reg[1] != 0 || m.reg[6] != 0x8000004 || m.reg[7] != 0x8000005) { return 15; }
+    hb_release(&m);
+    return 0;
+}

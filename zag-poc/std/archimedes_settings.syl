@@ -1,0 +1,529 @@
+// Headless settings and notice service layered on std:archimedes policy.
+@import("std:archimedes") as arch
+
+pub enum SettingsQuality { reference, indistinguishable, reduced }
+pub enum SettingsGuarantee { no_request, unsupported, unconfirmed, confirmed, infeasible }
+pub enum SettingsGate { available, invalid_settings, protection_unavailable, guarantee_unavailable }
+pub enum SettingsFile { ok, absent, different_scope, malformed, io_error, invalid }
+
+pub struct SettingsScope { app: i64, user: i64, device: i64 }
+
+pub struct SettingsRequirements {
+    require_os_caps: bool,
+    require_os_floor: bool,
+}
+
+pub struct SettingsDefaults {
+    // The quality tier owns reference selection. This profile is the priority
+    // to use when the quality tier permits other implementations.
+    policy: arch.ArchimedesPreferences,
+    quality: SettingsQuality,
+    requirements: SettingsRequirements,
+}
+
+pub struct SettingsPlayer {
+    // The policy's quality override group is reserved here. Quality has a
+    // three-choice surface and uses quality_set/quality below.
+    policy: arch.ArchimedesOverrides,
+    quality_set: bool,
+    quality: SettingsQuality,
+    requirements_set: bool,
+    requirements: SettingsRequirements,
+}
+
+pub struct SettingsHost {
+    memory: arch.ArchimedesMemoryHost,
+    supports_os_caps: bool,
+    supports_os_floor: bool,
+    active_system_cap_bytes: i64,
+    active_graphics_cap_bytes: i64,
+    reserved_system_floor_bytes: i64,
+    has_observation: bool,
+    observed: arch.ArchimedesFootprint,
+}
+
+pub struct SettingsStatus {
+    gate: SettingsGate,
+    quality: SettingsQuality,
+    priority: arch.ArchimedesProfile,
+    quality_denied: bool,
+    requested_policy: arch.ArchimedesPreferences,
+    policy: arch.ArchimedesPreferences,
+    requirements: SettingsRequirements,
+    host: SettingsHost,
+    memory_budget: arch.ArchimedesMemoryBudget,
+    protection: arch.ArchimedesProtectionDecision,
+    os_caps: SettingsGuarantee,
+    os_floor: SettingsGuarantee,
+    observed_over_budget: bool,
+}
+
+pub struct SettingsEvaluation {
+    gate: SettingsGate,
+    policy_decision: arch.ArchimedesDecision,
+    candidate_allowed: bool,
+}
+
+pub struct SettingsNoticeState {
+    protection: arch.ArchimedesNoticeState,
+    mask: i32,
+    extra_prompt_sent: bool,
+}
+
+pub struct SettingsNotice {
+    state: SettingsNoticeState,
+    warn_quietly: bool,
+    prompt_now: bool,
+    prompt_pending: bool,
+}
+
+fn settings_no_requirements() SettingsRequirements {
+    return SettingsRequirements{ .require_os_caps = false, .require_os_floor = false };
+}
+
+pub fn archimedes_settings_defaults() SettingsDefaults {
+    return SettingsDefaults{
+        .policy = arch.archimedes_default_preferences(), .quality = SettingsQuality.indistinguishable,
+        .requirements = settings_no_requirements(),
+    };
+}
+
+pub fn archimedes_settings_player_defaults() SettingsPlayer {
+    return SettingsPlayer{
+        .policy = arch.archimedes_no_overrides(), .quality_set = false, .quality = SettingsQuality.indistinguishable,
+        .requirements_set = false, .requirements = settings_no_requirements(),
+    };
+}
+
+pub fn archimedes_settings_observed_host(memory: arch.ArchimedesMemoryHost) SettingsHost {
+    return SettingsHost{
+        .memory = memory, .supports_os_caps = false, .supports_os_floor = false,
+        .active_system_cap_bytes = 0, .active_graphics_cap_bytes = 0, .reserved_system_floor_bytes = 0,
+        .has_observation = false, .observed = arch.ArchimedesFootprint{ .system_bytes = 0, .graphics_bytes = 0 },
+    };
+}
+
+fn settings_priority_valid(priority: arch.ArchimedesProfile) bool {
+    return priority == arch.ArchimedesProfile.performance || priority == arch.ArchimedesProfile.balanced;
+}
+
+fn settings_quality_valid(quality: SettingsQuality) bool {
+    return quality == SettingsQuality.reference || quality == SettingsQuality.indistinguishable ||
+        quality == SettingsQuality.reduced;
+}
+
+fn settings_player_valid(player: *SettingsPlayer) bool {
+    return settings_quality_valid(player.quality) && settings_priority_valid(player.policy.values.profile) &&
+        !player.policy.quality && !player.policy.values.allow_visible_quality_loss &&
+        arch.archimedes_preferences_valid(player.policy.values);
+}
+
+fn settings_host_valid(host: SettingsHost) bool {
+    if (host.active_system_cap_bytes < 0 || host.active_graphics_cap_bytes < 0 ||
+        host.reserved_system_floor_bytes < 0 ||
+        (!host.supports_os_caps && (host.active_system_cap_bytes != 0 || host.active_graphics_cap_bytes != 0)) ||
+        (!host.supports_os_floor && host.reserved_system_floor_bytes != 0)) { return false; }
+    return !host.has_observation || (host.observed.system_bytes >= 0 && host.observed.graphics_bytes >= 0);
+}
+
+fn settings_tighten(requested: i64, enforced: i64) i64 {
+    if (enforced > 0 && (requested == 0 || enforced < requested)) { return enforced; }
+    return requested;
+}
+
+fn settings_observed_contradicts_cap(host: SettingsHost) bool {
+    if (!host.has_observation || host.observed.system_bytes < 0 || host.observed.graphics_bytes < 0) { return false; }
+    let limit: i64 = host.active_system_cap_bytes;
+    if (limit > 0) {
+        if (host.observed.system_bytes > limit) { return true; }
+        if (host.memory.shared && host.observed.graphics_bytes > limit - host.observed.system_bytes) { return true; }
+    }
+    return host.active_graphics_cap_bytes > 0 && host.observed.graphics_bytes > host.active_graphics_cap_bytes;
+}
+
+fn settings_os_caps(host: SettingsHost, caps: arch.ArchimedesMemoryCaps) SettingsGuarantee {
+    if (caps.system_bytes == 0 && caps.graphics_bytes == 0) { return SettingsGuarantee.no_request; }
+    if (!host.supports_os_caps) { return SettingsGuarantee.unsupported; }
+    let system: bool = caps.system_bytes == 0 ||
+        (host.active_system_cap_bytes > 0 && host.active_system_cap_bytes <= caps.system_bytes);
+    let known_graphics: i64 = host.active_graphics_cap_bytes;
+    if (host.memory.shared) { known_graphics = settings_tighten(known_graphics, host.active_system_cap_bytes); }
+    let graphics: bool = caps.graphics_bytes == 0 || (known_graphics > 0 && known_graphics <= caps.graphics_bytes);
+    if (system && graphics && !settings_observed_contradicts_cap(host)) { return SettingsGuarantee.confirmed; }
+    return SettingsGuarantee.unconfirmed;
+}
+
+fn settings_os_floor(host: SettingsHost, protection: arch.ArchimedesProtectionDecision) SettingsGuarantee {
+    if (protection.reason == arch.ArchimedesProtectionReason.not_requested) { return SettingsGuarantee.no_request; }
+    if (protection.reason != arch.ArchimedesProtectionReason.feasible) { return SettingsGuarantee.infeasible; }
+    if (!host.supports_os_floor) { return SettingsGuarantee.unsupported; }
+    if (host.reserved_system_floor_bytes >= protection.minimum_system_bytes) { return SettingsGuarantee.confirmed; }
+    return SettingsGuarantee.unconfirmed;
+}
+
+pub fn archimedes_settings_resolve(defaults: *SettingsDefaults, player: *SettingsPlayer,
+    host: SettingsHost) SettingsStatus {
+    let valid: bool = settings_player_valid(player) && settings_host_valid(host) &&
+        settings_quality_valid(defaults.quality) && settings_priority_valid(defaults.policy.profile) &&
+        arch.archimedes_preferences_valid(defaults.policy) &&
+        (defaults.quality != SettingsQuality.reduced || defaults.policy.allow_visible_quality_loss);
+    let requested: arch.ArchimedesPreferences = arch.archimedes_default_preferences();
+    let quality: SettingsQuality = SettingsQuality.indistinguishable;
+    let requirements: SettingsRequirements = settings_no_requirements();
+    if (valid) {
+        requested = arch.archimedes_resolve_preferences(defaults.policy, player.policy);
+        quality = defaults.quality;
+        requirements = defaults.requirements;
+        if (player.quality_set) { quality = player.quality; }
+        if (player.requirements_set) { requirements = player.requirements; }
+    }
+    let priority: arch.ArchimedesProfile = requested.profile;
+    let quality_denied: bool = quality == SettingsQuality.reduced && !defaults.policy.allow_visible_quality_loss;
+    if (quality_denied) { quality = SettingsQuality.indistinguishable; }
+    requested.allow_visible_quality_loss = quality == SettingsQuality.reduced;
+    if (quality == SettingsQuality.reference) { requested.profile = arch.ArchimedesProfile.reference; }
+
+    let caps: SettingsGuarantee = settings_os_caps(host, requested.memory_caps);
+    let applied: arch.ArchimedesPreferences = requested;
+    applied.memory_caps.system_bytes = settings_tighten(requested.memory_caps.system_bytes, host.active_system_cap_bytes);
+    applied.memory_caps.graphics_bytes =
+        settings_tighten(requested.memory_caps.graphics_bytes, host.active_graphics_cap_bytes);
+    let budget: arch.ArchimedesMemoryBudget = arch.archimedes_memory_budget(host.memory, applied);
+    let protection: arch.ArchimedesProtectionDecision = arch.archimedes_protection(host.memory, applied);
+    let floor: SettingsGuarantee = settings_os_floor(host, protection);
+    let gate: SettingsGate = SettingsGate.available;
+    if (!valid || !budget.valid) { gate = SettingsGate.invalid_settings; }
+    else if (floor == SettingsGuarantee.infeasible) { gate = SettingsGate.protection_unavailable; }
+    else if ((requirements.require_os_caps && caps != SettingsGuarantee.confirmed) ||
+        (requirements.require_os_floor && floor != SettingsGuarantee.confirmed)) {
+        gate = SettingsGate.guarantee_unavailable;
+    }
+    return SettingsStatus{
+        .gate = gate, .quality = quality, .priority = priority, .quality_denied = quality_denied,
+        .requested_policy = requested, .policy = applied, .requirements = requirements, .host = host,
+        .memory_budget = budget, .protection = protection, .os_caps = caps, .os_floor = floor,
+        .observed_over_budget = valid && budget.valid && host.has_observation &&
+            !arch.archimedes_memory_fits(budget, host.observed),
+    };
+}
+
+pub fn archimedes_settings_evaluate(status: *SettingsStatus,
+    current: arch.ArchimedesEvidence, candidate: arch.ArchimedesEvidence) SettingsEvaluation {
+    let decision: arch.ArchimedesDecision = arch.archimedes_evaluate(status.policy, status.host.memory, current, candidate);
+    return SettingsEvaluation{
+        .gate = status.gate, .policy_decision = decision,
+        .candidate_allowed = status.gate == SettingsGate.available && decision.choice == arch.ArchimedesChoice.use_candidate,
+    };
+}
+
+pub fn archimedes_settings_quality_help(denied: bool) []u8 {
+    if (denied) { return "Reduced visual quality is unavailable for this application. Indistinguishable quality is active."; }
+    return "";
+}
+
+pub fn archimedes_settings_guarantee_help(state: SettingsGuarantee) []u8 {
+    return switch (state) {
+        .no_request => "Set a cap or a protected minimum before requiring a guarantee.",
+        .unsupported => "This platform does not provide the requested OS guarantee. Policy limits and observations remain available.",
+        .unconfirmed => "A host guarantee is available but has not been confirmed at the requested amount.",
+        .infeasible => "Review the protected minimum, effective cap and available memory.",
+        .confirmed => "The host confirmed an installed guarantee for this amount.",
+    };
+}
+
+pub fn archimedes_settings_gate_help(gate: SettingsGate) []u8 {
+    return switch (gate) {
+        .available => "",
+        .invalid_settings => "Review the settings and the device memory report.",
+        .protection_unavailable => "Review the protected minimum and the memory budget details.",
+        .guarantee_unavailable => "Require a confirmed host guarantee only where the device supplies it.",
+    };
+}
+
+pub fn archimedes_settings_notice_start() SettingsNoticeState {
+    return SettingsNoticeState{ .protection = arch.archimedes_notice_start(), .mask = 0, .extra_prompt_sent = false };
+}
+
+fn settings_notice_key(status: *SettingsStatus) i32 {
+    let key: i32 = 0;
+    if (status.gate == SettingsGate.invalid_settings) { return 1; }
+    if (status.quality_denied) { key = key | 2; }
+    if (status.observed_over_budget) { key = key | 4; }
+    if (status.requirements.require_os_caps && status.os_caps != SettingsGuarantee.confirmed) {
+        key = key | (8 << (status.os_caps as i32));
+    }
+    if (status.requirements.require_os_floor && status.os_floor != SettingsGuarantee.confirmed &&
+        status.os_floor != SettingsGuarantee.infeasible) {
+        key = key | (256 << (status.os_floor as i32));
+    }
+    return key;
+}
+
+pub fn archimedes_settings_notice(status: *SettingsStatus, previous: *SettingsNoticeState,
+    at_natural_break: bool) SettingsNotice {
+    let protection: arch.ArchimedesNotice = arch.archimedes_protection_notice(
+        status.protection, previous.protection, at_natural_break);
+    let key: i32 = settings_notice_key(status);
+    let extra_warn: bool = key != 0 && key != previous.mask;
+    let extra_prompted: bool = key != 0 && key == previous.mask && previous.extra_prompt_sent;
+    let extra_prompt: bool = key != 0 && at_natural_break && !extra_prompted;
+    return SettingsNotice{
+        .state = SettingsNoticeState{
+            .protection = protection.state, .mask = key, .extra_prompt_sent = extra_prompted || extra_prompt,
+        },
+        .warn_quietly = protection.warn_quietly || extra_warn,
+        .prompt_now = protection.prompt_now || extra_prompt,
+        .prompt_pending = protection.prompt_pending || (key != 0 && !at_natural_break && !extra_prompted),
+    };
+}
+
+pub fn archimedes_settings_protection_reason(status: *SettingsStatus) []u8 {
+    return arch.archimedes_protection_reason(status.protection.reason);
+}
+
+pub fn archimedes_settings_protection_action(status: *SettingsStatus) []u8 {
+    return arch.archimedes_protection_action(status.protection.reason);
+}
+
+// Versioned 136-byte record. It stores only caller-selected preferences and
+// explicit override groups, so new developer defaults still take effect.
+fn settings_record_size() i32 { return 136; }
+
+fn settings_scope_valid(scope: SettingsScope) bool {
+    return scope.app > 0 && scope.user > 0 && scope.device > 0;
+}
+
+fn settings_write_word(bytes: @borrows_mut *i8, field: i32, value: i64) void {
+    let remaining: i64 = value;
+    let index: i32 = 0;
+    while (index < 8) {
+        bytes[field * 8 + index] = (remaining & 255) as i8;
+        remaining = remaining >> 8;
+        index = index + 1;
+    }
+}
+
+fn settings_read_word(bytes: @borrows *i8, field: i32) i64 {
+    let end: i32 = field * 8 + 7;
+    if (((bytes[end] as i64) & 128) != 0) { return -1; }
+    let value: i64 = 0;
+    let index: i32 = 7;
+    while (index >= 0) {
+        value = value * 256 + ((bytes[field * 8 + index] as i64) & 255);
+        index = index - 1;
+    }
+    return value;
+}
+
+fn settings_checksum(bytes: @borrows *i8) i64 {
+    let result: i64 = 0;
+    let index: i32 = 0;
+    while (index < 128) {
+        result = (result * 31 + ((bytes[index] as i64) & 255)) & 2147483647;
+        index = index + 1;
+    }
+    return result;
+}
+
+fn settings_encode(bytes: @borrows_mut *i8, scope: SettingsScope, player: *SettingsPlayer) void {
+    let flags: i64 = (player.policy.profile as i64) | ((player.policy.regression as i64) << 1) |
+        ((player.policy.memory_caps as i64) << 2) | ((player.policy.protection as i64) << 3) |
+        ((player.quality_set as i64) << 4) | ((player.requirements_set as i64) << 5);
+    let requirements: i64 = (player.requirements.require_os_caps as i64) |
+        ((player.requirements.require_os_floor as i64) << 1);
+    let prefs: arch.ArchimedesPreferences = player.policy.values;
+    settings_write_word(bytes, 0, 1095979825);
+    settings_write_word(bytes, 1, scope.app);
+    settings_write_word(bytes, 2, scope.user);
+    settings_write_word(bytes, 3, scope.device);
+    settings_write_word(bytes, 4, flags);
+    settings_write_word(bytes, 5, player.quality as i64);
+    settings_write_word(bytes, 6, prefs.profile as i64);
+    settings_write_word(bytes, 7, prefs.allowed_regression.median_frame_us);
+    settings_write_word(bytes, 8, prefs.allowed_regression.p99_frame_us);
+    settings_write_word(bytes, 9, prefs.allowed_regression.input_latency_us);
+    settings_write_word(bytes, 10, prefs.allowed_regression.missed_frames_ppm);
+    settings_write_word(bytes, 11, prefs.memory_caps.system_bytes);
+    settings_write_word(bytes, 12, prefs.memory_caps.graphics_bytes);
+    settings_write_word(bytes, 13, prefs.protection.minimum_system_bytes);
+    settings_write_word(bytes, 14, prefs.protection.preferred_system_bytes);
+    settings_write_word(bytes, 15, requirements);
+    settings_write_word(bytes, 16, settings_checksum(bytes));
+}
+
+fn settings_decode(bytes: @borrows *i8, wanted: SettingsScope, player: *SettingsPlayer) SettingsFile {
+    if (settings_read_word(bytes, 0) != 1095979825 ||
+        settings_read_word(bytes, 16) != settings_checksum(bytes)) { return SettingsFile.malformed; }
+    let scope: SettingsScope = SettingsScope{
+        .app = settings_read_word(bytes, 1), .user = settings_read_word(bytes, 2),
+        .device = settings_read_word(bytes, 3),
+    };
+    let flags: i64 = settings_read_word(bytes, 4);
+    let quality: i64 = settings_read_word(bytes, 5);
+    let priority: i64 = settings_read_word(bytes, 6);
+    let requirements: i64 = settings_read_word(bytes, 15);
+    if (!settings_scope_valid(scope) || flags < 0 || flags > 63 || quality < 0 || quality > 2 ||
+        priority < 0 || priority > 1 || requirements < 0 || requirements > 3) {
+        return SettingsFile.malformed;
+    }
+    let decoded: SettingsPlayer = archimedes_settings_player_defaults();
+    decoded.policy.profile = (flags & 1) != 0;
+    decoded.policy.regression = (flags & 2) != 0;
+    decoded.policy.memory_caps = (flags & 4) != 0;
+    decoded.policy.protection = (flags & 8) != 0;
+    decoded.quality_set = (flags & 16) != 0;
+    decoded.requirements_set = (flags & 32) != 0;
+    decoded.quality = quality as SettingsQuality;
+    decoded.policy.values.profile = priority as arch.ArchimedesProfile;
+    decoded.policy.values.allowed_regression.median_frame_us = settings_read_word(bytes, 7);
+    decoded.policy.values.allowed_regression.p99_frame_us = settings_read_word(bytes, 8);
+    decoded.policy.values.allowed_regression.input_latency_us = settings_read_word(bytes, 9);
+    decoded.policy.values.allowed_regression.missed_frames_ppm = settings_read_word(bytes, 10);
+    decoded.policy.values.memory_caps.system_bytes = settings_read_word(bytes, 11);
+    decoded.policy.values.memory_caps.graphics_bytes = settings_read_word(bytes, 12);
+    decoded.policy.values.protection.minimum_system_bytes = settings_read_word(bytes, 13);
+    decoded.policy.values.protection.preferred_system_bytes = settings_read_word(bytes, 14);
+    decoded.requirements.require_os_caps = (requirements & 1) != 0;
+    decoded.requirements.require_os_floor = (requirements & 2) != 0;
+    if (!settings_player_valid(&decoded)) { return SettingsFile.malformed; }
+    if (scope.app != wanted.app || scope.user != wanted.user || scope.device != wanted.device) {
+        return SettingsFile.different_scope;
+    }
+    player.* = decoded;
+    return SettingsFile.ok;
+}
+
+fn settings_path_valid(path: @borrows []u8) bool {
+    if (path.len < 2 || path.len > 1024 || path[0] != '/') { return false; }
+    let index: i32 = 0;
+    while (index < path.len) {
+        if (path[index] == 0) { return false; }
+        index = index + 1;
+    }
+    return true;
+}
+
+fn settings_fill_path(raw: @borrows_mut *i8, path: @borrows []u8, suffix: []u8) void {
+    if (raw == null as *i8) { return; }
+    let index: i32 = 0;
+    while (index < path.len) {
+        raw[index] = path[index] as i8;
+        index = index + 1;
+    }
+    let tail: i32 = 0;
+    while (tail < suffix.len) {
+        raw[index + tail] = suffix[tail] as i8;
+        tail = tail + 1;
+    }
+    raw[index + tail] = 0;
+}
+
+fn settings_c_path(path: @borrows []u8, suffix: []u8) *i8 {
+    let size: i32 = path.len + suffix.len + 1;
+    let raw: *i8 = _zag_malloc(size);
+    settings_fill_path(raw, path, suffix);
+    return raw;
+}
+
+fn settings_read_stream(fd: i64, bytes: @borrows_mut *i8, scope: SettingsScope,
+    player: *SettingsPlayer) SettingsFile {
+    if (bytes == null as *i8 || _zag_raw_syscall(5, fd, bytes as i64, 0, 0, 0, 0) != 0) {
+        return SettingsFile.io_error;
+    }
+    // Darwin fstat64 records st_mode at +4. Only read regular files.
+    let type_bits: i64 = (bytes[5] as i64) & 240;
+    if (type_bits != 128) { return SettingsFile.malformed; }
+    let len: i32 = settings_record_size();
+    let offset: i32 = 0;
+    while (offset <= len) {
+        let count: i64 = _zag_raw_syscall(0, fd, (bytes as i64) + offset, len + 1 - offset, 0, 0, 0);
+        if (count == (0 - 4)) { continue; }
+        if (count < 0) { return SettingsFile.io_error; }
+        if (count == 0) {
+            if (offset == len) { return settings_decode(bytes, scope, player); }
+            return SettingsFile.malformed;
+        }
+        offset = offset + (count as i32);
+    }
+    return SettingsFile.malformed;
+}
+
+fn settings_open_read(path: @borrows *i8, scope: SettingsScope, player: *SettingsPlayer) SettingsFile {
+    if (path == null as *i8) { return SettingsFile.io_error; }
+    // Exclusive ownership of the parent directory is part of the API.
+    // Nonblocking, no-follow opening and a fixed read limit bound record IO.
+    let fd: i64 = _zag_raw_syscall(2, path as i64, 657408, 0, 0, 0, 0);
+    if (fd == (0 - 2)) { return SettingsFile.absent; }
+    if (fd < 0) { return SettingsFile.io_error; }
+    let bytes: *i8 = _zag_malloc(144); // Darwin fstat64 or a 137-byte bounded read.
+    let result: SettingsFile = settings_read_stream(fd, bytes, scope, player);
+    _zag_free(bytes);
+    let _closed: i64 = _zag_raw_syscall(3, fd, 0, 0, 0, 0, 0);
+    return result;
+}
+
+pub fn archimedes_settings_load(path: @borrows []u8, scope: SettingsScope,
+    player: *SettingsPlayer) SettingsFile {
+    if (!settings_path_valid(path) || !settings_scope_valid(scope)) { return SettingsFile.invalid; }
+    let c_path: *i8 = settings_c_path(path, "");
+    let result: SettingsFile = settings_open_read(c_path, scope, player);
+    _zag_free(c_path);
+    return result;
+}
+
+fn settings_write_stream(fd: i64, bytes: @borrows *i8) bool {
+    let len: i32 = settings_record_size();
+    let offset: i32 = 0;
+    while (offset < len) {
+        let count: i64 = _zag_raw_syscall(1, fd, (bytes as i64) + offset, len - offset, 0, 0, 0);
+        if (count == (0 - 4)) { continue; }
+        if (count <= 0) { return false; }
+        offset = offset + (count as i32);
+    }
+    return _zag_raw_syscall(74, fd, 0, 0, 0, 0, 0) == 0;
+}
+
+fn settings_publish(final: @borrows *i8, pending: @borrows *i8, bytes: @borrows *i8) SettingsFile {
+    if (final == null as *i8 || pending == null as *i8) { return SettingsFile.io_error; }
+    let fd: i64 = _zag_raw_syscall(2, pending as i64, 655553, 384, 0, 0, 0);
+    if (fd < 0) { return SettingsFile.io_error; }
+    let saved: bool = settings_write_stream(fd, bytes);
+    let closed: i64 = _zag_raw_syscall(3, fd, 0, 0, 0, 0, 0);
+    if (saved && closed == 0 && _zag_raw_syscall(82, pending as i64, final as i64, 0, 0, 0, 0) == 0) {
+        return SettingsFile.ok;
+    }
+    let _unlinked: i64 = _zag_raw_syscall(87, pending as i64, 0, 0, 0, 0, 0);
+    return SettingsFile.io_error;
+}
+
+fn settings_save_record(path: @borrows []u8, bytes: @borrows_mut *i8,
+    scope: SettingsScope, player: *SettingsPlayer) SettingsFile {
+    if (bytes == null as *i8) { return SettingsFile.io_error; }
+    settings_encode(bytes, scope, player);
+    let c_path: *i8 = settings_c_path(path, "");
+    let pending: *i8 = settings_c_path(path, ".pending");
+    let result: SettingsFile = settings_publish(c_path, pending, bytes);
+    _zag_free(pending);
+    _zag_free(c_path);
+    return result;
+}
+
+pub fn archimedes_settings_save(path: @borrows []u8, scope: SettingsScope,
+    player: *SettingsPlayer) SettingsFile {
+    if (!settings_path_valid(path) || !settings_scope_valid(scope) ||
+        !settings_player_valid(player)) { return SettingsFile.invalid; }
+    let old: SettingsPlayer = archimedes_settings_player_defaults();
+    let existing: SettingsFile = archimedes_settings_load(path, scope, &old);
+    if (existing != SettingsFile.ok && existing != SettingsFile.absent) { return existing; }
+    let bytes: *i8 = _zag_malloc(settings_record_size());
+    let result: SettingsFile = settings_save_record(path, bytes, scope, player);
+    _zag_free(bytes);
+    return result;
+}
+
+// Reset the stored override groups to inheritance, preserving the scope and
+// using the same checked publication as a settings edit.
+pub fn archimedes_settings_reset(path: @borrows []u8, scope: SettingsScope) SettingsFile {
+    let inherited: SettingsPlayer = archimedes_settings_player_defaults();
+    return archimedes_settings_save(path, scope, &inherited);
+}

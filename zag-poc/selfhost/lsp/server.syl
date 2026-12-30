@@ -228,6 +228,7 @@ fn lsp_diag_obj(line_: i32, msg: []u8) []u8 {
 fn sema_diagnostics(src: []u8) []u8 {
     let decls: ArrayList[*Node] = parse_program(src);
     let eff: map__StringMap[i32] = analyze(decls);
+    let table: DeclLookup = decl_lookup_make(decls);
     let out: ArrayList[u8] = make[u8](64);
     push[u8](&out, 91);
     let first: i32 = 1;
@@ -235,7 +236,7 @@ fn sema_diagnostics(src: []u8) []u8 {
     while (i < len[*Node](decls)) {
         switch (get[*Node](decls, i).*) {
             .fn_decl => |f| {
-                let bits: i32 = fn_violation_mask(f, decls, eff);
+                let bits: i32 = fn_violation_mask(f, &table, eff);
                 if (bits != 0) {
                     if (first == 0) { push[u8](&out, 44); }
                     let obj: []u8 = lsp_diag_obj(f.line, lsp_violation_msg(bits));
@@ -247,6 +248,7 @@ fn sema_diagnostics(src: []u8) []u8 {
         }
         i = i + 1;
     }
+    decl_lookup_free(&table);
     push[u8](&out, 93);
     return out.data[0..out.len];
 }

@@ -1,0 +1,58 @@
+@import("../../std/archimedes_device.syl") as device
+@import("../../examples/archimedes_device/metal.syl") as metal
+
+fn compare(source: @borrows []u8, expected: @borrows_mut []u8, actual: @borrows_mut []u8,
+        task: device.ArchimedesBlendTask) i32 {
+    let options: device.ArchimedesDeviceOptions = device.archimedes_device_defaults();
+    options.device_bytes = 8192;
+    let reference: device.ArchimedesDeviceResult = device.archimedes_blend_cpu(source, expected, task);
+    let evidence: metal.MetalBlendEvidence = metal.metal_blend_auto(source, actual, task, options);
+    if (!reference.ok || !evidence.result.ok) { return 41; }
+    let i: i32 = 0;
+    while (i < expected.len) {
+        if (expected[i] != actual[i]) { return 42; }
+        i = i + 1;
+    }
+    if (evidence.result.route == device.ArchimedesDeviceRoute.metal) {
+        if (evidence.result.dispatches != 5 || evidence.result.pixels_per_dispatch != 1024 ||
+            evidence.registry_id <= 0 || evidence.preferred_threads <= 0 || evidence.open_status != 0) { return 43; }
+        _zag_println("metal packed result matches CPU");
+        return 0;
+    }
+    if (evidence.result.route != device.ArchimedesDeviceRoute.cpu) { return 44; }
+    _zag_print("hardware test matched CPU via ");
+    _zag_println(device.archimedes_device_reason_name(evidence.result.reason));
+    return 0;
+}
+
+fn main() i32 {
+    let count: i32 = 4101;
+    let bytes: i32 = count * 8;
+    let source: *u8 = _zag_malloc(bytes) as *u8;
+    let expected: *u8 = _zag_malloc(bytes) as *u8;
+    let actual: *u8 = _zag_malloc(bytes) as *u8;
+    let start: i32 = 0;
+    while (start < bytes) {
+        let color: u32 = (start * 30711 + 167045) as u32;
+        let depth: u32 = (start * 13 + 11) as u32;
+        if (start % 3 == 0) { depth = depth | (0x80000000 as u32); }
+        if (start % 5 == 0) { depth = 950; }
+        device.archimedes_pixel_write_word(source[0..bytes], start, color);
+        device.archimedes_pixel_write_word(source[0..bytes], start + 4, depth);
+        start = start + 8;
+    }
+    let task: device.ArchimedesBlendTask = device.ArchimedesBlendTask{.rgb=0xcae150, .depth=950, .alpha=19};
+    let status: i32 = compare(source[0..bytes], expected[0..bytes], actual[0..bytes], task);
+    if (status == 0) {
+        task.alpha = 0;
+        status = compare(source[0..bytes], expected[0..bytes], actual[0..bytes], task);
+    }
+    if (status == 0) {
+        task.alpha = 256;
+        status = compare(source[0..bytes], expected[0..bytes], actual[0..bytes], task);
+    }
+    _zag_free(source as *i8);
+    _zag_free(expected as *i8);
+    _zag_free(actual as *i8);
+    return status;
+}

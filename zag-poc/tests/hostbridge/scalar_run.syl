@@ -1,0 +1,22 @@
+// run_hostbridge_scalar.sh embeds only its freshly compiled owned fixtures.
+// This test binary has no file reader or guest executable argument.
+@import("../../tools/hostbridge/execute.syl")
+
+fn main() i32 {
+    if (_zag_argc() < 2 || _zag_argc() > 3) { return 2; }
+    let optimized: bool = true;
+    if (_zag_argc() == 3) {
+        if (!@strEq(_zag_arg(2), "--reference")) { return 2; }
+        optimized = false;
+    }
+    let mode: []u8 = _zag_arg(1);
+    let image: []u8 = "";
+    if (@strEq(mode, "ordinary")) { image = #embed("ordinary.elf"); }
+    else if (@strEq(mode, "checked")) { image = #embed("checked.elf"); }
+    else { return 2; }
+    let guest: HBMachine = hb_new(image, "", 0, 1);
+    hb_enable_scalar(&guest);
+    let status: i32 = hb_execute(&guest, 6000000, optimized);
+    hb_release(&guest);
+    return status;
+}

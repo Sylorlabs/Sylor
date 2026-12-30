@@ -1,0 +1,91 @@
+// A proof of exactness for straight-line decimal arithmetic. Facts are
+// scoped to one block. Only a sequence of pure decimal declarations and
+// updates can extend it. All other statements discard it before any nested
+// code can change a value or take a reference.
+@import("../exact_decimal.syl")
+
+fn ac_decimal_text(n: *Node, facts: ArrayList[ExactDecimalBinding], cg: *ACg) []u8 {
+    let value: Decimal = exact_decimal_eval(n, facts, decimal_max_digits());
+    let text: []u8 = exact_decimal_text(&value);
+    if (value.status != 0) {
+        ac_err(cg, _zag_str_concat("E2705: exact decimal: ", decimal_status_message(value.status)));
+    } else if (text.len == 0) {
+        ac_err(cg, "E2705: exact decimal storage unavailable");
+    }
+    decimal_free(&value);
+    return text;
+}
+
+fn ac_decimal_bool(n: *Node, facts: ArrayList[ExactDecimalBinding], cg: *ACg) *Node {
+    let result: i32 = exact_decimal_test(n, facts, decimal_max_digits());
+    if (result == 0) { return mk_ident("false"); }
+    if (result == 1) { return mk_ident("true"); }
+    if (result == 0 - 2) {
+        ac_err(cg, "E2705: exact decimal comparison exceeds available storage");
+    }
+    return n;
+}
+
+fn ac_decimal_stmt(out: *ArrayList[AInstr], n: *Node, env: *AEnv, syms: *AFnSymbols,
+                   cg: *ACg, facts: *ArrayList[ExactDecimalBinding]) bool {
+    switch (n.*) {
+        .let_ => |l| {
+            if (l.has_init == 0) { return false; }
+            if (l.has_dty == 0 && exact_decimal_shape(l.expr, facts.*, 0)) {
+                let text: []u8 = ac_decimal_text(l.expr, facts.*, cg);
+                if (text.len == 0) { return true; }
+                let local: Let = l;
+                local.expr = mk_int(text);
+                let replacement: Node = Node{.let_ = local};
+                ac_lower_stmt(out, &replacement, env, syms, cg);
+                push[ExactDecimalBinding](facts, ExactDecimalBinding{.name=l.name, .text=text});
+                return true;
+            }
+            let folded: *Node = ac_decimal_bool(l.expr, facts.*, cg);
+            if (folded == l.expr) { return false; }
+            let predicate: Let = l;
+            predicate.expr = folded;
+            let bool_stmt: Node = Node{.let_ = predicate};
+            exact_decimal_reset(facts);
+            ac_lower_stmt(out, &bool_stmt, env, syms, cg);
+            return true;
+        }
+        .assign => |a| {
+            switch (a.target.*) {
+                .id => |id| {
+                    let i: i32 = exact_decimal_find(facts.*, id.name);
+                    if (i < 0 || !exact_decimal_shape(a.expr, facts.*, 0)) { return false; }
+                    let text: []u8 = ac_decimal_text(a.expr, facts.*, cg);
+                    if (text.len == 0) { return true; }
+                    let assign: Node = Node{.assign=Assign{.target=a.target, .expr=mk_int(text)}};
+                    ac_lower_stmt(out, &assign, env, syms, cg);
+                    _zag_free(_zag_slice_ptr(facts.*.data[i].text));
+                    facts.*.data[i].text = text;
+                    return true;
+                }
+                else => { return false; }
+            }
+        }
+        .if_ => |cond| {
+            if (cond.has_cap == 1) { return false; }
+            let expr: *Node = ac_decimal_bool(cond.cond, facts.*, cg);
+            if (expr == cond.cond) { return false; }
+            let branch: If = cond;
+            branch.cond = expr;
+            let lowered: Node = Node{.if_ = branch};
+            exact_decimal_reset(facts);
+            ac_lower_stmt(out, &lowered, env, syms, cg);
+            return true;
+        }
+        .ret => |r| {
+            if (r.has_expr == 0) { return false; }
+            let ret: *Node = ac_decimal_bool(r.expr, facts.*, cg);
+            if (ret == r.expr) { return false; }
+            let returned: Node = Node{.ret = Return{.has_expr=1,.expr=ret}};
+            exact_decimal_reset(facts);
+            ac_lower_stmt(out, &returned, env, syms, cg);
+            return true;
+        }
+        else => { return false; }
+    }
+}

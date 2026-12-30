@@ -1,0 +1,7 @@
+// The compiler can emit this valid floating-point program. The bridge
+// currently accepts only its integer instruction subset.
+fn twice(x: f64) f64 { return x + x; }
+fn main() i32 {
+    if (twice(1.25) == 2.5) { return 0; }
+    return 1;
+}

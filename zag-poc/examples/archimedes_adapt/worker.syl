@@ -1,0 +1,66 @@
+// This same function is called in the original executable and compiled into
+// the prepared worker. Its intermediate is below 2^31 throughout the domain.
+pub fn recurrence(seed: i32, count: i32) i32 {
+    let value: i32 = seed;
+    let index: i32 = 0;
+    while (index < count) {
+        value = value * 33 + 17;
+        value = value & 16777215;
+        index = index + 1;
+    }
+    return value;
+}
+
+fn worker_number(text: []u8, limit: i64) i64 {
+    if (text.len < 1 || text.len > 10 || (text.len > 1 && text[0] == '0')) { return -1; }
+    let value: i64 = 0;
+    let index: i32 = 0;
+    while (index < text.len) {
+        if (text[index] < '0' || text[index] > '9') { return -1; }
+        value = value * 10 + (text[index] as i64) - 48;
+        if (value > limit) { return -1; }
+        index = index + 1;
+    }
+    return value;
+}
+
+fn worker_word(buffer: @borrows_mut *i8, at: i32, word: i64) void {
+    let n: i64 = word;
+    let index: i32 = 0;
+    while (index < 8) {
+        buffer[at + index] = (n & 255) as i8;
+        n = n >> 8;
+        index = index + 1;
+    }
+}
+
+fn worker_send(buffer: @borrows_mut *i8, seed: i64, count: i64, token: i64, result: i64) bool {
+    worker_word(buffer, 0, 1535999281); // Protocol identifier.
+    worker_word(buffer, 8, seed);
+    worker_word(buffer, 16, count);
+    worker_word(buffer, 24, token);
+    worker_word(buffer, 32, result);
+    let sent: i64 = 0;
+    while (sent < 40) {
+        let got: i64 = _zag_raw_syscall(1, 1, (buffer as i64) + sent, 40 - sent, 0, 0, 0);
+        if (got == (0 - 4)) { continue; }
+        if (got <= 0) { return false; }
+        sent = sent + got;
+    }
+    return true;
+}
+
+fn main() i32 {
+    if (_zag_argc() != 4) { return 2; }
+    let seed: i64 = worker_number(_zag_arg(1), 16777215);
+    let count: i64 = worker_number(_zag_arg(2), 10000000);
+    let token: i64 = worker_number(_zag_arg(3), 2147483647);
+    if (seed < 0 || count < 0 || token < 0) { return 2; }
+    let result: i32 = recurrence(seed as i32, count as i32);
+    let packet: *i8 = _zag_malloc(40);
+    if (packet == null as *i8) { return 2; }
+    let sent: bool = worker_send(packet, seed, count, token, result as i64);
+    _zag_free(packet);
+    if (!sent) { return 2; }
+    return 0;
+}

@@ -1,0 +1,53 @@
+// A late refusal must discard even an already planned prefix.
+fn inc(x: i32) i32 { return x + 1; }
+fn indirect(n: i32) i32 {
+    let v: i32 = 0;
+    let p: *i32 = &v;
+    while (v < n) { v = v + 1; }
+    return p.*;
+}
+fn control(i: i32) i32 {
+    while (i > 0) {
+        i = i - 1;
+        if (i == 3) { break; }
+    }
+    return i;
+}
+fn call_in_loop(n: i32) i32 {
+    let t: i32 = 0;
+    while (n > 0) {
+        n = n - 1;
+        t = inc(t);
+    }
+    return t;
+}
+fn guarded(n: i32) i32 {
+    let v: i32 = 137;
+    while (n > 0) {
+        v = v / n;
+        n = n - 1;
+    }
+    return v;
+}
+fn pressure(n: i32) i32 {
+    let a: i32 = 1;
+    let b: i32 = 2;
+    let c: i32 = 3;
+    let d: i32 = 4;
+    let e: i32 = 5;
+    let f: i32 = 6;
+    let g: i32 = 7;
+    while (n > 0) {
+        n = n - 1;
+        a = a + b + c + d + e + f + g;
+    }
+    return a;
+}
+fn main() i32 {
+    if (indirect(8) != 8) { return 1; }
+    if (control(10) != 3) { return 2; }
+    if (call_in_loop(17) != 17) { return 3; }
+    if (guarded(3) != 22) { return 4; }
+    if (pressure(2) != 55) { return 5; }
+    return 0;
+}

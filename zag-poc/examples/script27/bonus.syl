@@ -1,0 +1,8 @@
+pub fn finish(points: i64) i64 {
+    return points + 23;
+}
+
+pub fn limit(left: i64, right: i64) i64 {
+    if (left > right) { return left; }
+    return right;
+}

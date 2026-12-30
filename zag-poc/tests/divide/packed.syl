@@ -1,0 +1,19 @@
+fn packed(start: i32, end: i32) i32 {
+    let i: i32 = start;
+    let state: i32 = 2147483643;
+    let weight: i32 = -373;
+    while (i < end) {
+        state = (state + i / -19) ^ (weight % 16);
+        weight = weight - (i % 127) + state / 8;
+        i = i+1;
+    }
+    let text: []u8 = _zag_i64_to_str((state as i64)*37+(weight as i64)+(i as i64));
+    _zag_println(text);
+    _zag_str_free(text);
+    return 0;
+}
+
+fn main() i32 {
+    if (_zag_argc() != 3) { return 1; }
+    return packed(_zag_str_to_i64(_zag_arg(1)) as i32, _zag_str_to_i64(_zag_arg(2)) as i32);
+}

@@ -511,7 +511,7 @@ fn vrg_mark_mentioned(live: *ArrayList[i32], mentioned: ArrayList[i32]) void {
 fn vra_use(live: *ArrayList[i32], lu: *ArrayList[i32], v: i32, i: i32) void {
     if (v < 0) { return; }
     set[i32](live, v, 1);
-    if (i > get[i32](lu, v)) { set[i32](lu, v, i); }
+    if (i > get[i32](lu.*, v)) { set[i32](lu, v, i); }
 }
 
 // Is `ins` the first instruction of a function?  ncodegen emits every function
@@ -549,10 +549,10 @@ fn vra_collect_mentions(prog: ArrayList[Instr], s: i32, e: i32, mentioned: *Arra
         let ins: Instr = get[Instr](prog, p);
         if (vra_is_vec(ins.kind) == 1) {
             let f: i32 = vecw_fields(ins.kind);
-            if ((f & 1) == 1) { let v: i32 = R_VREG_IDX(ins.dst); if (v >= 0) { if (get[i32](mentioned, v) == 0) { set[i32](mentioned, v, 1); nm = nm + 1; } } }
-            if ((f & 2) == 2) { let v: i32 = R_VREG_IDX(ins.src); if (v >= 0) { if (get[i32](mentioned, v) == 0) { set[i32](mentioned, v, 1); nm = nm + 1; } } }
-            if ((f & 4) == 4) { let v: i32 = R_VREG_IDX(ins.lbl); if (v >= 0) { if (get[i32](mentioned, v) == 0) { set[i32](mentioned, v, 1); nm = nm + 1; } } }
-            if ((f & 8) == 8) { let v: i32 = R_VREG_IDX(ins.disp); if (v >= 0) { if (get[i32](mentioned, v) == 0) { set[i32](mentioned, v, 1); nm = nm + 1; } } }
+            if ((f & 1) == 1) { let v: i32 = R_VREG_IDX(ins.dst); if (v >= 0) { if (get[i32](mentioned.*, v) == 0) { set[i32](mentioned, v, 1); nm = nm + 1; } } }
+            if ((f & 2) == 2) { let v: i32 = R_VREG_IDX(ins.src); if (v >= 0) { if (get[i32](mentioned.*, v) == 0) { set[i32](mentioned, v, 1); nm = nm + 1; } } }
+            if ((f & 4) == 4) { let v: i32 = R_VREG_IDX(ins.lbl); if (v >= 0) { if (get[i32](mentioned.*, v) == 0) { set[i32](mentioned, v, 1); nm = nm + 1; } } }
+            if ((f & 8) == 8) { let v: i32 = R_VREG_IDX(ins.disp); if (v >= 0) { if (get[i32](mentioned.*, v) == 0) { set[i32](mentioned, v, 1); nm = nm + 1; } } }
         }
         p = p + 1;
     }
@@ -593,7 +593,7 @@ fn vra_analyse(prog: ArrayList[Instr], s: i32, e: i32, nm: i32,
             if (((f2 & 1) == 1 && (d2 & 1) == 1) && R_IS_VREG(ins.dst) == 1) {
                 // only if the destination is NOT already live-after-i: a
                 // redefinition of a live value adds no pressure
-                if (get[i32](&live, R_VREG_IDX(ins.dst)) == 0) { extra = 1; }
+                if (get[i32](live, R_VREG_IDX(ins.dst)) == 0) { extra = 1; }
             }
             if (livec + extra > peak) { peak = livec + extra; }
         } else {
@@ -609,7 +609,7 @@ fn vra_analyse(prog: ArrayList[Instr], s: i32, e: i32, nm: i32,
                 let v: i32 = R_VREG_IDX(ins.dst);
                 if (v >= 0) {
                     set[i32](&live, v, 0);
-                    if (i < get[i32](first_def, v)) { set[i32](first_def, v, i); }
+                    if (i < get[i32](first_def.*, v)) { set[i32](first_def, v, i); }
                 }
             }
             if ((ub & 1) == 1) { vra_use(&live, last_use, R_VREG_IDX(ins.dst), i); }
@@ -636,7 +636,7 @@ fn vra_analyse(prog: ArrayList[Instr], s: i32, e: i32, nm: i32,
                         // are caller-saved.
                         let v: i32 = 0;
                         while (v < R_VREG_MAX()) {
-                            if (get[i32](&live, v) == 1) { set[i32](call_span, v, 1); }
+                            if (get[i32](live, v) == 1) { set[i32](call_span, v, 1); }
                             v = v + 1;
                         }
                     } else {
@@ -667,13 +667,13 @@ fn vra_analyse(prog: ArrayList[Instr], s: i32, e: i32, nm: i32,
     // express — so only the total absence of a definition is refused.
     let v: i32 = 0;
     while (v < R_VREG_MAX()) {
-        if (get[i32](last_use, v) >= 0 && vreg_has_def(first_def, v) == 0) { res.*.bad = 1; }
+        if (get[i32](last_use.*, v) >= 0 && vreg_has_def(first_def.*, v) == 0) { res.*.bad = 1; }
         v = v + 1;
     }
     let cnt: i32 = 0;
     let w: i32 = 0;
     while (w < R_VREG_MAX()) {
-        if (vreg_has_def(first_def, w) == 1) { cnt = cnt + 1; }
+        if (vreg_has_def(first_def.*, w) == 1) { cnt = cnt + 1; }
         w = w + 1;
     }
     res.*.count = cnt;
@@ -749,10 +749,10 @@ fn vra_scan(first_def: ArrayList[i32], last_use: ArrayList[i32], count: i32,
         while (t < pool) {
             let free: i32 = 1;
             let q: i32 = 0;
-            let np: i32 = len[i32](pl);
+            let np: i32 = len[i32](pl.*);
             while (q < np) {
-                let u: i32 = get[i32](pl, q);
-                if (get[i32](phys, u) == vreg_phys(target, base + t)) {
+                let u: i32 = get[i32](pl.*, q);
+                if (get[i32](phys.*, u) == vreg_phys(target, base + t)) {
                     let us: i32 = get[i32](first_def, u);
                     let ue: i32 = get[i32](last_use, u);
                     if (ue < us) { ue = us; }

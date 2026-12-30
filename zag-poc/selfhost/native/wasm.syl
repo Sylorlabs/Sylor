@@ -128,10 +128,10 @@ fn wasm_is_cmp_op(op: []u8) i32 {
 struct WBinding { name: []u8, ty: []u8 }
 
 fn w_env_lookup(env: ArrayList[WBinding], name: []u8) []u8 {
-    let i: i32 = 0;
-    while (i < len[WBinding](env)) {
+    let i: i32 = len[WBinding](env) - 1;
+    while (i >= 0) {
         if (@strEq(get[WBinding](env, i).name, name)) { return get[WBinding](env, i).ty; }
-        i = i + 1;
+        i = i - 1;
     }
     return "";
 }
@@ -180,6 +180,11 @@ fn w_is_float_text(s: []u8) i32 {
     if (exps > 1) { return 0; }
     if (dots == 0 && exps == 0) { return 0; }
     return 1;
+}
+
+fn w_float_range_error(s: []u8) void {
+    _zag_eprintln(_zag_str_concat("archimedes: wasm codegen error: floating literal out of range: ", s));
+    _zag_exit(1);
 }
 
 fn w_parse_f64_bits(s: []u8) i64 {
@@ -244,7 +249,7 @@ fn w_parse_f64_bits(s: []u8) i64 {
     if (dexp >= 0) {
         let k: i32 = 0;
         while (k < dexp) {
-            if (num > imax / 10) { return 0; }
+            if (num > imax / 10) { w_float_range_error(s); return 0; }
             num = num * 10;
             k = k + 1;
         }
@@ -252,7 +257,7 @@ fn w_parse_f64_bits(s: []u8) i64 {
         let k2: i32 = 0;
         let kk: i32 = 0 - dexp;
         while (k2 < kk) {
-            if (den > imax / 10) { return 0; }
+            if (den > imax / 10) { w_float_range_error(s); return 0; }
             den = den * 10;
             k2 = k2 + 1;
         }
@@ -879,7 +884,9 @@ fn w_lower_switch(buf: *ArrayList[u8], sw: Switch, env: *ArrayList[WBinding], lo
                     push[WBinding](env, WBinding{ .name = arm.cap, .ty = payty });
                 }
             }
+            if (m.*.loop_depth >= 0) { m.*.loop_depth = m.*.loop_depth + 1; }
             w_lower_block(buf, arm.body, env, loc, m);
+            if (m.*.loop_depth >= 0) { m.*.loop_depth = m.*.loop_depth - 1; }
             wo_end(buf);
             ti = ti + 1;
         }
@@ -1002,26 +1009,49 @@ fn w_init_union_slots(buf: *ArrayList[u8], loc: *WLocals, dl: ArrayList[*Node], 
     }
 }
 
+// StrLit holds source bytes including quotes. Match cg_decode_str without
+// linking the native backend into the standalone target driver. Count a
+// decoded escape as one byte, including NUL and four-byte hex escapes.
+fn w_literal_byte_len(text: []u8) i32 {
+    let i: i32 = 1;
+    let end: i32 = text.len - 1;
+    let count: i32 = 0;
+    while (i < end) {
+        if (text[i] == 92 && i + 1 < end) {
+            if (text[i + 1] == 'x' && i + 3 < end) { i = i + 2; }
+            i = i + 1;
+        }
+        count = count + 1;
+        i = i + 1;
+    }
+    return count;
+}
+
 fn w_type_of(n: *Node, env: ArrayList[WBinding], dl: ArrayList[*Node]) []u8 {
     switch (n.*) {
         .ilit => |x| { return w_ilit_type(x.text); }
         .id   => |x| { return w_env_lookup(env, x.name); }
         .bin  => |b| {
-            if (wasm_is_cmp_op(b.op) == 1) { return "bool"; }
+            if (wasm_is_cmp_op(b.op) == 1 || @strEq(b.op, "&&") || @strEq(b.op, "||")) { return "bool"; }
             let lt: []u8 = w_type_of(b.l, env, dl);
+            let rt: []u8 = w_type_of(b.r, env, dl);
+            if (is_f64_ty(lt) == 1 || is_f64_ty(rt) == 1) { return "f64"; }
+            if (is_f32_ty(lt) == 1 || is_f32_ty(rt) == 1) { return "f32"; }
+            if (is_i64_ty(lt) == 1 || is_i64_ty(rt) == 1) { return "i64"; }
             if (lt.len > 0) { return lt; }
-            return w_type_of(b.r, env, dl);
+            return rt;
         }
         .un   => |u| { return w_type_of(u.e, env, dl); }
         .fld  => |f| {
-            if (@strEq(f.fname, "len")) { return "i32"; }
             switch (f.base.*) {
+                .slit => |_s| { return "i32"; }
                 .id => |bn| {
                     if (w_is_enum_name(dl, bn.name) == 1) { return bn.name; }
                 }
                 else => { }
             }
             let bt: []u8 = w_type_of(f.base, env, dl);
+            if (@strEq(bt, "[]u8") && @strEq(f.fname, "len")) { return "i32"; }
             if (w_is_union_name(dl, bt) == 1) {
                 return w_union_field_type(dl, bt, f.fname);
             }
@@ -1040,6 +1070,10 @@ fn w_type_of(n: *Node, env: ArrayList[WBinding], dl: ArrayList[*Node]) []u8 {
             if (@strEq(cn, "print_int"))  { return "void"; }
             return w_fn_ret(dl, cn);
         }
+        .idx => |x| {
+            if (@strEq(w_type_of(x.base, env, dl), "*f64")) { return "f64"; }
+            return "";
+        }
         .slit_ => |s| { return s.sname; }
         .cast_ => |c| { return c.target; }
         else => { return ""; }
@@ -1053,12 +1087,23 @@ fn w_parse_i64(s: []u8) i64 {
         if (s[0] == '-') { neg = 1; i = 1; }
         else if (s[0] == '+') { i = 1; }
     }
+    let base: i64 = 10;
+    if (i + 1 < s.len && s[i] == '0' && (s[i + 1] == 'x' || s[i + 1] == 'X')) {
+        base = 16;
+        i = i + 2;
+    }
     let acc: i64 = 0;
     while (i < s.len) {
         let c: u8 = s[i];
         if (c != '_') {
             let d: i64 = (c as i64) - 48;
-            if (d >= 0 && d <= 9) { acc = acc * 10 + d; }
+            if (c >= 'a' && c <= 'f') { d = (c as i64) - 87; }
+            else if (c >= 'A' && c <= 'F') { d = (c as i64) - 55; }
+            if (d < 0 || d >= base) {
+                _zag_eprintln(_zag_str_concat("archimedes: wasm codegen error: unsupported integer literal: ", s));
+                _zag_exit(1);
+            }
+            acc = acc * base + d;
         }
         i = i + 1;
     }
@@ -1082,10 +1127,10 @@ fn w_fresh_lit_name(loc: *WLocals) []u8 {
 }
 
 fn wl_find(loc: *WLocals, name: []u8) i32 {
-    let i: i32 = 0;
-    while (i < len[WSlot](loc.*.slots)) {
+    let i: i32 = len[WSlot](loc.*.slots) - 1;
+    while (i >= 0) {
         if (@strEq(get[WSlot](loc.*.slots, i).name, name)) { return get[WSlot](loc.*.slots, i).idx; }
-        i = i + 1;
+        i = i - 1;
     }
     return -1;
 }
@@ -1098,10 +1143,10 @@ fn wl_add(loc: *WLocals, name: []u8, ty: []u8) i32 {
 }
 
 fn wl_ty(loc: WLocals, name: []u8) []u8 {
-    let i: i32 = 0;
-    while (i < len[WSlot](loc.slots)) {
+    let i: i32 = len[WSlot](loc.slots) - 1;
+    while (i >= 0) {
         if (@strEq(get[WSlot](loc.slots, i).name, name)) { return get[WSlot](loc.slots, i).ty; }
-        i = i + 1;
+        i = i - 1;
     }
     return "";
 }
@@ -1116,19 +1161,22 @@ struct WMod {
     type_count: i32
     import_count: i32
     code_fns: ArrayList[ArrayList[u8]]
+    exports: ArrayList[[]u8]
+    has_memory: i32
+    loop_depth: i32
     cur_ret: []u8
     err: i32
 }
 
 fn wm_err(m: *WMod, msg: []u8) void {
-    _zag_eprintln(_zag_str_concat("znc: wasm codegen error: ", msg));
+    _zag_eprintln(_zag_str_concat("archimedes: wasm codegen error: ", msg));
     m.*.err = m.*.err + 1;
 }
 
 fn wm_add_type(m: *WMod, params: ArrayList[[]u8], ret: []u8) i32 {
     let idx: i32 = m.*.type_count;
     push[u8](&m.*.types, 96);
-    push[u8](&m.*.types, len[[]u8](params) as u8);
+    wb_append_list(&m.*.types, leb_u32(len[[]u8](params) as u32));
     let pi: i32 = 0;
     while (pi < len[[]u8](params)) {
         push[u8](&m.*.types, wasm_val_ty(get[[]u8](params, pi)));
@@ -1260,7 +1308,13 @@ fn wo_bin_i32(buf: *ArrayList[u8], op: []u8) void {
     if (@strEq(op, ">"))  { wb_push(buf, 74); return; }
     if (@strEq(op, "<=")) { wb_push(buf, 76); return; }
     if (@strEq(op, ">=")) { wb_push(buf, 78); return; }
-    wb_push(buf, 106);
+    if (@strEq(op, "&")) { wb_push(buf, 113); return; }
+    if (@strEq(op, "|")) { wb_push(buf, 114); return; }
+    if (@strEq(op, "^")) { wb_push(buf, 115); return; }
+    if (@strEq(op, "<<")) { wb_push(buf, 116); return; }
+    if (@strEq(op, ">>")) { wb_push(buf, 117); return; }
+    _zag_eprintln(_zag_str_concat("archimedes: wasm codegen error: unsupported binary operator ", op));
+    _zag_exit(1);
 }
 
 fn wo_bin_i64(buf: *ArrayList[u8], op: []u8) void {
@@ -1269,13 +1323,19 @@ fn wo_bin_i64(buf: *ArrayList[u8], op: []u8) void {
     if (@strEq(op, "*")) { wb_push(buf, 126); return; }
     if (@strEq(op, "/")) { wb_push(buf, 127); return; }
     if (@strEq(op, "%")) { wb_push(buf, 129); return; }
-    if (@strEq(op, "==")) { wb_push(buf, 83); return; }
-    if (@strEq(op, "!=")) { wb_push(buf, 84); return; }
-    if (@strEq(op, "<"))  { wb_push(buf, 85); return; }
-    if (@strEq(op, ">"))  { wb_push(buf, 87); return; }
-    if (@strEq(op, "<=")) { wb_push(buf, 89); return; }
-    if (@strEq(op, ">=")) { wb_push(buf, 91); return; }
-    wb_push(buf, 124);
+    if (@strEq(op, "==")) { wb_push(buf, 81); return; }
+    if (@strEq(op, "!=")) { wb_push(buf, 82); return; }
+    if (@strEq(op, "<"))  { wb_push(buf, 83); return; }
+    if (@strEq(op, ">"))  { wb_push(buf, 85); return; }
+    if (@strEq(op, "<=")) { wb_push(buf, 87); return; }
+    if (@strEq(op, ">=")) { wb_push(buf, 89); return; }
+    if (@strEq(op, "&")) { wb_push(buf, 131); return; }
+    if (@strEq(op, "|")) { wb_push(buf, 132); return; }
+    if (@strEq(op, "^")) { wb_push(buf, 133); return; }
+    if (@strEq(op, "<<")) { wb_push(buf, 134); return; }
+    if (@strEq(op, ">>")) { wb_push(buf, 135); return; }
+    _zag_eprintln(_zag_str_concat("archimedes: wasm codegen error: unsupported binary operator ", op));
+    _zag_exit(1);
 }
 
 fn wo_bin_f32(buf: *ArrayList[u8], op: []u8) void {
@@ -1286,10 +1346,11 @@ fn wo_bin_f32(buf: *ArrayList[u8], op: []u8) void {
     if (@strEq(op, "==")) { wb_push(buf, 91); return; }
     if (@strEq(op, "!=")) { wb_push(buf, 92); return; }
     if (@strEq(op, "<"))  { wb_push(buf, 93); return; }
-    if (@strEq(op, ">"))  { wb_push(buf, 95); return; }
-    if (@strEq(op, "<=")) { wb_push(buf, 94); return; }
+    if (@strEq(op, ">"))  { wb_push(buf, 94); return; }
+    if (@strEq(op, "<=")) { wb_push(buf, 95); return; }
     if (@strEq(op, ">=")) { wb_push(buf, 96); return; }
-    wb_push(buf, 146);
+    _zag_eprintln(_zag_str_concat("archimedes: wasm codegen error: unsupported binary operator ", op));
+    _zag_exit(1);
 }
 
 fn wo_bin_f64(buf: *ArrayList[u8], op: []u8) void {
@@ -1300,19 +1361,20 @@ fn wo_bin_f64(buf: *ArrayList[u8], op: []u8) void {
     if (@strEq(op, "==")) { wb_push(buf, 97); return; }
     if (@strEq(op, "!=")) { wb_push(buf, 98); return; }
     if (@strEq(op, "<"))  { wb_push(buf, 99); return; }
-    if (@strEq(op, ">"))  { wb_push(buf, 101); return; }
-    if (@strEq(op, "<=")) { wb_push(buf, 100); return; }
+    if (@strEq(op, ">"))  { wb_push(buf, 100); return; }
+    if (@strEq(op, "<=")) { wb_push(buf, 101); return; }
     if (@strEq(op, ">=")) { wb_push(buf, 102); return; }
-    wb_push(buf, 160);
+    _zag_eprintln(_zag_str_concat("archimedes: wasm codegen error: unsupported binary operator ", op));
+    _zag_exit(1);
 }
 
 fn wo_un_i32(buf: *ArrayList[u8], op: []u8) void {
-    if (@strEq(op, "-")) { wo_i32_const(buf, 0); wb_push(buf, 107); return; }
+    if (@strEq(op, "-")) { wo_i32_const(buf, -1); wb_push(buf, 108); return; }
     if (@strEq(op, "!")) { wb_push(buf, 69); return; }
 }
 
 fn wo_un_i64(buf: *ArrayList[u8], op: []u8) void {
-    if (@strEq(op, "-")) { wo_i64_const(buf, 0); wb_push(buf, 125); return; }
+    if (@strEq(op, "-")) { wo_i64_const(buf, -1); wb_push(buf, 126); return; }
 }
 
 fn wo_un_f32(buf: *ArrayList[u8], op: []u8) void {
@@ -1386,6 +1448,27 @@ fn wo_cast_to(buf: *ArrayList[u8], src: []u8, dst: []u8) void {
 }
 
 // ── expression / statement lowering ──────────────────────────────────────────
+// A *f64 is a byte address in the module's unshared memory. Like native
+// unsafe indexing, the caller owns allocation, lifetime, and array bounds.
+fn w_f64_address(buf: *ArrayList[u8], x: Index, env: ArrayList[WBinding], loc: *WLocals, m: *WMod) void {
+    let base: []u8 = w_lower_expr(buf, x.base, env, loc, m);
+    let index: []u8 = w_lower_expr(buf, x.idx, env, loc, m);
+    if (@strEq(base, "*f64") == 0 || @strEq(index, "i32") == 0) {
+        wm_err(m, "Wasm indexing requires *f64 and an i32 index");
+        return;
+    }
+    m.*.has_memory = 1;
+    wo_i32_const(buf, 8);
+    wo_bin_i32(buf, "*");
+    wo_bin_i32(buf, "+");
+}
+
+fn wo_f64_memory(buf: *ArrayList[u8], opcode: u8) void {
+    wb_push(buf, opcode);
+    wb_push(buf, 3); // log2(8) natural alignment
+    wb_push(buf, 0); // constant offset
+}
+
 fn w_lower_expr(buf: *ArrayList[u8], n: *Node, env: ArrayList[WBinding], loc: *WLocals, m: *WMod) []u8 {
     switch (n.*) {
         .ilit => |x| {
@@ -1416,6 +1499,24 @@ fn w_lower_expr(buf: *ArrayList[u8], n: *Node, env: ArrayList[WBinding], loc: *W
             return ty;
         }
         .bin => |b| {
+            // Logical operators short-circuit. The conditional has one i32
+            // result, so the right expression is evaluated only if needed.
+            if (@strEq(b.op, "&&") || @strEq(b.op, "||")) {
+                w_lower_expr(buf, b.l, env, loc, m);
+                wb_push(buf, 4);
+                wb_push(buf, 127);
+                if (@strEq(b.op, "&&")) {
+                    w_lower_expr(buf, b.r, env, loc, m);
+                    wb_push(buf, 5);
+                    wo_i32_const(buf, 0);
+                } else {
+                    wo_i32_const(buf, 1);
+                    wb_push(buf, 5);
+                    w_lower_expr(buf, b.r, env, loc, m);
+                }
+                wo_end(buf);
+                return "bool";
+            }
             let lty: []u8 = w_type_of(b.l, env, m.*.decls);
             let rty0: []u8 = w_type_of(b.r, env, m.*.decls);
             let usef64: i32 = 0;
@@ -1458,6 +1559,9 @@ fn w_lower_expr(buf: *ArrayList[u8], n: *Node, env: ArrayList[WBinding], loc: *W
             return "i32";
         }
         .un => |u| {
+            if (@strEq(u.op, "-") == 0 && @strEq(u.op, "!") == 0) {
+                wm_err(m, _zag_str_concat("unsupported unary operator ", u.op));
+            }
             let et: []u8 = w_lower_expr(buf, u.e, env, loc, m);
             if (is_f64_ty(et) == 1) { wo_un_f64(buf, u.op); return "f64"; }
             if (is_f32_ty(et) == 1) { wo_un_f32(buf, u.op); return "f32"; }
@@ -1468,6 +1572,9 @@ fn w_lower_expr(buf: *ArrayList[u8], n: *Node, env: ArrayList[WBinding], loc: *W
         .cast_ => |cst| {
             let st: []u8 = w_lower_expr(buf, cst.expr, env, loc, m);
             let dt: []u8 = cst.target;
+            if (m.*.exports.len > 0 && (wm_scalar_type(st) == 0 || wm_scalar_type(dt) == 0 || @strEq(dt, "bool"))) {
+                wm_err(m, "unsupported cast in Wasm library");
+            }
             wo_cast_to(buf, st, dt);
             return dt;
         }
@@ -1476,6 +1583,10 @@ fn w_lower_expr(buf: *ArrayList[u8], n: *Node, env: ArrayList[WBinding], loc: *W
             switch (c.callee.*) {
                 .id => |d| { cn = d.name; }
                 else => { }
+            }
+            if (m.*.exports.len > 0 && (@strEq(cn, "print_i32") || @strEq(cn, "print_int") || @strEq(cn, "print_i64") || @strEq(cn, "print_u64"))) {
+                wm_err(m, "print imports are unavailable in freestanding Wasm libraries");
+                return "void";
             }
             let ai: i32 = 0;
             while (ai < len[*Node](c.args)) {
@@ -1509,16 +1620,23 @@ fn w_lower_expr(buf: *ArrayList[u8], n: *Node, env: ArrayList[WBinding], loc: *W
             wo_call(buf, fidx2);
             return w_fn_ret(m.*.decls, cn);
         }
+        .idx => |x| {
+            w_f64_address(buf, x, env, loc, m);
+            wo_f64_memory(buf, 43); // f64.load
+            return "f64";
+        }
         .fld => |f| {
-            if (@strEq(f.fname, "len")) {
-                wo_i32_const(buf, 0);
-                return "i32";
-            }
             switch (f.base.*) {
+                .slit => |s| {
+                    if (@strEq(f.fname, "len")) {
+                        wo_i32_const(buf, w_literal_byte_len(s.text));
+                        return "i32";
+                    }
+                }
                 .id => |x| {
                     if (w_is_enum_name(m.*.decls, x.name) == 1) {
                         let eidx: i32 = w_enum_member_index(m.*.decls, x.name, f.fname);
-                        if (eidx < 0) { eidx = 0; }
+                        if (eidx < 0) { wm_err(m, "unknown enum field"); return "i32"; }
                         wo_i32_const(buf, eidx);
                         return x.name;
                     }
@@ -1531,10 +1649,11 @@ fn w_lower_expr(buf: *ArrayList[u8], n: *Node, env: ArrayList[WBinding], loc: *W
                 }
                 else => { }
             }
-            wo_i32_const(buf, 0);
+            wm_err(m, _zag_str_concat("unsupported or unknown field .", f.fname));
             return "i32";
         }
         .switch_ => |sw| {
+            if (m.*.exports.len > 0) { wm_err(m, "switch expressions unsupported in Wasm libraries"); return ""; }
             let res_slot: i32 = wl_add(loc, "__sw_res", "i32");
             let uname: []u8 = "";
             let kind: i32 = w_switch_kind(m.*.decls, sw, &uname);
@@ -1624,17 +1743,26 @@ fn w_lower_expr(buf: *ArrayList[u8], n: *Node, env: ArrayList[WBinding], loc: *W
             return s.sname;
         }
         else => {
-            wo_i32_const(buf, 0);
+            wm_err(m, "unsupported expression");
             return "i32";
         }
     }
 }
 
 fn w_lower_block(buf: *ArrayList[u8], body: ArrayList[*Node], env: *ArrayList[WBinding], loc: *WLocals, m: *WMod) void {
+    let outer: i32 = env.*.len;
+    let first: i32 = loc.*.next;
     let i: i32 = 0;
     while (i < len[*Node](body)) {
         w_lower_stmt(buf, get[*Node](body, i), env, loc, m);
         i = i + 1;
+    }
+    // Wasm locals are function-wide. End only their lexical visibility here,
+    // retaining the slot indices and types for the function declaration.
+    env.*.len = outer;
+    while (first < loc.*.next) {
+        loc.*.slots.data[first].name = "";
+        first = first + 1;
     }
 }
 
@@ -1644,7 +1772,20 @@ fn w_lower_stmt(buf: *ArrayList[u8], n: *Node, env: *ArrayList[WBinding], loc: *
             let ty: []u8 = l.dty;
             if (ty.len == 0) { ty = w_type_of(l.expr, env.*, m.*.decls); }
             if (ty.len == 0) { ty = "i32"; }
+            if (m.*.exports.len > 0 && wm_scalar_type(ty) == 0 && @strEq(ty, "*f64") == 0 &&
+                @strEq(ty, "[]u8") == 0 && w_is_struct_name(m.*.decls, ty) == 0) {
+                wm_err(m, _zag_str_concat("unsupported Wasm local type: ", ty));
+            }
             switch (l.expr.*) {
+                .slit => |lit| {
+                    // Only .len of a locally bound literal is representable.
+                    // The value itself cannot be returned, indexed or passed.
+                    let name: []u8 = _zag_str_concat(l.name, ".len");
+                    let idx: i32 = wl_add(loc, name, "i32");
+                    wo_i32_const(buf, w_literal_byte_len(lit.text));
+                    wo_local_set(buf, idx);
+                    push[WBinding](env, WBinding{ .name = l.name, .ty = "[]u8" });
+                }
                 .slit_ => |s| {
                     if (w_is_union_name(m.*.decls, s.sname) == 1) {
                         w_store_union_lit(buf, loc, m.*.decls, l.name, s, env.*, m);
@@ -1698,12 +1839,24 @@ fn w_lower_stmt(buf: *ArrayList[u8], n: *Node, env: *ArrayList[WBinding], loc: *
             w_lower_expr(buf, x.cond, env.*, loc, m);
             wb_push(buf, 4);
             wb_push(buf, 64);
+            if (m.*.loop_depth >= 0) { m.*.loop_depth = m.*.loop_depth + 1; }
             w_lower_block(buf, x.then_body, env, loc, m);
             if (x.has_els == 1) {
                 wb_push(buf, 5);
                 w_lower_block(buf, x.els_body, env, loc, m);
             }
+            if (m.*.loop_depth >= 0) { m.*.loop_depth = m.*.loop_depth - 1; }
             wo_end(buf);
+        }
+        .break_ => |_b| {
+            if (m.*.loop_depth < 0) { wm_err(m, "break outside loop"); return; }
+            wb_push(buf, 12);
+            wb_append_list(buf, leb_u32((m.*.loop_depth + 1) as u32));
+        }
+        .continue_ => |_c| {
+            if (m.*.loop_depth < 0) { wm_err(m, "continue outside loop"); return; }
+            wb_push(buf, 12);
+            wb_append_list(buf, leb_u32(m.*.loop_depth as u32));
         }
         .while_ => |w| {
             wb_push(buf, 2);
@@ -1714,7 +1867,10 @@ fn w_lower_stmt(buf: *ArrayList[u8], n: *Node, env: *ArrayList[WBinding], loc: *
             wb_push(buf, 69);
             wb_push(buf, 13);
             wb_append_list(buf, leb_u32(1));
+            let outer_depth: i32 = m.*.loop_depth;
+            m.*.loop_depth = 0;
             w_lower_block(buf, w.body, env, loc, m);
+            m.*.loop_depth = outer_depth;
             wb_push(buf, 12);
             wb_append_list(buf, leb_u32(0));
             wo_end(buf);
@@ -1722,9 +1878,15 @@ fn w_lower_stmt(buf: *ArrayList[u8], n: *Node, env: *ArrayList[WBinding], loc: *
         }
         .unsafe_ => |u| { w_lower_block(buf, u.body, env, loc, m); }
         .assign => |a| {
-            let et: []u8 = w_lower_expr(buf, a.expr, env.*, loc, m);
             switch (a.target.*) {
+                .idx => |x| {
+                    w_f64_address(buf, x, env.*, loc, m);
+                    let stored: []u8 = w_lower_expr(buf, a.expr, env.*, loc, m);
+                    if (@strEq(stored, "f64") == 0) { wm_err(m, "expected f64 for *f64 store"); }
+                    wo_f64_memory(buf, 57); // f64.store
+                }
                 .id => |x| {
+                    let et: []u8 = w_lower_expr(buf, a.expr, env.*, loc, m);
                     let idx: i32 = wl_find(loc, x.name);
                     if (idx >= 0) {
                         let vt: []u8 = wl_ty(loc.*, x.name);
@@ -1733,19 +1895,18 @@ fn w_lower_stmt(buf: *ArrayList[u8], n: *Node, env: *ArrayList[WBinding], loc: *
                     }
                     else { wm_err(m, "assign to unknown variable"); wo_drop(buf); }
                 }
-                else => { wo_drop(buf); }
+                else => { wm_err(m, "unsupported assignment target"); }
             }
         }
         .estmt => |e| {
             let ty: []u8 = w_lower_expr(buf, e.expr, env.*, loc, m);
             if (@strEq(ty, "void") == 0) { wo_drop(buf); }
         }
-        .defer_ => |d| {
-            let ty: []u8 = w_lower_expr(buf, d.expr, env.*, loc, m);
-            if (@strEq(ty, "void") == 0) { wo_drop(buf); }
+        .switch_ => |sw| {
+            if (m.*.exports.len > 0) { wm_err(m, "switch statements unsupported in Wasm libraries"); }
+            else { w_lower_switch(buf, sw, env, loc, m); }
         }
-        .switch_ => |sw| { w_lower_switch(buf, sw, env, loc, m); }
-        else => { }
+        else => { wm_err(m, "unsupported statement"); }
     }
 }
 
@@ -1769,6 +1930,9 @@ fn w_lower_fn(m: *WMod, f: FnDecl) void {
     let body: ArrayList[u8] = make[u8](256);
     m.*.cur_ret = f.ret;
     w_lower_block(&body, f.body, &env, &loc, m);
+    // A void-typed if/end with returning branches is still reachable to
+    // the Wasm validator. A missing return must trap, never fabricate a value.
+    if (f.ret.len > 0 && @strEq(f.ret, "void") == 0) { wb_push(&body, 0); }
     wo_end(&body);
 
     let locals_decl: ArrayList[u8] = make[u8](16);
@@ -1795,20 +1959,15 @@ fn w_lower_fn(m: *WMod, f: FnDecl) void {
 
 // ── module assembly ────────────────────────────────────────────────────────────
 fn wm_collect_fns(m: *WMod) void {
-    // Register host imports used by print builtins.
-    let pi: ArrayList[[]u8] = make[[]u8](1);
-    push[[]u8](&pi, "i32");
-    wm_register_import(m, "print_i32", pi, "void");
-    let pu: ArrayList[[]u8] = make[[]u8](1);
-    push[[]u8](&pu, "i64");
-    wm_register_import(m, "print_u64", pu, "void");
-    wm_register_import(m, "print_i64", pu, "void");
+    // Explicit exports make a freestanding library. No implicit host I/O.
+    if (m.*.exports.len == 0) { wm_register_print_imports(m); }
 
     let i: i32 = 0;
     while (i < len[*Node](m.*.decls)) {
         switch (get[*Node](m.*.decls, i).*) {
             .fn_decl => |f| {
                 if (f.is_extern == 0 && len[[]u8](f.tparams) == 0) {
+                    if (m.*.exports.len > 0) { wm_check_signature(m, f); }
                     let ps: ArrayList[[]u8] = make[[]u8](8);
                     let pj: i32 = 0;
                     while (pj < len[Param](f.params)) {
@@ -1834,6 +1993,78 @@ fn wm_collect_fns(m: *WMod) void {
             else => { }
         }
         j = j + 1;
+    }
+}
+
+fn wm_register_print_imports(m: *WMod) void {
+    let pi: ArrayList[[]u8] = make[[]u8](1);
+    push[[]u8](&pi, "i32");
+    wm_register_import(m, "print_i32", pi, "void");
+    let pu: ArrayList[[]u8] = make[[]u8](1);
+    push[[]u8](&pu, "i64");
+    wm_register_import(m, "print_u64", pu, "void");
+    wm_register_import(m, "print_i64", pu, "void");
+}
+
+// Freestanding libraries expose a small ABI. Check private helpers too:
+// an unknown parameter type would otherwise silently default to i32.
+fn wm_scalar_type(ty: []u8) i32 {
+    if (@strEq(ty, "i32") || @strEq(ty, "f64") || @strEq(ty, "bool")) { return 1; }
+    return 0;
+}
+
+fn wm_check_signature(m: *WMod, f: FnDecl) void {
+    if (wm_scalar_type(f.ret) == 0 && @strEq(f.ret, "void") == 0) {
+        wm_err(m, _zag_str_concat("unsupported Wasm library result type: ", f.ret));
+    }
+    let i: i32 = 0;
+    while (i < f.params.len) {
+        let ty: []u8 = get[Param](f.params, i).pty;
+        if (@strEq(ty, "*f64")) { m.*.has_memory = 1; }
+        else if (wm_scalar_type(ty) == 0) {
+            wm_err(m, _zag_str_concat("unsupported Wasm library parameter type: ", ty));
+        }
+        i = i + 1;
+    }
+}
+
+// --wasm-exports names public functions individually. Keep the original main
+// convention when the option is absent. Resolve via parsed declarations.
+fn wm_parse_exports(m: *WMod, names: []u8) void {
+    let i: i32 = 0;
+    let start: i32 = 0;
+    while (i <= names.len) {
+        if (i == names.len || names[i] == ',') {
+            let name: []u8 = names[start..i];
+            let j: i32 = 0;
+            while (j < m.*.exports.len) {
+                if (@strEq(get[[]u8](m.*.exports, j), name)) {
+                    wm_err(m, _zag_str_concat("duplicate Wasm export: ", name));
+                    return;
+                }
+                j = j + 1;
+            }
+            let found: i32 = 0;
+            let k: i32 = 0;
+            while (k < m.*.decls.len) {
+                switch (get[*Node](m.*.decls, k).*) {
+                    .fn_decl => |f| {
+                        if (@strEq(f.name, name) && f.is_pub == 1 && f.is_extern == 0 && f.tparams.len == 0) {
+                            found = found + 1;
+                        }
+                    }
+                    else => { }
+                }
+                k = k + 1;
+            }
+            if (found != 1) {
+                wm_err(m, _zag_str_concat("expected one defined public function for Wasm export: ", name));
+                return;
+            }
+            push[[]u8](&m.*.exports, name);
+            start = i + 1;
+        }
+        i = i + 1;
     }
 }
 
@@ -1897,16 +2128,35 @@ fn wm_encode_module(m: *WMod) ArrayList[u8] {
     }
     wm_section(&out, 3, fnsec);
 
-    // Export section — export "main"
-    let expsec: ArrayList[u8] = make[u8](32);
-    let main_idx: i32 = wm_find_sym(m, "main");
-    if (main_idx >= 0) {
-        wb_append_list(&expsec, leb_u32(1));
-        let en: []u8 = "main";
-        wb_append_list(&expsec, leb_u32(en.len as u32));
-        wb_append(&expsec, en);
-        wb_push(&expsec, 0);
-        wb_append_list(&expsec, leb_u32(main_idx as u32));
+    if (m.*.has_memory == 1) {
+        let memsec: ArrayList[u8] = make[u8](3);
+        wb_push(&memsec, 1); // single memory
+        wb_push(&memsec, 0); // growable, no explicit maximum
+        wb_push(&memsec, 1); // one 64 KiB initial page
+        wm_section(&out, 5, memsec);
+    }
+
+    if (m.*.exports.len == 0 && wm_find_sym(m, "main") >= 0) {
+        push[[]u8](&m.*.exports, "main");
+    }
+    if (m.*.exports.len > 0) {
+        let expsec: ArrayList[u8] = make[u8](32);
+        wb_append_list(&expsec, leb_u32((m.*.exports.len + m.*.has_memory) as u32));
+        if (m.*.has_memory == 1) {
+            wb_push(&expsec, 6);
+            wb_append(&expsec, "memory");
+            wb_push(&expsec, 2); // memory
+            wb_push(&expsec, 0);
+        }
+        let ei: i32 = 0;
+        while (ei < m.*.exports.len) {
+            let en: []u8 = get[[]u8](m.*.exports, ei);
+            wb_append_list(&expsec, leb_u32(en.len as u32));
+            wb_append(&expsec, en);
+            wb_push(&expsec, 0);
+            wb_append_list(&expsec, leb_u32(wm_find_sym(m, en) as u32));
+            ei = ei + 1;
+        }
         wm_section(&out, 7, expsec);
     }
 
@@ -1937,10 +2187,30 @@ fn emit_wasm_dir(src: []u8, base_dir: []u8) ArrayList[u8] {
         .type_count = 0,
         .import_count = 0,
         .code_fns = make[ArrayList[u8]](4),
+        .exports = make[[]u8](4),
+        .has_memory = 0,
+        .loop_depth = -1,
         .cur_ret = "",
         .err = 0,
     };
-    wm_collect_fns(&m);
+    let i: i32 = 1;
+    while (i < _zag_argc()) {
+        if (@strEq(_zag_arg(i), "--wasm-exports")) {
+            if (i + 1 >= _zag_argc()) { wm_err(&m, "expected a list after --wasm-exports"); }
+            else { wm_parse_exports(&m, _zag_arg(i + 1)); }
+        }
+        i = i + 1;
+    }
+    if (m.err == 0) { wm_collect_fns(&m); }
+    if (m.has_memory == 1) {
+        let j: i32 = 0;
+        while (j < m.exports.len) {
+            if (@strEq(get[[]u8](m.exports, j), "memory")) {
+                wm_err(&m, "function export conflicts with linear memory export");
+            }
+            j = j + 1;
+        }
+    }
     if (m.err > 0) {
         _zag_exit(1);
     }

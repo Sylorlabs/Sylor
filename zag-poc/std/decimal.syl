@@ -1,0 +1,306 @@
+// Exact signed decimal values. A coefficient is stored as little-endian base-10
+// digits, with a separate nonnegative scale. Zero and errors own a zero-byte
+// buffer so every result follows the same affine release contract.
+// Constructors return an owned Decimal. Borrow it for operations and release it
+// once with decimal_free, including when its status is nonzero.
+//
+// The digit limit bounds input digits, including written zeros. Arithmetic
+// checks the scale and aligned coefficient width, including any final carry,
+// before allocating result digits. No operation rounds, truncates, or converts
+// to a float. Only library constructors establish the representation invariants.
+
+@resource
+pub struct Decimal {
+    digits: @owned(_zag_free) *u8,
+    length: i32,
+    scale: i32,
+    sign: i32,
+    status: i32,
+}
+
+pub fn decimal_max_digits() i32 { return 4096; }
+pub fn decimal_ok() i32 { return 0; }
+pub fn decimal_invalid() i32 { return 1; }
+pub fn decimal_limit() i32 { return 2; }
+pub fn decimal_allocation_failed() i32 { return 3; }
+pub fn decimal_buffer_small() i32 { return 4; }
+
+pub fn decimal_status_message(status: i32) []u8 {
+    if (status == decimal_ok()) { return "ok"; }
+    if (status == decimal_invalid()) { return "invalid decimal syntax"; }
+    if (status == decimal_limit()) { return "decimal digit limit exceeded"; }
+    if (status == decimal_allocation_failed()) { return "decimal allocation failed"; }
+    if (status == decimal_buffer_small()) { return "decimal output buffer too small"; }
+    return "unknown decimal status";
+}
+
+fn decimal_empty(status: i32) Decimal {
+    let digits: *u8 = _zag_malloc(0) as *u8;
+    return Decimal{
+        .digits = digits, .length = 0, .scale = 0, .sign = 0, .status = status,
+    };
+}
+
+pub fn decimal_free(value: @consumes *Decimal) void {
+    unsafe {
+        if (value.*.digits != null as *u8) { _zag_free(value.*.digits as *i8); }
+    }
+}
+
+fn decimal_max(left: i32, right: i32) i32 {
+    if (left > right) { return left; }
+    return right;
+}
+
+// Grammar: an optional + or -, digits and at most one point, and at least one
+// digit. Leading and trailing zeros are accepted. Exponents, separators and
+// surrounding whitespace are outside the grammar.
+pub fn decimal_parse(text: @borrows []u8, limit: i32) Decimal {
+    if (limit < 1 || limit > decimal_max_digits() || text.len > limit + 2) {
+        return decimal_empty(decimal_limit());
+    }
+    if (text.len < 1) { return decimal_empty(decimal_invalid()); }
+
+    let start: i32 = 0;
+    let sign: i32 = 1;
+    if (text[0] == '+' || text[0] == '-') {
+        start = 1;
+        if (text[0] == '-') { sign = 0 - 1; }
+    }
+
+    let point_seen: bool = false;
+    let count: i32 = 0;
+    let scale: i32 = 0;
+    let first: i32 = 0 - 1;
+    let last: i32 = 0 - 1;
+    let index: i32 = start;
+    while (index < text.len) {
+        let byte: u8 = text[index];
+        if (byte == '.') {
+            if (point_seen) { return decimal_empty(decimal_invalid()); }
+            point_seen = true;
+        } else {
+            if (byte < '0' || byte > '9') { return decimal_empty(decimal_invalid()); }
+            if (byte != '0') {
+                if (first < 0) { first = count; }
+                last = count;
+            }
+            count = count + 1;
+            if (point_seen) { scale = scale + 1; }
+        }
+        index = index + 1;
+    }
+    if (count == 0) { return decimal_empty(decimal_invalid()); }
+    if (count > limit) { return decimal_empty(decimal_limit()); }
+    if (first < 0) { return decimal_empty(decimal_ok()); }
+
+    // Remove leading coefficient zeros and only the trailing fractional zeros.
+    let trailing: i32 = count - last - 1;
+    if (trailing > scale) { trailing = scale; }
+    let length: i32 = count - first - trailing;
+    unsafe {
+        let digits: *u8 = _zag_malloc(length) as *u8;
+        if (digits == null as *u8) { return decimal_empty(decimal_allocation_failed()); }
+        index = text.len - 1;
+        let written: i32 = 0;
+        let discard: i32 = trailing;
+        while (written < length) {
+            let byte: u8 = text[index];
+            if (byte != '.') {
+                if (discard > 0) {
+                    discard = discard - 1;
+                } else {
+                    digits[written] = ((byte as i32) - 48) as u8;
+                    written = written + 1;
+                }
+            }
+            index = index - 1;
+        }
+        return Decimal{
+            .digits = digits, .length = length, .scale = scale - trailing,
+            .sign = sign, .status = decimal_ok(),
+        };
+    }
+}
+
+fn decimal_digit(value: @borrows *Decimal, index: i32) i32 {
+    if (index < 0 || index >= value.*.length) { return 0; }
+    unsafe { return value.*.digits[index] as i32; }
+}
+
+fn decimal_magnitude_order(left: @borrows *Decimal, right: @borrows *Decimal,
+    left_shift: i32, right_shift: i32, span: i32) i32 {
+    let index: i32 = span - 1;
+    while (index >= 0) {
+        let a: i32 = decimal_digit(left, index - left_shift);
+        let b: i32 = decimal_digit(right, index - right_shift);
+        if (a < b) { return 0 - 1; }
+        if (a > b) { return 1; }
+        index = index - 1;
+    }
+    return 0;
+}
+
+// On success writes -1, 0, or 1. Failed inputs propagate their status and
+// leave order untouched.
+pub fn decimal_compare(left: @borrows *Decimal, right: @borrows *Decimal,
+    order: @borrows_mut *i32) i32 {
+    if (left.*.status != decimal_ok()) { return left.*.status; }
+    if (right.*.status != decimal_ok()) { return right.*.status; }
+    let result: i32 = 0;
+    if (left.*.sign < right.*.sign) {
+        result = 0 - 1;
+    } else if (left.*.sign > right.*.sign) {
+        result = 1;
+    } else if (left.*.sign != 0) {
+        let scale: i32 = decimal_max(left.*.scale, right.*.scale);
+        let left_shift: i32 = scale - left.*.scale;
+        let right_shift: i32 = scale - right.*.scale;
+        let span: i32 = decimal_max(left.*.length + left_shift, right.*.length + right_shift);
+        result = left.*.sign * decimal_magnitude_order(left, right, left_shift, right_shift, span);
+    }
+    unsafe { order.* = result; }
+    return decimal_ok();
+}
+
+fn decimal_has_final_carry(left: @borrows *Decimal, right: @borrows *Decimal,
+    left_shift: i32, right_shift: i32, span: i32) bool {
+    let carry: i32 = 0;
+    let index: i32 = 0;
+    while (index < span) {
+        let a: i32 = decimal_digit(left, index - left_shift);
+        let b: i32 = decimal_digit(right, index - right_shift);
+        carry = ((a + b + carry >= 10) as i32);
+        index = index + 1;
+    }
+    return carry != 0;
+}
+
+fn decimal_merge(left: @borrows *Decimal, right: @borrows *Decimal,
+    right_direction: i32, limit: i32) Decimal {
+    if (left.*.status != decimal_ok()) { return decimal_empty(left.*.status); }
+    if (right.*.status != decimal_ok()) { return decimal_empty(right.*.status); }
+    let scale: i32 = decimal_max(left.*.scale, right.*.scale);
+    let left_shift: i32 = scale - left.*.scale;
+    let right_shift: i32 = scale - right.*.scale;
+    let span: i32 = decimal_max(left.*.length + left_shift, right.*.length + right_shift);
+    if (limit < 1 || limit > decimal_max_digits() || scale > limit || span > limit) {
+        return decimal_empty(decimal_limit());
+    }
+    if (span == 0) { return decimal_empty(decimal_ok()); }
+
+    let right_sign: i32 = right.*.sign * right_direction;
+    let sign: i32 = left.*.sign;
+    if (sign == 0) { sign = right_sign; }
+    let add: bool = sign == right_sign || right_sign == 0;
+    let reverse: bool = false;
+    if (!add) {
+        let order: i32 = decimal_magnitude_order(left, right, left_shift, right_shift, span);
+        if (order == 0) { return decimal_empty(decimal_ok()); }
+        if (order < 0) {
+            sign = right_sign;
+            reverse = true;
+        }
+    }
+
+    let capacity: i32 = span;
+    if (add) {
+        if (span < limit) {
+            capacity = span + 1;
+        } else if (decimal_has_final_carry(left, right, left_shift, right_shift, span)) {
+            return decimal_empty(decimal_limit());
+        }
+    }
+
+    unsafe {
+        let digits: *u8 = _zag_malloc(capacity) as *u8;
+        if (digits == null as *u8) { return decimal_empty(decimal_allocation_failed()); }
+        let carry: i32 = 0;
+        let index: i32 = 0;
+        while (index < span) {
+            let a: i32 = decimal_digit(left, index - left_shift);
+            let b: i32 = decimal_digit(right, index - right_shift);
+            let digit: i32 = 0;
+            if (add) {
+                digit = a + b + carry;
+                carry = (digit >= 10) as i32;
+                digit = digit - carry * 10;
+            } else {
+                digit = a - b - carry;
+                if (reverse) { digit = b - a - carry; }
+                carry = (digit < 0) as i32;
+                digit = digit + carry * 10;
+            }
+            digits[index] = digit as u8;
+            index = index + 1;
+        }
+
+        let length: i32 = span;
+        if (add && carry != 0) {
+            digits[length] = carry as u8;
+            length = length + 1;
+        }
+        while (length > 1 && digits[length - 1] == 0) { length = length - 1; }
+        let discard: i32 = 0;
+        while (discard < scale && discard < length && digits[discard] == 0) {
+            discard = discard + 1;
+        }
+        if (discard > 0) {
+            length = length - discard;
+            index = 0;
+            while (index < length) {
+                digits[index] = digits[index + discard];
+                index = index + 1;
+            }
+        }
+        return Decimal{
+            .digits = digits, .length = length, .scale = scale - discard,
+            .sign = sign, .status = decimal_ok(),
+        };
+    }
+}
+
+pub fn decimal_add(left: @borrows *Decimal, right: @borrows *Decimal, limit: i32) Decimal {
+    return decimal_merge(left, right, 1, limit);
+}
+
+pub fn decimal_sub(left: @borrows *Decimal, right: @borrows *Decimal, limit: i32) Decimal {
+    return decimal_merge(left, right, 0 - 1, limit);
+}
+
+pub fn decimal_format_size(value: @borrows *Decimal) i32 {
+    if (value.*.status != decimal_ok()) { return 0 - value.*.status; }
+    if (value.*.sign == 0) { return 1; }
+    let length: i32 = decimal_max(value.*.length, value.*.scale + 1);
+    if (value.*.scale > 0) { length = length + 1; }
+    if (value.*.sign < 0) { length = length + 1; }
+    return length;
+}
+
+// Writes canonical ASCII (without a terminator) or returns a negative status
+// without modifying output. decimal_format_size gives the exact byte count.
+pub fn decimal_format(value: @borrows *Decimal, output: @borrows_mut []u8) i32 {
+    let size: i32 = decimal_format_size(value);
+    if (size < 0) { return size; }
+    if (output.len < size) { return 0 - decimal_buffer_small(); }
+    if (value.*.sign == 0) {
+        output[0] = '0';
+        return 1;
+    }
+    let written: i32 = 0;
+    if (value.*.sign < 0) {
+        output[written] = '-';
+        written = written + 1;
+    }
+    let index: i32 = decimal_max(value.*.length - 1, value.*.scale);
+    while (index >= 0) {
+        if (index == value.*.scale - 1) {
+            output[written] = '.';
+            written = written + 1;
+        }
+        output[written] = (48 + decimal_digit(value, index)) as u8;
+        written = written + 1;
+        index = index - 1;
+    }
+    return written;
+}

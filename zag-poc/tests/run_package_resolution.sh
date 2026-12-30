@@ -308,7 +308,7 @@ fi
 # Manifest-wide validation now runs before the parser's per-import resolver.
 # These malformed manifest cases must fail at that earlier authority boundary;
 # module/lock errors below still require their specific resolver diagnostics.
-manifest_preflight_error='znc: cannot verify toolchain identity: dependency manifest closure is invalid'
+manifest_preflight_error='archimedes: cannot verify toolchain identity: dependency manifest closure is invalid'
 expect_invalid_dependency_path() {
     case_name=$1
     case_label=$2
@@ -508,7 +508,7 @@ if "$znc" "$cache_case/src/main.syl" --no-zagd --cache-report \
     artifact_runs_42 "$cache_case/first" &&
     artifact_runs_42 "$cache_case/second" &&
     cmp -s "$cache_case/first" "$cache_case/second" &&
-    grep -F -q 'znc cache: HIT' "$cache_case/second.out"; then
+    grep -F -q 'archimedes cache: HIT' "$cache_case/second.out"; then
     mv "$cache_case/sylor.lock" "$cache_case/sylor.lock.removed"
     if "$znc" "$cache_case/src/main.syl" --no-zagd --cache-report \
         -o "$cache_case/after-removal" >"$cache_case/after-removal.out" 2>&1; then
@@ -549,7 +549,7 @@ if "$znc" "$root/tests/zagd_semantic_fixture.syl" --no-zagd --no-analyze \
     artifact_runs_42 "$provenance_case/first" &&
     artifact_runs_42 "$provenance_case/second" &&
     cmp -s "$provenance_case/first" "$provenance_case/second" &&
-    grep -F -q 'znc cache: HIT' "$provenance_case/second.out" &&
+    grep -F -q 'archimedes cache: HIT' "$provenance_case/second.out" &&
     (cd "$provenance_case" &&
         "$semantic_fixture" src/main.syl "$work/provenance-before.semantic") &&
     [ "$(grep -F -c "dependency_input_node=sylor.mod${tab}" \
@@ -563,7 +563,7 @@ if "$znc" "$root/tests/zagd_semantic_fixture.syl" --no-zagd --no-analyze \
     if "$znc" "$provenance_case/src/main.syl" --no-zagd --cache-report \
         -o "$provenance_case/after-manifest" \
         >"$provenance_case/after-manifest.out" 2>&1 &&
-        grep -F -q 'znc cache: MISS' "$provenance_case/after-manifest.out" &&
+        grep -F -q 'archimedes cache: MISS' "$provenance_case/after-manifest.out" &&
         artifact_native_exec "$provenance_case/after-manifest" &&
         artifact_runs_42 "$provenance_case/after-manifest" &&
         cmp -s "$provenance_case/first" "$provenance_case/after-manifest" &&
@@ -588,7 +588,7 @@ if "$znc" "$root/tests/zagd_semantic_fixture.syl" --no-zagd --no-analyze \
     if "$znc" "$provenance_case/src/main.syl" --no-zagd --cache-report \
         -o "$provenance_case/after-lock" \
         >"$provenance_case/after-lock.out" 2>&1 &&
-        grep -F -q 'znc cache: MISS' "$provenance_case/after-lock.out" &&
+        grep -F -q 'archimedes cache: MISS' "$provenance_case/after-lock.out" &&
         artifact_native_exec "$provenance_case/after-lock" &&
         artifact_runs_42 "$provenance_case/after-lock" &&
         cmp -s "$provenance_case/first" "$provenance_case/after-lock" &&

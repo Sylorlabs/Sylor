@@ -201,7 +201,7 @@ fn check_sema(path: []u8, src: []u8) i32 {
     let eff: map__StringMap[i32] = analyze(decls);
     let viols: i32 = report_violations(decls, eff, src, path);
     if (viols > 0) {
-        _zag_println("znc: capability check FAILED");
+        _zag_println("archimedes: capability check FAILED");
         return 1;
     }
     return 0;
@@ -217,7 +217,7 @@ fn build_gpu(path: []u8, target: []u8) i32 {
         _zag_println("znc-target: failed to write MLIR");
         return 1;
     }
-    _zag_print("znc: [gpu-");
+    _zag_print("archimedes: [gpu-");
     _zag_print(target);
     _zag_print("] wrote MLIR ");
     _zag_println(mpath);
@@ -235,7 +235,7 @@ fn build_wasm(path: []u8) i32 {
         _zag_println("znc-target: failed to write WASM");
         return 1;
     }
-    _zag_print("znc: [wasm] wrote WASM ");
+    _zag_print("archimedes: [wasm] wrote WASM ");
     _zag_println(out);
     if (has_flag("--run") == 1) {
         _zag_eprintln("E0800: WASM execution requires a pure-Sylor runtime, which is not implemented");

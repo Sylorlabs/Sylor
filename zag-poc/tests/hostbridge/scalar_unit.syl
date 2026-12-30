@@ -1,0 +1,89 @@
+@import("../../tools/hostbridge/execute.syl")
+
+// Exercise all scalar state transitions through the same bounded decoder
+// and register file used for the fixture run.
+fn set_bytes(m: *HBMachine, bytes: []u8) void {
+    let i: i32 = 0;
+    while (i < bytes.len) { m.*.ram[m.*.pc + i] = bytes[i]; i = i + 1; }
+    m.*.code_end = m.*.pc + bytes.len;
+}
+
+fn check(m: *HBMachine) i32 {
+    let q: HBOp = HBOp{.pc=0,.next=0,.imm=0,.kind=0,.dst=0,.src=0,.width=0};
+    let a: i32 = hb_xmm(10);
+    let b: i32 = hb_xmm(0);
+    // movq xmm10, r11 uses the REX.R and REX.B extension bits.
+    set_bytes(m, "\x66\x4d\x0f\x6e\xd3");
+    hb_decode(m, &q);
+    if (q.kind != HB_SSE() || q.imm != HB_XMM_FROM_GPR() as i64 || q.dst != a || q.src != 11) { return 10; }
+    m.*.reg[11] = 0x123456789abcdef;
+    m.*.reg[a+1] = 77;
+    hb_scalar_execute(m, &q);
+    if (m.*.reg[a] != 0x123456789abcdef || m.*.reg[a+1] != 0) { return 11; }
+
+    // cvtsd2ss xmm10, xmm0 preserves bits 127:32 of the destination.
+    set_bytes(m, "\xf2\x44\x0f\x5a\xd0");
+    hb_decode(m, &q);
+    if (q.imm != HB_SSE_TO_SINGLE() as i64 || q.dst != a || q.src != b) { return 12; }
+    m.*.reg[a] = 0x1234567855555555;
+    m.*.reg[a+1] = 0x234567893456789;
+    m.*.reg[b] = hb_double_bits(16777217.0);
+    hb_scalar_execute(m, &q);
+    if (m.*.reg[a] != 0x123456784b800000 || m.*.reg[a+1] != 0x234567893456789) { return 13; }
+    m.*.reg[b] = 0 - 9223372036854775807 - 1;
+    hb_scalar_execute(m, &q);
+    if (m.*.reg[a] != 0x1234567880000000) { return 14; }
+
+    // cvtss2sd xmm0, xmm10 preserves the upper word and negative zero.
+    set_bytes(m, "\xf3\x41\x0f\x5a\xc2");
+    hb_decode(m, &q);
+    if (q.imm != HB_SSE_FROM_SINGLE() as i64 || q.dst != b || q.src != a) { return 15; }
+    m.*.reg[b+1] = 79;
+    hb_scalar_execute(m, &q);
+    if (m.*.reg[b] != 0 - 9223372036854775807 - 1 || m.*.reg[b+1] != 79) { return 16; }
+
+    // cvttsd2si r11, xmm0 distinguishes x86 integer indefinite from ARM saturation.
+    set_bytes(m, "\xf2\x4c\x0f\x2c\xd8");
+    hb_decode(m, &q);
+    if (q.imm != HB_SSE_TO_INT() as i64 || q.dst != 11 || q.src != b) { return 17; }
+    m.*.reg[b] = hb_double_bits(9223372036854775808.0);
+    hb_scalar_execute(m, &q);
+    if (m.*.reg[11] != 0 - 9223372036854775807 - 1) { return 18; }
+    m.*.reg[b] = hb_double_bits(0.0 - 12.75);
+    hb_scalar_execute(m, &q);
+    if (m.*.reg[11] != 0 - 12) { return 19; }
+
+    let lower: i64 = hb_scalar_compare(m, hb_double_bits(0.0 - 1.0), hb_double_bits(2.0));
+    let same: i64 = hb_scalar_compare(m, hb_double_bits(0.0), 0 - 9223372036854775807 - 1);
+    let greater: i64 = hb_scalar_compare(m, hb_double_bits(2.0), hb_double_bits(1.0));
+    if (!hb_cond(m, 2, 3, lower, 0) || hb_cond(m, 12, 3, lower, 0) ||
+        !hb_cond(m, 4, 3, same, 0) || hb_cond(m, 10, 3, same, 0) ||
+        !hb_cond(m, 7, 3, greater, 0) || !hb_cond(m, 11, 3, greater, 0)) { return 20; }
+    return 0;
+}
+
+fn main() i32 {
+    if (_zag_argc() != 2) { return 2; }
+    let mode: []u8 = _zag_arg(1);
+    let image: []u8 = #embed("ordinary.elf");
+    let guest: HBMachine = hb_new(image, "", 0, 0);
+    if (@strEq(mode, "compiler")) { guest.compiler = 1; }
+    if (@strEq(mode, "already-ran")) { guest.instructions = 1; }
+    if (!@strEq(mode, "disabled")) { hb_enable_scalar(&guest); }
+    if (@strEq(mode, "check")) {
+        let rc: i32 = check(&guest);
+        hb_release(&guest);
+        return rc;
+    }
+    if (@strEq(mode, "disabled")) { set_bytes(&guest, "\x66\x48\x0f\x6e\xc0"); }
+    else if (@strEq(mode, "memory")) { set_bytes(&guest, "\xf2\x0f\x58\x00"); }
+    else if (@strEq(mode, "unknown")) { set_bytes(&guest, "\xf2\x0f\x59\xc0"); }
+    else if (@strEq(mode, "truncated")) { set_bytes(&guest, "\x66\x48\x0f\x6e"); }
+    else if (@strEq(mode, "nan")) {
+        let unordered: i64 = hb_scalar_compare(&guest, 0x7ff8000000000000, 0);
+        return 3;
+    } else { return 2; }
+    let op: HBOp = HBOp{.pc=0,.next=0,.imm=0,.kind=0,.dst=0,.src=0,.width=0};
+    hb_decode(&guest, &op);
+    return 4;
+}

@@ -1,0 +1,4 @@
+struct Record { len: []u8 }
+fn consume(v: []u8) i32 { return v.len; }
+fn test(r: @borrows Record) i32 { return consume(r.len); }
+fn main() i32 { return test(Record{.len="bad"}); }

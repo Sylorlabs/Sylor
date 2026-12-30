@@ -1,0 +1,33 @@
+// Caller-owned slice header, nonzero start, byte values including 0 and 255,
+// negative total, and the final 64-bit index are all observable.
+fn scan(raw: @borrows []u8, start: i64) i64 {
+    let i: i64 = start;
+    let total: i64 = -117;
+    let count: i32 = 2147483644;
+    while (i < raw.len) {
+        let symbol: u8 = raw[i];
+        if (symbol >= 197 && symbol < 254) {
+            total = total - ((symbol as i64) - i);
+        } else if (symbol == 0) {
+            total = total + 93;
+        } else if (symbol <= 49) {
+            count = count + 4;
+        } else {
+            total = total + (symbol as i64);
+        }
+        i = i + 1;
+    }
+    return total + i*31 + (count as i64);
+}
+
+fn main() i32 {
+    if (_zag_argc() != 3) { return 1; }
+    let start: i64 = _zag_str_to_i64(_zag_arg(2));
+    let data: []u8 = _zag_read_file(_zag_arg(1));
+    let answer: i64 = scan(data,start);
+    unsafe { _zag_free(_zag_slice_ptr(data)); }
+    let text: []u8 = _zag_i64_to_str(answer);
+    _zag_println(text);
+    _zag_str_free(text);
+    return 0;
+}

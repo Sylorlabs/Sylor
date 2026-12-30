@@ -32,7 +32,7 @@ fn ml_framework_runtime_path(path: []u8) i32 {
     return seen_framework;
 }
 fn ml_error(message: []u8) i32 {
-    _zag_eprintln(_zag_str_concat("znc macos-arm64 link: ",message)); return 0;
+    _zag_eprintln(_zag_str_concat("archimedes macos-arm64 link: ",message)); return 0;
 }
 fn ml_index(names: ArrayList[[]u8], name: []u8) i32 {
     let i: i32 = 0; while (i < names.len) { if (@strEq(names.data[i],name)) { return i; } i = i+1; }

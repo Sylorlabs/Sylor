@@ -1,0 +1,33 @@
+struct Settings { gain: f32, guard: i64 }
+fn read_f32(n: f32) f64 { return n as f64; }
+fn return_f32(n: f64) f32 { return n as f32; }
+
+fn main() i32 {
+    let one: f32 = 1.0 as f32;
+    let big: f32 = 16777216.0 as f32;
+    // Halfway rounds to even. The loss of the unit must also occur inside
+    // an expression where there is no intermediate named variable.
+    if ((big + one) - big != 0.0) { return 1; }
+    if ((16777217.0 as f32) as f64 != 16777216.0) { return 2; }
+    if ((16777219.0 as f32) as f64 != 16777220.0) { return 3; }
+    if ((16777217 as f32) as f64 != 16777216.0) { return 4; }
+    let wide: f64 = 16777216.0;
+    if ((wide + 1.0) - wide != 1.0) { return 5; }
+    let narrow: f32 = 16777217.0 as f32;
+    if (read_f32(narrow) != 16777216.0) { return 6; }
+    if (return_f32(16777217.0) != big) { return 7; }
+    let settings: Settings = Settings{.gain = one, .guard = 123456789};
+    settings.gain = big + one;
+    if (settings.gain != big || settings.guard != 123456789) { return 8; }
+    let three: f32 = 3.0 as f32;
+    let third: f32 = one / three;
+    if ((third as f64) == (1.0 / 3.0)) { return 9; }
+    if (third * three != one) { return 10; }
+    let other: f32 = 2.0 as f32;
+    unsafe {
+        let borrowed: *f32 = &other;
+        borrowed.* = big;
+        if (other != big || borrowed.* != big) { return 11; }
+    }
+    return 0;
+}

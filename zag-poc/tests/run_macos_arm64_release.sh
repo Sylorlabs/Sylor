@@ -446,7 +446,7 @@ printf 'foreground-cache\n' >"$cli_project/.zag-cache/foreground/machine.record"
 printf 'profile\n' >"$cli_project/.zagd.profile"
 printf 'keep\n' >"$cli_project/unrelated-sentinel"
 "$test_compiler" clean-cache "$cli_project" >"$tmpdir/clean-cache.log" 2>&1
-grep -q '^znc: cache purged$' "$tmpdir/clean-cache.log"
+grep -q '^archimedes: cache purged$' "$tmpdir/clean-cache.log"
 test ! -e "$cli_project/.zag-cache/zagd"
 test ! -e "$cli_project/.zag-cache/foreground"
 test ! -e "$cli_project/.zagd.profile"

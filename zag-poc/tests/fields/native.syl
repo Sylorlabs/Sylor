@@ -1,0 +1,88 @@
+// Check our own emitted test executables. Inspect only the __text section of
+// each arm64 image. Recognize the unit-step backedge and require its entire
+// loop to consist of integer operations and branches, plus exactly one LDRB
+// for a slice. No calls, expression-stack traffic or other loads/stores.
+fn word(bytes: @borrows []u8, pos: i32) i64 {
+    return (bytes[pos] as i64) + 256*(bytes[pos+1] as i64) +
+        65536*(bytes[pos+2] as i64) + 16777216*(bytes[pos+3] as i64);
+}
+
+fn kernel(bytes: @borrows []u8, first: i32, last: i32, expected: i32) i32 {
+    let p: i32 = first;
+    let reads: i32 = 0;
+    while (p <= last) {
+        let w: i64 = word(bytes,p);
+        let tag: i64 = w >> 24;
+        if (w == 0x39400043) { reads = reads+1; } // ldrb w3,[x2]
+        else if (tag == 0x54 || tag == 0x14) {
+            // B.cond or B. No branch may skip out of the promoted body.
+            let delta: i64 = w & 0x3ffffff;
+            if (tag == 0x54) {
+                delta = (w >> 5) & 0x7ffff;
+                if (delta >= 0x40000) { delta = delta-0x80000; }
+            }
+            let target: i64 = (p as i64)+4*delta;
+            if (target < first || target > last) { return 31; }
+        } else if (tag != 0x91 && tag != 0xd1 && tag != 0x8b && tag != 0xcb &&
+                   tag != 0xf1 && tag != 0xeb && tag != 0x9b && tag != 0x93 &&
+                   tag != 0x8a && tag != 0xaa && tag != 0xca && tag != 0xd2) { return 32; }
+        p = p+4;
+    }
+    if (reads != expected) { return 33; }
+    return 0;
+}
+
+fn inspect(bytes: @borrows []u8, first: i32, last: i32, expected: i32) i32 {
+    let p: i32 = first+8;
+    let matched: i32 = 0;
+    while (p+4 <= last) {
+        let w: i64 = word(bytes,p);
+        if ((w & 0xff80001f) == 0x5480000b && word(bytes,p-4) == 0xeb01001f &&
+            word(bytes,p-8) == 0x91000400) {
+            let delta: i32 = (((w >> 5) & 0x7ffff) as i32)-0x80000;
+            let begin: i32 = p+4*delta;
+            if (begin < first || begin >= p-8) { return 34; }
+            let status: i32 = kernel(bytes,begin,p,expected);
+            if (status != 0) { return status; }
+            matched = matched+1;
+        }
+        p = p+4;
+    }
+    if (matched != 1) { return 35; }
+    return 0;
+}
+
+fn image_check(bytes: @borrows []u8, expected: i32) i32 {
+    if (bytes.len < 32 || bytes.len > 16777216 || word(bytes,0) != 0xfeedfacf ||
+        word(bytes,4) != 0x100000c || word(bytes,12) != 2) { return 11; }
+    let at: i32 = 32;
+    let i: i64 = 0;
+    while (i < word(bytes,16)) {
+        if (at+8 > bytes.len) { return 12; }
+        let size: i64 = word(bytes,at+4);
+        if (size < 8 || size > bytes.len-at) { return 13; }
+        if (word(bytes,at) == 0x19 && size >= 152) {
+            let section: i32 = at + 72;
+            while (section+80 <= (at as i64)+size) {
+                if (@strEq(bytes[section..section+6],"__text")) {
+                    let start: i64 = word(bytes,section+48);
+                    let stop: i64 = start+word(bytes,section+40);
+                    if (stop > bytes.len || word(bytes,section+44) != 0) { return 14; }
+                    return inspect(bytes,start as i32,stop as i32,expected);
+                }
+                section = section+80;
+            }
+        }
+        at = at+(size as i32);
+        i = i+1;
+    }
+    return 15;
+}
+
+fn main() i32 {
+    if (_zag_argc() != 3) { return 1; }
+    let bytes: []u8 = _zag_read_file(_zag_arg(1));
+    let status: i32 = image_check(bytes,_zag_str_to_i64(_zag_arg(2)) as i32);
+    unsafe { _zag_free(_zag_slice_ptr(bytes)); }
+    return status;
+}

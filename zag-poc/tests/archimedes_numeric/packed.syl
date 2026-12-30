@@ -1,0 +1,52 @@
+// Test real object bytes and pointers, not only typed reads through the same
+// indexing logic. Apple Silicon and Linux ARM64 targets here are little-endian.
+fn main() i32 {
+    if (@sizeOf[i8]() != 1 || @sizeOf[u8]() != 1) { return 1; }
+    if (@sizeOf[i16]() != 2 || @sizeOf[u16]() != 2) { return 2; }
+    if (@sizeOf[i32]() != 4 || @sizeOf[u32]() != 4) { return 3; }
+    if (@sizeOf[f32]() != 4 || @sizeOf[f64]() != 8) { return 4; }
+    if (@sizeOf[i64]() != 8 || @sizeOf[*i32]() != 8) { return 5; }
+    if (@alignOf[i16]() != 2 || @alignOf[i32]() != 4) { return 6; }
+    unsafe {
+        let owner: *i8 = _zag_malloc(64);
+        if (owner == null as *i8) { return 7; }
+        let result: i32 = inspect(owner);
+        _zag_free(owner);
+        return result;
+    }
+}
+
+fn inspect(owner: @borrows_mut *i8) i32 {
+    unsafe {
+        let bytes: *u8 = owner as *u8;
+        let i: i32 = 0;
+        while (i < 64) { bytes[i] = 165 as u8; i = i + 1; }
+        let words: *i32 = owner as *i32;
+        words[0] = -2;
+        words[1] = 16909060;
+        words[2] = -123;
+        if (words[0] != -2 || words[1] != 16909060 || words[2] != -123) { return 8; }
+        if (bytes[0] != 254 || bytes[3] != 255 || bytes[4] != 4 ||
+            bytes[5] != 3 || bytes[6] != 2 || bytes[7] != 1 || bytes[12] != 165) { return 9; }
+        let view: []i32 = words[1..3];
+        if (view.len != 2 || view[0] != 16909060 || view[1] != -123) { return 10; }
+        view[1] = 65;
+        if (words[2] != 65 || bytes[8] != 65 || bytes[12] != 165) { return 11; }
+        let halves: *i16 = owner as *i16;
+        halves[1] = -3 as i16;
+        if (bytes[2] != 253 || bytes[3] != 255 || halves[1] != -3) { return 12; }
+        if (words[1] != 16909060) { return 13; }
+        halves.* = 1234 as i16;
+        if (halves.* != 1234 || halves[1] != -3 || bytes[2] != 253) { return 14; }
+        let floats: *f32 = owner as *f32;
+        floats[0] = 1.5 as f32;
+        floats[1] = -0.5 as f32;
+        if (bytes[0] != 0 || bytes[1] != 0 || bytes[2] != 192 || bytes[3] != 63) { return 15; }
+        if (bytes[4] != 0 || bytes[5] != 0 || bytes[6] != 0 || bytes[7] != 191) { return 16; }
+        if (bytes[8] != 65 || floats[0] + floats[1] != 1.0) { return 17; }
+        let signed: *i8 = owner;
+        signed[1] = -1 as i8;
+        if (signed[1] != -1 || bytes[1] != 255 || bytes[2] != 192) { return 18; }
+    }
+    return 0;
+}

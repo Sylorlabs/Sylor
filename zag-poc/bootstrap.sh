@@ -318,5 +318,11 @@ echo "   $bootstrap_daemon_output built from $zagd_source with the fixed-point c
 if [ -n "$compiler_link" ] && [ ! -L "$compiler_link" ]; then
     ln -s "$compiler_target" "$compiler_link"
 fi
+# The host shortcut is optional. Never overwrite a user's executable or
+# retarget a shortcut owned by another platform in a shared checkout.
+if [ -n "$compiler_link" ] && [ "$compiler_link" != ./archimedes ] &&
+   [ ! -e ./archimedes ] && [ ! -L ./archimedes ]; then
+    ln -s "${compiler_link#./}" ./archimedes
+fi
 echo "== done. Archimedes: ${compiler_link:-$bootstrap_output}; automatic planner: $bootstrap_daemon_output =="
 echo "   retired bootstrap implementations are available only through Git history."

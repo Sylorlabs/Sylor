@@ -1,0 +1,29 @@
+error { Missing }
+struct Report {
+    first: i64, second: i64, third: i64, fourth: i64, fifth: i64, sixth: i64
+}
+fn sample(n: i64) !Report {
+    if (n < 0) { return error.Missing; }
+    return Report{.first=n,.second=n+1,.third=n+2,.fourth=n+3,.fifth=n+4,.sixth=n+5};
+}
+fn forward(n: i64) !Report { return try sample(n); }
+fn validate(n: i64) !void { if (n < 0) { return error.Missing; } return; }
+fn fallthrough(n: i64) !void { if (n == -1) { return error.Missing; } }
+fn calculate(n: i64) !i64 {
+    let first: Report = try forward(n);
+    let second: Report = try sample(n+1);
+    try validate(first.third);
+    try fallthrough(second.fifth);
+    return first.first + first.second + first.third + first.fourth + first.fifth +
+        first.sixth + second.first + second.sixth;
+}
+fn main() i32 {
+    let good: i64 = calculate(2) catch 0;
+    let bad: i64 = calculate(-1) catch 100;
+    let empty: Report = Report{.first=0,.second=0,.third=0,.fourth=0,.fifth=0,.sixth=0};
+    let fallback: Report = forward(-1) catch empty;
+    let result: Report = forward(4) catch empty;
+    if (good != 38 || bad != 100) { return 1; }
+    if (fallback.sixth != 0 || result.sixth != 9) { return 2; }
+    return 0;
+}

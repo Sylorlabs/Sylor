@@ -1,0 +1,58 @@
+// Each superficially similar loop violates a required condition.
+pub fn public_version(tag: i32, amount: i64) i64 {
+    if (tag == 0) { return amount; }
+    return amount + 7;
+}
+
+fn seen(code: i32, value: i64) i64 {
+    if (code == 0) {
+        _zag_println("not pure");
+        return value;
+    }
+    return value + 1;
+}
+
+fn main() i32 {
+    let i: i32 = 0;
+    let limit: i32 = 6;
+    let total: i64 = 0;
+    while (i < limit) {
+        let tag: i32 = i & 1;
+        let amount: i64 = i as i64;
+        total = total + seen(tag,amount);
+        i = i + 1;
+    }
+    // The supposed limit changes in the loop.
+    i = 0;
+    while (i < limit) {
+        let parity: i32 = i & 1;
+        if (parity == 1) { limit = limit - 1; }
+        i = i + 1;
+    }
+    if (limit != 4 || i != 4 || total != 18) { return 2; }
+    let a: []u8 = "xyz";
+    let b: []u8 = "abc";
+    i = 0;
+    while (i < a.len) {
+        let value: u8 = b[i];
+        if (value == 98) { total = total + 11; }
+        i = i + 1;
+    }
+    i = 0;
+    while (i < a.len) {
+        let value: u8 = a[i];
+        if (value == 121) { break; }
+        i = i + 1;
+    }
+    if (i != 1 || total != 29) { return 3; }
+    let versioned: i64 = 0;
+    i = 0;
+    while (i < limit) {
+        let tag: i32 = i & 1;
+        let amount: i64 = i as i64;
+        versioned = versioned + public_version(tag,amount);
+        i = i+1;
+    }
+    if (versioned != 20) { return 4; }
+    return 0;
+}

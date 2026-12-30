@@ -1,0 +1,113 @@
+// Test the trace recognizer directly with decoded records. This fixture
+// never executes those records as input bytes and never edits the ELF.
+@import("../../tools/hostbridge/execute.syl")
+
+fn record(m: *HBMachine, offset: i32, kind: i32, dst: i32, src: i32, imm: i64) void {
+    let pc: i64 = 0x4000e8 + (offset as i64);
+    let op: *HBOp = &m.*.cache[pc & 131071];
+    op.* = HBOp{.pc=pc,.next=pc+1,.kind=kind,.dst=dst,.src=src,.imm=imm,.width=8};
+}
+
+fn prepare(m: *HBMachine, cc: i32, dest: i32, base: i64) void {
+    record(m,0,HB_CMP(),6,16,24);
+    record(m,1,HB_JCC(),13,16,0x400100);
+    record(m,2,HB_MOV(),8,6,0);
+    record(m,3,HB_MOV(),9,16,17);
+    record(m,4,HB_MUL(),8,9,0);
+    record(m,5,HB_ADD(),8,16,base);
+    record(m,6,HB_LOAD(),dest,8,3);
+    record(m,7,HB_CMP(),dest,16,-3);
+    record(m,8,HB_JCC(),cc,16,0x4000f4);
+    record(m,12,HB_ADD(),6,16,2);
+    record(m,13,HB_JMP(),0,16,0x4000e8);
+    m.*.pc = 0x4000f5;
+    m.*.instructions = 0;
+    m.*.fused = 0;
+    m.*.reg[6] = 1;
+    m.*.reg[8] = -1;
+}
+
+fn replay(m: *HBMachine, cc: i32, dest: i32, miss: i64, count: i64) i32 {
+    // First unaligned eight-byte read straddles two mapped pages. Every
+    // next element is 34 bytes later, at a different alignment.
+    let base: i64 = 0x8000fe8;
+    prepare(m,cc,dest,base);
+    let yes: i64 = -3;
+    let no: i64 = -2;
+    if (cc == 5 || cc == 15) { yes = -2; no = -3; }
+    if (cc == 12) { yes = -4; no = -3; }
+    if (cc == 13) { no = -4; }
+    let i: i64 = 0;
+    while (i < 12) {
+        let p: *i64 = hb_span(m,base+3+17*(1+2*i),8,2) as *i64;
+        p[0] = yes;
+        if (i == miss) { p[0] = no; }
+        i = i + 1;
+    }
+    let out: HBExit = HBExit{.next=0,.how=0,.x=0,.y=0};
+    if (!hb_scan(m,0x4000e8,count*11,false,&out)) { return 10; }
+    let reads: i64 = count;
+    let completes: i64 = count;
+    let retired: i64 = count*11;
+    let final: i64 = yes;
+    if (miss < count) {
+        completes = miss;
+        reads = miss+1;
+        retired = 11*miss+9;
+        final = no;
+        if (out.next != 0x4000f1 || out.how != 1 || out.x != no || out.y != -3) { return 11; }
+    } else {
+        if (out.next != 0x4000e8 || out.how != 2 || out.x != 2*count-1 || out.y != 2) { return 12; }
+    }
+    if (m.*.instructions != retired || m.*.fused != retired) { return 13; }
+    if (m.*.reg[6] != 1+2*completes || m.*.reg[8] != base+17*(2*reads-1)) { return 14; }
+    if (m.*.reg[dest] != final || (dest != 9 && m.*.reg[9] != 17)) { return 15; }
+    return 0;
+}
+
+fn rejected(m: *HBMachine, budget: i64) bool {
+    let out: HBExit = HBExit{.next=0,.how=0,.x=0,.y=0};
+    return !hb_scan(m,0x4000e8,budget,true,&out) && m.*.instructions == 0 &&
+           m.*.fused == 0 && m.*.reg[6] == 1 && m.*.reg[8] == -1 && out.next == 0;
+}
+
+fn main() i32 {
+    let image: []u8 = hb_read_local("result.elf",2097152);
+    let m: HBMachine = hb_new(image,"",0,0);
+    let cc: i32 = 4;
+    while (cc <= 15) {
+        if (cc < 6 || cc >= 12) {
+            let dest: i32 = 9;
+            while (dest <= 10) {
+                let miss: i64 = 0;
+                while (miss <= 12) {
+                    let rc: i32 = replay(&m,cc,dest,miss,12);
+                    if (rc != 0) { return rc; }
+                    rc = replay(&m,cc,dest,miss,5);
+                    if (rc != 0) { return rc; }
+                    miss = miss+1;
+                }
+                dest = dest+1;
+            }
+        }
+        cc = cc+1;
+    }
+    prepare(&m,4,9,0x803ff00);
+    if (!rejected(&m,132)) { return 20; }
+    prepare(&m,4,8,0x8000000);
+    if (!rejected(&m,132)) { return 21; }
+    prepare(&m,4,11,0x8000000);
+    if (!rejected(&m,132)) { return 22; }
+    prepare(&m,4,9,0x8000000);
+    if (!rejected(&m,43)) { return 23; }
+    record(&m,13,HB_JMP(),0,16,0x4000e9);
+    if (!rejected(&m,132)) { return 24; }
+    prepare(&m,4,9,0x8000000);
+    record(&m,3,HB_MOV(),9,16,-1);
+    if (!rejected(&m,132)) { return 25; }
+    prepare(&m,4,9,0x8000000);
+    record(&m,6,HB_STORE(),9,8,3);
+    if (!rejected(&m,132)) { return 26; }
+    hb_release(&m);
+    return 0;
+}

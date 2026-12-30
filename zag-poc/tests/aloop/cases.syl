@@ -1,0 +1,135 @@
+// Each function exercises a different comparison or register dependency.
+fn recurrence(seed: i32, trips: i32, scale: i32, bias: i32, mask: i32) i32 {
+    let step: i32 = 0;
+    while (step < trips) {
+        seed = (seed * scale + bias) & mask;
+        step = step + 1;
+    }
+    return seed ^ step;
+}
+
+fn descending(a: i64, b: i64, n: i32) i64 {
+    while (n > 0) {
+        a = a * 99991 + b;
+        b = (a - b) ^ (a * b);
+        n = n - 2;
+    }
+    return a + b + (n as i64);
+}
+
+fn inclusive(v: i32, i: i32) i32 {
+    while (i >= 1) {
+        v = (i + 3) * v;
+        v = (v | i) ^ (v - (i - v));
+        i = i - 1;
+    }
+    return v;
+}
+
+fn fixed_point(v: i32, bound: i32) i32 {
+    let i: i32 = 0;
+    while (i <= bound) {
+        v = v * 65521 + 8191;
+        i = i + 3;
+    }
+    return v;
+}
+
+fn once(start: i32, limit: i32) i32 {
+    while (start == limit) {
+        start = start + 1;
+    }
+    return start;
+}
+
+fn meet(a: i32, b: i32) i32 {
+    while (a != b) {
+        a = a + 1;
+        b = b - 1;
+    }
+    return b;
+}
+
+fn mixed_width(v: i32, total: i64, trips: i32) i64 {
+    while (trips > 0) {
+        v = v * 1050103 + 109;
+        total = total + (v * 31 + 7);
+        v = (v + 11) * v;
+        trips = trips - 1;
+    }
+    return total;
+}
+
+// The counter appears in the fourth register field of MADD and cannot be
+// replaced by a countdown, even though its only assignment is a unit step.
+fn observed(v: i32, n: i32, factor: i32) i32 {
+    let j: i32 = 0;
+    while (j < n) {
+        v = v * factor + j;
+        j = j + 1;
+    }
+    return v;
+}
+
+// Cross zero and check the observable final counter, including a zero trip.
+fn signed_distance(v: i64, j: i64, bound: i64) i64 {
+    while (j < bound) {
+        v = v * 47 + 13;
+        j = j + 1;
+    }
+    return v ^ j;
+}
+
+// Four instructions per trip when both coefficients are supplied at runtime.
+fn affine(v: i64, remaining: i64, scale: i64, delta: i64) i64 {
+    while (remaining > 0) {
+        v = (v * scale + delta) & 1048595;
+        remaining = remaining - 1;
+    }
+    return v + remaining;
+}
+
+fn changing_bound(v: i32, n: i32) i32 {
+    let step: i32 = 0;
+    while (step < n) {
+        v = v * 129 + 43;
+        n = n - 1;
+        step = step + 1;
+    }
+    return v + n + step;
+}
+
+// At entry the i32 slot may contain a full word. Both endpoint checks must
+// preserve the ordinary signed comparison and subsequent i32 normalization.
+fn noncanonical() i32 {
+    let j: i32 = 2147483650;
+    let v: i32 = 0;
+    while (j > 0) {
+        v = v + 1;
+        j = j - 1;
+    }
+    return v;
+}
+
+fn main() i32 {
+    if (_zag_argc() != 6) { return 10; }
+    let seed: i32 = _zag_str_to_i64(_zag_arg(1)) as i32;
+    let n: i32 = _zag_str_to_i64(_zag_arg(2)) as i32;
+    let factor: i32 = _zag_str_to_i64(_zag_arg(3)) as i32;
+    let plus: i32 = _zag_str_to_i64(_zag_arg(4)) as i32;
+    let mask: i32 = _zag_str_to_i64(_zag_arg(5)) as i32;
+    _zag_println(_zag_i64_to_str(recurrence(seed, n, factor, plus, mask) as i64));
+    _zag_println(_zag_i64_to_str(mixed_width(seed, plus as i64, n)));
+    _zag_println(_zag_i64_to_str(observed(seed, n, factor) as i64));
+    _zag_println(_zag_i64_to_str(signed_distance(seed as i64, 0 - 3, n as i64)));
+    _zag_println(_zag_i64_to_str(affine(seed as i64, n as i64, factor as i64, plus as i64)));
+    _zag_println(_zag_i64_to_str(changing_bound(seed, n) as i64));
+    _zag_println(_zag_i64_to_str(noncanonical() as i64));
+    _zag_println(_zag_i64_to_str(descending(seed as i64, plus as i64, n)));
+    _zag_println(_zag_i64_to_str(inclusive(seed, n) as i64));
+    _zag_println(_zag_i64_to_str(fixed_point(seed, n) as i64));
+    _zag_println(_zag_i64_to_str(once(seed, seed) as i64));
+    _zag_println(_zag_i64_to_str(once(seed, plus) as i64));
+    if (n >= 0 && meet(0, n * 2) != n) { return 11; }
+    return 0;
+}

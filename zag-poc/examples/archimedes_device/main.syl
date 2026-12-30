@@ -1,0 +1,178 @@
+// Render a depth-masked tint over a generated scene and save a binary PPM.
+@import("../../std/archimedes_device.syl") as device
+@import("metal.syl") as metal
+
+fn numeric_arg(index: i32, fallback: i32, maximum: i32) i32 {
+    if (index >= _zag_argc()) { return fallback; }
+    let text: []u8 = _zag_arg(index);
+    if (text.len == 0) { return 0 - 1; }
+    let value: i32 = 0;
+    let i: i32 = 0;
+    while (i < text.len) {
+        let digit: i32 = (text[i] as i32) - 48;
+        if (digit < 0 || digit > 9 || value > (maximum - digit) / 10) { return 0 - 1; }
+        value = value * 10 + digit;
+        i = i + 1;
+    }
+    return value;
+}
+
+fn prepare_scene(pixels: @borrows_mut []u8, width: i32, height: i32) void {
+    let y: i32 = 0;
+    while (y < height) {
+        let x: i32 = 0;
+        while (x < width) {
+            let r: u32 = ((240 * x) / width + 15) as u32;
+            let g: u32 = ((210 * y) / height + 35) as u32;
+            let b: u32 = (48 + ((x + y) & 63)) as u32;
+            let dx: i32 = x - width / 2;
+            let dy: i32 = y - height / 2;
+            let diameter: i32 = height / 2;
+            let z: u32 = 88 + ((x + y) & 15) as u32;
+            if (4 * (dx * dx + dy * dy) < diameter * diameter) { z = 30; }
+            let pos: i32 = (y * width + x) * 8;
+            device.archimedes_pixel_write_word(pixels, pos, (r << 16) | (g << 8) | b);
+            device.archimedes_pixel_write_word(pixels, pos + 4, z);
+            x = x + 1;
+        }
+        y = y + 1;
+    }
+}
+
+fn append_dimension(bytes: @borrows_mut []u8, start: i32, value: i32) i32 {
+    let divisor: i32 = 1;
+    while (value / divisor >= 10) { divisor = divisor * 10; }
+    let offset: i32 = start;
+    while (divisor > 0) {
+        bytes[offset] = (48 + (value / divisor) % 10) as u8;
+        offset = offset + 1;
+        divisor = divisor / 10;
+    }
+    return offset;
+}
+
+fn write_ppm_bytes(path: @borrows []u8, bytes: @borrows []u8) i32 {
+    let path_capacity: i32 = path.len + 1;
+    let cpath: *u8 = _zag_malloc(path_capacity) as *u8;
+    let i: i32 = 0;
+    while (i < path.len) { cpath[i] = path[i]; i = i + 1; }
+    cpath[i] = 0;
+    // Open exclusively so another writer's file is never replaced.
+    let cpath_address: i64 = _zag_slice_ptr(cpath[0..path_capacity]) as i64;
+    let fd: i64 = _zag_raw_syscall(2, cpath_address, 655553, 384, 0, 0, 0);
+    _zag_free(cpath as *i8);
+    if (fd < 0) { return 1; }
+    let written: i32 = 0;
+    let address: i64 = _zag_slice_ptr(bytes) as i64;
+    let length: i32 = bytes.len;
+    while (written != length) {
+        let remaining: i32 = length - written;
+        let rc: i64 = _zag_raw_syscall(1, fd, address + written, remaining, 0, 0, 0);
+        if (rc == -4) { continue; }
+        if (rc <= 0 || rc > remaining) { break; }
+        written = written + (rc as i32);
+    }
+    let closed: i64 = _zag_raw_syscall(3, fd, 0, 0, 0, 0, 0);
+    if (written != bytes.len || closed != 0) { return 1; }
+    return 0;
+}
+
+fn save_ppm(path: @borrows []u8, pixels: @borrows []u8, width: i32, height: i32) i32 {
+    let capacity: i32 = 64 + width * height * 3;
+    let bytes: *u8 = _zag_malloc(capacity) as *u8;
+    bytes[0] = 'P'; bytes[1] = '6'; bytes[2] = 10;
+    let i: i32 = append_dimension(bytes[0..capacity], 3, width);
+    bytes[i] = ' ';
+    i = append_dimension(bytes[0..capacity], i + 1, height);
+    bytes[i] = 10;
+    bytes[i + 1] = '2'; bytes[i + 2] = '5'; bytes[i + 3] = '5'; bytes[i + 4] = 10;
+    i = i + 5;
+    let pos: i32 = 0;
+    while (pos < pixels.len) {
+        bytes[i] = pixels[pos + 2];
+        bytes[i + 1] = pixels[pos + 1];
+        bytes[i + 2] = pixels[pos];
+        pos = pos + 8;
+        i = i + 3;
+    }
+    let code: i32 = write_ppm_bytes(path, bytes[0..i]);
+    _zag_free(bytes as *i8);
+    return code;
+}
+
+fn report_value(label: []u8, number: i64) void {
+    let text: []u8 = _zag_i64_to_str(number);
+    _zag_print(label);
+    _zag_println(text);
+    _zag_str_free(text);
+}
+
+fn use_blend(source: @borrows []u8, output: @borrows_mut []u8,
+        mode: @borrows []u8, options: device.ArchimedesDeviceOptions) device.ArchimedesDeviceResult {
+    let task: device.ArchimedesBlendTask = device.ArchimedesBlendTask{.rgb=0xe04090, .depth=64, .alpha=128};
+    if (@strEq(mode, "cpu")) { return device.archimedes_blend_cpu(source, output, task); }
+    if (@strEq(mode, "sim-amd") || @strEq(mode, "sim-nvidia")) {
+        let caps: device.ArchimedesDeviceCaps = device.archimedes_simulated_amd();
+        if (@strEq(mode, "sim-nvidia")) { caps = device.archimedes_simulated_nvidia(); }
+        options.minimum_device_pixels = 0;
+        return device.archimedes_blend_simulated(source, output, task, options, caps);
+    }
+    if (@strEq(mode, "no-device")) {
+        return device.archimedes_blend(source, output, task, options, device.archimedes_no_device(),
+            0, unavailable_dispatch);
+    }
+    let evidence: metal.MetalBlendEvidence = metal.metal_blend_auto(source, output, task, options);
+    if (evidence.registry_id > 0) {
+        report_value("metal.registry_id=", evidence.registry_id);
+        report_value("metal.max_buffer_bytes=", evidence.max_buffer_bytes);
+        report_value("metal.execution_width=", evidence.preferred_threads as i64);
+    }
+    if (evidence.open_status != 0) { report_value("metal.open_status=", evidence.open_status as i64); }
+    return evidence.result;
+}
+
+fn unavailable_dispatch(context: i64, input: i64, output: i64, count: i64,
+        rgb: i64, depth: i64, control: i64) i32 {
+    return 0 - 1;
+}
+
+fn main() i32 {
+    if (_zag_argc() < 2 || _zag_argc() > 6) {
+        _zag_eprintln("usage: device-render OUTPUT.ppm [auto|cpu|sim-amd|sim-nvidia|no-device] [width] [height] [device-bytes]");
+        return 2;
+    }
+    let path: []u8 = _zag_arg(1);
+    let mode: []u8 = "auto";
+    if (_zag_argc() >= 3) { mode = _zag_arg(2); }
+    let width: i32 = numeric_arg(3, 256, 1024);
+    let height: i32 = numeric_arg(4, 128, 1024);
+    let options: device.ArchimedesDeviceOptions = device.archimedes_device_defaults();
+    let budget: i32 = numeric_arg(5, options.device_bytes as i32, 8388608);
+    if (path.len == 0 || _zag_file_exists(path) != 0 || width <= 0 || height <= 0 || budget < 0 ||
+        (!@strEq(mode, "auto") && !@strEq(mode, "cpu") && !@strEq(mode, "sim-amd") &&
+         !@strEq(mode, "sim-nvidia") && !@strEq(mode, "no-device"))) {
+        _zag_eprintln("choose a new output path, a supported mode and dimensions from 1 to 1024");
+        return 2;
+    }
+    options.device_bytes = budget as i64;
+    let bytes: i32 = width * height * 8;
+    let source: *u8 = _zag_malloc(bytes) as *u8;
+    let output: *u8 = _zag_malloc(bytes) as *u8;
+    prepare_scene(source[0..bytes], width, height);
+    let result: device.ArchimedesDeviceResult = use_blend(source[0..bytes], output[0..bytes], mode, options);
+    let code: i32 = 0;
+    if (!result.ok || save_ppm(path, output[0..bytes], width, height) != 0) { code = 1; }
+    _zag_free(source as *i8);
+    _zag_free(output as *i8);
+    if (code != 0) { _zag_eprintln("could not complete the blend and save the image"); return code; }
+
+    _zag_print("backend=");
+    _zag_println(device.archimedes_device_route_name(result.route));
+    _zag_print("reason=");
+    _zag_println(device.archimedes_device_reason_name(result.reason));
+    report_value("pixels=", result.pixels as i64);
+    report_value("dispatches=", result.dispatches as i64);
+    report_value("threads_per_group=", result.threads_per_group as i64);
+    if (result.adapter_status != 0) { report_value("adapter_status=", result.adapter_status as i64); }
+    return 0;
+}

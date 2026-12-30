@@ -1,0 +1,40 @@
+// Execute these only with math on and under a CPU time bound. The final value
+// follows from ordinary addition or a two-step involution, independently of
+// the compiler's composition algorithm. Full endpoint separation exercises
+// the high bit of the distance without assuming signed subtraction fits.
+fn up(start: i64, end: i64, factor: i64, delta: i64, mask: i64) i64 {
+    let v: i64 = 77;
+    while (start < end) {
+        v = (v * factor + delta) & mask;
+        start = start + 1;
+    }
+    if (start != end) { return 0 - 1; }
+    return v;
+}
+fn down(start: i64, end: i64, factor: i64, delta: i64) i64 {
+    let v: i64 = 77;
+    while (start > end) {
+        v = (v * factor + delta) & 255;
+        start = start - 1;
+    }
+    if (start != end) { return 0 - 1; }
+    return v;
+}
+fn narrow(start: i32, end: i32, factor: i32) i32 {
+    let v: i32 = 1000;
+    while (start < end) {
+        v = (v * factor + 37) & 1023;
+        start = start + 1;
+    }
+    if (start != end) { return 0 - 1; }
+    return v;
+}
+fn main() i32 {
+    let hi: i64 = 9223372036854775807;
+    let lo: i64 = (0 - hi) - 1;
+    if (up(lo, hi, 1, 3, 255) != 74) { return 1; }
+    if (up(lo, hi, 0 - 1, 5, 255) != 184) { return 2; }
+    if (down(hi, lo, 1, 0 - 7) != 84) { return 3; }
+    if (narrow((0 - 2147483647) - 1, 2147483647, 1) != 963) { return 4; }
+    return 0;
+}

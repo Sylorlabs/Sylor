@@ -14,7 +14,8 @@
 
 // ── struct / aggregate layout (PROPER variable-size, round-2) ────────────────
 // LAYOUT CONTRACT (corrected from the old "8 bytes per field"):
-//   • scalar / pointer / bool / enum         → 8 bytes
+//   • scalar                              → natural width in 2027
+//   • pointer / enum                         → 8 bytes
 //   • []u8 (any slice)                        → 16 bytes  ({ptr@0, len@8})
 //   • ?T optional                             → 8 + size(T)  ({has@0, val@8})
 //   • struct                                  → SUM of its field sizes, each
@@ -156,13 +157,25 @@ fn cg_c_struct_size(sd: StructDecl) i32 {
     return cg_align_up(off, cg_c_struct_alignment(sd));
 }
 
-// BYTE size of any type under the proper variable-size layout.
-//   scalar/ptr/bool/enum → 8 ; []u8 → 16 ; ?T → 8 + round8(size(T)) ;
+// Width of an addressable primitive. Zero selects the regular word or
+// aggregate representation. Edition 2026 continues using its historical
+// widths, including the separate packed-byte element exception.
+fn cg_compact_width(cg: *Cg, ty: []u8) i32 {
+    if (cg.*.v2_edition == 0) { return 0; }
+    let width: i32 = cg_c_leaf_size(ty);
+    if (width >= 8) { return 0; }
+    return width;
+}
+
+// BYTE size of any type under the native storage layout.
+//   pointers and enums → 8; slices → 16; ?T → 8 + round8(size(T));
 //   struct → sum of round8(field size) ; union → 8 + round8(max payload size).
 // Recursion terminates because a struct/union field cannot (in this subset)
 // contain itself by value — recursive types go through a pointer (*T → 8).
 fn cg_type_size(cg: *Cg, ty0: []u8) i32 {
     let ty: []u8 = cg_norm_type(ty0);
+    let width: i32 = cg_compact_width(cg, ty);
+    if (width > 0) { return width; }
     if (ty.len == 0) { return 8; }
     if (ty[0] == '*') { return 8; }                 // pointer = scalar
     if (vsa_type_valid(ty) == 1) { return vsa_type_words(ty) * 8; }
@@ -225,28 +238,26 @@ fn cg_type_size(cg: *Cg, ty0: []u8) i32 {
 }
 
 // True if `ty` is a single-BYTE element type (u8 / i8). A `*u8`/`*i8` pointer
-// array (e.g. an ArrayList[u8]'s `.data`, the ELF/string byte buffers) is packed
-// at BYTE stride — unlike every other scalar, which our uniform layout pads to 8
-// bytes. Byte-packing is mandatory: those buffers are handed to the `write`
-// syscall verbatim, so a sparse 8-byte-stride layout would corrupt the output.
+// array (e.g. an ArrayList[u8]'s `.data`, the ELF/string byte buffers) has a
+// one-byte stride in both editions. These buffers are passed to syscalls.
 fn cg_elem_is_byte(ty: []u8) i32 {
     if (@strEq(ty, "u8")) { return 1; }
     if (@strEq(ty, "i8")) { return 1; }
     return 0;
 }
 
-// Pointer-arithmetic STRIDE (element byte size) for a `*T` array: 1 for a byte
-// element (u8/i8), else the full type size (8 for scalars/pointers under our
-// uniform layout, the aggregate size for a struct). This is what `p[i]` adds.
+// Index byte stride for `*T` and `[]T`. Keep the legacy packed-byte exception
+// even where `@sizeOf(u8)` historically reported one full word.
 fn cg_elem_stride(cg: *Cg, ty: []u8) i32 {
     if (cg_elem_is_byte(ty) == 1) { return 1; }
     return cg_type_size(cg, ty);
 }
 
-// Native layout is byte-packed only for i8/u8 buffers. Every other lowered
-// scalar, pointer, and aggregate field starts on an 8-byte boundary; aggregate
-// SIZE is not its alignment (a struct can validly occupy 24 bytes).
+// Alignment of a standalone value or an array element. Ordinary record
+// fields still start on word boundaries.
 fn cg_type_alignment(cg: *Cg, ty: []u8) i32 {
+    let width: i32 = cg_compact_width(cg, ty);
+    if (width > 0) { return width; }
     if (cg_elem_is_byte(ty) == 1) { return 1; }
     let sd: StructDecl = StructDecl{ .name = "", .fields = make[Param](1),
         .tparams = make[[]u8](1), .origin = "<root>", .repr_c = 0 };
@@ -345,9 +356,8 @@ fn cg_type_is_slice(cg: *Cg, ty: []u8) i32 {
     return 0;
 }
 
-// True iff slice type `ty` has WORD-stride elements (8 bytes, loaded as a full
-// word) rather than BYTE-packed elements. []u8/[]i8 are byte; the numeric-element
-// and standard-int-element slices are word.
+// Classify non-byte numeric slices for lowering. The storage stride itself
+// is edition-dependent and comes from cg_elem_stride.
 fn cg_slice_is_word(ty: []u8) i32 {
     if (@strEq(ty, "[]u8")) { return 0; }
     if (@strEq(ty, "[]i8")) { return 0; }
@@ -361,10 +371,11 @@ fn cg_slice_is_word(ty: []u8) i32 {
 }
 
 // Slice type produced by `*E[lo..hi]`. Byte pointers retain the historical
-// []u8 result; every supported word-stride numeric pointer produces []E.
+// byte-slice result; every supported numeric pointer produces []E.
 // Other pointer element families stay unsupported until their slice layout is
 // defined rather than being guessed here.
 fn cg_pointer_slice_type(cg: *Cg, ty: []u8) []u8 {
+    if (@strEq(ty, "*i8") && cg.*.v2_edition == 1) { return "[]i8"; }
     if (@strEq(ty, "*u8") || @strEq(ty, "*i8")) { return "[]u8"; }
     if (ty.len < 2 || ty[0] != '*') { return ""; }
     let candidate: []u8 = _zag_str_concat("[]", ty[1..]);

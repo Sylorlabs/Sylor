@@ -1,0 +1,240 @@
+// Embedded only for checked Apple Silicon programs using Allocation.
+// Roots are the existing checked table of address and byte length. Freed
+// slots become tombstones and cannot be reused. Handle generation = slot+1.
+// Words 0..3072 hold the serial and 3072 alignments. The 64 six-word
+// regions start at 3073, then 1024 five-word blocks at 3457. The last
+// two words hold the free list and next unused block. Each region has its
+// own live block list, so reset work depends only on its allocations.
+// This registry is single-threaded. Size must match aa_state_end.
+fn __sy27_fail(message: []u8) void {
+    _zag_eprintln(message);
+    _zag_exit(1);
+}
+
+fn __sy27_create(p: *u8, len: i64, alignment: i64, identity: i64) Allocation {
+    if (identity != 1) { __sy27_fail("zag safety: unsupported allocator identity"); }
+    if (alignment != 1 && alignment != 2 && alignment != 4 && alignment != 8) {
+        __sy27_fail("zag safety: invalid allocation alignment");
+    }
+    if (len < 0 || (p as i64) <= 0 || ((p as i64) & (alignment - 1)) != 0) {
+        __sy27_fail("zag safety: invalid allocation descriptor");
+    }
+    let roots: *i64 = __sy27_roots();
+    let state: *i64 = __sy27_state();
+    let i: i64 = 0;
+    while (i < 3072) {
+        let address: i64 = roots[i * 2];
+        if (address == 0) { break; }
+        if (address == (p as i64)) {
+            if (roots[i * 2 + 1] != len || state[i + 1] != 0) {
+                __sy27_fail("zag safety: allocation capacity or ownership mismatch");
+            }
+            state[i + 1] = alignment;
+            return Allocation{.ptr=p, .len=len, .alignment=alignment, .generation=i + 1, .allocator_id=identity};
+        }
+        i = i + 1;
+    }
+    __sy27_fail("zag safety: missing allocation root");
+    return Allocation{.ptr=p, .len=0, .alignment=0, .generation=0, .allocator_id=0};
+}
+
+fn __sy27_validate(a: Allocation) void {
+    let id: i64 = a.generation;
+    if (id <= 0 || id > 3072 || a.allocator_id != 1 || a.alignment <= 0) {
+        __sy27_fail("zag safety: invalid allocation identity");
+    }
+    let roots: *i64 = __sy27_roots();
+    let state: *i64 = __sy27_state();
+    let slot: i64 = (id - 1) * 2;
+    if (state[id] != a.alignment || roots[slot] <= 0 || roots[slot] != (a.ptr as i64) ||
+        roots[slot + 1] != a.len) {
+        __sy27_fail("zag safety: invalid, retained or stale Allocation");
+    }
+}
+
+fn __sy27_free(a: Allocation) void {
+    __sy27_validate(a);
+    let state: *i64 = __sy27_state();
+    state[a.generation] = 0;
+    _zag_free(a.ptr as *i8);
+}
+
+fn __sy27_len(a: Allocation) i64 { __sy27_validate(a); return a.len; }
+fn __sy27_identity(a: Allocation) i64 { __sy27_validate(a); return a.allocator_id; }
+
+fn __sy27_read(a: Allocation, index: i64) u8 {
+    __sy27_validate(a);
+    if (index < 0 || index >= a.len) { __sy27_fail("zag safety: Allocation read out of bounds"); }
+    return a.ptr[index];
+}
+fn __sy27_write(a: Allocation, index: i64, value: u8) void {
+    __sy27_validate(a);
+    if (index < 0 || index >= a.len) { __sy27_fail("zag safety: Allocation write out of bounds"); }
+    a.ptr[index] = value;
+}
+
+// A shared serial makes every region and block token unique. Zero is the
+// failure sentinel. Exhaustion is diagnosed before a token can wrap.
+// The slot occupies the low 14 bits. Check both range and full serial
+// before use. A recycled slot cannot revive an old token.
+fn __sy27_serial(slot: i64) i64 {
+    let state: *i64 = __sy27_state();
+    if (state[0] >= 562949953421311) { __sy27_fail("zag safety: allocation token space exhausted"); }
+    state[0] = state[0] + 1;
+    return state[0] * 16384 + slot;
+}
+fn __sy27_region_init(a: Allocation) i64 {
+    __sy27_validate(a);
+    let state: *i64 = __sy27_state();
+    let r: i64 = 3073;
+    while (r < 3457) {
+        if (state[r] == 0) {
+            state[r] = __sy27_serial(r);
+            state[r + 1] = a.generation;
+            state[r + 2] = 0;
+            state[r + 3] = 0;
+            state[r + 4] = 1;
+            state[r + 5] = 0;
+            state[a.generation] = 0 - a.alignment;
+            return state[r];
+        }
+        r = r + 6;
+    }
+    return 0;
+}
+fn __sy27_region(token: i64) i64 {
+    let state: *i64 = __sy27_state();
+    let roots: *i64 = __sy27_roots();
+    let r: i64 = token & 16383;
+    if (token <= 0 || r < 3073 || r >= 3457 || (r - 3073) % 6 != 0 || state[r] != token) {
+        __sy27_fail("zag safety: invalid or stale allocation region");
+    }
+    let id: i64 = state[r + 1];
+    if (id < 1 || id > 3072 || state[id] >= 0 || roots[(id - 1) * 2] <= 0) {
+        __sy27_fail("zag safety: invalid region backing storage");
+    }
+    return r;
+}
+fn __sy27_retire(r: i64) void {
+    let state: *i64 = __sy27_state();
+    let b: i64 = state[r + 5];
+    state[r + 5] = 0;
+    while (b != 0) {
+        let next: i64 = state[b + 4];
+        state[b] = 0;
+        state[b + 1] = 0;
+        state[b + 4] = state[8577];
+        state[8577] = b;
+        b = next;
+    }
+}
+fn __sy27_region_take(token: i64) Allocation {
+    let r: i64 = __sy27_region(token);
+    let state: *i64 = __sy27_state();
+    let roots: *i64 = __sy27_roots();
+    let id: i64 = state[r + 1];
+    let k: i64 = (id - 1) * 2;
+    __sy27_retire(r);
+    state[r] = 0;
+    state[id] = 0 - state[id];
+    return Allocation{.ptr=roots[k] as *u8, .len=roots[k + 1], .alignment=state[id], .generation=id, .allocator_id=1};
+}
+
+fn __sy27_capacity(token: i64) i64 {
+    let r: i64 = __sy27_region(token);
+    let state: *i64 = __sy27_state();
+    let roots: *i64 = __sy27_roots();
+    return roots[state[r + 1] * 2 - 1];
+}
+fn __sy27_used(token: i64) i64 {
+    let state: *i64 = __sy27_state();
+    return state[__sy27_region(token) + 2];
+}
+fn __sy27_remaining(token: i64) i64 { return __sy27_capacity(token) - __sy27_used(token); }
+fn __sy27_high_water(token: i64) i64 {
+    let state: *i64 = __sy27_state();
+    return state[__sy27_region(token) + 3];
+}
+fn __sy27_generation(token: i64) i64 {
+    let state: *i64 = __sy27_state();
+    return state[__sy27_region(token) + 4];
+}
+fn __sy27_reset(token: i64) void {
+    let r: i64 = __sy27_region(token);
+    let state: *i64 = __sy27_state();
+    if (state[r + 4] == 9223372036854775807) { __sy27_fail("zag safety: allocation generation exhausted"); }
+    __sy27_retire(r);
+    state[r + 2] = 0;
+    state[r + 4] = state[r + 4] + 1;
+}
+
+fn __sy27_allocate(token: i64, bytes: i64, alignment: i64) i64 {
+    let r: i64 = __sy27_region(token);
+    if (bytes < 0) { __sy27_fail("zag allocator: fixed-buffer allocation has negative size"); }
+    if (alignment != 1 && alignment != 2 && alignment != 4 && alignment != 8) {
+        __sy27_fail("zag allocator: fixed-buffer alignment must be 1, 2, 4, or 8");
+    }
+    let state: *i64 = __sy27_state();
+    let roots: *i64 = __sy27_roots();
+    let cap: i64 = roots[state[r + 1] * 2 - 1];
+    let used: i64 = state[r + 2];
+    let padding: i64 = (alignment - (used % alignment)) % alignment;
+    if (used < 0 || used > cap || padding > cap - used || bytes > cap - used - padding) {
+        return 0;
+    }
+    let start: i64 = used + padding;
+    let b: i64 = state[8577];
+    if (b != 0) {
+        state[8577] = state[b + 4];
+    } else {
+        b = state[8578];
+        if (b == 0) { b = 3457; }
+        if (b >= 8577) { return 0; }
+        state[8578] = b + 5;
+    }
+    state[b] = __sy27_serial(b);
+    state[b + 1] = token;
+    state[b + 2] = start;
+    state[b + 3] = bytes;
+    state[b + 4] = state[r + 5];
+    state[r + 5] = b;
+    state[r + 2] = start + bytes;
+    if (state[r + 2] > state[r + 3]) { state[r + 3] = state[r + 2]; }
+    return state[b];
+}
+fn __sy27_block(token: i64) i64 {
+    let state: *i64 = __sy27_state();
+    let b: i64 = token & 16383;
+    if (token <= 0 || b < 3457 || b >= 8577 || (b - 3457) % 5 != 0 || state[b] != token) {
+        __sy27_fail("zag safety: stale or unknown fixed-buffer block");
+    }
+    return b;
+}
+fn __sy27_block_len(token: i64) i64 {
+    let state: *i64 = __sy27_state();
+    let b: i64 = __sy27_block(token);
+    _ = __sy27_region(state[b + 1]);
+    return state[b + 3];
+}
+fn __sy27_block_address(token: i64, index: i64) *u8 {
+    let b: i64 = __sy27_block(token);
+    let state: *i64 = __sy27_state();
+    let r: i64 = __sy27_region(state[b + 1]);
+    if (index < 0 || index >= state[b + 3]) { __sy27_fail("zag safety: fixed-buffer access out of bounds"); }
+    let roots: *i64 = __sy27_roots();
+    let slot: i64 = (state[r + 1] - 1) * 2;
+    let start: i64 = state[b + 2];
+    let capacity: i64 = roots[slot + 1];
+    if (start < 0 || start > capacity || index >= capacity - start) {
+        __sy27_fail("zag safety: fixed-buffer block outside backing");
+    }
+    return (roots[slot] + start + index) as *u8;
+}
+fn __sy27_read_u8(token: i64, index: i64) i64 {
+    let address: *u8 = __sy27_block_address(token, index);
+    return address.* as i64;
+}
+fn __sy27_write_u8(token: i64, index: i64, value: i64) void {
+    let address: *u8 = __sy27_block_address(token, index);
+    address.* = value as u8;
+}

@@ -1,0 +1,200 @@
+// Exact signed division and remainder by nonzero integer literals.
+// Native SDIV rounds toward zero. Only its redundant zero check may vanish.
+// Runtime numerator evaluation, including calls, bounds checks and panics,
+// stays in ordinary lowering. Unknown and zero divisors stay there too.
+@import("aisa.syl")
+
+struct ADivReciprocal { multiplier: i64, shift: i32 }
+
+fn adiv_value(n: *Node) i64 {
+    switch (n.*) {
+        .ilit => |v| {
+            if (cg_is_float_text(v.text) == 0 && ac_is_int_text(v.text) == 1) {
+                return ac_parse_i64(v.text);
+            }
+        }
+        else => {}
+    }
+    return 0;
+}
+
+fn adiv_literal(n: *Node) i64 {
+    switch (n.*) {
+        .un => |u| {
+            if (@strEq(u.op,"-")) {
+                let v: i64 = adiv_value(u.e);
+                if (v == -9223372036854775807-1) { return v; }
+                return -v;
+            }
+        }
+        else => { return adiv_value(n); }
+    }
+    return 0;
+}
+
+// d is positive, 2^k < d < 2^(k+1). Keep q=floor(2^p/d), r=2^p-q*d.
+// From p=62 to p=63+k, q always fits a positive signed word and r<d.
+// Subtract d-r instead of forming a possibly overflowing doubled remainder.
+// If the shorter scale fails, e=d-r > 2^k > d/2. Thus 2*r<d, and raising
+// the scale one more bit gives ceil(2^(64+k)/d)=2*q+1. Form its signed
+// low word directly. The compiler never needs 128-bit arithmetic.
+fn adiv_reciprocal(d: i64, k: i32) ADivReciprocal {
+    let half: i64 = 4611686018427387904;
+    let q: i64 = half / d;
+    let r: i64 = half - q*d;
+    let i: i32 = 0;
+    while (i < k+1) {
+        q = q+q;
+        if (r >= d-r) {
+            r = r-(d-r);
+            q = q+1;
+        } else { r = r+r; }
+        i = i+1;
+    }
+    let one: i64 = 1;
+    if (d-r <= (one << k)) { return ADivReciprocal{.multiplier=q+1,.shift=k-1}; }
+    let signed: i64 = (q-half)*2+1 + (-9223372036854775807-1);
+    return ADivReciprocal{.multiplier=signed,.shift=k};
+}
+
+// n, q and t are distinct. Only n is live out. For a non-power d we use
+// M=ceil(2^p/d) with 0 < M*d-2^p <= 2^(p+1-W). For |x| < 2^(W-1) the
+// reciprocal overestimate is strictly less than 1/d, and positive for
+// nonzero x. Floor(x*M/2^p) is therefore trunc(x/d) - [x<0]. At the extra
+// negative endpoint error may equal 1/d, never exceeding the next integer.
+// The subtraction of one is still exact there. ADD with LSR #63 repairs it.
+fn adiv_emit(out: *ArrayList[AInstr], d0: i64, rem: bool, narrow: bool,
+             n: i32, q: i32, t: i32) void {
+    let d: i64 = d0;
+    let k: i32 = 0;
+    let power: bool = false;
+    if (d == -9223372036854775807-1) {
+        k = 63;
+        power = true;
+    } else {
+        if (d < 0) { d = -d; }
+        if (d == 1) {
+            if (rem) { push[AInstr](out,ai_mov_imm(n,0)); }
+            else if (d0 < 0) { push[AInstr](out,ai_neg(n,n)); }
+            return;
+        }
+        power = (d & (d-1)) == 0;
+        let copy: i64 = d;
+        while (copy > 1) { k = k+1; copy = copy >> 1; }
+    }
+    if (power) {
+        // Add d-1 only for negative x, then floor by ASR. This never
+        // overflows, even for |d|=2^63. The sign of d cannot affect x%d.
+        if (k == 1) { push[AInstr](out,ai_add_lsr(q,n,n,63)); }
+        else {
+            push[AInstr](out,ai_asr_imm(q,n,63));
+            push[AInstr](out,ai_add_lsr(q,n,q,64-k));
+        }
+        if (!rem && d0 > 0) { push[AInstr](out,ai_asr_imm(n,q,k)); return; }
+        push[AInstr](out,ai_asr_imm(q,q,k));
+        if (rem) { push[AInstr](out,ai_sub_lsl(n,n,q,k)); }
+        else { push[AInstr](out,ai_neg(n,q)); }
+        return;
+    }
+    if (narrow && k < 31) {
+        // M < 2^32. The complete signed product fits in one 64-bit word.
+        let one: i64 = 1;
+        let scale: i64 = one << (32+k);
+        let m: i64 = (scale-1)/d+1;
+        push[AInstr](out,ai_mov_imm(q,m));
+        push[AInstr](out,ai_mul(q,n,q));
+        push[AInstr](out,ai_asr_imm(q,q,32+k));
+    } else {
+        let r: ADivReciprocal = adiv_reciprocal(d,k);
+        push[AInstr](out,ai_mov_imm(q,r.multiplier));
+        push[AInstr](out,ai_smulh(q,n,q));
+        // SMULH viewed M as M-2^64 exactly when bit 63 was set.
+        if (r.multiplier < 0) { push[AInstr](out,ai_add(q,n)); }
+        if (r.shift > 0) { push[AInstr](out,ai_asr_imm(q,q,r.shift)); }
+    }
+    if (!rem && d0 > 0) { push[AInstr](out,ai_add_lsr(n,q,n,63)); return; }
+    push[AInstr](out,ai_add_lsr(q,q,n,63));
+    if (rem) {
+        push[AInstr](out,ai_mov_imm(t,d));
+        push[AInstr](out,ai_msub(n,q,t,n));
+    } else { push[AInstr](out,ai_neg(n,q)); }
+}
+
+fn adiv_same(a: AInstr, b: AInstr) bool {
+    return a.kind == b.kind && a.dst == b.dst && a.src == b.src &&
+           a.imm == b.imm && a.disp == b.disp && a.lbl == b.lbl;
+}
+
+// A common split is "let units = n / d" immediately followed by "n % d".
+// Reuse X0 only after matching the complete preceding quotient sequence
+// against the just-generated remainder prefix. Its only intervening store
+// must be to a different scalar slot. This comparison uses no global state
+// and cannot span a label, a call or a change of numerator. A mismatch keeps
+// the ordinary standalone reduction.
+fn adiv_reuse(out: *ArrayList[AInstr], start: i32, source_end: i32, narrow: bool, d: i64) void {
+    let extra: i32 = narrow as i32;
+    if (source_end-start != 2+extra || d <= 1 || (d & (d-1)) == 0) { return; }
+    let code: ArrayList[AInstr] = out.*;
+    let load: AInstr = get[AInstr](code,start);
+    let slot: i32 = load.disp;
+    if (slot >= 0 || slot%8 != 0) { return; }
+    if (narrow) {
+        if (!adiv_same(load,ai_loadw(0,A_X29(),slot)) ||
+            !adiv_same(get[AInstr](code,start+1),ai_sxtw(0,0))) { return; }
+    } else if (!adiv_same(load,ai_load(0,A_X29(),slot))) { return; }
+    if (!adiv_same(get[AInstr](code,source_end-1),ai_push(0))) { return; }
+
+    // Both calculations end with ADD of the sign bit. The quotient goes
+    // to X0. The standalone remainder first forms it in X1, then uses MSUB.
+    let correction: i32 = code.len-3;
+    let old: i32 = start-4-extra;
+    let prefix: i32 = correction-start;
+    if (prefix <= 0 || old < prefix) { return; }
+    let store: AInstr = get[AInstr](code,start-1);
+    if (store.disp >= 0 || store.disp%8 != 0 || store.disp == slot ||
+        !adiv_same(store,ai_store(A_X29(),store.disp,0)) ||
+        !adiv_same(get[AInstr](code,start-2),ai_pop(0)) ||
+        !adiv_same(get[AInstr](code,start-3),ai_push(0)) ||
+        !adiv_same(get[AInstr](code,old),ai_add_lsr(0,1,0,63)) ||
+        !adiv_same(get[AInstr](code,correction),ai_add_lsr(1,1,0,63)) ||
+        !adiv_same(get[AInstr](code,correction+1),ai_mov_imm(2,d)) ||
+        !adiv_same(get[AInstr](code,correction+2),ai_msub(0,1,2,0))) { return; }
+    if (narrow && !adiv_same(get[AInstr](code,old+1),ai_sxtw(0,0))) { return; }
+    let i: i32 = 0;
+    while (i < prefix) {
+        if (!adiv_same(get[AInstr](code,old-prefix+i),get[AInstr](code,start+i))) { return; }
+        i = i+1;
+    }
+    out.*.len = start;
+    load.dst = A_X1();
+    push[AInstr](out,load);
+    if (narrow) { push[AInstr](out,ai_sxtw(1,1)); }
+    push[AInstr](out,ai_mov_imm(2,d));
+    push[AInstr](out,ai_msub(0,0,2,1));
+}
+
+fn adiv_try(out: *ArrayList[AInstr], b: Bin, ty: []u8, env: *AEnv,
+            syms: *AFnSymbols, cg: *ACg) bool {
+    if (!@strEq(ty,"i64") && !@strEq(ty,"i32")) { return false; }
+    let d: i64 = adiv_literal(b.r);
+    if (d == 0) { return false; }
+    let start: i32 = out.*.len;
+    ac_lower_expr(out,b.l,env,syms,cg);
+    let source_end: i32 = out.*.len;
+    // An i32 return annotation alone does not constrain all high bits.
+    // Require the actual normalization immediately preceding PUSH X0.
+    let narrow: bool = false;
+    if (out.*.len >= 2 && @strEq(ty,"i32")) {
+        let save: AInstr = get[AInstr](out.*,out.*.len-1);
+        let norm: AInstr = get[AInstr](out.*,out.*.len-2);
+        narrow = save.kind == AK_PUSH() && save.dst == A_X0() &&
+                 norm.kind == AK_SXTW() && norm.dst == A_X0();
+    }
+    push[AInstr](out,ai_pop(A_X0()));
+    let rem: bool = @strEq(b.op,"%");
+    adiv_emit(out,d,rem,narrow,A_X0(),A_X1(),A_X2());
+    if (rem && (narrow || @strEq(ty,"i64"))) { adiv_reuse(out,start,source_end,narrow,d); }
+    if (@strEq(ty,"i32")) { push[AInstr](out,ai_sxtw(A_X0(),A_X0())); }
+    push[AInstr](out,ai_push(A_X0()));
+    return true;
+}

@@ -1,0 +1,489 @@
+// Small integer classifiers in counted loops, Darwin arm64. Keep the induction
+// variable, invariant limit, temporary fields and private running totals in
+// X0..X7. X11..X15 are scratch. Prove the entire candidate before emitting it.
+// Slice loops keep the original lowered loop for the runtime guard's miss.
+@import("areduce.syl")
+@import("acall.syl")
+
+struct AFSlot { name: []u8, disp: i32, width: i32, dirty: bool }
+struct AFParam { name: []u8, reg: i32 }
+struct AFPlan {
+    slots: *ArrayList[AFSlot], params: *ArrayList[AFParam], code: *ArrayList[AInstr],
+    env: *AEnv, syms: *AFnSymbols, cg: *ACg, leaf: bool, header: i32, indirect: bool,
+    branches: i32, calls: i32, updates: i32,
+}
+
+fn af_width(p: *AFPlan, r: i32) i32 {
+    return get[AFSlot](p.*.slots.*, r).width;
+}
+
+fn af_bind(p: *AFPlan, name: []u8, disp: i32, width: i32) i32 {
+    let r: i32 = p.*.slots.*.len;
+    if (r > A_X7()) { return -1; }
+    push[AFSlot](p.*.slots, AFSlot{.name=name,.disp=disp,.width=width,.dirty=false});
+    return r;
+}
+
+// A callee has a separate lexical environment. Even a coincidentally named
+// caller variable cannot turn a global read in the leaf into a local read.
+fn af_register(p: *AFPlan, n: *Node) i32 {
+    let name: []u8 = areduce_name(n);
+    if (name.len == 0) { return -1; }
+    let i: i32 = 0;
+    if (p.*.leaf) {
+        while (i < p.*.params.*.len) {
+            let a: AFParam = get[AFParam](p.*.params.*, i);
+            if (@strEq(a.name, name)) { return a.reg; }
+            i = i + 1;
+        }
+        return -1;
+    }
+    while (i < p.*.slots.*.len) {
+        let v: AFSlot = get[AFSlot](p.*.slots.*, i);
+        if (@strEq(v.name, name)) { return i; }
+        i = i + 1;
+    }
+    let width: i32 = areduce_width(p.*.env, name);
+    if (width == 0) { return -1; }
+    return af_bind(p,name,ac_slot_find(p.*.env,name),width*8);
+}
+
+fn af_small(n: *Node) i64 {
+    switch (n.*) {
+        .ilit => |v| {
+            if (cg_is_float_text(v.text) == 0 && ac_is_int_text(v.text) == 1) {
+                let x: i64 = ac_parse_i64(v.text);
+                if (x >= 0 && x <= 4095) { return x; }
+            }
+        }
+        else => {}
+    }
+    return -1;
+}
+
+// Arithmetic results go to a fresh scratch, never to a live source. Keep the
+// normal signed low-word projection at every i32 arithmetic node. A byte
+// loaded with LDRB is already zero extended. It must be widened before math.
+fn af_expr(p: *AFPlan, n: *Node, dst: i32, depth: i32) i32 {
+    if (dst > A_X15() || depth > 8 || p.*.code.*.len > 96) { return 0; }
+    let out: *ArrayList[AInstr] = p.*.code;
+    switch (n.*) {
+        .id => |_id| {
+            let r: i32 = af_register(p,n);
+            if (r < 0) { return 0; }
+            push[AInstr](out, ai_mov_rr(dst,r));
+            return af_width(p,r);
+        }
+        .ilit => |_v| {
+            let k: i64 = af_small(n);
+            if (k < 0) { return 0; }
+            push[AInstr](out, ai_mov_imm(dst,k));
+            return 64;
+        }
+        .cast_ => |c| {
+            let w: i32 = af_expr(p,c.expr,dst,depth+1);
+            if (w == 0) { return 0; }
+            if (@strEq(c.target,"i64")) { return 64; }
+            if (!@strEq(c.target,"i32")) { return 0; }
+            if (w == 64) { push[AInstr](out, ai_sxtw(dst,dst)); }
+            return 32;
+        }
+        .un => |u| {
+            if (!@strEq(u.op,"-") || af_expr(p,u.e,dst,depth+1) != 64) { return 0; }
+            push[AInstr](out, ai_neg(dst,dst));
+            return 64;
+        }
+        .bin => |b| {
+            let w: i32 = af_expr(p,b.l,dst,depth+1);
+            if (w != 32 && w != 64) { return 0; }
+            let imm: i64 = af_small(b.r);
+            let rhs: i32 = -1;
+            if (imm < 0 || (!@strEq(b.op,"+") && !@strEq(b.op,"-"))) {
+                rhs = af_register(p,b.r);
+                let right: i32 = 0;
+                if (rhs >= 0) { right = af_width(p,rhs); }
+                else {
+                    rhs = dst+1;
+                    if (dst < A_X11()) { rhs = A_X11(); }
+                    right = af_expr(p,b.r,rhs,depth+1);
+                }
+                if (right == 0 || (right != w && imm < 0)) { return 0; }
+            }
+            return aloop_op(out,b.op,dst,rhs,w,imm);
+        }
+        else => { return 0; }
+    }
+}
+
+// Keep the original short-circuit order. A false comparison jumps straight
+// to the next arm rather than materializing and retesting a boolean.
+fn af_false(p: *AFPlan, n: *Node, label: i32, depth: i32) bool {
+    if (depth > 6 || p.*.code.*.len > 96) { return false; }
+    switch (n.*) {
+        .bin => |b| {
+            if (@strEq(b.op,"&&")) {
+                return af_false(p,b.l,label,depth+1) && af_false(p,b.r,label,depth+1);
+            }
+            if (ac_cmp_cc(b.op) < 0) { return false; }
+            let lhs: i32 = af_register(p,b.l);
+            if (lhs < 0) { return false; }
+            let imm: i64 = af_small(b.r);
+            if (imm >= 0) { push[AInstr](p.*.code,ai_cmp_imm(lhs,imm)); }
+            else {
+                let rhs: i32 = af_register(p,b.r);
+                if (rhs < 0 || af_width(p,lhs) != af_width(p,rhs)) { return false; }
+                push[AInstr](p.*.code,ai_cmp(lhs,rhs));
+            }
+            ac_push_jcc_false(p.*.code,b.op,label);
+            p.*.branches = p.*.branches + 1;
+            return true;
+        }
+        else => { return false; }
+    }
+}
+
+// Inline only local total classifiers. Each arm returns a single expression,
+// with a mandatory final default. No return buffers, globals, user effects,
+// shadowed callees, imports, hot replacement or recursion can enter this set.
+fn af_classifier(p: *AFPlan, f: FnDecl, c: Call, width: i32) bool {
+    if (f.is_extern != 0 || f.is_pub != 0 || !acall_signature(f,"") || f.params.len != c.args.len ||
+        acall_width(f.ret) != width || f.body.len < 2 || f.body.len > 8) { return false; }
+    let i: i32 = 0;
+    p.*.params.*.len = 0;
+    while (i < c.args.len) {
+        let arg: Param = get[Param](f.params,i);
+        let r: i32 = af_register(p,get[*Node](c.args,i));
+        if (r < 0 || af_width(p,r) != acall_width(arg.pty)) { return false; }
+        push[AFParam](p.*.params, AFParam{.name=arg.name,.reg=r});
+        i = i+1;
+    }
+    p.*.leaf = true;
+    let done: i32 = ac_fresh(p.*.cg);
+    i = 0;
+    while (i < f.body.len-1) {
+        switch (get[*Node](f.body,i).*) {
+            .if_ => |arm| {
+                if (arm.has_cap != 0 || arm.has_els != 0 || arm.els_body.len != 0) { return false; }
+                let result: *Node = acall_return(arm.then_body);
+                if (result == null as *Node) { return false; }
+                let next: i32 = ac_fresh(p.*.cg);
+                if (!af_false(p,arm.cond,next,0) || af_expr(p,result,A_X11(),0) != width) { return false; }
+                push[AInstr](p.*.code, ai_jmp(done));
+                push[AInstr](p.*.code, ai_label(next));
+            }
+            else => { return false; }
+        }
+        i = i+1;
+    }
+    switch (get[*Node](f.body,i).*) {
+        .ret => |r| {
+            if (r.has_expr != 1 || af_expr(p,r.expr,A_X11(),0) != width) { return false; }
+        }
+        else => { return false; }
+    }
+    push[AInstr](p.*.code, ai_label(done));
+    p.*.leaf = false;
+    p.*.calls = p.*.calls+1;
+    return true;
+}
+
+fn af_call(p: *AFPlan, c: Call, width: i32) bool {
+    if (c.targs.len != 0 || !acall_enabled(p.*.cg) || p.*.calls != 0) { return false; }
+    let name: []u8 = areduce_name(c.callee);
+    if (name.len == 0 || ac_slot_find(p.*.env,name) != 0 || ac_global_find(p.*.cg,name) >= 0) { return false; }
+    // Resolve through the same symbol table as normal lowering, including
+    // the distinction between a local text label and an imported binding.
+    let symbol: i32 = ac_find_fn_index(p.*.syms,name);
+    if (symbol < 0 || ac_dynamic_index(p.*.cg,name) >= 0 || ac_has_generic_fn(p.*.cg,name) != 0 ||
+        ac_fn_is_cabi_export(p.*.cg,name) != 0) { return false; }
+    let resolved: AFnSym = p.*.syms.*.entries.data[symbol];
+    if (resolved.lbl < 0 || resolved.extern_index >= 0 || resolved.nparams != c.args.len ||
+        acall_width(resolved.ret) != width) { return false; }
+    let i: i32 = 0;
+    while (i < p.*.slots.*.len) {
+        if (@strEq(name,get[AFSlot](p.*.slots.*,i).name)) { return false; }
+        i = i+1;
+    }
+    let decl: i32 = acall_unique(p.*.cg,name);
+    if (decl < 0) { return false; }
+    switch (get[*Node](p.*.cg.*.decls,decl).*) {
+        .fn_decl => |f| { return af_classifier(p,f,c,width); }
+        else => { return false; }
+    }
+}
+
+fn af_update(p: *AFPlan, a: Assign) bool {
+    let r: i32 = af_register(p,a.target);
+    if (r < 2) { return false; }
+    let v: AFSlot = get[AFSlot](p.*.slots.*,r);
+    if (v.disp >= 0) { return false; }
+    switch (a.expr.*) {
+        .bin => |b| {
+            if (!@strEq(areduce_name(b.l),v.name)) { return false; }
+            if (!@strEq(b.op,"+") && !@strEq(b.op,"-")) { return false; }
+            let imm: i64 = af_small(b.r);
+            let rhs: i32 = -1;
+            if (imm < 0) {
+                rhs = A_X11();
+                switch (b.r.*) {
+                    .call => |c| { if (!af_call(p,c,v.width)) { return false; } }
+                    else => { if (af_expr(p,b.r,rhs,0) != v.width) { return false; } }
+                }
+            }
+            if (aloop_op(p.*.code,b.op,r,rhs,v.width,imm) == 0) { return false; }
+        }
+        else => { return false; }
+    }
+    v.dirty = true;
+    set[AFSlot](p.*.slots,r,v);
+    p.*.updates = p.*.updates+1;
+    return true;
+}
+
+fn af_effect(p: *AFPlan, n: *Node, depth: i32) bool {
+    if (depth > 6 || p.*.code.*.len > 96) { return false; }
+    switch (n.*) {
+        .assign => |a| { return af_update(p,a); }
+        .if_ => |arm| {
+            if (arm.has_cap != 0 || arm.then_body.len != 1 || arm.els_body.len > 1) { return false; }
+            let no: i32 = ac_fresh(p.*.cg);
+            if (!af_false(p,arm.cond,no,0) || !af_effect(p,get[*Node](arm.then_body,0),depth+1)) { return false; }
+            if (arm.els_body.len != 0) {
+                let end: i32 = ac_fresh(p.*.cg);
+                push[AInstr](p.*.code,ai_jmp(end));
+                push[AInstr](p.*.code,ai_label(no));
+                if (!af_effect(p,get[*Node](arm.els_body,0),depth+1)) { return false; }
+                push[AInstr](p.*.code,ai_label(end));
+            } else { push[AInstr](p.*.code,ai_label(no)); }
+            return true;
+        }
+        else => { return false; }
+    }
+}
+
+// Reject all shadowing in the temporary prefix. Ordinary lexical resolution
+// is then sufficient for every accounted use, including a repeated argument.
+fn af_local(p: *AFPlan, l: Let) bool {
+    if (l.has_init == 0 || l.has_dty == 0 || l.calign != 0 || l.eff.len != 0 ||
+        l.is_global != 0 || l.name.len == 0 || @strEq(l.name,"_") ||
+        @strEq(l.name,"null") || @strEq(l.name,"true") || @strEq(l.name,"false") ||
+        ac_slot_find(p.*.env,l.name) != 0 || ac_global_find(p.*.cg,l.name) >= 0) { return false; }
+    let i: i32 = 0;
+    while (i < p.*.slots.*.len) {
+        if (@strEq(l.name,get[AFSlot](p.*.slots.*,i).name)) { return false; }
+        i = i+1;
+    }
+    return true;
+}
+
+fn af_byte(p: *AFPlan, stmt: *Node, name: []u8, index: []u8) bool {
+    switch (stmt.*) {
+        .let_ => |l| {
+            if (!af_local(p,l) || !@strEq(l.dty,"u8")) { return false; }
+            switch (l.expr.*) {
+                .idx => |ix| {
+                    if (!@strEq(areduce_name(ix.base),name) || !@strEq(areduce_name(ix.idx),index)) { return false; }
+                }
+                else => { return false; }
+            }
+            return af_bind(p,l.name,0,8) == A_X3();
+        }
+        else => { return false; }
+    }
+}
+
+fn af_plan(p: *AFPlan, cond: Bin, body: ArrayList[*Node]) bool {
+    let index: []u8 = areduce_name(cond.l);
+    if (!@strEq(cond.op,"<") || index.len == 0 ||
+        !areduce_unit_step(get[*Node](body,body.len-1),index) ||
+        af_register(p,cond.l) != A_X0()) { return false; }
+    let i: i32 = 0;
+    switch (cond.r.*) {
+        .fld => |f| {
+            let base: []u8 = areduce_name(f.base);
+            if (!@strEq(f.fname,"len") || base.len == 0 ||
+                !@strEq(ac_slot_type(p.*.env,base),"[]u8")) { return false; }
+            p.*.header = ac_slot_find(p.*.env,base);
+            if (p.*.header >= 0) { return false; }
+            p.*.indirect = ac_slot_byref(p.*.env,base) == 1;
+            // X1 and X2 hold invariant length and current byte pointer.
+            if (af_bind(p,"",0,64) != A_X1() || af_bind(p,"",0,64) != A_X2() ||
+                !af_byte(p,get[*Node](body,0),base,index)) { return false; }
+            i = 1;
+        }
+        .id => |_id| {
+            if (af_register(p,cond.r) != A_X1() || af_width(p,0) != af_width(p,1)) { return false; }
+        }
+        else => { return false; }
+    }
+    while (i < body.len-1) {
+        let n: *Node = get[*Node](body,i);
+        switch (n.*) {
+            .let_ => |l| {
+                if (p.*.updates != 0 || !af_local(p,l)) { return false; }
+                let w: i32 = acall_width(l.dty);
+                // Reserve the destination before planning its initializer.
+                // Make it visible only afterwards, so self-reads fail.
+                let r: i32 = af_bind(p,"",0,w);
+                if (r < 0 || w == 0 || af_expr(p,l.expr,r,0) != w) { return false; }
+                set[AFSlot](p.*.slots,r,AFSlot{.name=l.name,.disp=0,.width=w,.dirty=false});
+            }
+            else => { if (!af_effect(p,n,0)) { return false; } }
+        }
+        i = i+1;
+    }
+    return p.*.branches > 0 && p.*.updates > 0 && p.*.code.*.len <= 96;
+}
+
+// The nonnegative-address guard also excludes tagged pointers and proves
+// base+length cannot wrap (length <= INT32_MAX). The half-open interval must
+// be wholly outside our frame [X28,X29). That includes *all* local slots,
+// the slice descriptor if locally stored, and the expression stack. A slice
+// aliasing a mutable local or an indirect descriptor alias keeps the ordinary
+// loop and observes every write. Do not depend on a lexical no-escape test.
+fn af_disjoint(out: *ArrayList[AInstr], cg: *ACg, base: i32, bytes: i32, slow: i32) void {
+    let ok: i32 = ac_fresh(cg);
+    push[AInstr](out,ai_cmp_imm(base,0));
+    push[AInstr](out,ai_jle(slow));
+    push[AInstr](out,ai_mov_imm(A_X14(),4611686018427387904));
+    push[AInstr](out,ai_cmp(base,A_X14()));
+    push[AInstr](out,ai_jge(slow));
+    push[AInstr](out,ai_cmp(base,A_X29()));
+    push[AInstr](out,ai_jge(ok));
+    push[AInstr](out,ai_mov_rr(A_X14(),base));
+    if (bytes >= 0) { push[AInstr](out,ai_add(A_X14(),bytes)); }
+    else { push[AInstr](out,ai_add_imm(A_X14(),16)); }
+    push[AInstr](out,ai_cmp(A_X14(),A_X28()));
+    push[AInstr](out,ai_jg(slow));
+    push[AInstr](out,ai_label(ok));
+}
+
+// A scratch literal directly consumed as the RHS of the next instruction
+// has no remaining uses. af_expr creates that scratch at strictly greater
+// depth than the destination, and a caller can use only the destination.
+// Bind such masks to spare registers after every real variable is known.
+fn af_hoist(out: *ArrayList[AInstr], p: *AFPlan) void {
+    let spare: i32 = p.*.slots.*.len;
+    let code: *ArrayList[AInstr] = p.*.code;
+    let read: i32 = 0;
+    let write: i32 = 0;
+    while (read < code.*.len) {
+        let ins: AInstr = get[AInstr](code.*,read);
+        if (spare <= A_X7() && read+1 < code.*.len && ins.kind == AK_MOV_IMM() && ins.dst >= A_X11()) {
+            let next: AInstr = get[AInstr](code.*,read+1);
+            if (next.src == ins.dst && next.dst < ins.dst &&
+                (next.kind == AK_ANDR_RR() || next.kind == AK_OR_RR() || next.kind == AK_XOR_RR())) {
+                push[AInstr](out,ai_mov_imm(spare,ins.imm));
+                next.src = spare;
+                spare = spare+1;
+                ins = next;
+                read = read+1;
+            }
+        }
+        set[AInstr](code,write,ins);
+        write = write+1;
+        read = read+1;
+    }
+    code.*.len = write;
+}
+
+fn af_emit(out: *ArrayList[AInstr], p: *AFPlan) i32 {
+    let cg: *ACg = p.*.cg;
+    let done: i32 = ac_fresh(cg);
+    let top: i32 = ac_fresh(cg);
+    let slow: i32 = 0;
+    let scan: bool = p.*.header < 0;
+    let slots: ArrayList[AFSlot] = p.*.slots.*;
+    let i: i32 = 0;
+    while (i < slots.len) {
+        let v: AFSlot = get[AFSlot](slots,i);
+        if (v.disp < 0) { areduce_load(out,i,A_X29(),v.disp,v.width/8); }
+        i = i+1;
+    }
+    let base: i32 = A_X29();
+    let disp: i32 = p.*.header;
+    if (scan) {
+        slow = ac_fresh(cg);
+        if (p.*.indirect) {
+            base = A_X13();
+            push[AInstr](out,ai_load(base,A_X29(),disp));
+            af_disjoint(out,cg,base,-1,slow);
+            disp = 0;
+        }
+        push[AInstr](out,ai_load(A_X1(),base,disp+8));
+    }
+    // Zero trips bypass the data load and all writes. Signed equal-width
+    // endpoints and a strict increasing comparison make overflow impossible.
+    push[AInstr](out,ai_cmp(A_X0(),A_X1()));
+    push[AInstr](out,ai_jge(done));
+    if (scan) {
+        // On a guard miss fall through to normal bounds checks and panics.
+        push[AInstr](out,ai_cmp_imm(A_X0(),0));
+        push[AInstr](out,ai_jl(slow));
+        push[AInstr](out,ai_cmp_imm(A_X1(),2147483647));
+        push[AInstr](out,ai_jg(slow));
+        push[AInstr](out,ai_load(A_X2(),base,disp));
+        af_disjoint(out,cg,A_X2(),A_X1(),slow);
+        push[AInstr](out,ai_add(A_X2(),A_X0()));
+    }
+    af_hoist(out,p);
+    push[AInstr](out,ai_label(top));
+    if (scan) {
+        push[AInstr](out,ai_loadb(A_X3(),A_X2(),0));
+        push[AInstr](out,ai_add_imm(A_X2(),1));
+    }
+    i = 0;
+    while (i < p.*.code.*.len) {
+        push[AInstr](out,get[AInstr](p.*.code.*,i));
+        i = i+1;
+    }
+    push[AInstr](out,ai_add_imm(A_X0(),1));
+    push[AInstr](out,ai_cmp(A_X0(),A_X1()));
+    push[AInstr](out,ai_jl(top));
+    i = 0;
+    while (i < slots.len) {
+        let v: AFSlot = get[AFSlot](slots,i);
+        if (v.dirty || i == 0) { areduce_store(out,i,v.disp,v.width/8); }
+        i = i+1;
+    }
+    if (scan) {
+        push[AInstr](out,ai_jmp(done));
+        push[AInstr](out,ai_label(slow));
+        return done;
+    }
+    push[AInstr](out,ai_label(done));
+    return 0;
+}
+
+// -1 means no changes. Zero replaces the loop. A positive return requests
+// ordinary lowering immediately after the slow label, then this join label.
+fn afields_try(out: *ArrayList[AInstr], cond: *Node, body: ArrayList[*Node],
+               env: *AEnv, syms: *AFnSymbols, cg: *ACg) i32 {
+    if (body.len < 3 || body.len > 10 || !acall_enabled(cg) || cg.*.compact_scalars != 1 ||
+        cg.*.object_mode != 0 || cg.*.dynamic_mode != 0) { return -1; }
+    switch (get[*Node](body,0).*) { .let_ => |_l| {} else => { return -1; } }
+    switch (cond.*) {
+        .bin => |b| {
+            let save: i32 = cg.*.next;
+            let slots: ArrayList[AFSlot] = make[AFSlot](8);
+            let params: ArrayList[AFParam] = make[AFParam](8);
+            let code: ArrayList[AInstr] = make[AInstr](32);
+            let p: AFPlan = AFPlan{.env=env,.syms=syms,.cg=cg,.code=&code,.slots=&slots,.params=&params,
+                .leaf=false,.header=0,.indirect=false,.branches=0,.calls=0,.updates=0};
+            let result: i32 = -1;
+            if (af_plan(&p,b,body)) {
+                result = af_emit(out,&p);
+                if (archimedes_report_enabled() == 1) {
+                    if (p.header < 0) { _zag_eprintln("Archimedes classifier=byte-slice"); }
+                    else if (p.calls > 0) { _zag_eprintln("Archimedes classifier=inline-decisions"); }
+                    else { _zag_eprintln("Archimedes classifier=integer"); }
+                }
+            } else { cg.*.next = save; }
+            free[AInstr](&code);
+            free[AFParam](&params);
+            free[AFSlot](&slots);
+            return result;
+        }
+        else => { return -1; }
+    }
+}

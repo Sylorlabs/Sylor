@@ -1,0 +1,20 @@
+// This loop promotion requires 2027 ownership, even with compact storage.
+fn legacy_sum(values: *i64, count: i32) i64 {
+    let index: i32 = 0;
+    let total: i64 = 0;
+    while (index < count) {
+        total = total + values[index];
+        index = index + 1;
+    }
+    return total;
+}
+
+fn main() i32 {
+    let values: *i64 = _zag_malloc(16) as *i64;
+    values[0] = 4;
+    values[1] = -2;
+    let total: i64 = legacy_sum(values, 2);
+    _zag_free(values as *i8);
+    if (total != 2) { return 1; }
+    return 0;
+}

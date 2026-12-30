@@ -1,0 +1,7 @@
+// A separately replaceable provider, built after the client source is fixed.
+pub fn score(value: i32, factor: i32) i32 @cabi_export {
+    return (value * factor + 17) & 16777215;
+}
+pub fn combine(a: i64, b: i64, c: i64, d: i64, e: i64, f: i64, g: i64, h: i64) i64 @cabi_export {
+    return (a + b) * (c - d) + (e + f) * (g - h);
+}

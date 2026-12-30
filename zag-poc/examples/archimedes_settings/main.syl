@@ -1,0 +1,151 @@
+@import("std:archimedes") as arch
+@import("std:archimedes_settings") as settings
+
+fn gib(bytes: i64) i64 { return bytes * 1073741824; }
+
+fn game_scope() settings.SettingsScope { return settings.SettingsScope{ .app = 7302, .user = 1, .device = 1 }; }
+
+fn game_defaults() settings.SettingsDefaults {
+    let defaults: settings.SettingsDefaults = settings.archimedes_settings_defaults();
+    defaults.policy.profile = arch.ArchimedesProfile.performance;
+    return defaults;
+}
+
+fn game_host() settings.SettingsHost {
+    let host: settings.SettingsHost = settings.archimedes_settings_observed_host(arch.ArchimedesMemoryHost{
+        .shared = true, .available_system_bytes = gib(12), .available_graphics_bytes = 0,
+    });
+    host.has_observation = true;
+    host.observed.system_bytes = gib(6);
+    host.observed.graphics_bytes = gib(2);
+    return host;
+}
+
+fn renderer(optimized: bool) arch.ArchimedesEvidence {
+    // A deterministic game simulation supplies modeled telemetry. Real games
+    // populate the same evidence with their render loop's observations.
+    let evidence: arch.ArchimedesEvidence = arch.ArchimedesEvidence{
+        .comparable = true, .is_reference = !optimized,
+        .behavior_equivalent = true, .appearance_equivalent = true,
+        .performance = arch.ArchimedesPerformance{
+            .median_frame_us = 12000, .p99_frame_us = 15900, .input_latency_us = 5000, .missed_frames_ppm = 0,
+        },
+        .memory = arch.ArchimedesFootprint{ .system_bytes = gib(6), .graphics_bytes = gib(2) },
+        .energy_measured = false, .energy_microjoules = 0,
+    };
+    if (optimized) {
+        evidence.performance.median_frame_us = 10000;
+        evidence.performance.p99_frame_us = 15920;
+        evidence.memory.system_bytes = gib(5);
+        evidence.memory.graphics_bytes = gib(1);
+    }
+    return evidence;
+}
+
+fn print_number(label: []u8, value: i64) void {
+    let rendered: []u8 = _zag_i64_to_str(value);
+    _zag_print(label);
+    _zag_println(rendered);
+    _zag_free(_zag_slice_ptr(rendered));
+}
+
+fn load_or_inherit(path: []u8, player: *settings.SettingsPlayer) bool {
+    let file: settings.SettingsFile = settings.archimedes_settings_load(path, game_scope(), player);
+    return file == settings.SettingsFile.ok || file == settings.SettingsFile.absent;
+}
+
+fn save_preset(path: []u8, repair: bool) i32 {
+    let player: settings.SettingsPlayer = settings.archimedes_settings_player_defaults();
+    if (!load_or_inherit(path, &player)) { return 2; }
+    player.quality_set = true;
+    player.quality = settings.SettingsQuality.reduced;
+    player.policy.memory_caps = true;
+    player.policy.values.memory_caps.system_bytes = gib(8);
+    player.policy.protection = true;
+    player.policy.values.protection.minimum_system_bytes = gib(16);
+    player.policy.values.protection.preferred_system_bytes = gib(32);
+    if (repair) {
+        player.quality = settings.SettingsQuality.indistinguishable;
+        player.policy.values.protection.minimum_system_bytes = gib(8);
+        player.policy.values.protection.preferred_system_bytes = gib(12);
+        player.policy.regression = true;
+        player.policy.values.allowed_regression.p99_frame_us = 20;
+    }
+    if (settings.archimedes_settings_save(path, game_scope(), &player) != settings.SettingsFile.ok) { return 2; }
+    _zag_println("saved player settings");
+    return 0;
+}
+
+fn reference_energy(before: i64, turn: i64) i64 {
+    let result: i64 = before;
+    let index: i64 = 0;
+    while (index < turn) {
+        result = result + 2;
+        index = index + 1;
+    }
+    return result + 7;
+}
+
+fn compact_energy(before: i64, turn: i64) i64 { return before + 2 * turn + 7; }
+
+fn play(path: []u8) i32 {
+    let player: settings.SettingsPlayer = settings.archimedes_settings_player_defaults();
+    if (!load_or_inherit(path, &player)) { return 2; }
+    let dev: settings.SettingsDefaults = game_defaults();
+    let base: arch.ArchimedesEvidence = renderer(false);
+    let candidate: arch.ArchimedesEvidence = renderer(true);
+    let notices: settings.SettingsNoticeState = settings.archimedes_settings_notice_start();
+    let energy: i64 = 0;
+    let unlocked: i64 = 0;
+    let optimized_turns: i64 = 0;
+    let turn: i64 = 1;
+    while (turn <= 10) {
+        let state: settings.SettingsStatus = settings.archimedes_settings_resolve(&dev, &player, game_host());
+        let notice: settings.SettingsNotice = settings.archimedes_settings_notice(&state, &notices, turn == 5);
+        notices = notice.state;
+        if (notice.warn_quietly) {
+            print_number("quiet status at turn ", turn);
+            if (state.protection.reason == arch.ArchimedesProtectionReason.system_memory_and_cap) {
+                _zag_println(settings.archimedes_settings_protection_reason(&state));
+                print_number("possible system memory GiB=", state.protection.possible_system_bytes / gib(1));
+            }
+            if (state.quality_denied) { _zag_println(settings.archimedes_settings_quality_help(true)); }
+        }
+        if (notice.prompt_now) {
+            print_number("nonblocking prompt at round break ", turn);
+            _zag_println(settings.archimedes_settings_protection_action(&state));
+        }
+        let selection: settings.SettingsEvaluation = settings.archimedes_settings_evaluate(&state, base, candidate);
+        let expected: i64 = reference_energy(energy, turn);
+        let next: i64 = expected;
+        if (selection.candidate_allowed) {
+            next = compact_energy(energy, turn);
+            optimized_turns = optimized_turns + 1;
+        }
+        if (next != expected) { return 1; }
+        if (energy < 60 && next >= 60) { unlocked = turn; }
+        energy = next;
+        turn = turn + 1;
+    }
+    print_number("turns completed=", turn - 1);
+    print_number("optimized turns=", optimized_turns);
+    print_number("gate unlocked at turn ", unlocked);
+    print_number("final energy=", energy);
+    return 0;
+}
+
+fn main() i32 {
+    if (_zag_argc() != 3) {
+        _zag_eprintln("Usage: settings-game request|adjust|play|reset RECORD");
+        return 2;
+    }
+    let action: []u8 = _zag_arg(1);
+    let path: []u8 = _zag_arg(2);
+    if (@strEq(action, "request")) { return save_preset(path, false); }
+    if (@strEq(action, "adjust")) { return save_preset(path, true); }
+    if (@strEq(action, "play")) { return play(path); }
+    if (@strEq(action, "reset") && settings.archimedes_settings_reset(path, game_scope()) == settings.SettingsFile.ok) {
+        return 0;
+    }
+    return 2;
+}

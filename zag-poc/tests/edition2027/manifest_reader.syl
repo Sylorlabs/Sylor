@@ -1,0 +1,19 @@
+@import("../../selfhost/v2_edition.syl")
+
+fn main() i32 {
+    let comments: V2ProjectEdition = v2_manifest_edition(
+        "# edition = \"2026\"\r\n[ package ] # note\r\n\tedition = \"2027\" # result\r\n");
+    if (comments.error.len != 0 || !@strEq(comments.value, "2027")) { return 1; }
+
+    let multiline: V2ProjectEdition = v2_manifest_edition(_zag_str_concat(
+        "description = \"\"\"\nA quote \" within the prose.\nedition = \"2027\"\n\"\"\"\n",
+        "metadata = {\n edition = \"2027\" # irrelevant\n}\n[deps] # note\nedition = \"2027\"\n"));
+    if (multiline.error.len != 0 || !@strEq(multiline.value, "2026")) { return 2; }
+
+    let malformed: V2ProjectEdition = v2_manifest_edition("name = \"broken\"\nedition \"2027\"\n");
+    if (malformed.error.len == 0 || malformed.line != 2) { return 3; }
+
+    let duplicate: V2ProjectEdition = v2_manifest_edition("edition = \"2027\"\n[package]\nedition = \"2027\"\n");
+    if (!@strEq(duplicate.error, "duplicate project edition in sylor.mod") || duplicate.line != 3) { return 4; }
+    return 0;
+}

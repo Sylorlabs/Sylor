@@ -79,6 +79,16 @@ fn emit_mul(buf: *ArrayList[u8], rd: i32, rn: i32, rm: i32) void {
     let low: i32 = rd + rn * 32 + 31 * 1024 + rm * 65536;
     emit_pack(buf, a_lo3(low), a_lo3(low / 256), a_lo3(low / 65536), 155);
 }
+fn emit_madd(buf: *ArrayList[u8], rd: i32, rn: i32, rm: i32, ra: i32) void {
+    // MADD Xd, Xn, Xm, Xa = 0x9B000000 | Rm:Ra:Rn:Rd.
+    let low: i32 = rd + rn * 32 + ra * 1024 + rm * 65536;
+    emit_pack(buf, a_lo3(low), a_lo3(low / 256), a_lo3(low / 65536), 155);
+}
+fn emit_add_shifted(buf: *ArrayList[u8], rd: i32, rm: i32, shift: i32) void {
+    // ADD Xd, Xd, Xm, LSL #shift, with a six-bit immediate.
+    let low: i32 = rd + rd * 32 + shift * 1024 + rm * 65536;
+    emit_pack(buf, a_lo3(low), a_lo3(low / 256), a_lo3(low / 65536), 139);
+}
 fn emit_sdiv(buf: *ArrayList[u8], rd: i32, rn: i32, rm: i32) void {
     // SDIV Xd, Xn, Xm = 0x9AC00C00 | rm<<16 | rn<<5 | rd
     let low: i32 = rd + rn * 32 + 3072;
@@ -1089,6 +1099,39 @@ fn a_encode_one_mode_err(buf: *ArrayList[u8], ins: AInstr, labels: ArrayList[i32
     if (k == AK_ADD_RR()) { emit_add_rr(buf, ins.dst, ins.dst, ins.src); return; }
     if (k == AK_SUB_RR()) { emit_sub_rr(buf, ins.dst, ins.dst, ins.src); return; }
     if (k == AK_MUL_RR()) { emit_mul(buf, ins.dst, ins.src, ins.imm as i32); return; }
+    if (k == AK_MADD_RRR()) { emit_madd(buf, ins.dst, ins.src, ins.imm as i32, ins.disp); return; }
+    if (k == AK_SMULH()) {
+        // SMULH Xd, Xn, Xm = 0x9B407C00 | Rm:31:Rn:Rd.
+        let bits: i32 = 31744 + ins.src*32 + ins.dst;
+        emit_pack(buf,a_lo3(bits),bits/256,64+(ins.imm as i32),155);
+        return;
+    }
+    if (k == AK_MSUB_RRR()) {
+        // MSUB Xd, Xn, Xm, Xa computes Xa - Xn*Xm.
+        let bits: i32 = 32768 + ins.disp*1024 + ins.src*32 + ins.dst;
+        emit_pack(buf,a_lo3(bits),bits/256,ins.imm as i32,155);
+        return;
+    }
+    if (k == AK_ASR_IMM()) {
+        if (ins.imm < 0 || ins.imm > 63) { push[i32](errors,k); return; }
+        // ASR Xd, Xn, #s = SBFM Xd, Xn, #s, #63.
+        let bits: i32 = 64512 + ins.src*32 + ins.dst;
+        emit_pack(buf,a_lo3(bits),bits/256,64+(ins.imm as i32),147);
+        return;
+    }
+    if (k == AK_ADD_LSR() || k == AK_SUB_LSL()) {
+        if (ins.disp < 0 || ins.disp > 63) { push[i32](errors,k); return; }
+        let bits: i32 = ins.disp*1024 + ins.src*32 + ins.dst;
+        if (k == AK_ADD_LSR()) { emit_pack(buf,a_lo3(bits),bits/256,64+(ins.imm as i32),139); }
+        else { emit_pack(buf,a_lo3(bits),bits/256,ins.imm as i32,203); }
+        return;
+    }
+    if (k == AK_SUBS_ONE()) { emit_imm12(buf, 241, ins.dst, ins.dst, 1); return; }
+    if (k == AK_ADD_SHIFTED()) {
+        if (ins.imm < 0 || ins.imm > 63) { push[i32](errors, k); return; }
+        emit_add_shifted(buf, ins.dst, ins.src, ins.imm as i32);
+        return;
+    }
     if (k == AK_SDIV()) { emit_sdiv(buf, ins.dst, ins.src, ins.imm as i32); return; }
     if (k == AK_CMP_RR()) { emit_cmp_rr(buf, ins.dst, ins.src); return; }
     if (k == AK_CMP_IMM()) {
@@ -1160,13 +1203,40 @@ fn a_encode_one_mode_err(buf: *ArrayList[u8], ins: AInstr, labels: ArrayList[i32
     if (k == AK_FMOV_WS()) { emit_fmov_ws(buf, ins.dst, ins.src); return; }
     if (k == AK_FCVT_SD()) { emit_fcvt_sd(buf, ins.dst, ins.src); return; }
     if (k == AK_FCVT_DS()) { emit_fcvt_ds(buf, ins.dst, ins.src); return; }
+    if (ins.imm == 32 && (k == AK_FADD() || k == AK_FSUB() ||
+                          k == AK_FMUL() || k == AK_FDIV())) {
+        // Scalar IEEE binary32 selects type=00 at bits 23..22. Operation
+        // and register fields match the double-precision form.
+        let op: i32 = 10240;
+        if (k == AK_FSUB()) { op = 14336; }
+        if (k == AK_FMUL()) { op = 2048; }
+        if (k == AK_FDIV()) { op = 6144; }
+        let bits: i32 = ins.dst + ins.dst * 32 + op;
+        emit_pack(buf, a_lo3(bits), a_lo3(bits / 256), 32 + ins.src, 30);
+        return;
+    }
     if (k == AK_FADD()) { emit_fadd(buf, ins.dst, ins.dst, ins.src); return; }
     if (k == AK_FSUB()) { emit_fsub(buf, ins.dst, ins.dst, ins.src); return; }
     if (k == AK_FMUL()) { emit_fmul(buf, ins.dst, ins.dst, ins.src); return; }
     if (k == AK_FDIV()) { emit_fdiv(buf, ins.dst, ins.dst, ins.src); return; }
     if (k == AK_FCMP()) { emit_fcmp(buf, ins.dst, ins.src); return; }
-    if (k == AK_SCVTF()) { emit_scvtf(buf, ins.dst, ins.src); return; }
-    if (k == AK_FCVTZS()) { emit_fcvtzs(buf, ins.dst, ins.src); return; }
+    if (k == AK_SCVTF()) {
+        // SCVTF/UCVTF directly into S or D. Rounding via D first can
+        // change S near a halfway point for integers larger than 2^53.
+        let low: i32 = ins.dst + ins.src * 32;
+        let op: i32 = 98;
+        if (ins.imm == 32) { op = 34; }
+        if (ins.disp == 1) { op = op + 1; }
+        emit_pack(buf, a_lo3(low), a_lo3(low / 256), op, 158);
+        return;
+    }
+    if (k == AK_FCVTZS()) {
+        if (ins.disp == 1) {
+            let low: i32 = ins.dst + ins.src * 32;
+            emit_pack(buf, a_lo3(low), a_lo3(low / 256), 121, 158);
+        } else { emit_fcvtzs(buf, ins.dst, ins.src); }
+        return;
+    }
     if (k == AK_CALL()) {
         let tgt: i32 = get[i32](labels, ins.lbl);
         let rel: i32 = (tgt - base_off) / 4;
@@ -1488,10 +1558,11 @@ fn a_encode_one_macos_err(buf: *ArrayList[u8], ins: AInstr, labels: ArrayList[i3
         // emitter below is essential once a program imports more than one
         // native symbol.
         let target: i32 = extern_stub_off + (ins.imm as i32) * 16;
-        emit_bl(buf, (target - base_off) / 4);
+        if (ins.disp == 1) { emit_b(buf, (target - base_off) / 4); }
+        else { emit_bl(buf, (target - base_off) / 4); }
         return;
     }
-    a_encode_one(buf, ins, labels, base_off);
+    a_encode_one_mode_err(buf, ins, labels, base_off, 0, errors);
 }
 
 fn aencode_counted(prog: ArrayList[AInstr], errors: *ArrayList[i32]) ArrayList[u8] {
@@ -1551,41 +1622,63 @@ fn a_hot_pad_to_vm_page(buf: *ArrayList[u8], code_vmaddr: i64) void {
     }
 }
 
-fn aencode_macos_mode_counted(prog: ArrayList[AInstr], code_vmaddr: i64, data_vmaddr: i64,
-                              extern_data_off: i32, extern_count: i32,
-                              hot_page_layout: i32, errors: *ArrayList[i32]) ArrayList[u8] {
-    let n: i32 = prog.len;
+// Labels and the stub base depend on instruction widths, never on the data
+// address. All PC-relative fixups are fixed-width. Measure one instruction
+// at a time with the real encoder and retain only the offsets.
+struct AMacosLayout {
+    labels: ArrayList[i32],
+    stub_off: i32,
+    text_len: i32,
+}
+
+fn a_macos_page_end(code_vmaddr: i64, off: i32) i32 {
+    let used: i32 = ((code_vmaddr + (off as i64)) % 16384) as i32;
+    if (used == 0) { return off; }
+    return off + 16384 - used;
+}
+
+fn a_macos_measure(prog: ArrayList[AInstr], code_vmaddr: i64,
+                    extern_count: i32, hot_page_layout: i32) AMacosLayout {
     let maxlbl: i32 = 0;
     let i: i32 = 0;
-    while (i < n) {
-        let ins: AInstr = get[AInstr](prog, i);
-        if (ins.lbl > maxlbl) { maxlbl = ins.lbl; }
+    while (i < prog.len) {
+        if (prog.data[i].lbl > maxlbl) { maxlbl = prog.data[i].lbl; }
         i = i + 1;
     }
     let labels: ArrayList[i32] = make[i32](maxlbl + 2);
-    let j: i32 = 0;
-    while (j < maxlbl + 1) { push[i32](&labels, 0); j = j + 1; }
-
+    while (labels.len <= maxlbl) { push[i32](&labels, 0); }
     let measuring: ArrayList[i32] = make[i32](1);
     let scratch: ArrayList[u8] = make[u8](64);
+    let here: i32 = 0;
     i = 0;
-    while (i < n) {
-        let ins1: AInstr = get[AInstr](prog, i);
-        if (hot_page_layout == 1 && ins1.kind == AK_FN_LABEL()) {
-            a_hot_pad_to_vm_page(&scratch, code_vmaddr);
+    while (i < prog.len) {
+        let ins: AInstr = prog.data[i];
+        if (hot_page_layout == 1 && ins.kind == AK_FN_LABEL()) {
+            here = a_macos_page_end(code_vmaddr, here);
         }
-        let here: i32 = scratch.len;
-        if (a_is_label_kind(ins1.kind) == 1) { set[i32](&labels, ins1.lbl, here); }
-        a_encode_one_macos_err(&scratch, ins1, labels, here, code_vmaddr, data_vmaddr, 0, &measuring);
+        if (a_is_label_kind(ins.kind) == 1) { set[i32](&labels, ins.lbl, here); }
+        scratch.len = 0;
+        a_encode_one_macos_err(&scratch, ins, labels, here, code_vmaddr, code_vmaddr, 0, &measuring);
+        here = here + scratch.len;
         i = i + 1;
     }
+    free[u8](&scratch);
     free[i32](&measuring);
+    let end: i32 = here + extern_count * 16;
+    if (hot_page_layout == 1) { end = a_macos_page_end(code_vmaddr, end); }
+    return AMacosLayout{.labels = labels, .stub_off = here, .text_len = end};
+}
 
-    let stub_off: i32 = scratch.len;
-    let out: ArrayList[u8] = make[u8](scratch.len + extern_count * 16 + 8);
-    i = 0;
+fn a_macos_emit(prog: ArrayList[AInstr], layout: AMacosLayout,
+                 code_vmaddr: i64, data_vmaddr: i64, extern_data_off: i32,
+                 extern_count: i32, hot_page_layout: i32, errors: *ArrayList[i32]) ArrayList[u8] {
+    let labels: ArrayList[i32] = layout.labels;
+    let stub_off: i32 = layout.stub_off;
+    let n: i32 = prog.len;
+    let out: ArrayList[u8] = make[u8](layout.text_len + 8);
+    let i: i32 = 0;
     while (i < n) {
-        let ins2: AInstr = get[AInstr](prog, i);
+        let ins2: AInstr = prog.data[i];
         if (hot_page_layout == 1 && ins2.kind == AK_FN_LABEL()) {
             a_hot_pad_to_vm_page(&out, code_vmaddr);
         }
@@ -1606,6 +1699,17 @@ fn aencode_macos_mode_counted(prog: ArrayList[AInstr], code_vmaddr: i64, data_vm
     // next VM boundary makes every subsequently replaceable patch span a set
     // of complete, aligned 16 KiB destination pages.
     if (hot_page_layout == 1) { a_hot_pad_to_vm_page(&out, code_vmaddr); }
+    if (out.len != layout.text_len) { push[i32](errors, 0 - 1); }
+    return out;
+}
+
+fn aencode_macos_mode_counted(prog: ArrayList[AInstr], code_vmaddr: i64, data_vmaddr: i64,
+                              extern_data_off: i32, extern_count: i32,
+                              hot_page_layout: i32, errors: *ArrayList[i32]) ArrayList[u8] {
+    let layout: AMacosLayout = a_macos_measure(prog, code_vmaddr, extern_count, hot_page_layout);
+    let out: ArrayList[u8] = a_macos_emit(prog, layout, code_vmaddr, data_vmaddr,
+                                          extern_data_off, extern_count, hot_page_layout, errors);
+    free[i32](&layout.labels);
     return out;
 }
 

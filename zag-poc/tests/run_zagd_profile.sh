@@ -16,7 +16,7 @@ printf 'name = "foreground-profile-fixture"\n' >"$tmp/project/sylor.mod"
 printf 'fn main() i32 { return 17; }\n' >"$tmp/project/main.syl"
 "$compiler" "$tmp/project/main.syl" -o "$tmp/project/app" --profile-report \
     --no-zagd --no-analyze --no-foreground-cache >"$tmp/miss.log"
-grep -q '^znc profile: METADATA-MISS .* codegen_effect=none cache_key_effect=none$' "$tmp/miss.log"
+grep -q '^archimedes profile: METADATA-MISS .* codegen_effect=none cache_key_effect=none$' "$tmp/miss.log"
 set +e
 "$tmp/project/app"
 rc=$?
@@ -24,6 +24,6 @@ set -e
 test "$rc" -eq 17
 "$compiler" "$tmp/project/main.syl" -o "$tmp/project/app-disabled" --profile-report \
     --no-zagd-profile --no-zagd --no-analyze --no-foreground-cache >"$tmp/disabled.log"
-grep -q '^znc profile: METADATA-MISS reason=disabled-by-command codegen_effect=none cache_key_effect=none$' "$tmp/disabled.log"
+grep -q '^archimedes profile: METADATA-MISS reason=disabled-by-command codegen_effect=none cache_key_effect=none$' "$tmp/disabled.log"
 cmp "$tmp/project/app" "$tmp/project/app-disabled"
 echo 'zagd foreground profile integration: PASS'

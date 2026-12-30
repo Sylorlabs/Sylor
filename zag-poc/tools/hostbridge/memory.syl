@@ -1,0 +1,147 @@
+// Addresses in this machine are offsets into a private byte array, never
+// Darwin pointers. No guest memory is executable by the host processor.
+@import("host.syl")
+
+struct HBOp {
+    pc: i64, next: i64, imm: i64, kind: i32, dst: i32, src: i32, width: i32
+}
+struct HBMachine {
+    ram: *u8, pages: *u8, reg: *i64, cache: *HBOp,
+    pc: i64, code_end: i64, heap_end: i64, instructions: i64, decoded: i64,
+    calls: i64, halted: i32, status: i32, trace: i32, compiler: i32,
+    input: []u8, output: *u8, length: i64, ready: i32, input_pos: i64,
+    writing: i32, console: i64, fused: i64, scalar_sse: bool
+}
+
+fn hb_fault(m: *HBMachine, message: []u8, detail: i64) void {
+    hb_note("hostbridge guest pc=", m.*.pc);
+    hb_note("hostbridge instructions=", m.*.instructions);
+    hb_note("hostbridge detail=", detail);
+    hb_stop(message);
+}
+
+fn hb_zero(p: *u8, n: i64) void {
+    let q: *i64 = p as *i64;
+    let i: i64 = 0;
+    while (i < n / 8) { q[i] = 0; i = i + 1; }
+    i = i * 8;
+    while (i < n) { p[i] = 0; i = i + 1; }
+}
+
+// Every page is either unmapped, readable, or read-write. Code fetch is
+// restricted separately to the exact immutable file-backed text range.
+fn hb_region(m: *HBMachine, address: i64, size: i64, permission: u8) void {
+    if (address < 4096 || (address & 4095) != 0 || size <= 0 ||
+        (size & 4095) != 0 || size > 0x18000000 - address) {
+        hb_fault(m, "invalid guest mapping", address);
+    }
+    let page: i64 = address >> 12;
+    let stop: i64 = (address + size) >> 12;
+    while (page < stop) {
+        m.*.pages[page] = permission;
+        page = page + 1;
+    }
+    if (permission != 0) { hb_zero(((m.*.ram as i64) + address) as *u8, size); }
+}
+
+fn hb_span(m: *HBMachine, address: i64, size: i64, permission: i32) *u8 {
+    if (address < 4096 || size <= 0 || address >= 0x18000000 || size > 0x18000000 - address) {
+        hb_fault(m, "guest span outside memory", address);
+    }
+    let page: i64 = address >> 12;
+    let last: i64 = (address + size - 1) >> 12;
+    while (page <= last) {
+        if (m.*.pages[page] < permission) { hb_fault(m, "unmapped or protected guest page", address); }
+        page = page + 1;
+    }
+    return ((m.*.ram as i64) + address) as *u8;
+}
+
+fn hb_elf(image: []u8) bool {
+    if (image.len < 4096 || image.len > 16777216) { return false; }
+    let q: *i64 = _zag_slice_ptr(image) as *i64;
+    // ELF64 little-endian ET_EXEC x86-64. The closed profile admits only
+    // the repository's three fixed-address PT_LOADs and no interpreter.
+    if (q[0] != 0x10102464c457f || q[1] != 0 || q[2] != 0x1003e0002 ||
+        q[3] != 0x4000e8 || q[4] != 64 || q[5] != 0 || q[6] != 0x38004000000000 || q[7] != 3) { return false; }
+    if (q[8] != 0x500000001 || q[9] != 0 || q[10] != 0x400000 || q[11] != q[10] ||
+        q[12] <= 232 || q[12] > image.len || q[13] != q[12] || q[14] != 4096) { return false; }
+    if (q[15] != 0x400000001 || q[16] != ((q[12]+4095) & -4096) || q[17] != 0x4000000 ||
+        q[18] != q[17] || q[19] < 0 || q[19] != (image.len as i64) - q[16] ||
+        q[20] != q[19] || q[21] != 4096) { return false; }
+    return q[22] == 0x600000001 && q[23] == 0 && q[24] == 0x8000000 &&
+           q[25] == q[24] && q[26] == 0 && q[27] == 262144 && q[28] == 4096;
+}
+
+fn hb_arg(m: *HBMachine, slot: i64, address: i64, text: []u8) i64 {
+    let p: *i64 = hb_span(m, slot, 8, 2) as *i64;
+    p[0] = address;
+    let buf: *u8 = hb_span(m, address, (text.len as i64)+1, 2);
+    _zag_memcpy(buf as *i8, _zag_slice_ptr(text), text.len);
+    buf[text.len] = 0;
+    return address + (text.len as i64) + 1;
+}
+
+fn hb_new(image: []u8, input: []u8, command: i32, trace: i32) HBMachine {
+    if (!hb_elf(image)) { hb_stop("outside the three-segment Sylor ELF profile"); }
+    let q: *i64 = _zag_slice_ptr(image) as *i64;
+    let stride: i32 = @sizeOf[HBOp]();
+    if (stride < 40 || stride > 128) { hb_stop("unsupported host HBOp layout"); }
+    let cache_bytes: i32 = stride * 131072;
+    let m: HBMachine = HBMachine{
+        .ram=_zag_malloc(0x18000000) as *u8, .pages=_zag_malloc(98304) as *u8,
+        .reg=_zag_malloc(392) as *i64, .cache=_zag_malloc(cache_bytes) as *HBOp,
+        .pc=q[3], .code_end=0x400000 + q[12], .heap_end=0x9000000, .instructions=0,
+        .decoded=0, .calls=0, .halted=0, .status=0, .trace=trace, .compiler=command,
+        .input=input, .output=_zag_malloc(2097152) as *u8, .length=0, .ready=0,
+        .input_pos=-1, .writing=0, .console=0, .fused=0, .scalar_sse=false
+    };
+    if (((&m.cache[1]) as i64) - (m.cache as i64) != stride) { hb_stop("unexpected host HBOp stride"); }
+    hb_zero(m.pages, 98304);
+    // Sixteen scalar registers, one synthetic zero and sixteen XMM pairs.
+    hb_zero(m.reg as *u8, 392);
+    hb_zero(m.cache as *u8, cache_bytes as i64);
+    hb_region(&m, 0x400000, q[16], 1);
+    // Safe decoder lookahead for a truncated final instruction. These bytes
+    // can never make an instruction executable past the exact text length.
+    hb_zero(((m.ram as i64)+m.code_end) as *u8, 16);
+    _zag_memcpy(((m.ram as i64)+0x400000) as *i8, _zag_slice_ptr(image), q[12] as i32);
+    if (q[19] > 0) {
+        hb_region(&m, 0x4000000, (q[19]+4095) & -4096, 1);
+        _zag_memcpy(((m.ram as i64)+0x4000000) as *i8,
+            ((_zag_slice_ptr(image) as i64)+q[16]) as *i8, q[19] as i32);
+    }
+    hb_region(&m, 0x8000000, 262144, 2);
+    hb_region(&m, 0x17800000, 0x800000, 2);
+    let sp: i64 = 0x17fff000;
+    m.reg[4] = sp;
+    let argv: *i64 = hb_span(&m, sp, 1024, 2) as *i64;
+    // The rest of this page is zero, including argv/envp terminators and AT_NULL.
+    if (command == 0) {
+        argv[0] = 1;
+        let end: i64 = hb_arg(&m, sp+8, sp+1024, "./result.elf");
+    } else {
+        let end: i64 = hb_arg(&m, sp+8, sp+1024, "./znc");
+        if (command == 1) {
+            argv[0] = 2;
+            end = hb_arg(&m, sp+16, end, "version");
+        } else {
+            argv[0] = 7;
+            end = hb_arg(&m, sp+16, end, "case.syl");
+            end = hb_arg(&m, sp+24, end, "--no-zagd");
+            end = hb_arg(&m, sp+32, end, "--no-foreground-cache");
+            end = hb_arg(&m, sp+40, end, "--no-analyze");
+            end = hb_arg(&m, sp+48, end, "-o");
+            end = hb_arg(&m, sp+56, end, "result.elf");
+        }
+    }
+    return m;
+}
+
+fn hb_release(m: *HBMachine) void {
+    _zag_free(m.*.ram as *i8);
+    _zag_free(m.*.pages as *i8);
+    _zag_free(m.*.reg as *i8);
+    _zag_free(m.*.cache as *i8);
+    _zag_free(m.*.output as *i8);
+}

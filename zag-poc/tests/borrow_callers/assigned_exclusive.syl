@@ -1,0 +1,15 @@
+fn main() i32 {
+    unsafe {
+        let owner: *mut i32 = new(42) as *mut i32;
+        let view: *mut i32;
+        view = edit(owner) as *mut i32;
+        let before: i32 = owner.*;
+        view.* = before + 1;
+        delete(owner);
+    }
+    return 0;
+}
+
+fn edit(pointer: *mut i32) *mut i32 @borrows_mut {
+    return pointer;
+}

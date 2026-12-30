@@ -1,0 +1,16 @@
+fn retained(pointer: @retained_by_return *mut i32) *mut i32 {
+    return pointer;
+}
+
+fn load(pointer: *mut i32) i32 @borrows {
+    unsafe { return pointer.*; }
+}
+
+fn main() i32 {
+    unsafe {
+        let owner: *mut i32 = new(42) as *mut i32;
+        let value: i32 = load(retained(owner));
+        delete(owner);
+        return value;
+    }
+}

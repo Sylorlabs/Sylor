@@ -1,0 +1,11 @@
+@import("std:rt")
+fn main() i32 {
+    unsafe {
+        let owner: *u8 = _zag_malloc(12) as *u8;
+        let address: i64 = _zag_slice_ptr(owner[0..12]) as i64;
+        let offset: *i32 = (address + 2) as *i32;
+        offset.* = 1;
+        _zag_free(owner as *i8);
+    }
+    return 0;
+}

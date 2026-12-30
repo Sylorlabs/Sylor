@@ -1,0 +1,459 @@
+// Register promotion for a closed, straight-line integer while loop. Called
+// from ac_lower_stmt before it allocates labels or emits the ordinary loop.
+// A failed attempt leaves both the output and the codegen state untouched.
+//
+// The condition and every RHS are total, side-effect-free expressions over
+// private scalar slots and literal integers. Each slot has exactly one binding
+// for the entire loop. By induction over assignments, its register holds the
+// word the ordinary lowering would have in memory. The optional countdown
+// below changes only an unobserved induction variable and restores it on exit.
+//
+// X0..X7 hold locals and invariant literals. X11..X15 hold short-lived RHSs.
+// These are all caller-saved and available at a statement boundary, where
+// suspended expressions live on the X28 stack. No calls or spills in a loop.
+// Leave X8 (indirect result), X9/X10 (encoder scratch), IP0/IP1, X18 and all
+// callee-saved registers alone.
+@import("aisa.syl")
+@import("adivide.syl")
+@import("aloop_math.syl")
+@import("aloop_bias.syl")
+@import("acall.syl")
+@import("../parse.syl")
+
+struct ALoopBinding {
+    disp: i32,  // negative FP displacement, or zero for a literal
+    imm: i64,
+    width: i32,
+    dirty: i32,
+}
+
+// ac_lower_fn emits its body into a fresh buffer before adding the prologue.
+// An address of a local can only be formed by copying X29 (ac_emit_lea).
+// Refuse any such exposure, even if it appears unrelated. An enclosing loop
+// could execute a later exposure before re-entering us, so refuse those too.
+// Bound the prefix scan to keep the cost linear in large generated functions.
+fn aloop_private(out: *ArrayList[AInstr], env: *AEnv) i32 {
+    if (env.*.break_lbls.len != 0 || out.*.len > 1024) { return 0; }
+    let i: i32 = 0;
+    while (i < out.*.len) {
+        let ins: AInstr = get[AInstr](out.*, i);
+        if (ins.kind == AK_MOV_RR() && ins.src == A_X29()) { return 0; }
+        i = i + 1;
+    }
+    return 1;
+}
+
+// Resolve through the same shadow-aware frame environment as ac_lower_addr.
+// Deliberately omit globals, by-reference bindings, casts and numeric types
+// whose arithmetic has special lowering. A literal's type is i64 in ac_expr_type.
+fn aloop_bind(bindings: *ArrayList[ALoopBinding], env: *AEnv, n: *Node, write: i32) i32 {
+    let disp: i32 = 0;
+    let imm: i64 = 0;
+    let width: i32 = 64;
+    switch (n.*) {
+        .id => |x| {
+            if (@strEq(x.name, "_") || @strEq(x.name, "null") ||
+                @strEq(x.name, "true") || @strEq(x.name, "false")) { return 0 - 1; }
+            disp = ac_slot_find(env, x.name);
+            if (disp >= 0 || ac_slot_byref(env, x.name) != 0) { return 0 - 1; }
+            let ty: []u8 = ac_slot_type(env, x.name);
+            if (@strEq(ty, "i32")) { width = 32; }
+            else if (!@strEq(ty, "i64")) { return 0 - 1; }
+        }
+        .ilit => |x| {
+            if (write != 0 || cg_is_float_text(x.text) == 1 || ac_is_int_text(x.text) == 0) { return 0 - 1; }
+            imm = ac_parse_i64(x.text);
+        }
+        else => { return 0 - 1; }
+    }
+    let i: i32 = 0;
+    while (i < bindings.*.len) {
+        let b: ALoopBinding = get[ALoopBinding](bindings.*, i);
+        if (b.disp == disp && b.imm == imm) {
+            if (write == 1) {
+                b.dirty = 1;
+                set[ALoopBinding](bindings, i, b);
+            }
+            return i;
+        }
+        i = i + 1;
+    }
+    if (i > A_X7()) { return 0 - 1; }
+    push[ALoopBinding](bindings, ALoopBinding{.disp=disp, .imm=imm, .width=width, .dirty=write});
+    return i;
+}
+
+// For k = 1 + 2^p, x*k = x + (x << p) in the word ring. A shifted ADD
+// needs neither a materialized multiplier nor a multiply on the dependency
+// chain. Work with positive k so the subtractions and divisions stay exact.
+fn aloop_shift(k: i64) i32 {
+    if (k < 2) { return 0 - 1; }
+    let v: i64 = k - 1;
+    let shift: i32 = 0;
+    while ((v & 1) == 0) {
+        v = v / 2;
+        shift = shift + 1;
+    }
+    if (v != 1 || shift > 63) { return 0 - 1; }
+    return shift;
+}
+
+// All six operations commute with projection to the low 32 bits. In
+// particular, replacing sign_extend(a) by a before any of them cannot alter
+// the low 32 result bits. Remove only an immediately preceding normalization
+// on this same register, and normalize the new result before any other use.
+// For AND with a nonnegative signed-32 mask the result is already canonical.
+fn aloop_op(code: *ArrayList[AInstr], op: []u8, dst: i32, rhs: i32, width: i32, imm: i64) i32 {
+    if (width == 32 && code.*.len > 0) {
+        let prev: AInstr = get[AInstr](code.*, code.*.len - 1);
+        if (prev.kind == AK_SXTW() && prev.dst == dst && prev.src == dst) {
+            code.*.len = code.*.len - 1;
+        }
+    }
+    if (@strEq(op, "+")) {
+        if (rhs < 0) { push[AInstr](code, ai_add_imm(dst, imm)); }
+        else { push[AInstr](code, ai_add(dst, rhs)); }
+    } else if (@strEq(op, "-")) {
+        if (rhs < 0) { push[AInstr](code, ai_sub_imm(dst, imm)); }
+        else { push[AInstr](code, ai_sub(dst, rhs)); }
+    } else if (@strEq(op, "*")) {
+        if (rhs < 0) { push[AInstr](code, ai_add_shifted(dst, dst, aloop_shift(imm))); }
+        else { push[AInstr](code, ai_mul(dst, dst, rhs)); }
+    } else if (@strEq(op, "&")) {
+        push[AInstr](code, ai_andr(dst, rhs));
+        if (imm >= 0 && imm <= 2147483647) { return width; }
+    } else if (@strEq(op, "|")) { push[AInstr](code, ai_or(dst, rhs)); }
+    else if (@strEq(op, "^")) { push[AInstr](code, ai_xor(dst, rhs)); }
+    else { return 0; }
+    if (width == 32) { push[AInstr](code, ai_sxtw(dst, dst)); }
+    return width;
+}
+
+// Emit into dst and return the inferred width (zero on refusal). As in
+// ac_lower_expr the left operand determines the width at EACH binary node.
+// Evaluate a compound RHS first into a fresh temporary, or preserve its old
+// value there if it names dst. Neither subtree can observe evaluation order.
+fn aloop_eval(code: *ArrayList[AInstr], bindings: *ArrayList[ALoopBinding],
+              env: *AEnv, n: *Node, dst: i32, temp: i32, depth: i32) i32 {
+    // Keep existing call-inlining eligibility independent of division.
+    return aloop_eval_mode(code,bindings,env,n,dst,temp,depth,false);
+}
+
+fn aloop_eval_mode(code: *ArrayList[AInstr], bindings: *ArrayList[ALoopBinding],
+                   env: *AEnv, n: *Node, dst: i32, temp: i32, depth: i32, divide: bool) i32 {
+    if (depth > 16 || code.*.len > 128) { return 0; }
+    switch (n.*) {
+        .bin => |b| {
+            if (divide && b.op.len == 1 && (b.op[0] == '/' || b.op[0] == '%')) {
+                let d: i64 = adiv_literal(b.r);
+                if (d == 0 || temp >= A_X15()) { return 0; }
+                let w: i32 = aloop_eval_mode(code,bindings,env,b.l,dst,temp,depth+1,divide);
+                if (w == 0) { return 0; }
+                // Each i32 read and each intermediate i32 value is canonical
+                // here. A nonzero constant cannot trap, even for MIN / -1.
+                adiv_emit(code,d,@strEq(b.op,"%"),w == 32,dst,temp,temp+1);
+                if (w == 32) { push[AInstr](code,ai_sxtw(dst,dst)); }
+                return w;
+            }
+            let rhs: i32 = 0 - 1;
+            let imm: i64 = 0 - 1;
+            let next: i32 = temp;
+            switch (b.r.*) {
+                .bin => |_sub| {
+                    if (temp > A_X15()) { return 0; }
+                    if (aloop_eval_mode(code,bindings,env,b.r,temp,temp+1,depth+1,divide) == 0) { return 0; }
+                    rhs = temp;
+                    next = temp + 1;
+                }
+                else => {
+                    switch (b.r.*) {
+                        .ilit => |v| {
+                            if (cg_is_float_text(v.text) == 0 && ac_is_int_text(v.text) == 1) {
+                                imm = ac_parse_i64(v.text);
+                            }
+                        }
+                        else => {}
+                    }
+                    let direct: bool = (imm >= 0 && imm <= 4095 && (@strEq(b.op, "+") || @strEq(b.op, "-"))) ||
+                                       (@strEq(b.op, "*") && aloop_shift(imm) >= 0);
+                    if (!direct) {
+                        rhs = aloop_bind(bindings, env, b.r, 0);
+                        if (rhs < 0) { return 0; }
+                        if (rhs == dst) {
+                            if (temp > A_X15()) { return 0; }
+                            push[AInstr](code, ai_mov_rr(temp, rhs));
+                            rhs = temp;
+                            next = temp + 1;
+                        }
+                    }
+                }
+            }
+            let width: i32 = aloop_eval_mode(code,bindings,env,b.l,dst,next,depth+1,divide);
+            if (width == 0) { return 0; }
+            return aloop_op(code, b.op, dst, rhs, width, imm);
+        }
+        else => {
+            let src: i32 = aloop_bind(bindings, env, n, 0);
+            if (src < 0) { return 0; }
+            if (src != dst) { push[AInstr](code, ai_mov_rr(dst, src)); }
+            return get[ALoopBinding](bindings.*, src).width;
+        }
+    }
+}
+
+fn aloop_plan(code: *ArrayList[AInstr], bindings: *ArrayList[ALoopBinding],
+              env: *AEnv, body: ArrayList[*Node], narrow_slots: bool, cg: *ACg) i32 {
+    let i: i32 = 0;
+    while (i < body.len) {
+        let stmt: *Node = get[*Node](body, i);
+        switch (stmt.*) {
+            .assign => |a| {
+                let dst: i32 = aloop_bind(bindings, env, a.target, 1);
+                if (dst < 0) { return 0; }
+                let width: i32 = 0;
+                switch (a.expr.*) {
+                    .call => |c| { width = acall_loop(code, bindings, env, cg, c, dst); }
+                    else => {
+                        width = aloop_eval_mode(code,bindings,env,a.expr,dst,A_X11(),0,
+                                                narrow_slots && cg.*.fast_calls);
+                    }
+                }
+                if (width == 0) { return 0; }
+                // In edition 2027 a subsequent i32 load sees a signed low
+                // word even when a wider RHS was assigned to this binding.
+                if (narrow_slots && width == 64 && get[ALoopBinding](bindings.*, dst).width == 32) {
+                    push[AInstr](code, ai_sxtw(dst, dst));
+                }
+            }
+            else => { return 0; }
+        }
+        i = i + 1;
+    }
+    if (code.*.len == 0) { return 0; }
+    return 1;
+}
+
+// Only after the complete loop fits, use a spare register to hoist an
+// immediate addend for MADD. A full register file leaves the original pair.
+fn aloop_addend(bindings: *ArrayList[ALoopBinding], imm: i64) i32 {
+    let i: i32 = 0;
+    while (i < bindings.*.len) {
+        let b: ALoopBinding = get[ALoopBinding](bindings.*, i);
+        if (b.disp == 0 && b.imm == imm) { return i; }
+        i = i + 1;
+    }
+    if (i > A_X7()) { return 0 - 1; }
+    push[ALoopBinding](bindings, ALoopBinding{.disp=0, .imm=imm, .width=64, .dirty=0});
+    return i;
+}
+
+// Adjacent, flag-free MUL and ADD on the same destination compute exactly
+// the low word of MADD. The addend must be independent of the MUL result.
+fn aloop_fuse(code: *ArrayList[AInstr], bindings: *ArrayList[ALoopBinding]) void {
+    let i: i32 = 0;
+    let used: i32 = 0;
+    while (i < code.*.len) {
+        let ins: AInstr = get[AInstr](code.*, i);
+        // adiv_emit owns its short-lived constant until its single immediate
+        // consumer. Load it once on entry if a spare invariant slot exists.
+        if (used > 0 && (ins.kind == AK_SMULH() || ins.kind == AK_MUL_RR() || ins.kind == AK_MSUB_RRR())) {
+            let prev: AInstr = get[AInstr](code.*,used-1);
+            if (prev.kind == AK_MOV_IMM() && prev.dst >= A_X11() && ins.imm == (prev.dst as i64) &&
+                ins.src != prev.dst && (ins.kind != AK_MSUB_RRR() || ins.disp != prev.dst)) {
+                let reg: i32 = aloop_addend(bindings,prev.imm);
+                if (reg >= 0) {
+                    ins.imm = reg as i64;
+                    used = used-1;
+                }
+            }
+        }
+        if (used > 0 && (ins.kind == AK_ADD_RR() || ins.kind == AK_ADD_IMM())) {
+            let prev: AInstr = get[AInstr](code.*, used - 1);
+            if (prev.kind == AK_MUL_RR() && prev.dst == ins.dst) {
+                let addend: i32 = ins.src;
+                if (ins.kind == AK_ADD_IMM()) { addend = aloop_addend(bindings, ins.imm); }
+                if (addend >= 0 && addend != ins.dst) {
+                    ins = ai_madd(ins.dst, prev.src, prev.imm as i32, addend);
+                    used = used - 1;
+                }
+            }
+        }
+        set[AInstr](code, used, ins);
+        used = used + 1;
+        i = i + 1;
+    }
+    code.*.len = used;
+}
+
+// Prove that the counter is neither read nor written in the rest of the
+// body. Unknown instructions block the countdown, including new ISA kinds.
+fn aloop_independent(ins: AInstr, counter: i32) bool {
+    if (ins.dst == counter) { return false; }
+    let k: i32 = ins.kind;
+    if (k == AK_ADD_IMM() || k == AK_SUB_IMM()) { return true; }
+    if (ins.src == counter) { return false; }
+    if (k == AK_MUL_RR()) { return ins.imm != (counter as i64); }
+    if (k == AK_MADD_RRR()) { return ins.imm != (counter as i64) && ins.disp != counter; }
+    return k == AK_MOV_RR() || k == AK_SXTW() || k == AK_ADD_RR() || k == AK_SUB_RR() ||
+           k == AK_ANDR_RR() || k == AK_OR_RR() || k == AK_XOR_RR() || k == AK_ADD_SHIFTED();
+}
+
+// Return the number of instructions preceding the final unit step or -1.
+fn aloop_counted(code: ArrayList[AInstr], bindings: ArrayList[ALoopBinding],
+                 lhs: i32, rhs: i32, op: []u8) i32 {
+    if (lhs == rhs || get[ALoopBinding](bindings, rhs).dirty != 0) { return 0 - 1; }
+    if (!@strEq(op, "<") && !@strEq(op, ">")) { return 0 - 1; }
+    let end: i32 = code.len - 1;
+    if (get[ALoopBinding](bindings, lhs).width == 32) {
+        // Limit duplicated code for the noncanonical-word fallback.
+        if (code.len > 16 || end < 1) { return 0 - 1; }
+        let norm: AInstr = get[AInstr](code, end);
+        if (norm.kind != AK_SXTW() || norm.dst != lhs || norm.src != lhs) { return 0 - 1; }
+        end = end - 1;
+    }
+    let step: AInstr = get[AInstr](code, end);
+    if (step.dst != lhs || step.imm != 1) { return 0 - 1; }
+    if (@strEq(op, "<") && step.kind != AK_ADD_IMM()) { return 0 - 1; }
+    if (@strEq(op, ">") && step.kind != AK_SUB_IMM()) { return 0 - 1; }
+    let i: i32 = 0;
+    while (i < end) {
+        if (!aloop_independent(get[AInstr](code, i), lhs)) { return 0 - 1; }
+        i = i + 1;
+    }
+    return end;
+}
+
+fn aloop_original_test(out: *ArrayList[AInstr], code: ArrayList[AInstr],
+                       top: i32, lhs: i32, rhs: i32, op: []u8) void {
+    push[AInstr](out, ai_label(top));
+    let i: i32 = 0;
+    while (i < code.len) {
+        push[AInstr](out, get[AInstr](code, i));
+        i = i + 1;
+    }
+    push[AInstr](out, ai_cmp(lhs, rhs));
+    if (@strEq(op, "<")) { push[AInstr](out, ai_jl(top)); }
+    else if (@strEq(op, "<=")) { push[AInstr](out, ai_jle(top)); }
+    else if (@strEq(op, ">")) { push[AInstr](out, ai_jg(top)); }
+    else if (@strEq(op, ">=")) { push[AInstr](out, ai_jge(top)); }
+    else if (@strEq(op, "==")) { push[AInstr](out, ai_je(top)); }
+    else { push[AInstr](out, ai_jne(top)); }
+}
+
+// After the strict entry guard, the distance between ordered endpoints is
+// in [1, 2^64 - 1]. Subtraction modulo 2^64 represents that unsigned distance
+// exactly, even across zero. A unit step reaches the invariant endpoint before
+// any signed overflow. SUBS/B.NE therefore executes exactly the original number
+// of bodies. The endpoint is the final observable value of the counter.
+fn aloop_countdown(out: *ArrayList[AInstr], code: ArrayList[AInstr], bindings: ArrayList[ALoopBinding],
+                   cg: *ACg, lhs: i32, rhs: i32, op: []u8, n: i32) void {
+    let top: i32 = ac_fresh(cg);
+    let fallback: i32 = 0;
+    let narrow: bool = get[ALoopBinding](bindings, lhs).width == 32;
+    if (narrow) {
+        // A slot typed i32 may still contain an unnormalized 64-bit word.
+        // Check actual operands before relying on the no-overflow proof.
+        fallback = ac_fresh(cg);
+        push[AInstr](out, ai_sxtw(A_X11(), lhs));
+        push[AInstr](out, ai_cmp(A_X11(), lhs));
+        push[AInstr](out, ai_jne(fallback));
+        let bound: ALoopBinding = get[ALoopBinding](bindings, rhs);
+        if (bound.disp != 0 || bound.imm < (0 - 2147483647) - 1 || bound.imm > 2147483647) {
+            push[AInstr](out, ai_sxtw(A_X11(), rhs));
+            push[AInstr](out, ai_cmp(A_X11(), rhs));
+            push[AInstr](out, ai_jne(fallback));
+        }
+    }
+    // Every guard above must read unencoded source values. The encoded
+    // path preserves the independent counter and the exact trip count.
+    let bits: i32 = 0;
+    let math: bool = n >= 2 && n <= 4 && archimedes_math() == 1;
+    if (!math && n >= 3 && n <= 4 && archimedes_recurrence() == 1) {
+        bits = aloop_encode_bias(out, code, bindings, lhs, rhs, n);
+    }
+    if (@strEq(op, "<")) {
+        push[AInstr](out, ai_neg(lhs, lhs));
+        push[AInstr](out, ai_add(lhs, rhs));
+    } else { push[AInstr](out, ai_sub(lhs, rhs)); }
+    // Only here is lhs a proved, nonzero unsigned trip count. Both paths
+    // rejoin before restoring the original counter and writing back locals.
+    let join: i32 = 0 - 1;
+    if (math) {
+        join = aloop_math_try(out, code, bindings, cg, lhs, rhs, n, top);
+    }
+    push[AInstr](out, ai_label(top));
+    let i: i32 = 0;
+    let ops: i32 = n;
+    if (bits > 0) { ops = 1; }
+    while (i < ops) {
+        push[AInstr](out, get[AInstr](code, i));
+        i = i + 1;
+    }
+    push[AInstr](out, ai_subs_one(lhs));
+    push[AInstr](out, ai_jne(top));
+    if (bits > 0) { aloop_decode_bias(out, code, n, bits); }
+    if (join >= 0) { push[AInstr](out, ai_label(join)); }
+    push[AInstr](out, ai_mov_rr(lhs, rhs));
+    if (narrow) {
+        let done: i32 = ac_fresh(cg);
+        push[AInstr](out, ai_jmp(done));
+        aloop_original_test(out, code, fallback, lhs, rhs, op);
+        push[AInstr](out, ai_label(done));
+    }
+}
+
+fn aloop_emit(out: *ArrayList[AInstr], code: ArrayList[AInstr], bindings: ArrayList[ALoopBinding],
+              cg: *ACg, lhs: i32, rhs: i32, op: []u8, narrow_slots: bool) void {
+    let end: i32 = ac_fresh(cg);
+    let i: i32 = 0;
+    while (i < bindings.len) {
+        let b: ALoopBinding = get[ALoopBinding](bindings, i);
+        if (b.disp == 0) { push[AInstr](out, ai_mov_imm(i, b.imm)); }
+        else if (narrow_slots && b.width == 32) {
+            push[AInstr](out, ai_loadw(i, A_X29(), b.disp));
+            push[AInstr](out, ai_sxtw(i, i));
+        }
+        else { push[AInstr](out, ai_load(i, A_X29(), b.disp)); }
+        i = i + 1;
+    }
+    // A zero-trip loop bypasses ALL writeback.
+    push[AInstr](out, ai_cmp(lhs, rhs));
+    ac_push_jcc_false(out, op, end);
+    let n: i32 = aloop_counted(code, bindings, lhs, rhs, op);
+    if (n >= 0) { aloop_countdown(out, code, bindings, cg, lhs, rhs, op, n); }
+    else { aloop_original_test(out, code, ac_fresh(cg), lhs, rhs, op); }
+    i = 0;
+    while (i < bindings.len) {
+        let b: ALoopBinding = get[ALoopBinding](bindings, i);
+        if (b.dirty == 1) {
+            if (narrow_slots && b.width == 32) { push[AInstr](out, ai_storew(A_X29(), b.disp, i)); }
+            else { push[AInstr](out, ai_store(A_X29(), b.disp, i)); }
+        }
+        i = i + 1;
+    }
+    push[AInstr](out, ai_label(end));
+}
+
+fn aloop_try(out: *ArrayList[AInstr], cond: *Node, body: ArrayList[*Node], env: *AEnv, cg: *ACg) i32 {
+    if (body.len == 0 || body.len > 16 || env.*.break_lbls.len != 0) { return 0; }
+    switch (cond.*) {
+        .bin => |b| {
+            if (ac_cmp_cc(b.op) < 0 || aloop_private(out, env) == 0) { return 0; }
+            let bindings: ArrayList[ALoopBinding] = make[ALoopBinding](8);
+            let code: ArrayList[AInstr] = make[AInstr](16);
+            let lhs: i32 = aloop_bind(&bindings, env, b.l, 0);
+            let rhs: i32 = aloop_bind(&bindings, env, b.r, 0);
+            let ok: i32 = 0;
+            let narrow_slots: bool = cg.*.compact_scalars == 1;
+            if (lhs >= 0 && rhs >= 0 && aloop_plan(&code, &bindings, env, body, narrow_slots, cg) == 1) {
+                aloop_fuse(&code, &bindings);
+                aloop_emit(out, code, bindings, cg, lhs, rhs, b.op, narrow_slots);
+                ok = 1;
+            }
+            free[AInstr](&code);
+            free[ALoopBinding](&bindings);
+            return ok;
+        }
+        else => { return 0; }
+    }
+}

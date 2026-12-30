@@ -1,0 +1,178 @@
+// Keep code built under different policies apart in the cache and hot patcher.
+@import("../../std/rt.syl")
+
+// Zero means default. Positive selections encode level + 1.
+fn archimedes_selection() i32 {
+    let choice: i32 = 0;
+    let i: i32 = 1;
+    while (i < _zag_argc()) {
+        let a: []u8 = _zag_arg(i);
+        if (@strEq(a, "--")) { return choice; }
+        if (@strEq(a, "--archimedes") ||
+            (a.len >= 13 && @strEq(a[0..13], "--archimedes="))) {
+            if (choice != 0) { return 0 - 1; }
+            if (@strEq(a, "--archimedes=off")) { choice = 1; }
+            if (@strEq(a, "--archimedes=performance")) { choice = 2; }
+            if (@strEq(a, "--archimedes=balanced")) { choice = 3; }
+            if (choice == 0) { return 0 - 1; }
+        }
+        i = i + 1;
+    }
+    return choice;
+}
+
+fn archimedes_level() i32 {
+    let s: i32 = archimedes_selection();
+    if (s == 0) { return 2; }
+    if (s < 0) { return 0; }
+    return s - 1;
+}
+
+fn archimedes_report_enabled() i32 {
+    let i: i32 = 1;
+    while (i < _zag_argc()) {
+        let a: []u8 = _zag_arg(i);
+        if (@strEq(a, "--")) { return 0; }
+        if (@strEq(a, "--archimedes-report")) { return 1; }
+        i = i + 1;
+    }
+    return 0;
+}
+
+// Counts include symbolic labels. They do not measure hardware instructions.
+fn archimedes_report(mode: i32, loops: i32, before: i32, after: i32, literals: i32) void {
+    if (archimedes_report_enabled() == 0) { return; }
+    let name: []u8 = "off";
+    if (mode == 1) { name = "performance"; }
+    if (mode == 2) { name = "balanced"; }
+    let s: []u8 = _zag_str_concat("Archimedes mode=", name);
+    s = _zag_str_concat(s, " promoted_loops=");
+    s = _zag_str_concat(s, _zag_i64_to_str(loops as i64));
+    s = _zag_str_concat(s, " lowered_ir=");
+    s = _zag_str_concat(s, _zag_i64_to_str(before as i64));
+    s = _zag_str_concat(s, " optimized_ir=");
+    s = _zag_str_concat(s, _zag_i64_to_str(after as i64));
+    s = _zag_str_concat(s, " literal_calls=");
+    _zag_eprintln(_zag_str_concat(s, _zag_i64_to_str(literals as i64)));
+}
+
+// Arithmetic shortcuts are a separate axis. Keep the same-work benchmark
+// comparable unless the caller explicitly permits a change in algorithm.
+fn archimedes_math_selection() i32 {
+    let selected: i32 = 0;
+    let i: i32 = 1;
+    while (i < _zag_argc()) {
+        let a: []u8 = _zag_arg(i);
+        if (@strEq(a, "--")) { return selected; }
+        if (@strEq(a, "--archimedes-math") ||
+            (a.len >= 18 && @strEq(a[0..18], "--archimedes-math="))) {
+            if (selected != 0) { return 0 - 1; }
+            if (@strEq(a, "--archimedes-math=off")) { selected = 1; }
+            if (@strEq(a, "--archimedes-math=on")) { selected = 2; }
+            if (selected == 0) { return 0 - 1; }
+        }
+        i = i + 1;
+    }
+    return selected;
+}
+
+fn archimedes_math() i32 {
+    if (archimedes_math_selection() == 2 && archimedes_level() > 0) { return 1; }
+    return 0;
+}
+
+// Diagnostic timing is opt-in. Each phase belongs to its named group.
+// Child phases overlap their parent and must never be added to its total.
+fn archimedes_start_clock() i64 {
+    if (archimedes_report_enabled() == 0) { return 0 - 1; }
+    return _zag_clock_monotonic_ms();
+}
+
+fn archimedes_phase(start: i64, label: []u8) i64 {
+    if (start < 0) { return start; }
+    let end: i64 = _zag_clock_monotonic_ms();
+    if (end < start) { return 0 - 1; }
+    let ms: []u8 = _zag_i64_to_str(end - start);
+    let head: []u8 = _zag_str_concat("Archimedes phase=", label);
+    let field: []u8 = _zag_str_concat(head, " ms=");
+    let line: []u8 = _zag_str_concat(field, ms);
+    _zag_eprintln(line);
+    _zag_str_free(ms);
+    _zag_str_free(head);
+    _zag_str_free(field);
+    _zag_str_free(line);
+    return end;
+}
+
+// Register representation is independent of the permission to skip steps.
+// Zero is the automatic default. Plain keeps the ordinary register loop.
+fn archimedes_recurrence_selection() i32 {
+    let selected: i32 = 0;
+    let i: i32 = 1;
+    while (i < _zag_argc()) {
+        let a: []u8 = _zag_arg(i);
+        if (@strEq(a, "--")) { return selected; }
+        if (@strEq(a, "--archimedes-recurrence") ||
+            (a.len >= 24 && @strEq(a[0..24], "--archimedes-recurrence="))) {
+            if (selected != 0) { return 0 - 1; }
+            if (@strEq(a, "--archimedes-recurrence=plain")) { selected = 1; }
+            if (@strEq(a, "--archimedes-recurrence=auto")) { selected = 2; }
+            if (selected == 0) { return 0 - 1; }
+        }
+        i = i + 1;
+    }
+    return selected;
+}
+
+fn archimedes_recurrence() i32 {
+    if (archimedes_level() == 0 || archimedes_recurrence_selection() == 1) { return 0; }
+    return 1;
+}
+
+// Auto permits removing unreachable code in a closed executable.
+fn archimedes_reachability_selection() i32 {
+    let selected: i32 = 0;
+    let i: i32 = 1;
+    while (i < _zag_argc()) {
+        let a: []u8 = _zag_arg(i);
+        if (@strEq(a, "--")) { return selected; }
+        if (@strEq(a, "--archimedes-reachability") ||
+            (a.len >= 26 && @strEq(a[0..26], "--archimedes-reachability="))) {
+            if (selected != 0) { return 0 - 1; }
+            if (@strEq(a, "--archimedes-reachability=keep")) { selected = 1; }
+            if (@strEq(a, "--archimedes-reachability=auto")) { selected = 2; }
+            if (selected == 0) { return 0 - 1; }
+        }
+        i = i + 1;
+    }
+    return selected;
+}
+
+fn archimedes_reachability() i32 {
+    if (archimedes_level() == 0 || archimedes_reachability_selection() == 1) { return 0; }
+    return 1;
+}
+
+// Static native images may request zero-fill for verified empty pages.
+fn archimedes_data_selection() i32 {
+    let selected: i32 = 0;
+    let i: i32 = 1;
+    while (i < _zag_argc()) {
+        let a: []u8 = _zag_arg(i);
+        if (@strEq(a, "--")) { return selected; }
+        if (@strEq(a, "--archimedes-data") ||
+            (a.len >= 18 && @strEq(a[0..18], "--archimedes-data="))) {
+            if (selected != 0) { return 0 - 1; }
+            if (@strEq(a, "--archimedes-data=full")) { selected = 1; }
+            if (@strEq(a, "--archimedes-data=auto")) { selected = 2; }
+            if (selected == 0) { return 0 - 1; }
+        }
+        i = i + 1;
+    }
+    return selected;
+}
+
+fn archimedes_data() i32 {
+    if (archimedes_level() == 0 || archimedes_data_selection() == 1) { return 0; }
+    return 1;
+}

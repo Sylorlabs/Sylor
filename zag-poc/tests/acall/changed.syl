@@ -1,0 +1,9 @@
+// An ABI-compatible application update adds state. Repeated calls are observable.
+global let counter: i32;
+pub fn score(value: i32, factor: i32) i32 @cabi_export {
+    counter = counter + 1;
+    return (value * factor + counter) & 16777215;
+}
+pub fn combine(a: i64, b: i64, c: i64, d: i64, e: i64, f: i64, g: i64, h: i64) i64 @cabi_export {
+    return (a + b) * (c - d) + (e + f) * (g - h);
+}

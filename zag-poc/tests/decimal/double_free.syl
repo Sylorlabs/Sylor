@@ -1,0 +1,8 @@
+@import("std:decimal") as decimal
+
+fn main() i32 {
+    let value: decimal.Decimal = decimal.decimal_parse("0.60", 8);
+    decimal.decimal_free(&value);
+    decimal.decimal_free(&value);
+    return 0;
+}

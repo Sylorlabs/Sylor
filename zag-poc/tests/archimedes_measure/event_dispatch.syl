@@ -1,0 +1,22 @@
+fn apply_event(kind: i32, amount: i64) i64 {
+    if (kind == 0) { return amount; }
+    if (kind == 1) { return 2 * amount; }
+    if (kind == 2) { return -amount; }
+    return amount + 7;
+}
+
+fn main() i32 {
+    if (_zag_argc() != 2) { return 1; }
+    let events: i32 = _zag_str_to_i64(_zag_arg(1)) as i32;
+    if (events < 1 || events > 50000000) { return 2; }
+    let index: i32 = 0;
+    let balance: i64 = 0;
+    while (index < events) {
+        let kind: i32 = index & 3;
+        let amount: i64 = ((index & 1023) + 1) as i64;
+        balance = balance + apply_event(kind, amount);
+        index = index + 1;
+    }
+    _zag_println(_zag_i64_to_str(balance));
+    return 0;
+}

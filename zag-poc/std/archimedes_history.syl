@@ -1,0 +1,583 @@
+// Bounded native runtime learning. The caller owns the application safe point,
+// measurements, policy settings and private record path.
+@import("std:archimedes") as arch
+
+pub enum HistoryOverride { automatic, prefer_baseline, prefer_candidate }
+pub enum HistoryAction {
+    keep_baseline, keep_candidate, switch_now, defer_switch,
+    rollback_now, defer_rollback, seek_alternative,
+}
+pub enum HistoryReason {
+    invalid_request, stale_scope, guarded, reference, player_choice, disabled,
+    need_samples, unprofitable, profitable, avoid_rollback_cost,
+}
+pub enum HistoryFile { ok, disabled, absent, stale, malformed, io_error, invalid }
+
+pub struct HistoryControls {
+    learn: bool,
+    persist: bool,
+    auto_switch: bool,
+    selection: HistoryOverride,
+    min_net_saving_us: i64,
+}
+
+pub struct HistoryIdentity {
+    user: i64,
+    app: i64,
+    device: i64,
+    workload: i64,
+    baseline_revision: i64,
+    candidate_revision: i64,
+}
+
+pub struct HistoryScope {
+    identity: HistoryIdentity,
+    preferences: arch.ArchimedesPreferences,
+    host: arch.ArchimedesMemoryHost,
+}
+
+// Include all incremental application costs (initialization, migration and
+// discarded work) in the startup and switch figures. Durations cover the same
+// useful operations on each variant after startup and migration.
+pub struct HistoryTrial {
+    work_units: i64,
+    baseline_us: i64,
+    candidate_us: i64,
+    startup_us: i64,
+    switch_us: i64,
+}
+
+pub struct HistoryHorizon {
+    remaining_work_units: i64,
+    remaining_session_us: i64,
+    startup_us: i64,
+    switch_us: i64,
+    rollback_us: i64,
+    activation_peak: arch.ArchimedesFootprint,
+    candidate_active: bool,
+    safe_point: bool,
+}
+
+pub struct HistoryDecision {
+    action: HistoryAction,
+    reason: HistoryReason,
+    policy_reason: arch.ArchimedesReason,
+    samples: i32,
+    conservative_net_us: i64,
+}
+
+struct HistorySample {
+    saved_per_unit_us: i64,
+    activation_us: i64,
+}
+
+pub struct ArchimedesHistory {
+    scope: HistoryScope,
+    count: i32,
+    s0: HistorySample,
+    s1: HistorySample,
+    s2: HistorySample,
+    s3: HistorySample,
+    s4: HistorySample,
+    s5: HistorySample,
+    s6: HistorySample,
+}
+
+pub fn archimedes_history_defaults() HistoryControls {
+    return HistoryControls{
+        .learn = true, .persist = false, .auto_switch = true,
+        .selection = HistoryOverride.automatic, .min_net_saving_us = 1000,
+    };
+}
+
+pub fn archimedes_history_new(scope: *HistoryScope) ArchimedesHistory {
+    let empty: HistorySample = HistorySample{ .saved_per_unit_us = 0, .activation_us = 0 };
+    return ArchimedesHistory{
+        .scope = HistoryScope{ .identity = scope.identity, .preferences = scope.preferences, .host = scope.host }, .count = 0, .s0 = empty, .s1 = empty, .s2 = empty,
+        .s3 = empty, .s4 = empty, .s5 = empty, .s6 = empty,
+    };
+}
+
+fn history_scope_word(scope: *HistoryScope, word: i32) i64 {
+    switch (word) {
+        0 => { return scope.identity.user; }
+        1 => { return scope.identity.app; }
+        2 => { return scope.identity.device; }
+        3 => { return scope.identity.workload; }
+        4 => { return scope.identity.baseline_revision; }
+        5 => { return scope.identity.candidate_revision; }
+        6 => { return scope.preferences.profile as i64; }
+        7 => { return scope.preferences.allow_visible_quality_loss as i64; }
+        8 => { return scope.preferences.allowed_regression.median_frame_us; }
+        9 => { return scope.preferences.allowed_regression.p99_frame_us; }
+        10 => { return scope.preferences.allowed_regression.input_latency_us; }
+        11 => { return scope.preferences.allowed_regression.missed_frames_ppm; }
+        12 => { return scope.preferences.memory_caps.system_bytes; }
+        13 => { return scope.preferences.memory_caps.graphics_bytes; }
+        14 => { return scope.preferences.protection.minimum_system_bytes; }
+        15 => { return scope.preferences.protection.preferred_system_bytes; }
+        16 => { return scope.host.shared as i64; }
+        17 => { return scope.host.available_system_bytes; }
+        18 => { return scope.host.available_graphics_bytes; }
+    }
+    return 0;
+}
+
+fn history_scope_valid(scope: *HistoryScope) bool {
+    let word: i32 = 0;
+    while (word < 6) {
+        if (history_scope_word(scope, word) <= 0) { return false; }
+        word = word + 1;
+    }
+    let budget: arch.ArchimedesMemoryBudget = arch.archimedes_memory_budget(scope.host, scope.preferences);
+    return budget.valid;
+}
+
+fn history_scope_same(left: *HistoryScope, right: *HistoryScope) bool {
+    let word: i32 = 0;
+    while (word < 19) {
+        if (history_scope_word(left, word) != history_scope_word(right, word)) { return false; }
+        word = word + 1;
+    }
+    return true;
+}
+
+fn history_sample(history: *ArchimedesHistory, index: i32) HistorySample {
+    switch (index) {
+        0 => { return history.s0; }
+        1 => { return history.s1; }
+        2 => { return history.s2; }
+        3 => { return history.s3; }
+        4 => { return history.s4; }
+        5 => { return history.s5; }
+    }
+    return history.s6;
+}
+
+fn history_append(history: *ArchimedesHistory, sample: HistorySample) void {
+    history.s6 = history.s5;
+    history.s5 = history.s4;
+    history.s4 = history.s3;
+    history.s3 = history.s2;
+    history.s2 = history.s1;
+    history.s1 = history.s0;
+    history.s0 = sample;
+    if (history.count < 7) { history.count = history.count + 1; }
+}
+
+// Bound operands before use in arithmetic. The largest product is 10^18 us.
+fn history_time_valid(us: i64) bool { return us >= 0 && us <= 1000000000000; }
+fn history_units_valid(units: i64) bool { return units > 0 && units <= 1000000; }
+fn history_controls_valid(controls: HistoryControls) bool {
+    return history_time_valid(controls.min_net_saving_us) &&
+        (controls.selection == HistoryOverride.automatic ||
+        controls.selection == HistoryOverride.prefer_baseline ||
+        controls.selection == HistoryOverride.prefer_candidate);
+}
+
+fn history_baseline_allowed(scope: *HistoryScope, baseline: arch.ArchimedesEvidence) bool {
+    let check: arch.ArchimedesDecision = arch.archimedes_evaluate(
+        scope.preferences, scope.host, baseline, baseline);
+    return check.choice == arch.ArchimedesChoice.keep_current;
+}
+
+fn history_candidate_allowed(policy: arch.ArchimedesDecision) bool {
+    return policy.candidate_fits_memory &&
+        (policy.choice == arch.ArchimedesChoice.use_candidate || policy.reason == arch.ArchimedesReason.no_gain);
+}
+
+pub fn archimedes_history_observe(history: *ArchimedesHistory, scope: *HistoryScope,
+    controls: HistoryControls, baseline: arch.ArchimedesEvidence, candidate: arch.ArchimedesEvidence,
+    trial: HistoryTrial) bool {
+    if (!controls.learn || !history_controls_valid(controls) || !history_scope_valid(scope) ||
+        scope.preferences.profile == arch.ArchimedesProfile.reference) { return false; }
+    if (!history_scope_same(&history.scope, scope)) {
+        history.* = archimedes_history_new(scope);
+    }
+    let policy: arch.ArchimedesDecision = arch.archimedes_evaluate(
+        scope.preferences, scope.host, baseline, candidate);
+    if (!history_baseline_allowed(scope, baseline) || !history_candidate_allowed(policy) ||
+        !history_units_valid(trial.work_units) ||
+        !history_time_valid(trial.baseline_us) || !history_time_valid(trial.candidate_us) ||
+        !history_time_valid(trial.startup_us) || !history_time_valid(trial.switch_us)) { return false; }
+    let difference: i64 = trial.baseline_us - trial.candidate_us;
+    let rate: i64 = difference / trial.work_units;
+    if (difference < rate * trial.work_units) { rate = rate - 1; }
+    history_append(history, HistorySample{
+        .saved_per_unit_us = rate, .activation_us = trial.startup_us + trial.switch_us,
+    });
+    return true;
+}
+
+fn history_rank(history: *ArchimedesHistory, rank: i32) i64 {
+    let index: i32 = 0;
+    while (index < history.count) {
+        let rate: i64 = history_sample(history, index).saved_per_unit_us;
+        let before: i32 = 0;
+        let through: i32 = 0;
+        let other: i32 = 0;
+        while (other < history.count) {
+            let observed: i64 = history_sample(history, other).saved_per_unit_us;
+            if (observed < rate) { before = before + 1; }
+            if (observed <= rate) { through = through + 1; }
+            other = other + 1;
+        }
+        if (before <= rank && rank < through) { return rate; }
+        index = index + 1;
+    }
+    return 0;
+}
+
+fn history_activation_cost(history: *ArchimedesHistory, estimate: i64) i64 {
+    let cost: i64 = estimate;
+    let index: i32 = 0;
+    while (index < history.count) {
+        let sample: HistorySample = history_sample(history, index);
+        if (sample.activation_us > cost) { cost = sample.activation_us; }
+        index = index + 1;
+    }
+    return cost;
+}
+
+fn history_decision(action: HistoryAction, reason: HistoryReason,
+    policy: arch.ArchimedesDecision, count: i32, net: i64) HistoryDecision {
+    return HistoryDecision{
+        .action = action, .reason = reason, .policy_reason = policy.reason,
+        .samples = count, .conservative_net_us = net,
+    };
+}
+
+fn history_baseline(horizon: HistoryHorizon, reason: HistoryReason,
+    policy: arch.ArchimedesDecision, count: i32, net: i64) HistoryDecision {
+    if (horizon.candidate_active) {
+        if (horizon.safe_point) { return history_decision(HistoryAction.rollback_now, reason, policy, count, net); }
+        return history_decision(HistoryAction.defer_rollback, reason, policy, count, net);
+    }
+    return history_decision(HistoryAction.keep_baseline, reason, policy, count, net);
+}
+
+fn history_candidate(horizon: HistoryHorizon, reason: HistoryReason,
+    policy: arch.ArchimedesDecision, count: i32, net: i64) HistoryDecision {
+    if (horizon.candidate_active) { return history_decision(HistoryAction.keep_candidate, reason, policy, count, net); }
+    if (horizon.safe_point) { return history_decision(HistoryAction.switch_now, reason, policy, count, net); }
+    return history_decision(HistoryAction.defer_switch, reason, policy, count, net);
+}
+
+pub fn archimedes_history_decide(history: *ArchimedesHistory, scope: *HistoryScope,
+    controls: HistoryControls, baseline: arch.ArchimedesEvidence,
+    candidate: arch.ArchimedesEvidence, horizon: HistoryHorizon) HistoryDecision {
+    let policy: arch.ArchimedesDecision = arch.archimedes_evaluate(
+        scope.preferences, scope.host, baseline, candidate);
+    let baseline_allowed: bool = history_baseline_allowed(scope, baseline);
+    let candidate_allowed: bool = history_candidate_allowed(policy);
+    if (!history_controls_valid(controls) || !history_scope_valid(scope) ||
+        horizon.remaining_work_units < 0 || horizon.remaining_work_units > 1000000 ||
+        !history_time_valid(horizon.remaining_session_us) ||
+        !history_time_valid(horizon.startup_us) || !history_time_valid(horizon.switch_us) ||
+        !history_time_valid(horizon.rollback_us)) {
+        return history_decision(HistoryAction.seek_alternative, HistoryReason.invalid_request, policy, 0, 0);
+    }
+    if (!candidate_allowed) {
+        if (baseline_allowed) { return history_baseline(horizon, HistoryReason.guarded, policy, 0, 0); }
+        return history_decision(HistoryAction.seek_alternative, HistoryReason.guarded, policy, 0, 0);
+    }
+    let budget: arch.ArchimedesMemoryBudget = arch.archimedes_memory_budget(scope.host, scope.preferences);
+    if (!horizon.candidate_active && (!arch.archimedes_memory_fits(budget, horizon.activation_peak) ||
+        horizon.activation_peak.system_bytes < candidate.memory.system_bytes ||
+        horizon.activation_peak.graphics_bytes < candidate.memory.graphics_bytes)) {
+        policy.reason = arch.ArchimedesReason.memory_budget_exceeded;
+        if (baseline_allowed) { return history_baseline(horizon, HistoryReason.guarded, policy, 0, 0); }
+        return history_decision(HistoryAction.seek_alternative, HistoryReason.guarded, policy, 0, 0);
+    }
+    if (scope.preferences.profile == arch.ArchimedesProfile.reference) {
+        return history_candidate(horizon, HistoryReason.reference, policy, 0, 0);
+    }
+    if (!baseline_allowed) {
+        return history_decision(HistoryAction.seek_alternative, HistoryReason.guarded, policy, 0, 0);
+    }
+    if (controls.selection == HistoryOverride.prefer_baseline) {
+        return history_baseline(horizon, HistoryReason.player_choice, policy, 0, 0);
+    }
+    if (controls.selection == HistoryOverride.prefer_candidate) {
+        return history_candidate(horizon, HistoryReason.player_choice, policy, 0, 0);
+    }
+    if (!controls.learn || !controls.auto_switch) {
+        return history_baseline(horizon, HistoryReason.disabled, policy, 0, 0);
+    }
+    if (!history_scope_same(&history.scope, scope)) {
+        return history_baseline(horizon, HistoryReason.stale_scope, policy, 0, 0);
+    }
+    let count: i32 = history.count;
+    if (count < 5 || count > 7) {
+        return history_baseline(horizon, HistoryReason.need_samples, policy, count, 0);
+    }
+    let remaining: i64 = horizon.remaining_work_units;
+    if (horizon.candidate_active) {
+        // A symmetric upper quartile resists toggling on one slow sample.
+        // The costs of entering the active variant are already sunk.
+        let upper: i64 = history_rank(history, count - 1 - (count - 1) / 4);
+        let rollback_net: i64 = (0 - upper) * remaining - horizon.rollback_us;
+        if (horizon.rollback_us < horizon.remaining_session_us && rollback_net > controls.min_net_saving_us) {
+            return history_baseline(horizon, HistoryReason.unprofitable, policy, count, rollback_net);
+        }
+        return history_candidate(horizon, HistoryReason.avoid_rollback_cost, policy, count, rollback_net);
+    }
+    let lower: i64 = history_rank(history, (count - 1) / 4);
+    let activation: i64 = history_activation_cost(history, horizon.startup_us + horizon.switch_us);
+    let net: i64 = lower * remaining - activation;
+    // A slow latest observation alone cannot trigger rollback, but it can
+    // block a new automatic transition until a subsequent trial recovers.
+    if (history.s0.saved_per_unit_us <= 0 || activation >= horizon.remaining_session_us ||
+        net <= controls.min_net_saving_us) {
+        return history_baseline(horizon, HistoryReason.unprofitable, policy, count, net);
+    }
+    return history_candidate(horizon, HistoryReason.profitable, policy, count, net);
+}
+
+// Record layout (little endian): version word, 19 scope words, sample
+// count, seven pairs (biased signed rate, activation cost), and a checksum
+// to detect accidental record damage.
+fn history_record_size() i32 { return 288; }
+fn history_record_magic() i64 { return 1095256065; }
+
+fn history_write_word(bytes: @borrows_mut *u8, at: i32, word: i64) void {
+    let remaining: i64 = word;
+    let index: i32 = 0;
+    while (index < 8) {
+        bytes[at + index] = (remaining & 255) as u8;
+        remaining = remaining >> 8;
+        index = index + 1;
+    }
+}
+
+fn history_read_word(bytes: @borrows *u8, at: i32) i64 {
+    if (bytes[at + 7] >= 128) { return 0 - 1; }
+    let value: i64 = 0;
+    let index: i32 = 7;
+    while (index >= 0) {
+        value = value * 256 + (bytes[at + index] as i64);
+        index = index - 1;
+    }
+    return value;
+}
+
+fn history_record_checksum(bytes: @borrows *u8) i64 {
+    let value: i64 = 0;
+    let index: i32 = 0;
+    while (index < 280) {
+        value = (value * 31 + (bytes[index] as i64)) & 2147483647;
+        index = index + 1;
+    }
+    return value;
+}
+
+fn history_encode(history: *ArchimedesHistory, bytes: @borrows_mut *u8) void {
+    history_write_word(bytes, 0, history_record_magic());
+    let index: i32 = 0;
+    while (index < 19) {
+        history_write_word(bytes, 8 + index * 8, history_scope_word(&history.scope, index));
+        index = index + 1;
+    }
+    history_write_word(bytes, 160, history.count as i64);
+    index = 0;
+    while (index < 7) {
+        let sample: HistorySample = history_sample(history, index);
+        history_write_word(bytes, 168 + index * 16, sample.saved_per_unit_us + 1000000000000);
+        history_write_word(bytes, 176 + index * 16, sample.activation_us);
+        index = index + 1;
+    }
+    history_write_word(bytes, 280, history_record_checksum(bytes));
+}
+
+fn history_decode(history: *ArchimedesHistory, bytes: @borrows *u8) HistoryFile {
+    if (history_read_word(bytes, 0) != history_record_magic() ||
+        history_read_word(bytes, 280) != history_record_checksum(bytes)) {
+        return HistoryFile.malformed;
+    }
+    let count: i64 = history_read_word(bytes, 160);
+    if (count < 0 || count > 7) { return HistoryFile.malformed; }
+    let index: i32 = 0;
+    while (index < 7) {
+        let rate: i64 = history_read_word(bytes, 168 + index * 16);
+        let cost: i64 = history_read_word(bytes, 176 + index * 16);
+        if (rate < 0 || cost < 0 || rate > 2000000000000 || cost > 2000000000000 ||
+            ((index as i64) >= count && (rate != 1000000000000 || cost != 0))) {
+            return HistoryFile.malformed;
+        }
+        index = index + 1;
+    }
+    index = 0;
+    let same: bool = true;
+    while (index < 19) {
+        let field: i64 = history_read_word(bytes, 8 + index * 8);
+        if (field < 0 || (index < 6 && field == 0) ||
+            (index == 6 && field > 2) ||
+            ((index == 7 || index == 16) && field > 1)) {
+            return HistoryFile.malformed;
+        }
+        if (field != history_scope_word(&history.scope, index)) { same = false; }
+        index = index + 1;
+    }
+    if (!same) { return HistoryFile.stale; }
+    index = (count as i32) - 1;
+    while (index >= 0) {
+        history_append(history, HistorySample{
+            .saved_per_unit_us = history_read_word(bytes, 168 + index * 16) - 1000000000000,
+            .activation_us = history_read_word(bytes, 176 + index * 16),
+        });
+        index = index - 1;
+    }
+    return HistoryFile.ok;
+}
+
+fn history_path_valid(path: []u8) bool {
+    if (path.len == 0 || path.len > 1024) { return false; }
+    let index: i32 = 0;
+    while (index < path.len) {
+        if (path[index] == 0) { return false; }
+        index = index + 1;
+    }
+    return true;
+}
+
+fn history_c_path(path: []u8, suffix: []u8) *i8 {
+    let raw: *i8 = _zag_malloc(path.len + suffix.len + 1);
+    history_fill_path(raw, path, suffix);
+    return raw;
+}
+
+fn history_fill_path(raw: @borrows_mut *i8, path: []u8, suffix: []u8) void {
+    if (raw == null as *i8) { return; }
+    let bytes: *u8 = raw as *u8;
+    let index: i32 = 0;
+    while (index < path.len) {
+        bytes[index] = path[index];
+        index = index + 1;
+    }
+    let tail: i32 = 0;
+    while (tail < suffix.len) {
+        bytes[index + tail] = suffix[tail];
+        tail = tail + 1;
+    }
+    bytes[index + tail] = 0;
+}
+
+fn history_read_record(fd: i64, history: *ArchimedesHistory) HistoryFile {
+    let size: i32 = history_record_size();
+    let raw: *i8 = _zag_malloc(size + 1);
+    if (raw == null as *i8) { return HistoryFile.io_error; }
+    let offset: i32 = 0;
+    let result: HistoryFile = HistoryFile.malformed;
+    while (offset <= size) {
+        let count: i64 = history_read_bytes(fd, raw, offset, size + 1 - offset);
+        if (count == (0 - 4)) { continue; }
+        if (count < 0) { result = HistoryFile.io_error; break; }
+        if (count == 0) {
+            if (offset == size) { result = history_decode(history, raw as *u8); }
+            break;
+        }
+        offset = offset + (count as i32);
+    }
+    _zag_free(raw);
+    return result;
+}
+
+pub fn archimedes_history_load(path: []u8, controls: HistoryControls,
+    scope: *HistoryScope, history: *ArchimedesHistory) HistoryFile {
+    if (!controls.learn || !controls.persist) { return HistoryFile.disabled; }
+    if (!history_path_valid(path) || !history_scope_valid(scope) || !history_controls_valid(controls)) {
+        return HistoryFile.invalid;
+    }
+    history.* = archimedes_history_new(scope);
+    let c_path: *i8 = history_c_path(path, "");
+    // O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK on the native Sylor syscall ABI.
+    if (c_path == null as *i8) { return HistoryFile.io_error; }
+    let fd: i64 = history_open_read(c_path);
+    _zag_free(c_path);
+    if (fd == (0 - 2)) { return HistoryFile.absent; }
+    if (fd < 0) { return HistoryFile.io_error; }
+    let result: HistoryFile = history_read_record(fd, history);
+    let _closed: i64 = _zag_raw_syscall(3, fd, 0, 0, 0, 0, 0);
+    return result;
+}
+
+fn history_write_record(fd: i64, history: *ArchimedesHistory) bool {
+    let size: i32 = history_record_size();
+    let raw: *i8 = _zag_malloc(size);
+    if (raw == null as *i8) { return false; }
+    history_encode(history, raw as *u8);
+    let offset: i32 = 0;
+    while (offset < size) {
+        let count: i64 = history_write_bytes(fd, raw, offset, size - offset);
+        if (count == (0 - 4)) { continue; }
+        if (count <= 0) { break; }
+        offset = offset + (count as i32);
+    }
+    _zag_free(raw);
+    return offset == size && _zag_raw_syscall(74, fd, 0, 0, 0, 0, 0) == 0;
+}
+
+fn history_publish(c_path: @borrows *i8, pending: @borrows *i8, history: *ArchimedesHistory) HistoryFile {
+    // O_CLOEXEC | O_NOFOLLOW | O_CREAT | O_EXCL | O_WRONLY, mode 0600.
+    let fd: i64 = _zag_raw_syscall(2, pending as i64, 655553, 384, 0, 0, 0);
+    if (fd < 0) { return HistoryFile.io_error; }
+    let written: bool = history_write_record(fd, history);
+    let closed: i64 = _zag_raw_syscall(3, fd, 0, 0, 0, 0, 0);
+    if (written && closed == 0 &&
+        _zag_raw_syscall(82, pending as i64, c_path as i64, 0, 0, 0, 0) == 0) {
+        return HistoryFile.ok;
+    }
+    let _removed: i64 = _zag_raw_syscall(87, pending as i64, 0, 0, 0, 0, 0);
+    return HistoryFile.io_error;
+}
+
+pub fn archimedes_history_save(path: []u8, controls: HistoryControls, scope: *HistoryScope,
+    history: *ArchimedesHistory) HistoryFile {
+    if (!controls.learn || !controls.persist) { return HistoryFile.disabled; }
+    if (!history_path_valid(path) || !history_scope_valid(scope) || !history_controls_valid(controls) ||
+        history.count < 0 || history.count > 7) {
+        return HistoryFile.invalid;
+    }
+    if (!history_scope_same(&history.scope, scope)) { return HistoryFile.stale; }
+    let c_path: *i8 = history_c_path(path, "");
+    let pending: *i8 = history_c_path(path, ".pending");
+    let result: HistoryFile = HistoryFile.io_error;
+    if (c_path != null as *i8 && pending != null as *i8) {
+        result = history_publish(c_path, pending, history);
+    }
+    _zag_free(pending);
+    _zag_free(c_path);
+    return result;
+}
+
+// Explicit erasure remains available after opting out. The caller serializes
+// load/save/reset for a record and supplies an application-private directory.
+pub fn archimedes_history_reset(path: []u8, scope: *HistoryScope, history: *ArchimedesHistory) HistoryFile {
+    if (!history_path_valid(path) || !history_scope_valid(scope)) { return HistoryFile.invalid; }
+    history.* = archimedes_history_new(scope);
+    let c_path: *i8 = history_c_path(path, "");
+    let pending: *i8 = history_c_path(path, ".pending");
+    let result: HistoryFile = HistoryFile.io_error;
+    if (c_path != null as *i8 && pending != null as *i8 &&
+        history_remove(c_path) && history_remove(pending)) { result = HistoryFile.ok; }
+    _zag_free(pending);
+    _zag_free(c_path);
+    return result;
+}
+
+fn history_remove(path: @borrows *i8) bool {
+    let result: i64 = _zag_raw_syscall(87, path as i64, 0, 0, 0, 0, 0);
+    return result == 0 || result == (0 - 2);
+}
+
+fn history_read_bytes(fd: i64, bytes: @borrows_mut *i8, offset: i32, count: i32) i64 {
+    return _zag_raw_syscall(0, fd, (bytes as i64) + offset, count, 0, 0, 0);
+}
+
+fn history_write_bytes(fd: i64, bytes: @borrows *i8, offset: i32, count: i32) i64 {
+    return _zag_raw_syscall(1, fd, (bytes as i64) + offset, count, 0, 0, 0);
+}
+
+fn history_open_read(path: @borrows *i8) i64 {
+    return _zag_raw_syscall(2, path as i64, 657408, 0, 0, 0, 0);
+}

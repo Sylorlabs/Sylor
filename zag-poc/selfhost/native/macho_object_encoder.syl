@@ -26,6 +26,8 @@ fn mobj_encode_shape(out: *ArrayList[u8], ins: AInstr,
         // Zero addend; local symbols at exact offsets avoid ADDEND records
         // and materialize addresses beyond ADR's signed one-MiB range.
         emit_adrp_add(out, ins.dst, 0, 0);
+    } else if (ins.kind == AK_EXTERN_CALL() && ins.disp == 1) {
+        emit_b(out, 0);
     } else if (ins.kind == AK_EXTERN_CALL() || ins.kind == AK_CALL_EXT()) {
         emit_bl(out, 0);
     } else {

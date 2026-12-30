@@ -46,7 +46,7 @@ expect_exit() {
 expect_miss_equivalent() {
     name=$1
     "$compiler" main.syl -o "$name" --cache-report --no-zagd >"$name.log"
-    grep -q 'znc cache: MISS stored machine code and data; lowering_calls=1' \
+    grep -q 'archimedes cache: MISS stored machine code and data; lowering_calls=1' \
         "$name.log"
     expect_exit 42 "./$name"
     cmp fresh-app "$name"
@@ -54,11 +54,11 @@ expect_miss_equivalent() {
 
 "$compiler" main.syl -o fresh-app --cache-report --no-zagd \
     --no-foreground-cache >fresh.log
-grep -q 'znc cache: MISS cache unavailable; lowering_calls=1' fresh.log
+grep -q 'archimedes cache: MISS cache unavailable; lowering_calls=1' fresh.log
 expect_exit 42 ./fresh-app
 
 "$compiler" main.syl -o app --cache-report --no-zagd >cold.log
-grep -q 'znc cache: MISS stored machine code and data' cold.log
+grep -q 'archimedes cache: MISS stored machine code and data' cold.log
 grep -q 'lowering_calls=1' cold.log
 grep -q '^format=zag-foreground-machine-cache-v4$' \
     .zag-cache/foreground/machine.record
@@ -70,7 +70,7 @@ expect_exit 42 ./app
 cmp fresh-app app
 
 "$compiler" main.syl -o warm-app --cache-report --no-zagd >warm.log
-grep -q 'znc cache: HIT revalidated machine code and data; codegen skipped' warm.log
+grep -q 'archimedes cache: HIT revalidated machine code and data; codegen skipped' warm.log
 grep -q 'lowering_calls=0 payload_substituted=true code=' warm.log
 grep -q ' data=' warm.log
 expect_exit 42 ./warm-app
@@ -81,7 +81,7 @@ cmp fresh-app warm-app
 printf '\n// root comment-only edit\n' >>main.syl
 printf '\n// dependency comment-only edit\n' >>dep.syl
 "$compiler" main.syl -o comment-app --cache-report --no-zagd >comment.log
-grep -q 'znc cache: HIT revalidated machine code and data; codegen skipped' comment.log
+grep -q 'archimedes cache: HIT revalidated machine code and data; codegen skipped' comment.log
 grep -q 'lowering_calls=0 payload_substituted=true' comment.log
 expect_exit 42 ./comment-app
 cmp fresh-app comment-app
@@ -109,11 +109,11 @@ extern fn feclearexcept(mask: i32) i32;
 fn main() i32 { return 43; }
 EOF
     "$compiler" linked-cache.syl -o linked-cache --cache-report --no-zagd -L "$work/lib" >link-cold.log
-    grep -q 'znc cache: MISS stored machine code and data' link-cold.log
+    grep -q 'archimedes cache: MISS stored machine code and data' link-cold.log
     grep -Eq '\+ [1-9][0-9]* bytes libs' link-cold.log
     expect_exit 43 ./linked-cache
     "$compiler" linked-cache.syl -o linked-cache --cache-report --no-zagd -L "$work/lib" >link-warm.log
-    grep -q 'znc cache: HIT revalidated machine code and data; codegen skipped' link-warm.log
+    grep -q 'archimedes cache: HIT revalidated machine code and data; codegen skipped' link-warm.log
     grep -Eq '\+ [1-9][0-9]* bytes libs' link-warm.log
     expect_exit 43 ./linked-cache
 else
@@ -124,7 +124,7 @@ fi
 # second build must consume the triplet that every adversarial case mutates.
 "$compiler" main.syl -o reprime-app --cache-report --no-zagd >reprime.log
 "$compiler" main.syl -o reprime-warm --cache-report --no-zagd >reprime-warm.log
-grep -q 'znc cache: HIT revalidated machine code and data; codegen skipped' \
+grep -q 'archimedes cache: HIT revalidated machine code and data; codegen skipped' \
     reprime-warm.log
 grep -q 'lowering_calls=0 payload_substituted=true' reprime-warm.log
 expect_exit 42 ./reprime-warm
@@ -182,7 +182,7 @@ ln -s foreground-real .zag-cache/foreground
 before_dir_record=$(zag_sha256_file .zag-cache/foreground-real/machine.record)
 "$compiler" main.syl -o symlink-dir-app --cache-report --no-zagd \
     >symlink-dir.log
-grep -q 'znc cache: MISS cache unavailable; lowering_calls=1' symlink-dir.log
+grep -q 'archimedes cache: MISS cache unavailable; lowering_calls=1' symlink-dir.log
 expect_exit 42 ./symlink-dir-app
 cmp fresh-app symlink-dir-app
 after_dir_record=$(zag_sha256_file .zag-cache/foreground-real/machine.record)
@@ -200,7 +200,7 @@ cp -R -p .zag-cache/foreground "$work/other/.zag-cache/foreground"
     "$compiler" main.syl -o path-substitution-app --cache-report --no-zagd \
         >path-substitution.log
 )
-grep -q 'znc cache: MISS stored machine code and data; lowering_calls=1' \
+grep -q 'archimedes cache: MISS stored machine code and data; lowering_calls=1' \
     "$work/other/path-substitution.log"
 expect_exit 42 "$work/other/path-substitution-app"
 cmp fresh-app "$work/other/path-substitution-app"
@@ -209,18 +209,18 @@ cmp fresh-app "$work/other/path-substitution-app"
 # generic code, and a second native build proves the selected profile can hit.
 "$compiler" main.syl -o native-cold-app --cache-report --no-zagd \
     --cpu native >native-cold.log
-grep -q 'znc cache: MISS stored machine code and data; lowering_calls=1' \
+grep -q 'archimedes cache: MISS stored machine code and data; lowering_calls=1' \
     native-cold.log
 expect_exit 42 ./native-cold-app
 "$compiler" main.syl -o native-warm-app --cache-report --no-zagd \
     --cpu native >native-warm.log
-grep -q 'znc cache: HIT revalidated machine code and data; codegen skipped' \
+grep -q 'archimedes cache: HIT revalidated machine code and data; codegen skipped' \
     native-warm.log
 grep -q 'lowering_calls=0 payload_substituted=true' native-warm.log
 expect_exit 42 ./native-warm-app
 "$compiler" main.syl -o generic-restored-app --cache-report --no-zagd \
     --cpu generic >generic-restored.log
-grep -q 'znc cache: MISS stored machine code and data; lowering_calls=1' \
+grep -q 'archimedes cache: MISS stored machine code and data; lowering_calls=1' \
     generic-restored.log
 expect_exit 42 ./generic-restored-app
 cmp fresh-app generic-restored-app
@@ -234,7 +234,7 @@ cmp fresh-app generic-restored-app
     >debug-cache.log
 "$compiler" main.syl -o debug-warm-app --debug --cache-report --no-zagd \
     >debug-warm.log
-grep -q 'znc cache: HIT revalidated machine code and data; codegen skipped' \
+grep -q 'archimedes cache: HIT revalidated machine code and data; codegen skipped' \
     debug-warm.log
 expect_exit 42 ./debug-fresh-app
 expect_exit 42 ./debug-cache-app
@@ -250,7 +250,7 @@ cp .zag_hotdlen "$work/hot-fresh.data-len"
     >hot-cache.log
 "$compiler" main.syl -o hot-warm-app --hot --cache-report --no-zagd \
     >hot-warm.log
-grep -q 'znc cache: HIT revalidated machine code and data; codegen skipped' \
+grep -q 'archimedes cache: HIT revalidated machine code and data; codegen skipped' \
     hot-warm.log
 expect_exit 42 ./hot-fresh-app
 expect_exit 42 ./hot-cache-app
@@ -279,7 +279,7 @@ expect_exit 42 ./post-race-app
 cmp fresh-app post-race-app
 "$compiler" main.syl -o post-race-warm-app --cache-report --no-zagd \
     >post-race-warm.log
-grep -q 'znc cache: HIT revalidated machine code and data; codegen skipped' \
+grep -q 'archimedes cache: HIT revalidated machine code and data; codegen skipped' \
     post-race-warm.log
 grep -q 'lowering_calls=0 payload_substituted=true' post-race-warm.log
 expect_exit 42 ./post-race-warm-app
@@ -293,7 +293,7 @@ fi
 # Imported-module content participates in the dependency key.
 zag_sed_in_place 's/42/41/' dep.syl
 "$compiler" main.syl -o app --cache-report --no-zagd >stale.log
-grep -q 'znc cache: MISS stored machine code and data; lowering_calls=1' \
+grep -q 'archimedes cache: MISS stored machine code and data; lowering_calls=1' \
     stale.log
 set +e
 ./app
@@ -312,11 +312,11 @@ return value;
 EOF
 cp first-error.syl second-error.syl
 "$compiler" first-error.syl -o first-error --cache-report --no-zagd >first-error.log
-grep -q 'znc cache: MISS stored machine code and data; lowering_calls=1' \
+grep -q 'archimedes cache: MISS stored machine code and data; lowering_calls=1' \
     first-error.log
 "$compiler" first-error.syl -o first-error-warm --cache-report --no-zagd \
     >first-error-warm.log
-grep -q 'znc cache: HIT revalidated machine code and data; codegen skipped' \
+grep -q 'archimedes cache: HIT revalidated machine code and data; codegen skipped' \
     first-error-warm.log
 grep -q 'lowering_calls=0 payload_substituted=true' first-error-warm.log
 cmp first-error first-error-warm
@@ -330,7 +330,7 @@ test "$first_rc" -eq 1
 test "$first_warm_rc" -eq 1
 cmp first-error.err first-error-warm.err
 "$compiler" second-error.syl -o second-error --cache-report --no-zagd >second-error.log
-grep -q 'znc cache: MISS stored machine code and data; lowering_calls=1' \
+grep -q 'archimedes cache: MISS stored machine code and data; lowering_calls=1' \
     second-error.log
 set +e
 ./second-error 2>second-error.err
@@ -361,7 +361,7 @@ else
         "$compiler" second-error.syl -o second-error --cache-report --no-zagd >oversized.log
     )
 fi
-grep -q 'znc cache: MISS stored machine code and data' oversized.log
+grep -q 'archimedes cache: MISS stored machine code and data' oversized.log
 test "$(zag_file_size .zag-cache/foreground/machine.code)" -lt 1048576
 set +e
 ./second-error 2>oversized.err

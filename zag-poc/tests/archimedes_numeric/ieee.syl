@@ -1,0 +1,30 @@
+// The exact input is one integer above the midpoint between neighboring
+// binary32 numbers. Binary64 would round it down to the midpoint first.
+fn to_single(n: i64) f32 { return n as f32; }
+fn to_double(n: i64) f64 { return n as f64; }
+fn unordered(a: f64, b: f64) bool {
+    return a != b && !(a == b) && !(a < b) && !(a <= b) && !(a > b) && !(a >= b);
+}
+fn main() i32 {
+    let base: i64 = 18014398509481984;
+    let half: i64 = 1073741824;
+    let upper: i64 = base + half + half;
+    if ((to_single(base + half + 1) as i64) != upper) { return 1; }
+    if ((to_single(base + half) as i64) != base) { return 2; }
+    if ((to_single(base + half - 1) as i64) != base) { return 3; }
+    if ((to_single(0 - base - half - 1) as i64) != (0 - upper)) { return 4; }
+    let zero: f64 = to_double(0);
+    let one: f64 = to_double(1);
+    let nan: f64 = zero / zero;
+    if (!unordered(nan, one) || !unordered(one, nan) || !unordered(nan, nan)) { return 5; }
+    let inf: f64 = one / zero;
+    if (!(zero < one && zero <= one && one <= one && inf > one && one >= zero)) { return 6; }
+    let a: f32 = zero as f32;
+    let b: f32 = a / a;
+    if (a >= b || a > b || a == b || a < b || a <= b || !(b != b)) { return 7; }
+    let large: u64 = (0 - 1) as u64;
+    if ((large as f64) <= one || (large as f32) <= (one as f32)) { return 8; }
+    let split: f64 = to_double(4611686018427387904) * to_double(2);
+    if ((split as u64) != (9223372036854775807 as u64) + (1 as u64)) { return 9; }
+    return 0;
+}

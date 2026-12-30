@@ -1,0 +1,163 @@
+// Explicitly opt-in acceleration of a single masked integer recurrence.
+// This runs only inside aloop_countdown, after its privacy, independence,
+// termination and endpoint checks. No assumptions about initial data or the
+// number of iterations enter the compiler. The two in-range endpoints have
+// already been converted to a nonzero unsigned distance in the counter.
+//
+// For a low mask M = 2^k - 1, AND M projects to the low k bits. Projection
+// commutes with integer addition, subtraction and multiplication. Discarding
+// intermediate masks thus leaves the final low k bits unchanged. With i32
+// normalization only min(32,k) bits matter, and the final SXTW must be replayed.
+// This includes zero masks, negative inputs and wrapping 64-bit products.
+// A noncontiguous mask can discard a bit needed by a later carry. Never lift
+// such a mask, even when every other condition is satisfied.
+@import("aisa.syl")
+@import("archimedes_options.syl")
+
+fn aloop_math_low_mask(m: i64) bool {
+    if (m == 9223372036854775807 || m == 0 - 1) { return true; }
+    if (m < 0) { return false; }
+    return (m & (m + 1)) == 0;
+}
+
+fn aloop_math_invariant(bs: ArrayList[ALoopBinding], r: i32) bool {
+    if (r < 0 || r >= bs.len) { return false; }
+    return get[ALoopBinding](bs, r).dirty == 0;
+}
+
+// Check the actual register operations after fusion. Admit exactly
+//   MADD state,state,a,b | (MUL or shifted ADD on state) then ADD/SUB
+//   AND state,mask
+//   optional SXTW state,state
+// before the previously verified unit step. A coefficient may share a register
+// with the bound or another invariant, never with the counter or the state.
+// Return the index of the AND, or -1 without allocating labels or emitting code.
+fn aloop_math_check(code: ArrayList[AInstr], bs: ArrayList[ALoopBinding],
+                    counter: i32, bound: i32, n: i32) i32 {
+    if (n < 2 || n > 4 || n >= code.len || bs.len > 8) { return 0 - 1; }
+    if (counter < 0 || counter >= bs.len || !aloop_math_invariant(bs, bound)) { return 0 - 1; }
+    let first: AInstr = get[AInstr](code, 0);
+    let state: i32 = first.dst;
+    if (state < 0 || state >= bs.len || state == counter || first.src != state) { return 0 - 1; }
+    let v: ALoopBinding = get[ALoopBinding](bs, state);
+    if (v.disp >= 0 || v.dirty != 1 || (v.width != 32 && v.width != 64)) { return 0 - 1; }
+    let j: i32 = 0;
+    while (j < bs.len) {
+        if (j != state && j != counter && !aloop_math_invariant(bs, j)) { return 0 - 1; }
+        j = j + 1;
+    }
+
+    let mask_at: i32 = n - 1;
+    let last: AInstr = get[AInstr](code, mask_at);
+    if (last.kind == AK_SXTW()) {
+        if (v.width != 32 || last.dst != state || last.src != state) { return 0 - 1; }
+        mask_at = mask_at - 1;
+    }
+    let mask: AInstr = get[AInstr](code, mask_at);
+    if (mask.kind != AK_ANDR_RR() || mask.dst != state || !aloop_math_invariant(bs, mask.src)) {
+        return 0 - 1;
+    }
+    let m: ALoopBinding = get[ALoopBinding](bs, mask.src);
+    if (m.disp == 0 && !aloop_math_low_mask(m.imm)) { return 0 - 1; }
+    if (v.width == 32 && last.kind != AK_SXTW()) {
+        if (m.disp != 0 || m.imm < 0 || m.imm > 2147483647) { return 0 - 1; }
+    }
+
+    if (first.kind == AK_MADD_RRR() || first.kind == AK_MUL_RR()) {
+        if (first.imm < 0 || first.imm >= (bs.len as i64) ||
+            !aloop_math_invariant(bs, first.imm as i32)) { return 0 - 1; }
+    } else if (first.kind == AK_ADD_SHIFTED()) {
+        if (first.imm < 0 || first.imm > 63) { return 0 - 1; }
+    } else { return 0 - 1; }
+
+    if (first.kind == AK_MADD_RRR()) {
+        if (mask_at != 1 || !aloop_math_invariant(bs, first.disp)) { return 0 - 1; }
+    } else {
+        if (mask_at != 2) { return 0 - 1; }
+        let add: AInstr = get[AInstr](code, 1);
+        if (add.dst != state) { return 0 - 1; }
+        if (add.kind == AK_ADD_RR() || add.kind == AK_SUB_RR()) {
+            if (!aloop_math_invariant(bs, add.src)) { return 0 - 1; }
+        } else if (add.kind == AK_ADD_IMM() || add.kind == AK_SUB_IMM()) {
+            if (add.imm < 0 || add.imm > 4095) { return 0 - 1; }
+        } else { return 0 - 1; }
+    }
+    return mask_at;
+}
+
+// Materialize F(x) = a*x+b in X11,X12. Never update the original bindings.
+fn aloop_math_coefficients(out: *ArrayList[AInstr], code: ArrayList[AInstr]) void {
+    let mul: AInstr = get[AInstr](code, 0);
+    if (mul.kind == AK_ADD_SHIFTED()) {
+        push[AInstr](out, ai_mov_imm(A_X11(), 1));
+        push[AInstr](out, ai_add_shifted(A_X11(), A_X11(), mul.imm as i32));
+    } else { push[AInstr](out, ai_mov_rr(A_X11(), mul.imm as i32)); }
+    if (mul.kind == AK_MADD_RRR()) {
+        push[AInstr](out, ai_mov_rr(A_X12(), mul.disp));
+        return;
+    }
+    let add: AInstr = get[AInstr](code, 1);
+    if (add.kind == AK_ADD_IMM() || add.kind == AK_SUB_IMM()) {
+        push[AInstr](out, ai_mov_imm(A_X12(), add.imm));
+    } else { push[AInstr](out, ai_mov_rr(A_X12(), add.src)); }
+    if (add.kind == AK_SUB_IMM() || add.kind == AK_SUB_RR()) {
+        push[AInstr](out, ai_neg(A_X12(), A_X12()));
+    }
+}
+
+fn aloop_math_try(out: *ArrayList[AInstr], code: ArrayList[AInstr], bs: ArrayList[ALoopBinding],
+                  cg: *ACg, counter: i32, bound: i32, n: i32, scalar: i32) i32 {
+    let mask_at: i32 = aloop_math_check(code, bs, counter, bound, n);
+    if (mask_at < 0) { return 0 - 1; }
+    let mask: AInstr = get[AInstr](code, mask_at);
+    let state: i32 = mask.dst;
+    let dynamic: bool = get[ALoopBinding](bs, mask.src).disp != 0;
+    if (archimedes_report_enabled() == 1) {
+        let proof: []u8 = "constant";
+        if (dynamic) { proof = "runtime-guard"; }
+        _zag_eprintln(_zag_str_concat("Archimedes math=masked-affine min_trips=64 mask=", proof));
+    }
+
+    // Tiny counts use the existing register loop. A logical shift tests the
+    // unsigned distance correctly even when the endpoints straddle zero and
+    // the high bit of the distance is set. Both guards leave all bindings intact.
+    push[AInstr](out, ai_mov_rr(A_X13(), counter));
+    push[AInstr](out, ai_mov_imm(A_X14(), 6));
+    push[AInstr](out, ai_lshr(A_X13(), A_X14()));
+    push[AInstr](out, ai_cmp_imm(A_X13(), 0));
+    push[AInstr](out, ai_je(scalar));
+    if (dynamic) {
+        push[AInstr](out, ai_mov_rr(A_X13(), mask.src));
+        push[AInstr](out, ai_add_imm(A_X13(), 1));
+        push[AInstr](out, ai_andr(A_X13(), mask.src));
+        push[AInstr](out, ai_cmp_imm(A_X13(), 0));
+        push[AInstr](out, ai_jne(scalar));
+    }
+    aloop_math_coefficients(out, code);
+    let loop: i32 = ac_fresh(cg);
+    let even: i32 = ac_fresh(cg);
+    let join: i32 = ac_fresh(cg);
+    push[AInstr](out, ai_mov_imm(A_X14(), 1));
+
+    // Invariant: applying F another 'counter' times to state gives the
+    // required projected result. An odd count consumes one F. Replacing F
+    // by F(F(x)) = (a*a)*x + (a*b+b) then halves the remaining count.
+    // Update b first while a is still live. At most 64 rounds are possible.
+    push[AInstr](out, ai_label(loop));
+    push[AInstr](out, ai_mov_rr(A_X13(), counter));
+    push[AInstr](out, ai_andr(A_X13(), A_X14()));
+    push[AInstr](out, ai_cmp_imm(A_X13(), 0));
+    push[AInstr](out, ai_je(even));
+    push[AInstr](out, ai_madd(state, state, A_X11(), A_X12()));
+    push[AInstr](out, ai_label(even));
+    push[AInstr](out, ai_madd(A_X12(), A_X12(), A_X11(), A_X12()));
+    push[AInstr](out, ai_mul(A_X11(), A_X11(), A_X11()));
+    push[AInstr](out, ai_lshr(counter, A_X14()));
+    push[AInstr](out, ai_cmp_imm(counter, 0));
+    push[AInstr](out, ai_jne(loop));
+
+    push[AInstr](out, mask);
+    if (mask_at + 1 < n) { push[AInstr](out, get[AInstr](code, mask_at + 1)); }
+    push[AInstr](out, ai_jmp(join));
+    return join;
+}

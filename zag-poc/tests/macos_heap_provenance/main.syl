@@ -1,0 +1,19 @@
+extern fn _zag_allocator_live_bytes() i64;
+
+fn main() i32 {
+    let before: i64 = _zag_allocator_live_bytes();
+    unsafe {
+        let raw: *i8 = _zag_malloc(1) as *i8;
+        raw[0] = 20;
+        let resized: *i8 = _zag_realloc(raw, 24) as *i8;
+        let boxed: *mut i32 = new(22) as *mut i32;
+        let text: []u8 = _zag_str_concat("4", "2");
+        let sum: i32 = (resized[0] as i32) + boxed.*;
+        let matches: bool = @strEq(text, "42");
+        _zag_str_free(text);
+        delete(boxed);
+        _zag_free(resized);
+        if (!matches || _zag_allocator_live_bytes() != before) { return 1; }
+        return sum;
+    }
+}

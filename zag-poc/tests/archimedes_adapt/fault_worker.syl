@@ -1,0 +1,18 @@
+// Trust this fixture as a local child. It does not produce native artifacts.
+struct Delay { seconds: i64, nanoseconds: i64 }
+
+fn main() i32 {
+    if (_zag_argc() != 4) { return 2; }
+    let mode: []u8 = _zag_arg(1);
+    if (@strEq(mode, "1")) {
+        _zag_println("The output of this intentionally oversized local worker must be rejected by the supervisor");
+        return 0;
+    }
+    if (@strEq(mode, "2")) {
+        let delay: Delay = Delay{ .seconds = 2, .nanoseconds = 0 };
+        let _sleep: i64 = _zag_raw_syscall(35, (&delay) as i64, 0, 0, 0, 0, 0);
+        return 0;
+    }
+    if (@strEq(mode, "3")) { return 7; }
+    return 2;
+}

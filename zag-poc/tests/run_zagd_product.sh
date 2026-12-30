@@ -228,7 +228,7 @@ fi
 printf 'fn main() i32 { return 0; }\n' > "$tmp/project/src/deep/main.syl"
 printf 'mode=light\n' > "$tmp/project/.zagd.conf"
 constant_notice=$(cd "$tmp/project/src/deep" && "$tmp/bin/znc" check main.syl --no-analyze 2>&1)
-if printf '%s\n' "$constant_notice" | grep -q '^znc: advisory:'; then
+if printf '%s\n' "$constant_notice" | grep -q '^archimedes: advisory:'; then
     echo "unsupported planner scaffolding emitted a normal-Sylor warning" >&2; exit 1
 fi
 printf 'extern fn _zag_malloc(n:i64) *u8\nfn allocate() i32 { let p:*u8 = _zag_malloc(8); return 0; }\nfn main() i32 { return allocate(); }\n' > "$tmp/project/src/deep/main.syl"
@@ -240,18 +240,18 @@ allocation_notice=
 for _ in $(seq 1 500); do
     allocation_notice=$(cd "$tmp/project/src/deep" && "$tmp/bin/znc" check main.syl --no-analyze 2>&1)
     if printf '%s\n' "$allocation_notice" | \
-       grep -q '^znc: advisory: [1-9][0-9]* allocation-effect declaration(s) available for review;'; then
+       grep -q '^archimedes: advisory: [1-9][0-9]* allocation-effect declaration(s) available for review;'; then
         break
     fi
     sleep 0.01
 done
-printf '%s\n' "$allocation_notice" | grep -q '^znc: advisory: [1-9][0-9]* allocation-effect declaration(s) available for review;'
+printf '%s\n' "$allocation_notice" | grep -q '^archimedes: advisory: [1-9][0-9]* allocation-effect declaration(s) available for review;'
 allocation_suggest=$(cd "$tmp/project/src" && "$tmp/bin/znc" suggest --format json)
 printf '%s\n' "$allocation_suggest" | grep -q '"id":"allocation-review","supported":true,"automatic":false'
 printf '%s\n' "$allocation_suggest" | grep -q 'no lifetime or byte-size inference'
 printf 'mode=light\nnotifications=errors_only\n' > "$tmp/project/.zagd.conf"
 quiet_notice=$(cd "$tmp/project/src/deep" && "$tmp/bin/znc" check main.syl --no-analyze 2>&1)
-if printf '%s\n' "$quiet_notice" | grep -q '^znc: advisory:'; then
+if printf '%s\n' "$quiet_notice" | grep -q '^archimedes: advisory:'; then
     echo "errors_only unexpectedly emitted an advisory notification" >&2; exit 1
 fi
 

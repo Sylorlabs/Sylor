@@ -1,0 +1,37 @@
+@import("execute.syl")
+
+fn main() i32 {
+    let command: i32 = 0;
+    let trace: i32 = 0;
+    let optimized: bool = true;
+    if (_zag_argc() >= 2) {
+        let i: i32 = 2;
+        while (i < _zag_argc()) {
+            if (@strEq(_zag_arg(i),"--trace") && trace == 0) { trace = 1; }
+            else if (@strEq(_zag_arg(i),"--reference") && optimized) { optimized = false; }
+            else { hb_stop("unknown or repeated option"); }
+            i = i + 1;
+        }
+        if (@strEq(_zag_arg(1),"version")) { command = 1; }
+        if (@strEq(_zag_arg(1),"compile") || @strEq(_zag_arg(1),"run")) { command = 2; }
+    }
+    if (command == 0) { hb_stop("usage: hostbridge version|compile|run [--trace] [--reference]"); }
+    let image: []u8 = hb_read_local("znc", 8337204);
+    hb_authenticate(image);
+    let input: []u8 = "";
+    if (command == 2) { input = hb_read_local("case.syl",4096); }
+    let m: HBMachine = hb_new(image,input,command,trace);
+    let status: i32 = hb_execute(&m,500000000,optimized);
+    if (status == 0 && command == 2) {
+        let bytes: []u8 = m.output[0..(m.length as i32)];
+        if (m.ready != 1 || !hb_elf(bytes)) { hb_stop("compiler did not close a valid Sylor ELF"); }
+        if (@strEq(_zag_arg(1),"run")) {
+            let control: HBMachine = hb_new(bytes,"",0,trace);
+            status = hb_execute(&control,10000000,optimized);
+            hb_release(&control);
+        }
+        hb_output(bytes);
+    }
+    hb_release(&m);
+    return status;
+}

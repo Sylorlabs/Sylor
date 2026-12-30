@@ -1,0 +1,174 @@
+// Decode scalar forms and MOVDQU copies from selfhost/native/x86.syl. Reject
+// unsupported prefixes, address modes and widths before exposing an operation.
+// Register 16 is a read-only zero used for immediate operands, never a target.
+@import("scalar.syl")
+
+fn HB_MOV() i32 { return 1; }
+fn HB_LOAD() i32 { return 2; }
+fn HB_STORE() i32 { return 3; }
+fn HB_PUSH() i32 { return 4; }
+fn HB_POP() i32 { return 5; }
+fn HB_CMP() i32 { return 6; }
+fn HB_JCC() i32 { return 7; }
+fn HB_ADD() i32 { return 8; }
+fn HB_SUB() i32 { return 9; }
+fn HB_CALL() i32 { return 10; }
+fn HB_RET() i32 { return 11; }
+fn HB_JMP() i32 { return 12; }
+fn HB_SET() i32 { return 13; }
+fn HB_AND() i32 { return 14; }
+fn HB_OR() i32 { return 15; }
+fn HB_XOR() i32 { return 16; }
+fn HB_MUL() i32 { return 17; }
+fn HB_NEG() i32 { return 18; }
+fn HB_SHIFT() i32 { return 19; }
+fn HB_CQO() i32 { return 20; }
+fn HB_DIV() i32 { return 21; }
+fn HB_SYS() i32 { return 22; }
+fn HB_COPY() i32 { return 23; }
+fn HB_BYTE() i32 { return 24; }
+fn HB_XLOAD() i32 { return 25; }
+fn HB_XSTORE() i32 { return 26; }
+
+fn hb_disp(b: *u8, i: i64) i64 {
+    let raw: i64 = (b[i] as i64) | ((b[i+1] as i64) << 8) |
+        ((b[i+2] as i64) << 16) | ((b[i+3] as i64) << 24);
+    if (raw >= 2147483648) { return raw - 4294967296; }
+    return raw;
+}
+
+fn hb_unknown(m: *HBMachine) void {
+    let i: i64 = m.*.pc;
+    while (i < m.*.code_end && i < m.*.pc + 10) {
+        hb_note("x86 byte=", m.*.ram[i] as i64);
+        i = i + 1;
+    }
+    hb_fault(m, "unsupported x86 encoding", m.*.pc - 0x400000);
+}
+
+// At most 11 bytes are inspected. The byte array extends past the guest's
+// immutable code range. A decode crossing its exact end is always rejected.
+fn hb_decode(m: *HBMachine, q: *HBOp) void {
+    let b: *u8 = m.*.ram;
+    let pos: i64 = m.*.pc;
+    if (pos < 0x4000e8 || pos >= m.*.code_end) { hb_fault(m, "invalid guest instruction address", pos); }
+    let prefix: i32 = b[pos] as i32;
+    let word: bool = prefix == 102;
+    let rep: bool = prefix == 243;
+    let repne: bool = m.*.scalar_sse && prefix == 242;
+    if (word || rep || repne) { pos = pos + 1; }
+    else { prefix = 0; }
+    let rex: i32 = 0;
+    if (b[pos] >= 64 && b[pos] < 80) { rex = b[pos] as i32; pos = pos + 1; }
+    let wide: bool = (rex & 8) != 0;
+    let hi: i32 = (rex & 1) * 8;
+    let opcode: i32 = b[pos] as i32;
+    pos = pos + 1;
+    if (opcode == 15) { opcode = 256 + (b[pos] as i32); pos = pos + 1; }
+    if (m.*.scalar_sse) {
+        let op: i32 = hb_scalar_operation(prefix, opcode, wide);
+        if (op != 0) {
+            let modrm: i32 = b[pos] as i32;
+            pos = pos + 1;
+            if ((modrm >> 6) != 3 || (rex & 2) != 0 || pos > m.*.code_end) { hb_unknown(m); }
+            let reg: i32 = ((modrm >> 3) & 7) + ((rex & 4) * 2);
+            let rm: i32 = (modrm & 7) + hi;
+            let dst: i32 = hb_xmm(reg);
+            let src: i32 = hb_xmm(rm);
+            if (op == HB_XMM_FROM_GPR() || op == HB_SSE_FROM_INT()) { src = rm; }
+            if (op == HB_GPR_FROM_XMM()) { dst = rm; src = hb_xmm(reg); }
+            if (op == HB_SSE_TO_INT()) { dst = reg; }
+            q.*.pc = m.*.pc; q.*.kind = HB_SSE(); q.*.next = pos;
+            q.*.dst = dst; q.*.src = src; q.*.imm = op as i64; q.*.width = 8;
+            m.*.decoded = m.*.decoded + 1;
+            return;
+        }
+        if (repne) { hb_unknown(m); }
+    }
+    let kind: i32 = 0;
+    let d: i32 = 0;
+    let s: i32 = 16;
+    let imm: i64 = 0;
+    let width: i32 = 8;
+    if (word && opcode != 137 && opcode != 439) { hb_unknown(m); }
+    if (rep && opcode != 164 && opcode != 367 && opcode != 383) { hb_unknown(m); }
+    if (opcode >= 80 && opcode <= 95 && (rex == 0 || rex == 65)) {
+        d = hi + (opcode & 7);
+        if (opcode < 88) { kind = HB_PUSH(); }
+        else if (d != 4) { kind = HB_POP(); }
+    } else if (opcode == 195 && rex == 0) { kind = HB_RET(); }
+    else if (opcode == 261 && rex == 0) { kind = HB_SYS(); }
+    else if (opcode == 153 && rex == 72) { kind = HB_CQO(); }
+    else if (rep && opcode == 164 && rex == 0) { kind = HB_COPY(); }
+    else if (rex == 0 && (opcode == 232 || opcode == 233 || (opcode >= 384 && opcode < 400))) {
+        imm = pos + 4 + hb_disp(b,pos);
+        pos = pos + 4;
+        if (opcode == 232) { kind = HB_CALL(); }
+        else if (opcode == 233) { kind = HB_JMP(); }
+        else { kind = HB_JCC(); d = opcode & 15; }
+    } else if (wide && opcode >= 184 && opcode < 192) {
+        kind = HB_MOV(); d = hi + (opcode & 7);
+        imm = (((b as i64) + pos) as *i64)[0]; pos = pos + 8;
+    } else {
+        let modrm: i32 = b[pos] as i32;
+        pos = pos + 1;
+        let mode: i32 = modrm >> 6;
+        let sub: i32 = (modrm >> 3) & 7;
+        let reg: i32 = sub + ((rex & 4) * 2);
+        let rm: i32 = (modrm & 7) + hi;
+        if (mode == 3) {
+            d = rm;
+            if (wide && opcode == 199 && sub == 0) {
+                kind = HB_MOV(); imm = hb_disp(b,pos); pos = pos + 4;
+            } else if (wide && opcode == 129) {
+                imm = hb_disp(b,pos); pos = pos + 4;
+                if (sub == 0) { kind = HB_ADD(); }
+                if (sub == 5) { kind = HB_SUB(); }
+                if (sub == 7) { kind = HB_CMP(); }
+            } else if (opcode == 255 && sub == 2) { kind = HB_CALL(); s = rm; }
+            else if (opcode >= 400 && opcode < 416 && sub == 0 && (rex != 0 || rm < 4)) {
+                kind = HB_SET(); imm = (opcode & 15) as i64;
+            } else if (wide && opcode == 438) { kind = HB_BYTE(); d = reg; s = rm; }
+            else if (wide && opcode == 431) { kind = HB_MUL(); d = reg; s = rm; }
+            else if (wide && opcode == 247 && sub == 3) { kind = HB_NEG(); }
+            else if (wide && opcode == 247 && sub == 7) { kind = HB_DIV(); }
+            else if (wide && opcode == 211 && (sub == 4 || sub == 5 || sub == 7)) {
+                kind = HB_SHIFT(); imm = sub as i64;
+            } else if (wide) {
+                s = reg;
+                if (opcode == 137) { kind = HB_MOV(); }
+                if (opcode == 1) { kind = HB_ADD(); }
+                if (opcode == 41) { kind = HB_SUB(); }
+                if (opcode == 57) { kind = HB_CMP(); }
+                if (opcode == 33) { kind = HB_AND(); }
+                if (opcode == 9) { kind = HB_OR(); }
+                if (opcode == 49) { kind = HB_XOR(); }
+            }
+        } else if (mode == 2) {
+            if ((rm & 7) == 4) {
+                if (b[pos] != 36 || (rex & 2) != 0) { hb_unknown(m); }
+                pos = pos + 1;
+            }
+            d = reg; s = rm; imm = hb_disp(b,pos); pos = pos + 4;
+            if (opcode == 139) {
+                kind = HB_LOAD();
+                if (!wide) { width = 4; }
+            } else if (opcode == 137 && !(word && wide)) {
+                kind = HB_STORE();
+                if (word) { width = 2; }
+                else if (!wide) { width = 4; }
+            } else if (opcode == 141 && wide) { kind = HB_MOV(); }
+            else if (opcode == 136 && (rex != 0 || reg < 4)) { kind = HB_STORE(); width = 1; }
+            else if (opcode == 438 && wide) { kind = HB_LOAD(); width = 1; }
+            else if (opcode == 439 && wide) { kind = HB_LOAD(); width = 2; }
+            else if (rep && opcode == 367) { kind = HB_XLOAD(); width = 16; }
+            else if (rep && opcode == 383) { kind = HB_XSTORE(); width = 16; }
+        } else if (mode == 0 && (rm & 7) == 5 && opcode == 141 && wide) {
+            kind = HB_MOV(); d = reg; imm = pos + 4 + hb_disp(b,pos); pos = pos + 4;
+        }
+    }
+    if (kind == 0 || pos > m.*.code_end) { hb_unknown(m); }
+    q.*.pc = m.*.pc; q.*.kind = kind; q.*.next = pos;
+    q.*.dst = d; q.*.src = s; q.*.imm = imm; q.*.width = width;
+    m.*.decoded = m.*.decoded + 1;
+}

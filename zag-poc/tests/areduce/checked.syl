@@ -1,0 +1,21 @@
+fn reduce(values: @borrows *i32, count: i32) i64 {
+    let sum: i64 = 0;
+    let i: i32 = 0;
+    unsafe {
+        while (i < count) {
+            sum = sum + values[i];
+            i = i + 1;
+        }
+    }
+    return sum;
+}
+fn main() i32 {
+    unsafe {
+        let p: *i32 = _zag_malloc(8) as *i32;
+        p[0] = 7;
+        p[1] = 9;
+        let v: i64 = reduce(p, 3);
+        _zag_free(p as *i8);
+        return v as i32;
+    }
+}

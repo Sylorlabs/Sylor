@@ -1,0 +1,119 @@
+@import("memory.syl")
+fn hb_service(m: *HBMachine) i64 {
+    let r: *i64 = m.*.reg;
+    let n: i64 = r[0];
+    let a: i64 = r[7]; let b: i64 = r[6]; let c: i64 = r[2];
+    m.*.calls = m.*.calls + 1;
+    if (m.*.calls > 100000) { hb_fault(m, "service limit exceeded", n); }
+    if (m.*.trace == 1 && m.*.calls < 40) { hb_note("service=", n); }
+    if (n == 60 || n == 231) {
+        m.*.halted = 1; m.*.status = (a & 255) as i32; return 0;
+    }
+    if (n == 1 && (a == 1 || a == 2)) {
+        if (c == 0) { return 0; }
+        if (c < 0 || c > 65536 - m.*.console) { hb_fault(m, "console limit exceeded", c); }
+        let data: *u8 = hb_span(m, b, c, 1);
+        m.*.console = m.*.console + c;
+        let sent: i64 = _zag_raw_syscall(1,a,data as i64,c,0,0,0);
+        if (sent < 0) { hb_fault(m,"host console write failed",sent); }
+        return sent;
+    }
+    if (n == 9) {
+        if (a != 0 || b <= 0 || b > 16777216 || c != 3 || r[10] != 34 || r[8] != -1 || r[9] != 0) {
+            hb_fault(m, "unsupported mmap form", b);
+        }
+        let size: i64 = (b+4095) & -4096;
+        let addr: i64 = m.*.heap_end;
+        if (addr + size > 0x17000000) { hb_fault(m, "guest heap limit exceeded", size); }
+        hb_region(m,addr,size,2); m.*.heap_end = addr + size;
+        return addr;
+    }
+    if (n == 11) {
+        if (a < 0x9000000 || (a & 4095) != 0 || b <= 0 || b > 16777216 ||
+            a > m.*.heap_end - b) { hb_fault(m, "invalid munmap span", a); }
+        hb_region(m,a,(b+4095) & -4096,0); return 0;
+    }
+    if (m.*.compiler == 2) { return hb_file(m,n,a,b,c); }
+    hb_fault(m, "unsupported Linux service", n);
+    return 0 - 38;
+}
+
+// No guest string is used as a host path. Unknown reads see ENOENT.
+fn hb_path(m: *HBMachine, a: i64) []u8 {
+    let n: i64 = 0;
+    while (n < 256) {
+        let p: *u8 = hb_span(m,a+n,1,1);
+        if (p[0] == 0) {
+            let start: *u8 = hb_span(m,a,n+1,1);
+            return start[0..(n as i32)];
+        }
+        if (p[0] < 32 || p[0] > 126) { hb_fault(m,"non-ASCII virtual path",a); }
+        n = n + 1;
+    }
+    hb_fault(m,"virtual path too long",a);
+    return "";
+}
+
+fn hb_file(m: *HBMachine, n: i64, a: i64, b: i64, c: i64) i64 {
+    if (n == 83) {
+        let path: []u8 = hb_path(m,a);
+        if (m.*.trace == 1 && m.*.calls < 150) { _zag_eprintln(_zag_str_concat("read-only mkdir=",path)); }
+        return -30;
+    }
+    if (n == 2 || n == 21 || n == 90) {
+        let path: []u8 = hb_path(m,a);
+        if (m.*.trace == 1 && m.*.calls < 150) { _zag_eprintln(_zag_str_concat("virtual file=",path)); }
+        let src: bool = @strEq(path,"case.syl") || @strEq(path,"./case.syl") || @strEq(path,"/work/case.syl");
+        let dst: bool = @strEq(path,"result.elf") || @strEq(path,"./result.elf") || @strEq(path,"/work/result.elf");
+        if (n == 21) {
+            if (b != 0) { hb_fault(m,"unsupported access mode",b); }
+            if (src || (dst && m.*.ready == 1)) { return 0; }
+            return -2;
+        }
+        if (n == 90) {
+            if (!dst || m.*.ready != 1 || b != 493) { hb_fault(m,"unsupported chmod",b); }
+            return 0;
+        }
+        if (b == 0 || b == 657408 || b == 526336) {
+            if (!src) { return -2; }
+            if (m.*.input_pos >= 0) { hb_fault(m,"concurrent source reads",b); }
+            m.*.input_pos = 0;
+            return 3;
+        }
+        if (dst && b == 577 && m.*.writing == 0 && m.*.ready == 0 && c == 420) {
+            m.*.writing = 1;
+            return 4;
+        }
+        hb_fault(m,"unsupported virtual open",b);
+    }
+    if (n == 0 && a == 3 && m.*.input_pos >= 0 && c >= 0) {
+        let pos: i64 = m.*.input_pos;
+        let count: i64 = (m.*.input.len as i64) - pos;
+        if (count > c) { count = c; }
+        if (count == 0) { return 0; }
+        let p: *u8 = hb_span(m,b,count,2);
+        _zag_memcpy(p as *i8, ((_zag_slice_ptr(m.*.input) as i64)+pos) as *i8, count as i32);
+        m.*.input_pos = pos + count;
+        return count;
+    }
+    if (n == 1 && a == 4 && m.*.writing == 1 && c >= 0) {
+        if (c > 2097152 - m.*.length) { hb_fault(m,"virtual output limit exceeded",c); }
+        if (c == 0) { return 0; }
+        let p: *u8 = hb_span(m,b,c,1);
+        _zag_memcpy(((m.*.output as i64)+m.*.length) as *i8,p as *i8,c as i32);
+        m.*.length = m.*.length + c;
+        return c;
+    }
+    if (n == 3) {
+        if (a == 3 && m.*.input_pos >= 0) { m.*.input_pos = -1; return 0; }
+        if (a == 4 && m.*.writing == 1) { m.*.writing = 0; m.*.ready = 1; return 0; }
+    }
+    if (n == 79) {
+        if (b < 6) { return -34; }
+        let p: *u8 = hb_span(m,a,6,2);
+        _zag_memcpy(p as *i8,_zag_slice_ptr("/work\x00"),6);
+        return 6;
+    }
+    hb_fault(m, "unsupported Linux service", n);
+    return 0 - 38;
+}

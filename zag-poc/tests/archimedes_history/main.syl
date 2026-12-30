@@ -1,0 +1,293 @@
+@import("std:archimedes") as arch
+@import("std:archimedes_history") as history
+
+fn expect(ok: bool, failure: []u8) i32 {
+    if (ok) { return 0; }
+    _zag_eprintln(failure);
+    return 1;
+}
+
+fn policy_scope() history.HistoryScope {
+    let prefs: arch.ArchimedesPreferences = arch.archimedes_default_preferences();
+    prefs.memory_caps.system_bytes = 8589934592;
+    prefs.protection.minimum_system_bytes = 17179869184;
+    prefs.protection.preferred_system_bytes = 34359738368;
+    return history.HistoryScope{
+        .identity = history.HistoryIdentity{
+            .user = 1, .app = 2, .device = 3, .workload = 4,
+            .baseline_revision = 5, .candidate_revision = 6,
+        },
+        .preferences = prefs,
+        .host = arch.ArchimedesMemoryHost{
+            .shared = true, .available_system_bytes = 12884901888, .available_graphics_bytes = 0,
+        },
+    };
+}
+
+fn evidence() arch.ArchimedesEvidence {
+    return arch.ArchimedesEvidence{
+        .comparable = true, .is_reference = false,
+        .behavior_equivalent = true, .appearance_equivalent = true,
+        .performance = arch.ArchimedesPerformance{
+            .median_frame_us = 7000, .p99_frame_us = 10000, .input_latency_us = 2000, .missed_frames_ppm = 50,
+        },
+        .memory = arch.ArchimedesFootprint{ .system_bytes = 2147483648, .graphics_bytes = 2147483648 },
+        .energy_measured = false, .energy_microjoules = 0,
+    };
+}
+
+fn observe(record: *history.ArchimedesHistory, scope: *history.HistoryScope,
+    controls: history.HistoryControls, rate: i64) bool {
+    return history.archimedes_history_observe(record, scope, controls, evidence(), evidence(),
+        history.HistoryTrial{
+            .work_units = 20, .baseline_us = 20000, .candidate_us = 20000 - rate * 20,
+            .startup_us = 3000, .switch_us = 2000,
+        });
+}
+
+fn horizon() history.HistoryHorizon {
+    return history.HistoryHorizon{
+        .remaining_work_units = 100, .remaining_session_us = 100000, .startup_us = 2400, .switch_us = 1200,
+        .rollback_us = 100, .candidate_active = false, .safe_point = true,
+        .activation_peak = arch.ArchimedesFootprint{ .system_bytes = 3221225472, .graphics_bytes = 3221225472 },
+    };
+}
+
+fn run_seed(path: []u8) i32 {
+    let scope: history.HistoryScope = policy_scope();
+    let controls: history.HistoryControls = history.archimedes_history_defaults();
+    let record: history.ArchimedesHistory = history.archimedes_history_new(&scope);
+    let base: arch.ArchimedesEvidence = evidence();
+    let plan: history.HistoryHorizon = horizon();
+    let decision: history.HistoryDecision = history.archimedes_history_decide(&record, &scope, controls, base, base, plan);
+    let errors: i32 = expect(decision.reason == history.HistoryReason.need_samples && decision.samples == 0, "cold default");
+    errors = errors + expect(history.archimedes_history_save(path, controls, &scope, &record) == history.HistoryFile.disabled,
+        "persistence off by default");
+    controls.persist = true;
+    errors = errors + expect(history.archimedes_history_load(path, controls, &scope, &record) == history.HistoryFile.absent,
+        "absent file");
+    errors = errors + expect(!history.archimedes_history_observe(&record, &scope, controls, base, base,
+        history.HistoryTrial{
+            .work_units = 1, .baseline_us = 1000000000001, .candidate_us = 0, .startup_us = 0, .switch_us = 0,
+        }), "out-of-range evidence");
+    errors = errors + expect(observe(&record, &scope, controls, 97), "sample 1");
+    errors = errors + expect(observe(&record, &scope, controls, 90), "sample 2");
+    errors = errors + expect(observe(&record, &scope, controls, 0 - 300), "noisy sample");
+    errors = errors + expect(observe(&record, &scope, controls, 95), "sample 4");
+    decision = history.archimedes_history_decide(&record, &scope, controls, base, base, plan);
+    errors = errors + expect(decision.reason == history.HistoryReason.need_samples && decision.samples == 4, "min samples");
+    errors = errors + expect(observe(&record, &scope, controls, 101), "sample 5");
+    decision = history.archimedes_history_decide(&record, &scope, controls, base, base, plan);
+    errors = errors + expect(decision.action == history.HistoryAction.switch_now &&
+        decision.conservative_net_us == 4000 && decision.samples == 5, "conservative exact net");
+    errors = errors + expect(history.archimedes_history_save(path, controls, &scope, &record) == history.HistoryFile.ok,
+        "save after observing");
+    return errors;
+}
+
+fn run_replay(path: []u8) i32 {
+    let scope: history.HistoryScope = policy_scope();
+    let controls: history.HistoryControls = history.archimedes_history_defaults();
+    controls.persist = true;
+    let record: history.ArchimedesHistory = history.archimedes_history_new(&scope);
+    let errors: i32 = expect(history.archimedes_history_load(path, controls, &scope, &record) == history.HistoryFile.ok,
+        "cross-process persisted load");
+    let base: arch.ArchimedesEvidence = evidence();
+    let plan: history.HistoryHorizon = horizon();
+    let decision: history.HistoryDecision = history.archimedes_history_decide(&record, &scope, controls, base, base, plan);
+    errors = errors + expect(decision.action == history.HistoryAction.switch_now &&
+        decision.conservative_net_us == 4000 && decision.samples == 5, "cross-process replay");
+    plan.safe_point = false;
+    decision = history.archimedes_history_decide(&record, &scope, controls, base, base, plan);
+    errors = errors + expect(decision.action == history.HistoryAction.defer_switch, "defer activation");
+    plan.safe_point = true;
+    plan.remaining_work_units = 60;
+    decision = history.archimedes_history_decide(&record, &scope, controls, base, base, plan);
+    errors = errors + expect(decision.reason == history.HistoryReason.unprofitable &&
+        decision.conservative_net_us == 400, "insufficient duration");
+    plan = horizon();
+    plan.remaining_session_us = 4999;
+    decision = history.archimedes_history_decide(&record, &scope, controls, base, base, plan);
+    errors = errors + expect(decision.action == history.HistoryAction.keep_baseline,
+        "activation cannot consume the entire remaining session");
+    plan = horizon();
+    plan.startup_us = 8000;
+    decision = history.archimedes_history_decide(&record, &scope, controls, base, base, plan);
+    errors = errors + expect(decision.action == history.HistoryAction.keep_baseline &&
+        decision.conservative_net_us == (0 - 200), "high forecast startup and switch cost");
+    plan = horizon();
+    plan.activation_peak.system_bytes = 7516192768;
+    controls.selection = history.HistoryOverride.prefer_candidate;
+    decision = history.archimedes_history_decide(&record, &scope, controls, base, base, plan);
+    errors = errors + expect(decision.action == history.HistoryAction.keep_baseline &&
+        decision.policy_reason == arch.ArchimedesReason.memory_budget_exceeded, "activation peak above cap");
+    plan = horizon();
+    let candidate: arch.ArchimedesEvidence = base;
+    candidate.memory.system_bytes = 7516192768;
+    decision = history.archimedes_history_decide(&record, &scope, controls, base, candidate, plan);
+    errors = errors + expect(decision.policy_reason == arch.ArchimedesReason.memory_budget_exceeded, "candidate above cap");
+    candidate = base;
+    candidate.performance.p99_frame_us = candidate.performance.p99_frame_us + 1;
+    plan.safe_point = false;
+    plan.candidate_active = true;
+    decision = history.archimedes_history_decide(&record, &scope, controls, base, candidate, plan);
+    errors = errors + expect(decision.action == history.HistoryAction.defer_rollback &&
+        decision.policy_reason == arch.ArchimedesReason.protected_performance_regression, "smoothness guard defers rollback");
+    plan.safe_point = true;
+    decision = history.archimedes_history_decide(&record, &scope, controls, base, candidate, plan);
+    errors = errors + expect(decision.action == history.HistoryAction.rollback_now, "smoothness guard rollback at safe point");
+    candidate = base;
+    candidate.behavior_equivalent = false;
+    decision = history.archimedes_history_decide(&record, &scope, controls, base, candidate, plan);
+    errors = errors + expect(decision.policy_reason == arch.ArchimedesReason.changed_behavior &&
+        decision.action == history.HistoryAction.rollback_now, "behavior override cannot bypass");
+    candidate = base;
+    candidate.appearance_equivalent = false;
+    decision = history.archimedes_history_decide(&record, &scope, controls, base, candidate, plan);
+    errors = errors + expect(decision.policy_reason == arch.ArchimedesReason.visible_quality_loss, "appearance guard");
+
+    controls.learn = false;
+    errors = errors + expect(!observe(&record, &scope, controls, 25), "opt-out blocks observation");
+    errors = errors + expect(history.archimedes_history_load(path, controls, &scope, &record) == history.HistoryFile.disabled,
+        "opt-out blocks load");
+    errors = errors + expect(history.archimedes_history_save(path, controls, &scope, &record) == history.HistoryFile.disabled,
+        "opt-out blocks save");
+    decision = history.archimedes_history_decide(&record, &scope, controls, base, base, plan);
+    errors = errors + expect(decision.action == history.HistoryAction.keep_candidate &&
+        decision.reason == history.HistoryReason.player_choice, "manual override independent of learning");
+    controls.selection = history.HistoryOverride.prefer_baseline;
+    decision = history.archimedes_history_decide(&record, &scope, controls, base, base, plan);
+    errors = errors + expect(decision.action == history.HistoryAction.rollback_now, "player prefers baseline");
+    controls.selection = history.HistoryOverride.automatic;
+    decision = history.archimedes_history_decide(&record, &scope, controls, base, base, plan);
+    errors = errors + expect(decision.reason == history.HistoryReason.disabled, "opt-out disables automatic choices");
+
+    controls.learn = true;
+    controls.persist = false;
+    controls.auto_switch = false;
+    errors = errors + expect(observe(&record, &scope, controls, 91), "optional in-memory learning without automatic switch");
+    decision = history.archimedes_history_decide(&record, &scope, controls, base, base, plan);
+    errors = errors + expect(decision.reason == history.HistoryReason.disabled, "automatic changes off");
+    controls.auto_switch = true;
+    controls.persist = true;
+    errors = errors + expect(observe(&record, &scope, controls, 0 - 101), "first new slow replay");
+    decision = history.archimedes_history_decide(&record, &scope, controls, base, base, plan);
+    errors = errors + expect(decision.action == history.HistoryAction.keep_candidate && decision.samples == 7,
+        "active stays with one new slow trial and bounded history");
+    let count: i32 = 0;
+    while (count < 5) {
+        errors = errors + expect(observe(&record, &scope, controls, 0 - 100), "sustained slow trial");
+        count = count + 1;
+    }
+    plan.safe_point = false;
+    plan.rollback_us = 11000;
+    decision = history.archimedes_history_decide(&record, &scope, controls, base, base, plan);
+    errors = errors + expect(decision.action == history.HistoryAction.keep_candidate, "rollback cost blocks churn");
+    plan.rollback_us = 100;
+    decision = history.archimedes_history_decide(&record, &scope, controls, base, base, plan);
+    errors = errors + expect(decision.action == history.HistoryAction.defer_rollback && decision.samples == 7 &&
+        decision.conservative_net_us == 9900, "noisy replay now supports profitable rollback");
+    plan.safe_point = true;
+    decision = history.archimedes_history_decide(&record, &scope, controls, base, base, plan);
+    errors = errors + expect(decision.action == history.HistoryAction.rollback_now, "safe-point replay rollback");
+
+    let changed: history.HistoryScope = scope;
+    changed.identity.user = 7;
+    decision = history.archimedes_history_decide(&record, &changed, controls, base, base, plan);
+    errors = errors + expect(decision.reason == history.HistoryReason.stale_scope, "in-memory identity drift");
+    errors = errors + expect(history.archimedes_history_load(path, controls, &changed, &record) == history.HistoryFile.stale,
+        "user scope drift on disk");
+    changed = scope;
+    changed.identity.app = 7;
+    errors = errors + expect(history.archimedes_history_load(path, controls, &changed, &record) == history.HistoryFile.stale,
+        "app scope drift");
+    changed = scope;
+    changed.identity.device = 7;
+    errors = errors + expect(history.archimedes_history_load(path, controls, &changed, &record) == history.HistoryFile.stale,
+        "device scope drift");
+    changed = scope;
+    changed.identity.workload = 7;
+    errors = errors + expect(history.archimedes_history_load(path, controls, &changed, &record) == history.HistoryFile.stale,
+        "workload scope drift");
+    changed = scope;
+    changed.identity.candidate_revision = 7;
+    errors = errors + expect(history.archimedes_history_load(path, controls, &changed, &record) == history.HistoryFile.stale,
+        "revision drift");
+    changed = scope;
+    changed.preferences.profile = arch.ArchimedesProfile.balanced;
+    errors = errors + expect(history.archimedes_history_load(path, controls, &changed, &record) == history.HistoryFile.stale,
+        "profile drift");
+    changed = scope;
+    changed.preferences.memory_caps.system_bytes = changed.preferences.memory_caps.system_bytes - 1;
+    errors = errors + expect(history.archimedes_history_load(path, controls, &changed, &record) == history.HistoryFile.stale,
+        "memory constraint drift");
+    changed = scope;
+    changed.host.available_system_bytes = 10000000000;
+    errors = errors + expect(history.archimedes_history_load(path, controls, &changed, &record) == history.HistoryFile.stale,
+        "available host budget drift");
+    changed = scope;
+    changed.preferences.allowed_regression.p99_frame_us = 2;
+    errors = errors + expect(history.archimedes_history_load(path, controls, &changed, &record) == history.HistoryFile.stale,
+        "performance constraint drift");
+    plan.candidate_active = false;
+    decision = history.archimedes_history_decide(&record, &changed, controls, base, base, plan);
+    errors = errors + expect(decision.reason == history.HistoryReason.need_samples && decision.samples == 0,
+        "stale load discarded learning");
+    changed.identity.workload = 18;
+    errors = errors + expect(observe(&record, &changed, controls, 83), "learn under the new identity");
+    decision = history.archimedes_history_decide(&record, &changed, controls, base, base, plan);
+    errors = errors + expect(decision.reason == history.HistoryReason.need_samples && decision.samples == 1,
+        "identity change starts a new window");
+    return errors;
+}
+
+fn run_file(mode: []u8, path: []u8) i32 {
+    let scope: history.HistoryScope = policy_scope();
+    let controls: history.HistoryControls = history.archimedes_history_defaults();
+    controls.persist = true;
+    let record: history.ArchimedesHistory = history.archimedes_history_new(&scope);
+    if (@strEq(mode, "malformed")) {
+        return expect(history.archimedes_history_load(path, controls, &scope, &record) == history.HistoryFile.malformed,
+            "malformed record rejected");
+    }
+    if (@strEq(mode, "update") || @strEq(mode, "verify-update")) {
+        if (history.archimedes_history_load(path, controls, &scope, &record) != history.HistoryFile.ok) { return 1; }
+        if (@strEq(mode, "update")) {
+            if (!observe(&record, &scope, controls, 133)) { return 1; }
+            return expect(history.archimedes_history_save(path, controls, &scope, &record) == history.HistoryFile.ok,
+                "replace existing complete file");
+        }
+        let plan: history.HistoryDecision = history.archimedes_history_decide(
+            &record, &scope, controls, evidence(), evidence(), horizon());
+        return expect(plan.action == history.HistoryAction.switch_now && plan.samples == 6 &&
+            plan.conservative_net_us == 4000, "replacement record replays independently");
+    }
+    if (@strEq(mode, "refuse-pending")) {
+        if (history.archimedes_history_load(path, controls, &scope, &record) != history.HistoryFile.ok) { return 1; }
+        return expect(history.archimedes_history_save(path, controls, &scope, &record) == history.HistoryFile.io_error,
+            "exclusive pending creation");
+    }
+    if (@strEq(mode, "refuse-symlink")) {
+        return expect(history.archimedes_history_load(path, controls, &scope, &record) == history.HistoryFile.io_error,
+            "symlink record rejected");
+    }
+    if (@strEq(mode, "reset")) {
+        controls.learn = false;
+        let errors: i32 = expect(history.archimedes_history_reset(path, &scope, &record) == history.HistoryFile.ok,
+            "explicit reset after opting out");
+        controls.learn = true;
+        errors = errors + expect(history.archimedes_history_load(path, controls, &scope, &record) == history.HistoryFile.absent,
+            "reset removes saved file");
+        return errors;
+    }
+    return 1;
+}
+
+fn main() i32 {
+    if (_zag_argc() != 3) { return 2; }
+    let mode: []u8 = _zag_arg(1);
+    let path: []u8 = _zag_arg(2);
+    if (@strEq(mode, "seed")) { return run_seed(path); }
+    if (@strEq(mode, "replay")) { return run_replay(path); }
+    return run_file(mode, path);
+}

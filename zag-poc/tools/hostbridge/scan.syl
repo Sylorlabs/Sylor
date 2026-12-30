@@ -1,0 +1,126 @@
+// Translate an observed read-only strided scan into a bounded host loop.
+// Use only exact-PC cache hits. A cold block, conflicting tag, unsupported
+// operand, missing page or insufficient fuel simply stays in the interpreter.
+// No guest opcode is guessed and no guest compiler address is embedded here.
+@import("decode.syl")
+
+struct HBExit {
+    next: i64, how: i32, x: i64, y: i64
+}
+
+fn hb_seen(m: *HBMachine, address: i64, kind: i32) *HBOp {
+    if (address < 0x4000e8 || address >= m.*.code_end) { return null as *HBOp; }
+    let op: *HBOp = &m.*.cache[address & 131071];
+    if (op.*.pc != address || op.*.kind != kind) { return null as *HBOp; }
+    return op;
+}
+
+// The decoder guarantees the immediate forms of CMP/ADD are signed 32-bit.
+// Match this SSA wiring, allowing V and S to share their register.
+//
+//   CMP I,end   JGE exit
+//   MOV A,I     MOV S,scale   IMUL A,S    ADD A,base
+//   MOV V,[A+disp]            CMP V,key   Jcc step
+//   <arbitrary fall-through outside this trace>
+// step:
+//   ADD I,delta               JMP top
+//
+// The guard defines fresh flags each iteration. Every value live across
+// iterations is either unchanged or I. Before the next use A,S,V are all
+// overwritten. No stores, hidden calls or guest side effects occur here.
+fn hb_scan(m: *HBMachine, top: i64, budget: i64, clobbered: bool, resume: *HBExit) bool {
+    let guard: *HBOp = hb_seen(m,top,HB_CMP());
+    if (guard == null as *HBOp || guard.*.src != 16) { return false; }
+    let branch: *HBOp = hb_seen(m,guard.*.next,HB_JCC());
+    if (branch == null as *HBOp || branch.*.dst != 13) { return false; }
+    let start: *HBOp = hb_seen(m,branch.*.next,HB_MOV());
+    if (start == null as *HBOp || start.*.src != guard.*.dst || start.*.imm != 0) { return false; }
+    let scale: *HBOp = hb_seen(m,start.*.next,HB_MOV());
+    if (scale == null as *HBOp || scale.*.src != 16 || scale.*.imm < 1 || scale.*.imm > 4096) { return false; }
+    let mul: *HBOp = hb_seen(m,scale.*.next,HB_MUL());
+    if (mul == null as *HBOp || mul.*.dst != start.*.dst || mul.*.src != scale.*.dst) { return false; }
+    let base: *HBOp = hb_seen(m,mul.*.next,HB_ADD());
+    if (base == null as *HBOp || base.*.dst != start.*.dst || base.*.src != 16) { return false; }
+    let load: *HBOp = hb_seen(m,base.*.next,HB_LOAD());
+    if (load == null as *HBOp || load.*.src != start.*.dst || load.*.width != 8) { return false; }
+    let test: *HBOp = hb_seen(m,load.*.next,HB_CMP());
+    if (test == null as *HBOp || test.*.src != 16 || test.*.dst != load.*.dst) { return false; }
+    let skip: *HBOp = hb_seen(m,test.*.next,HB_JCC());
+    if (skip == null as *HBOp) { return false; }
+    let cc: i32 = skip.*.dst;
+    if (cc != 4 && cc != 5 && (cc < 12 || cc > 15)) { return false; }
+    let step: *HBOp = hb_seen(m,skip.*.imm,HB_ADD());
+    if (step == null as *HBOp || step.*.dst != guard.*.dst || step.*.src != 16 ||
+        step.*.imm < 1 || step.*.next != m.*.pc) { return false; }
+    let back: *HBOp = hb_seen(m,step.*.next,HB_JMP());
+    if (back == null as *HBOp || back.*.imm != top) { return false; }
+
+    let ri: i32 = guard.*.dst;
+    let ra: i32 = start.*.dst;
+    let rs: i32 = scale.*.dst;
+    let rv: i32 = load.*.dst;
+    if (ri == ra || ri == rs || ri == rv || ra == rs || ra == rv) { return false; }
+    if (clobbered && (ri == 11 || ra == 11 || rs == 11 || rv == 11)) { return false; }
+    let r: *i64 = m.*.reg;
+    let first: i64 = r[ri];
+    let delta: i64 = step.*.imm;
+    let end: i64 = guard.*.imm;
+    if (first < 0 || first >= end) { return false; }
+    let count: i64 = 1 + (end - 1 - first) / delta;
+    if (count > 4096) { count = 4096; }
+    let fuel: i64 = (budget - m.*.instructions) / 11;
+    if (count > fuel) { count = fuel; }
+    if (count < 4) { return false; }
+
+    // For all admitted i, 0 <= i < end <= INT32_MAX, scale <= 4096.
+    // Products and the two signed displacements fit in i64. Loads ascend
+    // monotonically, so the endpoints prove the page cover. Check every
+    // page before acquiring the host cursor. Failure must not fault early.
+    let first_address: i64 = first * scale.*.imm + base.*.imm + load.*.imm;
+    let stride: i64 = delta * scale.*.imm;
+    let last_byte: i64 = first_address + (count - 1) * stride + 7;
+    if (first_address < 4096 || last_byte >= 0x18000000) { return false; }
+    let page: i64 = first_address >> 12;
+    while (page <= (last_byte >> 12)) {
+        if (m.*.pages[page] < 1) { return false; }
+        page = page + 1;
+    }
+
+    let cursor: i64 = (m.*.ram as i64) + first_address;
+    let key: i64 = test.*.imm;
+    let value: i64 = 0;
+    let i: i64 = 0;
+    while (i < count) {
+        value = (cursor as *i64)[0];
+        if (cc == 4) { if (value != key) { break; } }
+        else if (cc == 13) { if (value < key) { break; } }
+        else if (cc == 5) { if (value == key) { break; } }
+        else if (cc == 12) { if (value >= key) { break; } }
+        else if (cc == 14) { if (value > key) { break; } }
+        else { if (value <= key) { break; } }
+        i = i + 1;
+        cursor = cursor + stride;
+    }
+    // Each complete iteration retires all eleven instructions. A first
+    // failed predicate retires exactly nine more, through the conditional
+    // branch. Restore I, A, S, V, PC and the exact lazy arithmetic flags.
+    let next_index: i64 = first + i * delta;
+    let final_index: i64 = next_index;
+    let retired: i64 = 11 * i;
+    if (i < count) {
+        retired = retired + 9;
+        resume.*.next = skip.*.next;
+        resume.*.how = 1; resume.*.x = value; resume.*.y = key;
+    } else {
+        final_index = next_index - delta;
+        resume.*.next = top;
+        resume.*.how = 2; resume.*.x = final_index; resume.*.y = delta;
+    }
+    r[ri] = next_index;
+    r[ra] = final_index * scale.*.imm + base.*.imm;
+    r[rs] = scale.*.imm;
+    r[rv] = value;
+    m.*.instructions = m.*.instructions + retired;
+    m.*.fused = m.*.fused + retired;
+    return true;
+}

@@ -1,0 +1,10 @@
+// No conversion/formatting routines, so the text contains just this math.
+fn main() i32 {
+    let a: i64 = (_zag_argc() as i64) - 77;
+    let b: i32 = _zag_argc() - 77;
+    if (a / 15 != -5 || a % 15 != -1) { return 1; }
+    if (a / 7 != -10 || a % 7 != -6) { return 2; }
+    if (a / 32 != -2 || a % -32 != -12) { return 3; }
+    if (b / 9 != -8 || b % -9 != -4) { return 4; }
+    return 0;
+}

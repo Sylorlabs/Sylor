@@ -1,0 +1,21 @@
+extern fn score(value: i32, factor: i32) i32 @cabi;
+extern fn combine(a: i64, b: i64, c: i64, d: i64, e: i64, f: i64, g: i64, h: i64) i64 @cabi;
+fn main() i32 {
+    if (_zag_argc() != 4) { return 10; }
+    let seed: i64 = _zag_str_to_i64(_zag_arg(1));
+    let factor: i32 = _zag_str_to_i64(_zag_arg(2)) as i32;
+    let n: i32 = _zag_str_to_i64(_zag_arg(3)) as i32;
+    let x: i32 = seed as i32;
+    let i: i32 = 0;
+    unsafe {
+        // Eight GPRs, repeated inputs, and distinct noncommuting arguments.
+        let test: i64 = combine(seed, 2, 3, 5, seed, 11, 7, 1);
+        if (test != (seed + 2) * (3 - 5) + (seed + 11) * (7 - 1)) { return 11; }
+        while (i < n) {
+            x = score(x, factor);
+            i = i + 1;
+        }
+    }
+    _zag_println(_zag_i64_to_str(x as i64));
+    return 0;
+}

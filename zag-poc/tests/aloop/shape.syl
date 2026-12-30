@@ -1,0 +1,92 @@
+// Inspect the final executable using only Sylor. The test writer emits
+// mach_header_64, a sectionless __PAGEZERO and __TEXT with one __text section.
+fn read32(s: @borrows []u8, p: i32) i32 {
+    return (s[p] as i32) + (s[p+1] as i32) * 256 +
+           (s[p+2] as i32) * 65536 + (s[p+3] as i32) * 16777216;
+}
+fn is_compare(s: @borrows []u8, p: i32) bool {
+    // All fixture guards use distinct inputs, assigned x0, x1 in discovery order.
+    return s[p] == 31 && s[p+1] == 0 && s[p+2] == 1 && s[p+3] == 235;
+}
+fn branch_target(s: @borrows []u8, p: i32) i32 {
+    let delta: i32 = (read32(s, p) / 32) & 524287;
+    if (delta >= 262144) { delta = delta - 524288; }
+    return p + delta * 4;
+}
+fn register_body(s: @borrows []u8, top: i32, stop: i32) bool {
+    let p: i32 = top;
+    while (p < stop) {
+        // Only arithmetic, logical, move and sign-extension instruction classes.
+        let op: i32 = s[p + 3] as i32;
+        if (op != 139 && op != 203 && op != 145 && op != 209 && op != 155 &&
+            op != 147 && op != 170 && op != 138 && op != 202) { return false; }
+        p = p + 4;
+    }
+    return true;
+}
+fn main() i32 {
+    if (_zag_argc() != 4 && _zag_argc() != 5) { return 2; }
+    let s: []u8 = _zag_read_file(_zag_arg(1));
+    let status: i32 = inspect(s);
+    _zag_free(_zag_slice_ptr(s));
+    return status;
+}
+fn inspect(s: @borrows []u8) i32 {
+    if (s.len < 256 || !@strEq(s[176..182], "__text")) { return 3; }
+    let base: i32 = read32(s, 224);
+    let size: i32 = read32(s, 216);
+    if (base < 256 || base > s.len || size < 4 || size > s.len - base) { return 4; }
+    let found: i32 = 0;
+    let counted: i32 = 0;
+    let fused: bool = false;
+    let p: i32 = base + 4;
+    while (p + 4 <= base + size) {
+        if (s[p+3] == 84 && is_compare(s, p - 4)) {
+            let top: i32 = branch_target(s, p);
+            if (top >= base + 8 && top < p - 4 && is_compare(s, top - 8) &&
+                s[top-1] == 84 && branch_target(s, top - 4) > p) {
+                if (!register_body(s, top, p - 4)) { return 5; }
+                found = found + 1;
+            }
+        }
+        // SUBS x0,x0,#1 followed by B.NE back to the first body instruction.
+        // Check the distance computation immediately before that target.
+        if (s[p+3] == 84 && ((s[p] as i32) & 31) == 1 &&
+            s[p-4] == 0 && s[p-3] == 4 && s[p-2] == 0 && s[p-1] == 241) {
+            let top: i32 = branch_target(s, p);
+            if (top >= base + 4 && top <= p - 4 && s[top-4] == 0 && s[top-3] == 0 &&
+                s[top-2] == 1 && (s[top-1] == 139 || s[top-1] == 203)) {
+                if (!register_body(s, top, p - 4)) { return 7; }
+                // A non-XZR Ra distinguishes MADD from plain MUL.
+                if (p - top == 12 && s[top+3] == 155 &&
+                    ((s[top+1] as i32) & 124) != 124 && s[top+7] == 138) {
+                    fused = true;
+                }
+                if (@strEq(_zag_arg(2), "1")) {
+                    if (_zag_argc() == 5 && @strEq(_zag_arg(4), "encoded")) {
+                        // Exactly ADD x2,x2,x2,LSL #5 then SUBS and B.NE.
+                        if (p - top != 8 || s[top] != 66 || s[top+1] != 20 ||
+                            s[top+2] != 2 || s[top+3] != 139) { return 11; }
+                    } else {
+                        // The unencoded register recurrence still takes five.
+                        if (p - top != 16 || s[top+3] != 139 || s[top+7] != 145 ||
+                            s[top+11] != 138) { return 8; }
+                    }
+                }
+                found = found + 1;
+                counted = counted + 1;
+            }
+        }
+        p = p + 4;
+    }
+    if (found != (_zag_str_to_i64(_zag_arg(2)) as i32)) {
+        _zag_eprintln(_zag_str_concat("unexpected register loop count ", _zag_i64_to_str(found as i64)));
+        return 6;
+    }
+    if (counted != (_zag_str_to_i64(_zag_arg(3)) as i32)) {
+        _zag_eprintln(_zag_str_concat("unexpected countdown count ", _zag_i64_to_str(counted as i64)));
+        return 9;
+    }
+    if (counted > 1 && !fused) { return 10; }
+    return 0;
+}

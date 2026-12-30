@@ -1,0 +1,415 @@
+// Stable, exact top-k in two dimensions. A scene owns a single preallocated
+// buffer. Queries reuse its hit slots. Copy a Hit to retain it across edits.
+// The only stable handle is the insertion index. IDs need not be unique.
+
+pub enum Strategy { automatic, linear, grid }
+
+pub struct Options {
+    strategy: Strategy,
+    max_hits: i32,
+    memory_bytes: i64,
+    cells_per_axis: i32,
+    id_first: bool,
+}
+
+pub fn options() Options {
+    return Options{.strategy=Strategy.automatic, .max_hits=32, .memory_bytes=67108864,
+                   .cells_per_axis=0, .id_first=false};
+}
+
+pub fn invalid() i32 { return -1; }
+pub fn over_budget() i32 { return -2; }
+pub fn allocation_failed() i32 { return -3; }
+pub fn full() i32 { return -4; }
+
+// Squared distance is exactly high * 2^62 + low. Both limbs are nonnegative.
+pub struct Hit {
+    valid: bool, index: i32, id: i64, x: i32, y: i32, high: i64, low: i64,
+}
+
+@resource
+pub struct Scene {
+    slots: @owned(_zag_free) *i64,
+    status: i32, count: i32, capacity: i32, max_hits: i32,
+    strategy: Strategy, id_first: bool, reserved_bytes: i64,
+    results: i32, links: i32, heads: i32, side: i32,
+    indexed: bool, queried: bool, auto_size: bool,
+    cols: i32, rows: i32, origin_x: i64, origin_y: i64, dx: i64, dy: i64,
+    found: i32, wanted: i32, qx: i64, qy: i64,
+    used_grid: bool, distance_tests: i32, cells_visited: i32,
+    left: i32, right: i32, bottom: i32, top: i32,
+}
+
+// 3 lanes per point, 3 per result, plus 2 links per point and a cell-head
+// array only when the grid fits. All offset arithmetic stays below INT32_MAX.
+pub fn configured(capacity: i32, config: Options) Scene {
+    let status: i32 = 0;
+    let side: i32 = 0;
+    let bytes: i64 = 0;
+    let count: i32 = 0;
+    let limit: i32 = 0;
+    if (capacity < 0 || capacity > 1048576 || config.max_hits < 1 || config.max_hits > 64 ||
+        config.cells_per_axis < 0 || config.cells_per_axis > 128 || config.memory_bytes < 0) {
+        status = invalid();
+    } else {
+        count = capacity;
+        limit = config.max_hits;
+        bytes = ((capacity as i64) + (limit as i64)) * 24;
+        if (bytes > config.memory_bytes) { status = over_budget(); }
+        else if (config.strategy == Strategy.grid ||
+                 (config.strategy == Strategy.automatic && capacity >= 128)) {
+            side = config.cells_per_axis;
+            if (side == 0) {
+                side = 1;
+                while (side < 128 && side*side*6 < capacity) { side = side * 2; }
+            }
+            let total: i64 = bytes + (capacity as i64)*16 + ((side*side) as i64)*8;
+            if (total <= config.memory_bytes) { bytes = total; }
+            else {
+                side = 0;
+                if (config.strategy == Strategy.grid) { status = over_budget(); }
+            }
+        }
+    }
+    if (status != 0) { bytes = 0; count = 0; limit = 0; side = 0; }
+    let slots: *i64 = _zag_malloc(bytes as i32) as *i64;
+    if (status == 0 && slots == null as *i64) { status = allocation_failed(); bytes = 0; }
+    return Scene{
+        .slots=slots, .status=status, .count=0, .capacity=count, .max_hits=limit,
+        .strategy=config.strategy, .id_first=config.id_first, .reserved_bytes=bytes,
+        .results=3*count, .links=3*(count+limit), .heads=5*count+3*limit, .side=side,
+        .indexed=false, .queried=false, .auto_size=config.cells_per_axis == 0,
+        .cols=0, .rows=0, .origin_x=0, .origin_y=0, .dx=1, .dy=1,
+        .found=-1, .wanted=0, .qx=0, .qy=0, .used_grid=false, .distance_tests=0, .cells_visited=0,
+        .left=0, .right=0, .bottom=0, .top=0,
+    };
+}
+
+pub fn scene(capacity: i32) Scene {
+    return configured(capacity,options());
+}
+
+pub fn release(s: @consumes *Scene) void {
+    unsafe {
+        if (s.*.slots != null as *i64) { _zag_free(s.*.slots as *i8); }
+    }
+}
+
+struct NearDistance { hi: i64, lo: i64 }
+
+// Decompose a large magnitude as 2^31+t. The cross term t*2^32
+// contributes t>>30 to the high limb. The remaining cross term and t^2
+// are both less than 2^62, so their sum fits signed i64.
+fn near_square(a: i64) NearDistance {
+    if (a < 2147483648) { return NearDistance{.hi=0,.lo=a*a}; }
+    let t: i64 = a - 2147483648;
+    let tail: i64 = t*t + ((t & 1073741823) << 32);
+    return NearDistance{.hi=1+(t >> 30)+(tail >> 62), .lo=tail & 4611686018427387903};
+}
+
+fn near_distance(x: i64, y: i64) NearDistance {
+    if (x < 0) { x = -x; }
+    if (y < 0) { y = -y; }
+    if (x < 2147483648 && y < 2147483648) {
+        let value: i64 = x*x + y*y;
+        return NearDistance{.hi=value >> 62, .lo=value & 4611686018427387903};
+    }
+    let a: NearDistance = near_square(x);
+    let b: NearDistance = near_square(y);
+    let low: i64 = a.lo+b.lo;
+    return NearDistance{.hi=a.hi+b.hi+(low >> 62), .lo=low & 4611686018427387903};
+}
+
+// Avoid truncation-toward-zero surprises below the origin. Both outside
+// half-lines belong to the edge cells, even after movement past an old extent.
+fn near_axis(value: i64, origin: i64, step: i64, cells: i32) i32 {
+    if (value <= origin) { return 0; }
+    let box: i64 = (value-origin)/step;
+    if (box >= cells) { return cells-1; }
+    return box as i32;
+}
+
+fn near_cell(s: @borrows *Scene, x: i64, y: i64) i32 {
+    let col: i32 = near_axis(x,s.*.origin_x,s.*.dx,s.*.cols);
+    let row: i32 = near_axis(y,s.*.origin_y,s.*.dy,s.*.rows);
+    return s.*.heads + row*s.*.cols + col;
+}
+
+fn near_link(s: @borrows_mut *Scene, index: i32, head: i32) void {
+    unsafe {
+        let a: *i64 = s.*.slots;
+        let old: i32 = a[head] as i32;
+        let link: i32 = s.*.links + 2*index;
+        a[link] = -1;
+        a[link+1] = old as i64;
+        if (old >= 0) { a[s.*.links+2*old] = index as i64; }
+        a[head] = index as i64;
+    }
+}
+
+pub fn add(s: @borrows_mut *Scene, id: i64, x: i32, y: i32) i32 {
+    if (s.*.status != 0) { return s.*.status; }
+    let index: i32 = s.*.count;
+    if (index >= s.*.capacity) { return full(); }
+    unsafe {
+        s.*.slots[3*index] = id;
+        s.*.slots[3*index+1] = x as i64;
+        s.*.slots[3*index+2] = y as i64;
+        if (s.*.indexed) {
+            let head: i32 = near_cell(s,x as i64,y as i64);
+            near_link(s,index,head);
+        }
+        s.*.count = index+1;
+        s.*.found = -1;
+    }
+    return index;
+}
+
+pub fn move_to(s: @borrows_mut *Scene, index: i32, x: i32, y: i32) i32 {
+    if (s.*.status != 0) { return s.*.status; }
+    if (index < 0 || index >= s.*.count) { return invalid(); }
+    unsafe {
+        let a: *i64 = s.*.slots;
+        if (s.*.indexed) {
+            let before: i32 = near_cell(s,a[3*index+1],a[3*index+2]);
+            let after: i32 = near_cell(s,x as i64,y as i64);
+            if (before != after) {
+                let link: i32 = s.*.links+2*index;
+                let prev: i32 = a[link] as i32;
+                let next: i32 = a[link+1] as i32;
+                if (prev < 0) { a[before] = next as i64; }
+                else { a[s.*.links+2*prev+1] = next as i64; }
+                if (next >= 0) { a[s.*.links+2*next] = prev as i64; }
+                near_link(s,index,after);
+            }
+        }
+        a[3*index+1] = x as i64;
+        a[3*index+2] = y as i64;
+        s.*.found = -1;
+    }
+    return 0;
+}
+
+// Build or refit once for many queries. Each cell width is an integer
+// ceiling. Trim trailing empty columns/rows so all internal boundaries
+// remain representable even when the last target is at INT32_MAX.
+pub fn prepare(s: @borrows_mut *Scene) i32 {
+    if (s.*.status != 0) { return s.*.status; }
+    if (s.*.side == 0 || s.*.count == 0) { return invalid(); }
+    unsafe {
+        let a: *i64 = s.*.slots;
+        let lx: i64 = a[1];
+        let ly: i64 = a[2];
+        let hx: i64 = lx;
+        let hy: i64 = ly;
+        let i: i32 = 1;
+        while (i < s.*.count) {
+            let x: i64 = a[3*i+1];
+            let y: i64 = a[3*i+2];
+            if (x < lx) { lx = x; }
+            if (x > hx) { hx = x; }
+            if (y < ly) { ly = y; }
+            if (y > hy) { hy = y; }
+            i = i+1;
+        }
+        s.*.origin_x = lx;
+        s.*.origin_y = ly;
+        let side: i32 = s.*.side;
+        if (s.*.auto_size) {
+            side = 1;
+            while (side < s.*.side && side*side*6 < s.*.count) { side = side*2; }
+        }
+        s.*.dx = 1+(hx-lx)/(side as i64);
+        s.*.dy = 1+(hy-ly)/(side as i64);
+        s.*.cols = 1+(((hx-lx)/s.*.dx) as i32);
+        s.*.rows = 1+(((hy-ly)/s.*.dy) as i32);
+        i = 0;
+        while (i < s.*.rows*s.*.cols) {
+            a[s.*.heads+i] = -1;
+            i = i+1;
+        }
+        // Prepending in reverse starts each cell in stable insertion order.
+        i = s.*.count;
+        while (i > 0) {
+            i = i-1;
+            let head: i32 = near_cell(s,a[3*i+1],a[3*i+2]);
+            near_link(s,i,head);
+        }
+        s.*.indexed = true;
+        s.*.found = -1;
+    }
+    return 0;
+}
+
+// Maintain a sorted prefix, keeping duplicates as distinct insertion indices.
+// ID-first is optional. In both modes the final tie-breaker is the index.
+fn near_offer(s: @borrows_mut *Scene, index: i32) void {
+    unsafe {
+        let a: *i64 = s.*.slots;
+        let dist: NearDistance = near_distance(a[3*index+1]-s.*.qx,a[3*index+2]-s.*.qy);
+        s.*.distance_tests = s.*.distance_tests+1;
+        let pos: i32 = s.*.found;
+        let base: i32 = s.*.results;
+        while (pos > 0) {
+            let prev: i32 = base+3*(pos-1);
+            let high: i64 = a[prev];
+            if (dist.hi > high) { break; }
+            let low: i64 = a[prev+1];
+            if (dist.hi == high) {
+                if (dist.lo > low) { break; }
+                if (dist.lo == low) {
+                    let other: i32 = a[prev+2] as i32;
+                    if (s.*.id_first) {
+                        let id: i64 = a[3*index];
+                        let old: i64 = a[3*other];
+                        if (id > old || (id == old && index > other)) { break; }
+                    } else if (index > other) { break; }
+                }
+            }
+            if (pos < s.*.wanted) {
+                a[prev+3] = high;
+                a[prev+4] = low;
+                a[prev+5] = a[prev+2];
+            }
+            pos = pos-1;
+        }
+        if (pos < s.*.wanted) {
+            a[base+3*pos] = dist.hi;
+            a[base+3*pos+1] = dist.lo;
+            a[base+3*pos+2] = index as i64;
+            if (s.*.found < s.*.wanted) { s.*.found = s.*.found+1; }
+        }
+    }
+}
+
+fn near_visit(s: @borrows_mut *Scene, col: i32, row: i32) void {
+    unsafe {
+        let index: i32 = s.*.slots[s.*.heads+row*s.*.cols+col] as i32;
+        s.*.cells_visited = s.*.cells_visited+1;
+        while (index >= 0) {
+            near_offer(s,index);
+            index = s.*.slots[s.*.links+2*index+1] as i32;
+        }
+    }
+}
+
+// The visited region contains the query and exactly covers a rectangle of
+// whole cells. Every remaining integer point must cross at least one side.
+// The first integer below an inclusive lower edge is edge-1. Upper edges
+// are exclusive. Only directions with an unvisited cell can constrain us.
+fn near_gap(s: @borrows *Scene) i64 {
+    let gap: i64 = 4294967296;
+    if (s.*.left > 0) {
+        gap = s.*.qx - (s.*.origin_x + (s.*.left as i64)*s.*.dx) + 1;
+    }
+    if (s.*.right+1 < s.*.cols) {
+        let d: i64 = s.*.origin_x + ((s.*.right+1) as i64)*s.*.dx - s.*.qx;
+        if (d < gap) { gap = d; }
+    }
+    if (s.*.bottom > 0) {
+        let d: i64 = s.*.qy - (s.*.origin_y + (s.*.bottom as i64)*s.*.dy) + 1;
+        if (d < gap) { gap = d; }
+    }
+    if (s.*.top+1 < s.*.rows) {
+        let d: i64 = s.*.origin_y + ((s.*.top+1) as i64)*s.*.dy - s.*.qy;
+        if (d < gap) { gap = d; }
+    }
+    return gap;
+}
+
+fn near_grid_query(s: @borrows_mut *Scene) void {
+    s.*.left = near_axis(s.*.qx,s.*.origin_x,s.*.dx,s.*.cols);
+    s.*.right = s.*.left;
+    s.*.bottom = near_axis(s.*.qy,s.*.origin_y,s.*.dy,s.*.rows);
+    s.*.top = s.*.bottom;
+    near_visit(s,s.*.left,s.*.bottom);
+    while (s.*.distance_tests < s.*.count) {
+        if (s.*.found == s.*.wanted) {
+            let gap: i64 = near_gap(s);
+            let bound: NearDistance = near_square(gap);
+            let last: i32 = s.*.results+3*(s.*.wanted-1);
+            unsafe {
+                let high: i64 = s.*.slots[last];
+                if (bound.hi > high || (bound.hi == high && bound.lo > s.*.slots[last+1])) { break; }
+            }
+        }
+        // Visit columns first, then rows including their new corners.
+        if (s.*.left > 0) {
+            s.*.left = s.*.left-1;
+            let y: i32 = s.*.bottom;
+            while (y <= s.*.top) { near_visit(s,s.*.left,y); y = y+1; }
+        }
+        if (s.*.right+1 < s.*.cols) {
+            s.*.right = s.*.right+1;
+            let y: i32 = s.*.bottom;
+            while (y <= s.*.top) { near_visit(s,s.*.right,y); y = y+1; }
+        }
+        if (s.*.bottom > 0) {
+            s.*.bottom = s.*.bottom-1;
+            let x: i32 = s.*.left;
+            while (x <= s.*.right) { near_visit(s,x,s.*.bottom); x = x+1; }
+        }
+        if (s.*.top+1 < s.*.rows) {
+            s.*.top = s.*.top+1;
+            let x: i32 = s.*.left;
+            while (x <= s.*.right) { near_visit(s,x,s.*.top); x = x+1; }
+        }
+    }
+}
+
+fn near_query(s: @borrows_mut *Scene, x: i32, y: i32, k: i32, force_linear: bool) i32 {
+    if (s.*.status != 0) { return s.*.status; }
+    s.*.found = -1;
+    s.*.distance_tests = 0;
+    s.*.cells_visited = 0;
+    s.*.used_grid = false;
+    if (k < 0 || k > s.*.max_hits) { return invalid(); }
+    s.*.wanted = k;
+    if (k > s.*.count) { s.*.wanted = s.*.count; }
+    s.*.qx = x as i64;
+    s.*.qy = y as i64;
+    if (s.*.wanted == 0) { s.*.found = 0; return 0; }
+    let grid: bool = false;
+    if (!force_linear && s.*.side > 0) {
+        // A single automatic lookup pays no grid setup. Repeated small-k
+        // requests can reuse the grid. Explicit grid mode indexes at once.
+        grid = s.*.strategy == Strategy.grid ||
+               ((s.*.queried || s.*.indexed) && s.*.count >= 128 && 8*k < s.*.count);
+        s.*.queried = true;
+    }
+    if (grid && !s.*.indexed) {
+        let status: i32 = prepare(s);
+        if (status != 0) { return status; }
+    }
+    if (s.*.strategy == Strategy.automatic && s.*.cols == 1 && s.*.rows == 1) { grid = false; }
+    s.*.found = 0;
+    if (grid) {
+        s.*.used_grid = true;
+        near_grid_query(s);
+    } else {
+        let i: i32 = 0;
+        while (i < s.*.count) { near_offer(s,i); i = i+1; }
+    }
+    return s.*.found;
+}
+
+pub fn nearest(s: @borrows_mut *Scene, x: i32, y: i32, k: i32) i32 {
+    return near_query(s,x,y,k,false);
+}
+
+pub fn reference(s: @borrows_mut *Scene, x: i32, y: i32, k: i32) i32 {
+    return near_query(s,x,y,k,true);
+}
+
+pub fn hit(s: @borrows *Scene, rank: i32) Hit {
+    if (rank < 0 || rank >= s.*.found) {
+        return Hit{.valid=false,.index=-1,.id=0,.x=0,.y=0,.high=0,.low=0};
+    }
+    unsafe {
+        let a: *i64 = s.*.slots;
+        let p: i32 = s.*.results + rank*3;
+        let i: i32 = a[p+2] as i32;
+        return Hit{.valid=true,.index=i,.id=a[3*i],.x=a[3*i+1] as i32,.y=a[3*i+2] as i32,
+                   .high=a[p],.low=a[p+1]};
+    }
+}

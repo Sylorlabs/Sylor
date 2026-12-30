@@ -1,0 +1,92 @@
+// Inspect only __text in our own generated Darwin arm64 test images.
+fn word(bytes: @borrows []u8, pos: i32) i64 {
+    return (bytes[pos] as i64) + 256*(bytes[pos+1] as i64) +
+        65536*(bytes[pos+2] as i64) + 16777216*(bytes[pos+3] as i64);
+}
+
+fn report(number: i64) void {
+    let text: []u8 = _zag_i64_to_str(number);
+    _zag_println(text);
+    _zag_str_free(text);
+}
+
+fn inspect(bytes: @borrows []u8, first: i32, last: i32) i32 {
+    let p: i32 = first;
+    let sdiv: i64 = 0;
+    let high: i64 = 0;
+    let low: i64 = 0;
+    let msub: i64 = 0;
+    let asr: i64 = 0;
+    let bias: i64 = 0;
+    let loops: i64 = 0;
+    while (p+4 <= last) {
+        let w: i64 = word(bytes,p);
+        if ((w & 0xffe0fc00) == 0x9ac00c00) { sdiv = sdiv+1; }
+        if ((w & 0xffe0fc00) == 0x9b407c00) { high = high+1; }
+        if ((w & 0xffe0fc00) == 0x9b007c00) { low = low+1; }
+        if ((w & 0xffe08000) == 0x9b008000) { msub = msub+1; }
+        if ((w & 0xffc0fc00) == 0x9340fc00) { asr = asr+1; }
+        if ((w & 0xffe00000) == 0x8b400000) { bias = bias+1; }
+        // Count promoted multiply loops with no stack, loads, calls, SDIV
+        // or materialized constants in the entire backward branch interval.
+        if ((w & 0xff80001f) == 0x5480000b) {
+            let delta: i32 = (((w >> 5) & 0x7ffff) as i32) - 0x80000;
+            let j: i32 = p+4*delta;
+            let clean: bool = j >= first && j < p && delta > -100;
+            let seen: bool = false;
+            while (clean && j < p) {
+                let op: i64 = word(bytes,j);
+                if ((op & 0xffe08000) == 0x9b008000) { seen = true; }
+                let tag: i64 = op >> 24;
+                if (tag != 0x91 && tag != 0xd1 && tag != 0x8b && tag != 0xcb &&
+                    tag != 0xf1 && tag != 0xeb && tag != 0x9b && tag != 0x93 &&
+                    tag != 0x8a && tag != 0xaa && tag != 0xca) { clean = false; }
+                j = j+4;
+            }
+            if (clean && seen) { loops = loops+1; }
+        }
+        p = p+4;
+    }
+    report(sdiv);
+    report(high);
+    report(low);
+    report(msub);
+    report(asr);
+    report(bias);
+    report(loops);
+    return 0;
+}
+fn image_check(bytes: @borrows []u8) i32 {
+    if (bytes.len < 32 || bytes.len > 16777216 || word(bytes,0) != 0xfeedfacf ||
+        word(bytes,4) != 0x100000c || word(bytes,12) != 2) { return 11; }
+    let at: i32 = 32;
+    let i: i64 = 0;
+    while (i < word(bytes,16)) {
+        if (at+8 > bytes.len) { return 12; }
+        let size: i64 = word(bytes,at+4);
+        if (size < 8 || size > bytes.len-at) { return 13; }
+        if (word(bytes,at) == 0x19 && size >= 152) {
+            let section: i32 = at + 72;
+            while (section+80 <= (at as i64)+size) {
+                if (@strEq(bytes[section..section+6],"__text")) {
+                    let start: i64 = word(bytes,section+48);
+                    let stop: i64 = start+word(bytes,section+40);
+                    if (stop > bytes.len || word(bytes,section+44) != 0) { return 14; }
+                    return inspect(bytes,start as i32,stop as i32);
+                }
+                section = section+80;
+            }
+        }
+        at = at+(size as i32);
+        i = i+1;
+    }
+    return 15;
+}
+
+fn main() i32 {
+    if (_zag_argc() != 2) { return 1; }
+    let bytes: []u8 = _zag_read_file(_zag_arg(1));
+    let status: i32 = image_check(bytes);
+    unsafe { _zag_free(_zag_slice_ptr(bytes)); }
+    return status;
+}

@@ -1,0 +1,57 @@
+// Each defense tower needs its three closest drone targets this frame.
+@import("std:nearest") as near
+
+fn defend(drones: @borrows_mut *near.Scene) i32 {
+    let i: i32 = 0;
+    while (i < 384) {
+        let lane: i32 = i%16;
+        if (near.add(drones,1000+(i as i64),i*37%960-480,lane*32-240) < 0) { return 2; }
+        i = i+1;
+    }
+
+    let first_lock: i64 = -1;
+    let hits: i32 = 0;
+    let frame: i32 = 0;
+    while (frame < 30) {
+        // Use the insertion index for movement. Several drones can share
+        // the same position as they wrap around the board.
+        i = frame%6;
+        while (i < 384) {
+            let x: i32 = (i*37+frame*7)%960-480;
+            let y: i32 = (i%16)*32-240;
+            if (near.move_to(drones,i,x,y) != 0) { return 3; }
+            i = i+6;
+        }
+        let tower: i32 = 0;
+        while (tower < 4) {
+            let n: i32 = near.nearest(drones,tower*240-360,0,3);
+            if (n < 0) { return 4; }
+            let rank: i32 = 0;
+            while (rank < n) {
+                let target: near.Hit = near.hit(drones,rank);
+                if (hits == 0) { first_lock = target.id; }
+                hits = hits+1;
+                rank = rank+1;
+            }
+            tower = tower+1;
+        }
+        frame = frame+1;
+    }
+    let first: []u8 = _zag_i64_to_str(first_lock);
+    _zag_print("First target ID ");
+    _zag_println(first);
+    _zag_str_free(first);
+    let total: []u8 = _zag_i64_to_str(hits as i64);
+    _zag_print("Target locks over 30 frames ");
+    _zag_println(total);
+    _zag_str_free(total);
+    return 0;
+}
+
+fn main() i32 {
+    let drones: near.Scene = near.scene(384);
+    let status: i32 = drones.status;
+    if (status == 0) { status = defend(&drones); }
+    near.release(&drones);
+    return status;
+}

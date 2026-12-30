@@ -1,0 +1,55 @@
+@import("../../selfhost/native/universal_format.syl")
+
+fn write_package(dir: []u8, name: []u8, package: UniversalPackage) bool {
+    let bytes: ArrayList[u8] = make[u8](128);
+    let ok: bool = universal_encode(package, &bytes) == 1 &&
+        _zag_write_file(package_import_join(dir, name), bytes.data[0..bytes.len]) == 0;
+    free[u8](&bytes);
+    return ok;
+}
+
+fn main() i32 {
+    if (_zag_argc() != 2) { return 1; }
+    let dir: []u8 = _zag_arg(1);
+    let package: UniversalPackage = universal_package_empty();
+    package.entry = "main.syl";
+    let main: UniversalSource = UniversalSource{.path=package.entry, .source="fn main() i32 { return 0; }"};
+    push[UniversalSource](&package.files, main);
+    let resource: UniversalResource = UniversalResource{.path="asset.bin", .data="\x00A\xff"};
+    push[UniversalResource](&package.resources, resource);
+    let bytes: ArrayList[u8] = make[u8](128);
+    if (universal_encode(package, &bytes) == 0) { return 2; }
+    let decoded: UniversalPackage = universal_decode(bytes.data[0..bytes.len]);
+    if (decoded.error.len != 0 || decoded.resources.len != 1 ||
+        !@strEq(decoded.resources.data[0].path, resource.path) ||
+        !@strEq(decoded.resources.data[0].data, resource.data)) { return 3; }
+    free[UniversalSource](&decoded.files);
+    free[UniversalResource](&decoded.resources);
+    free[u8](&bytes);
+
+    if (!write_package(dir, "undeclared.sylor", package)) { return 4; }
+    package.files.data[0].source = "fn main() i32 { let bytes: []u8 = #embed(\"missing.bin\"); return bytes.len; }";
+    if (!write_package(dir, "missing-resource.sylor", package)) { return 5; }
+    package.files.data[0] = main;
+    package.resources.data[0].path = "../outside.bin";
+    if (!write_package(dir, "traversal-resource.sylor", package)) { return 6; }
+    package.resources.data[0].path = "main.syl/asset.bin";
+    if (!write_package(dir, "module-resource-conflict.sylor", package)) { return 7; }
+    package.resources.data[0].path = "sylor.mod";
+    if (!write_package(dir, "manifest-resource.sylor", package)) { return 8; }
+    package.resources.data[0] = resource;
+    push[UniversalResource](&package.resources, resource);
+    if (!write_package(dir, "duplicate-resource.sylor", package)) { return 9; }
+    package.resources.data[1].path = "asset.bin/child.bin";
+    if (!write_package(dir, "resource-conflict.sylor", package)) { return 10; }
+    package.resources.len = 1;
+
+    package.entry = "main.syls";
+    package.files.data[0] = UniversalSource{.path="body.syls", .source="print(7)"};
+    push[UniversalSource](&package.files, UniversalSource{
+        .path="main.syls", .source="import \"body.syls\"\nprint(1)"});
+    if (!write_package(dir, "second-script.sylor", package)) { return 11; }
+    free[UniversalSource](&package.files);
+    free[UniversalResource](&package.resources);
+    return 0;
+}

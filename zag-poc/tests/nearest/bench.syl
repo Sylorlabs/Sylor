@@ -1,0 +1,102 @@
+// Separate repeated construction from a batch of moving-target queries.
+// The benchmark is deterministic for a supplied seed, including every edit.
+@import("std:nearest") as near
+extern fn _zag_clock_monotonic_ms() i64;
+extern fn _zag_allocator_allocation_count() i64;
+
+fn report(number: i64) void {
+    let text: []u8 = _zag_i64_to_str(number);
+    _zag_println(text);
+    _zag_str_free(text);
+}
+
+fn populate(s: @borrows_mut *near.Scene, seed: i32, use_grid: bool) i32 {
+    if (s.*.status != 0) { return 1; }
+    let i: i32 = 0;
+    while (i < s.*.capacity) {
+        let x: i32 = (i*8321+seed*71)%16381-8190;
+        let y: i32 = (i*17701+i*i*7+seed*419)%16369-8184;
+        if (near.add(s,(i%1009) as i64,x,y) != i) { return 2; }
+        i = i+1;
+    }
+    if (use_grid && near.prepare(s) != 0) { return 3; }
+    return 0;
+}
+
+fn run(s: @borrows_mut *near.Scene, seed: i32, frames: i32, towers: i32, setup_ms: i64) i32 {
+    let checksum: i64 = 0;
+    let evaluated: i64 = 0;
+    let cells: i64 = 0;
+    let allocs: i64 = _zag_allocator_allocation_count();
+    let start: i64 = _zag_clock_monotonic_ms();
+    let f: i32 = 0;
+    while (f < frames) {
+        let j: i32 = 0;
+        while (j < 32) {
+            let index: i32 = (seed+f*31+j*13)%s.*.count;
+            let dx: i32 = (f*217+index*1439)%18011-9005;
+            let dy: i32 = (f*419+index*1087)%18043-9021;
+            if (near.move_to(s,index,dx,dy) != 0) { return 4; }
+            j = j+1;
+        }
+        j = 0;
+        while (j < towers) {
+            let x: i32 = (seed*73+j*1471+f*73)%16381-8190;
+            let y: i32 = (seed*421+j*3181+f*323)%16369-8184;
+            if (near.nearest(s,x,y,5) != 5) { return 5; }
+            evaluated = evaluated+(s.*.distance_tests as i64);
+            cells = cells+(s.*.cells_visited as i64);
+            let rank: i32 = 0;
+            while (rank < 5) {
+                let h: near.Hit = near.hit(s,rank);
+                checksum = (checksum*127 + h.low*17 + (h.index as i64)*31 + h.id) % 2147483647;
+                rank = rank+1;
+            }
+            j = j+1;
+        }
+        f = f+1;
+    }
+    let elapsed: i64 = _zag_clock_monotonic_ms()-start;
+    if (_zag_allocator_allocation_count() != allocs) { return 6; }
+    report(checksum);
+    report(evaluated);
+    report(cells);
+    report(s.*.reserved_bytes);
+    report(setup_ms);
+    report(elapsed);
+    return 0;
+}
+
+fn main() i32 {
+    if (_zag_argc() != 4) { return 9; }
+    let config: near.Options = near.options();
+    config.strategy = near.Strategy.linear;
+    let use_grid: bool = @strEq(_zag_arg(1),"grid");
+    if (use_grid) { config.strategy = near.Strategy.grid; }
+    else if (!@strEq(_zag_arg(1),"linear")) { return 10; }
+    let seed: i32 = _zag_str_to_i64(_zag_arg(2)) as i32;
+    if (seed <= 0 || seed > 65535) { return 11; }
+    let n: i32 = 8192;
+    let towers: i32 = 128;
+    let frames: i32 = 64;
+    let rounds: i32 = 128;
+    if (@strEq(_zag_arg(3),"small")) {
+        n = 256; towers = 8; frames = 4; rounds = 1;
+    } else if (!@strEq(_zag_arg(3),"busy")) { return 12; }
+
+    let start: i64 = _zag_clock_monotonic_ms();
+    let i: i32 = 0;
+    while (i < rounds) {
+        let trial: near.Scene = near.configured(n,config);
+        let rc: i32 = populate(&trial,seed+i,use_grid);
+        near.release(&trial);
+        if (rc != 0) { return rc; }
+        i = i+1;
+    }
+    let setup_ms: i64 = _zag_clock_monotonic_ms()-start;
+    let active: near.Scene = near.configured(n,config);
+    let rc: i32 = populate(&active,seed,use_grid);
+    if (rc == 0) { rc = run(&active,seed,frames,towers,setup_ms); }
+    near.release(&active);
+    return rc;
+}

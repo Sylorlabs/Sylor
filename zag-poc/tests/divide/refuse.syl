@@ -1,0 +1,9 @@
+// Preserve the existing arm64 behavior for variables and unsigned types.
+fn main() i32 {
+    let x: i64 = _zag_argc() as i64;
+    let y: u32 = 399 as u32;
+    let d: i64 = x+2;
+    if (x / d != 0 || x % d != 1) { return 1; }
+    if (y / 19 != 21 || y % 19 != 0) { return 2; }
+    return 0;
+}

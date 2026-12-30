@@ -6,6 +6,7 @@
 
 @import("../../std/list.syl")
 @import("../../std/rt.syl")
+@import("archimedes_options.syl")
 
 fn MACHO_BASE() i64 { return 4294967296; }       // 0x1_0000_0000
 fn MACHO_CODE_OFF() i64 { return 4096; }
@@ -259,7 +260,26 @@ fn build_macho_arm64_data_debug_mode(text: ArrayList[u8], entry_off: i32, data: 
     let data_off: i64 = macho_data_fileoff(text.len);
     let debug_len: i64 = (abbrev.len + info.len + line.len) as i64;
     let has_debug: i32 = (debug_len > 0) as i32;
-    let debug_off: i64 = macho_align(data_off + (data.len as i64), 16);
+    // The zero range is proved against the finished bytes, including a
+    // foreground-cache hit. Moving a file offset by full VM pages while
+    // retaining the original virtual addresses requires no text relocation.
+    // Debug and hot layouts retain their dedicated file contracts.
+    let skip: i32 = 0;
+    let zero: i64 = 0;
+    if (hot_text == 0 && has_debug == 0 && archimedes_data() == 1) {
+        while (skip < data.len && data.data[skip] == 0) { skip = skip + 1; }
+        if (skip == data.len) { zero = macho_align(skip as i64, MACHO_PAGE()); }
+        else {
+            zero = ((skip as i64) / MACHO_PAGE()) * MACHO_PAGE();
+            skip = zero as i32;
+        }
+        if (archimedes_report_enabled() == 1) {
+            _zag_eprintln(_zag_str_concat("Archimedes zero_fill_bytes=", _zag_i64_to_str(skip as i64)));
+        }
+    }
+    let stored: i32 = data.len - skip;
+    let split: i32 = (stored > 0 && zero > 0) as i32;
+    let debug_off: i64 = macho_align(data_off + (stored as i64), 16);
     // Distinct VM mappings may not share a partial Apple-Silicon page. A
     // signed file with a mid-page __DWARF segment can pass metadata inspection
     // yet be killed by the kernel when launched.
@@ -284,8 +304,8 @@ fn build_macho_arm64_data_debug_mode(text: ArrayList[u8], entry_off: i32, data: 
 
     // mach_header_64
     mo_le(&buf,4277009103,4); mo_le(&buf,16777228,4); mo_le(&buf,0,4); mo_le(&buf,2,4);
-    let ncmds: i32 = 10 + has_debug;
-    let sizeofcmds: i32 = 624 + has_debug * 312;
+    let ncmds: i32 = 10 + has_debug + split;
+    let sizeofcmds: i32 = 624 + has_debug * 312 + split * 152;
     mo_le(&buf,ncmds,4); mo_le(&buf,sizeofcmds,4); mo_le(&buf,2097285,4); mo_le(&buf,0,4);
 
     mo_segment(&buf,"__PAGEZERO",0,MACHO_BASE(),0,0,0,0);
@@ -293,19 +313,28 @@ fn build_macho_arm64_data_debug_mode(text: ArrayList[u8], entry_off: i32, data: 
     if (hot_text == 1) { text_maxprot = 7; }
     mo_segment_protections(&buf,"__TEXT",MACHO_BASE(),text_size,0,text_size,text_maxprot,5,1);
     mo_section(&buf,"__text","__TEXT",MACHO_BASE()+code_off,text.len,code_off,2,2147484672);
-    mo_segment(&buf,"__DATA",MACHO_BASE()+data_off,data_size,data_off,data_size,3,1);
-    mo_section(&buf,"__data","__DATA",MACHO_BASE()+data_off,data.len,data_off,3,0);
+    if (split == 1) {
+        mo_segment(&buf,"__ZEROFILL",MACHO_BASE()+data_off,zero,data_off,0,3,1);
+        mo_section(&buf,"__bss","__ZEROFILL",MACHO_BASE()+data_off,zero,0,14,1);
+    }
+    if (stored == 0 && zero > 0) {
+        mo_segment(&buf,"__DATA",MACHO_BASE()+data_off,zero,data_off,0,3,1);
+        mo_section(&buf,"__bss","__DATA",MACHO_BASE()+data_off,data.len,0,3,1);
+    } else {
+        mo_segment(&buf,"__DATA",MACHO_BASE()+data_off+zero,data_size,data_off,data_size,3,1);
+        mo_section(&buf,"__data","__DATA",MACHO_BASE()+data_off+zero,stored,data_off,3,0);
+    }
     if (has_debug == 1) {
         mo_segment(&buf,"__DWARF",MACHO_BASE()+debug_off,macho_align(debug_len,MACHO_PAGE()),debug_off,debug_len,1,3);
         mo_section(&buf,"__debug_abbrev","__DWARF",MACHO_BASE()+debug_off,abbrev.len,debug_off,0,0x02000000);
         mo_section(&buf,"__debug_info","__DWARF",MACHO_BASE()+debug_off+(abbrev.len as i64),info.len,debug_off+(abbrev.len as i64),0,0x02000000);
         mo_section(&buf,"__debug_line","__DWARF",MACHO_BASE()+debug_off+(abbrev.len as i64)+(info.len as i64),line.len,debug_off+(abbrev.len as i64)+(info.len as i64),0,0x02000000);
     }
-    mo_segment(&buf,"__LINKEDIT",MACHO_BASE()+sig_off,link_size,sig_off,sig_size,1,0);
+    mo_segment(&buf,"__LINKEDIT",MACHO_BASE()+sig_off+zero,link_size,sig_off,sig_size,1,0);
 
     mo_le(&buf,14,4); mo_le(&buf,32,4); mo_le(&buf,12,4); mo_bytes(&buf,"/usr/lib/dyld"); mo_b(&buf,0);
     while ((buf.len % 8) != 0) { mo_b(&buf,0); }
-    mo_pad_to(&buf,32+72+152+152+has_debug*312+72+32);
+    mo_pad_to(&buf,32+72+152+152+split*152+has_debug*312+72+32);
     mo_le(&buf,50,4); mo_le(&buf,24,4); mo_le(&buf,1,4); mo_le(&buf,720896,4); mo_le(&buf,720896,4); mo_le(&buf,0,4);
     // LC_UUID is required by modern dyld. Deriving it from program content
     // preserves byte-for-byte reproducible builds without an external tool.
@@ -318,7 +347,8 @@ fn build_macho_arm64_data_debug_mode(text: ArrayList[u8], entry_off: i32, data: 
     mo_le(&buf,29,4); mo_le(&buf,16,4); mo_le(&buf,sig_off,4); mo_le(&buf,sig_size,4);
 
     if (buf.len > code_off) { free[u8](&buf); return make[u8](0); }
-    mo_pad_to(&buf,code_off); mo_list_bytes(&buf,text); mo_pad_to(&buf,data_off); mo_list_bytes(&buf,data);
+    mo_pad_to(&buf,code_off); mo_list_bytes(&buf,text); mo_pad_to(&buf,data_off);
+    if (stored > 0) { mo_bytes(&buf,data.data[skip..data.len]); }
     if (has_debug == 1) { mo_pad_to(&buf,debug_off); mo_list_bytes(&buf,abbrev); mo_list_bytes(&buf,info); mo_list_bytes(&buf,line); }
     mo_pad_to(&buf,sig_off);
     let sig: ArrayList[u8] = mo_signature(buf.data[0..buf.len],text_size);
@@ -365,6 +395,7 @@ fn mo_is_libsystem_import(name: []u8) i32 {
         @strEq(name,"unlink") || @strEq(name,"strlen") || @strEq(name,"cos") ||
         @strEq(name,"cosf") || @strEq(name,"pow") || @strEq(name,"powf") ||
         @strEq(name,"ldexp") || @strEq(name,"ldexpf") || @strEq(name,"qsort") ||
+        @strEq(name,"memset") || @strEq(name,"memchr") ||
         @strEq(name,"clock_gettime") || @strEq(name,"arc4random_buf") ||
         @strEq(name,"mach_continuous_time") || @strEq(name,"clonefile") ||
         @strEq(name,"dlopen") || @strEq(name,"dlsym") || @strEq(name,"dlclose") ||

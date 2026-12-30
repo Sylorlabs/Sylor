@@ -4,7 +4,11 @@
 # a grep-only documentation test.
 set -eu
 cd "$(dirname "$0")/.."
-ZNC=${ZNC:-"$PWD/znc"}
+. ./tests/portable.sh
+ZNC=${ZNC:-$(zag_native_compiler "$PWD")}
+foreign_memory=(--dynamic --needed libc.so.6)
+native_platform=$(zag_native_platform)
+if [[ "$native_platform" = macos-arm64 ]]; then foreign_memory=(--dynamic); fi
 case "$ZNC" in
   /*) ;;
   *) ZNC="$PWD/${ZNC#./}" ;;
@@ -721,10 +725,16 @@ printf 'name = "v2checkedheapclassslack"\nversion = "0"\nedition = "2027"\n' >"$
 printf 'fn main() i32 { unsafe { let p:*i8=_zag_malloc(1) as *i8; p[1]=7; let value:i8=p[1]; _zag_free(p); return value as i32; } }\n' >"$tmp/v2-checked-heap-class-slack/main.syl"
 if (cd "$tmp/v2-checked-heap-class-slack" && "$ZNC" main.syl -o out --safety=checked) >"$tmp/v2-checked-heap-class-slack/log" 2>&1 && [ -x "$tmp/v2-checked-heap-class-slack/out" ]; then
   set +e
-  "$tmp/v2-checked-heap-class-slack/out"
+  "$tmp/v2-checked-heap-class-slack/out" 2>"$tmp/v2-checked-heap-class-slack/err.log"
   checked_heap_class_slack_rc=$?
   set -e
-  if [ "$checked_heap_class_slack_rc" -eq 7 ]; then
+  # ARM64 tracks the requested logical length at the allocation site.
+  # The x86 checked allocator has class-capacity bounds outside sanitizer mode.
+  if [[ "$native_platform" = *-arm64 ]] && [ "$checked_heap_class_slack_rc" -eq 1 ] &&
+       grep -q 'zag safety: allocator pointer access out of bounds' "$tmp/v2-checked-heap-class-slack/err.log"; then
+    echo "  ok  checked safety enforces the requested length inside class capacity"
+    pass=$((pass + 1))
+  elif [[ "$native_platform" != *-arm64 ]] && [ "$checked_heap_class_slack_rc" -eq 7 ]; then
     echo "  ok  checked safety retains physical small-block capacity"
     pass=$((pass + 1))
   else
@@ -872,7 +882,7 @@ printf 'name = "v2checkedwasm"\nversion = "0"\nedition = "2027"\n' >"$tmp/v2-che
 printf 'fn main() i32 { return 0; }\n' >"$tmp/v2-checked-wasm/main.syl"
 if (cd "$tmp/v2-checked-wasm" && "$ZNC" main.syl -o out --target wasm --safety=checked) >"$tmp/v2-checked-wasm/log" 2>&1 || [ -e "$tmp/v2-checked-wasm/out" ]; then
   echo "  XX  checked safety rejects unsupported target"; sed -n '1,8p' "$tmp/v2-checked-wasm/log"; fail=$((fail + 1))
-elif grep -q 'implemented only for the native x86-64' "$tmp/v2-checked-wasm/log"; then
+elif grep -q 'E0202: checked safety and --sanitize=memory are implemented only for native x86-64, Linux arm64, and macos-arm64 targets' "$tmp/v2-checked-wasm/log"; then
   echo "  ok  checked safety rejects unsupported target without artifact"
   pass=$((pass + 1))
 else
@@ -1202,7 +1212,7 @@ printf 'name = "v2sanitizememorysmallredzone"\nversion = "0"\nedition = "2027"\n
 # libc performs this write outside Sylor's compiler-inserted raw-access checks.
 # The small allocator's physical trailing canary must detect it at release.
 printf 'extern fn memset(dst:*u8,value:i32,count:i64)*u8 @cabi; extern fn _zag_malloc(n:i64)*u8; extern fn _zag_free(p:*u8)void; fn main() i32 { unsafe { let p:*u8=_zag_malloc(16); let redzone:*u8=((p as i64)+16) as *u8; let ignored:*u8=memset(redzone,0,1); _zag_free(p); return 42; } }\n' >"$tmp/v2-sanitize-memory-small-redzone/main.syl"
-if (cd "$tmp/v2-sanitize-memory-small-redzone" && "$ZNC" main.syl -o out --sanitize=memory --dynamic --needed libc.so.6) >"$tmp/v2-sanitize-memory-small-redzone/log" 2>&1 && [ -x "$tmp/v2-sanitize-memory-small-redzone/out" ]; then
+if (cd "$tmp/v2-sanitize-memory-small-redzone" && "$ZNC" main.syl -o out --sanitize=memory "${foreign_memory[@]}") >"$tmp/v2-sanitize-memory-small-redzone/log" 2>&1 && [ -x "$tmp/v2-sanitize-memory-small-redzone/out" ]; then
   set +e
   "$tmp/v2-sanitize-memory-small-redzone/out" >"$tmp/v2-sanitize-memory-small-redzone/out.log" 2>"$tmp/v2-sanitize-memory-small-redzone/err.log"
   sanitize_memory_small_redzone_rc=$?
@@ -1255,7 +1265,7 @@ fi
 mkdir -p "$tmp/v2-sanitize-memory-poison"
 printf 'name = "v2sanitizememorypoison"\nversion = "0"\nedition = "2027"\n' >"$tmp/v2-sanitize-memory-poison/sylor.mod"
 printf 'extern fn memchr(src:*const u8,value:i32,count:i64)*u8 @cabi @borrows; fn main() i32 { unsafe { let p:*i8=_zag_malloc(16) as *i8; p[8]=7; let stale_address:i64=(p as i64)+0; _zag_free(p); let stale:*const u8=stale_address as *const u8; let found:*u8=memchr(stale,165,16); if(found==null as *u8){return 1;} return 42; } }\n' >"$tmp/v2-sanitize-memory-poison/main.syl"
-if (cd "$tmp/v2-sanitize-memory-poison" && "$ZNC" main.syl -o out --sanitize=memory --dynamic --needed libc.so.6) >"$tmp/v2-sanitize-memory-poison/log" 2>&1 && [ -x "$tmp/v2-sanitize-memory-poison/out" ]; then
+if (cd "$tmp/v2-sanitize-memory-poison" && "$ZNC" main.syl -o out --sanitize=memory "${foreign_memory[@]}") >"$tmp/v2-sanitize-memory-poison/log" 2>&1 && [ -x "$tmp/v2-sanitize-memory-poison/out" ]; then
   set +e
   "$tmp/v2-sanitize-memory-poison/out"
   sanitize_memory_poison_rc=$?

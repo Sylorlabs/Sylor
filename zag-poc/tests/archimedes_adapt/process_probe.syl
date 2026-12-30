@@ -1,0 +1,50 @@
+@import("std:archimedes_adapt") as adapt
+
+fn expect(valid: bool, failure: []u8) i32 {
+    if (valid) { return 0; }
+    _zag_eprintln(failure);
+    return 1;
+}
+
+fn check_children(path: []u8, buffer: @borrows_mut *i8) i32 {
+    let child: adapt.AdaptProcess = adapt.adapt_worker(path, 1, 0, 1);
+    let status: adapt.AdaptState = adapt.adapt_wait(&child, buffer, 40);
+    let errors: i32 = expect(status == adapt.AdaptState.output_limit && child.bytes == 41 &&
+        child.pid == 0 && child.capture_fd < 0, "output cap and reap");
+
+    child = adapt.adapt_worker(path, 2, 0, 1);
+    status = adapt.adapt_wait(&child, buffer, 40);
+    errors = errors + expect(status == adapt.AdaptState.timed_out &&
+        child.pid == 0 && child.capture_fd < 0, "timeout and reap");
+
+    child = adapt.adapt_worker(path, 2, 0, 1);
+    child.memory_cap_bytes = 1;
+    status = adapt.adapt_wait(&child, buffer, 40);
+    errors = errors + expect(status == adapt.AdaptState.memory_limit && child.peak_observed_rss_bytes > 1 &&
+        child.pid == 0 && child.capture_fd < 0, "sampled RSS guard and reap");
+
+    child = adapt.adapt_worker(path, 3, 0, 1);
+    status = adapt.adapt_wait(&child, buffer, 40);
+    errors = errors + expect(status == adapt.AdaptState.exited && child.bytes == 0 && child.exit_status == 1792,
+        "retain the nonzero child status");
+
+    child = adapt.adapt_worker(path, 2, 0, 1);
+    adapt.adapt_cancel(&child);
+    errors = errors + expect(child.state == adapt.AdaptState.stopped && child.pid == 0 && child.capture_fd < 0,
+        "explicit cancel and reap");
+
+    child = adapt.adapt_worker(path, 1, 10000001, 0);
+    errors = errors + expect(child.state == adapt.AdaptState.launch_error &&
+        child.pid == 0 && child.capture_fd < 0, "invalid argument has no child");
+    return errors;
+}
+
+fn main() i32 {
+    if (_zag_argc() != 2) { return 2; }
+    let path: []u8 = _zag_arg(1);
+    let buffer: *i8 = _zag_malloc(40);
+    if (buffer == null as *i8) { return 2; }
+    let errors: i32 = check_children(path, buffer);
+    _zag_free(buffer);
+    return errors;
+}

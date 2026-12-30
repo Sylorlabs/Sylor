@@ -1,0 +1,373 @@
+// Edition 2027, Darwin arm64. Keep independent compilation real: a call
+// may be inlined only when this same image defines the exact scalar leaf.
+// A dylib import can only be forwarded through its original Mach-O binding.
+@import("aisa.syl")
+@import("archimedes_options.syl")
+
+fn acall_enabled(cg: *ACg) bool {
+    return cg.*.fast_calls && cg.*.v2_edition == 1 && cg.*.inside_allocator == 0;
+}
+
+// This is a property of a compilation, so read the arguments once.
+fn acall_policy(cg: *ACg) bool {
+    if (cg.*.target_os != AC_OS_MACOS() || cg.*.archimedes_level == 0 ||
+        cg.*.safety_checked != 0 || cg.*.sanitize_memory != 0) { return false; }
+    // A hot page must not leave copies of its former body in its callers.
+    let i: i32 = 1;
+    while (i < _zag_argc()) {
+        let a: []u8 = _zag_arg(i);
+        if (@strEq(a, "--")) { break; }
+        if (@strEq(a, "--hot") || @strEq(a, "hot-patch") || @strEq(a, "--debug")) { return false; }
+        i = i + 1;
+    }
+    return true;
+}
+
+fn acall_name(n: *Node) []u8 {
+    switch (n.*) {
+        .id => |id| { return id.name; }
+        else => { return ""; }
+    }
+}
+
+fn acall_width(ty: []u8) i32 {
+    if (@strEq(ty, "i32")) { return 32; }
+    if (@strEq(ty, "i64")) { return 64; }
+    return 0;
+}
+
+// Exclude builtin interception, synthetic closure/dispatch names and all
+// annotated interfaces except an explicitly requested C ABI. One binding per
+// parameter and no implicit argument, ownership contract, or stack argument.
+fn acall_signature(f: FnDecl, abi: []u8) bool {
+    if (f.params.len == 0) { return false; }
+    return acall_integer_signature(f, abi);
+}
+
+fn acall_integer_signature(f: FnDecl, abi: []u8) bool {
+    if (f.params.len > 8 || f.tparams.len != 0 || f.caps != 0 ||
+        f.cap_names.len != 0 || f.ret_eff.len != 0 || acall_width(f.ret) == 0) { return false; }
+    if (abi.len == 0) {
+        if (f.annots.len != 0) { return false; }
+    } else if (f.annots.len != 1 || cg_fn_has_annot(f, abi) == 0) { return false; }
+    let name: []u8 = f.name;
+    if (name.len == 0 || name[0] == '@' || name[0] == '_' || cg_is_clos_name(name) == 1 ||
+        ac_compiler_scalar_intrinsic(name) == 1 || ac_is_print_int(name) == 1 ||
+        ac_is_print_int_nl(name) == 1 || ac_is_print_str(name) == 1 ||
+        @strEq(name, "new") || @strEq(name, "zalloc") || @strEq(name, "zalloc_i") ||
+        @strEq(name, "zfree") || @strEq(name, "zfree_i")) { return false; }
+    let i: i32 = 0;
+    while (i < f.params.len) {
+        let p: Param = get[Param](f.params, i);
+        if (p.name.len == 0 || @strEq(p.name, "_") || @strEq(p.name, "true") ||
+            @strEq(p.name, "false") || @strEq(p.name, "null") || p.eff.len != 0 ||
+            p.contract.len != 0 || p.calign != 0 || acall_width(p.pty) == 0) { return false; }
+        let j: i32 = 0;
+        while (j < i) {
+            if (@strEq(get[Param](f.params, j).name, p.name)) { return false; }
+            j = j + 1;
+        }
+        i = i + 1;
+    }
+    return true;
+}
+
+fn acall_unique(cg: *ACg, name: []u8) i32 {
+    let found: i32 = 0 - 1;
+    let i: i32 = ac_first_decl(cg, name, 0);
+    while (i >= 0) {
+        switch (get[*Node](cg.*.decls, i).*) {
+            .fn_decl => |f| {
+                if (@strEq(f.name, name)) {
+                    if (found >= 0) { return 0 - 1; }
+                    found = i;
+                }
+            }
+            else => {}
+        }
+        i = ac_next_decl(cg, i);
+    }
+    return found;
+}
+
+fn acall_return(body: ArrayList[*Node]) *Node {
+    if (body.len == 1) {
+        switch (get[*Node](body, 0).*) {
+            .ret => |r| { if (r.has_expr == 1) { return r.expr; } }
+            else => {}
+        }
+    }
+    return null as *Node;
+}
+
+fn acall_bind(env: *AEnv, p: Param, disp: i32) void {
+    push[[]u8](&env.*.names, p.name);
+    push[[]u8](&env.*.types, p.pty);
+    push[i32](&env.*.disps, disp);
+    push[i32](&env.*.byref, 0);
+}
+
+fn acall_report(mode: []u8, name: []u8) void {
+    if (archimedes_report_enabled() == 1) {
+        _zag_eprintln(_zag_str_concat(_zag_str_concat("Archimedes calls=", mode), _zag_str_concat(" ", name)));
+    }
+}
+
+// A function-local synthetic environment gives each parameter a distinct
+// negative slot. Prebinding those slots to X0..X7 means no memory traffic.
+// aloop_eval admits only parameter reads, integer literals and the six total
+// operations + - * & | ^. It preserves a repeated destination before writing
+// it, and applies the same per-node signed i32 projection as ac_lower_expr.
+// Conditional emission keeps failed plans out of the instruction stream.
+fn acall_leaf(out: *ArrayList[AInstr], f: FnDecl, lbl: i32, exported: bool) i32 {
+    if (f.is_extern != 0 || f.body.len != 1) { return 0; }
+    let abi: []u8 = "";
+    if (exported) { abi = "@cabi_export"; }
+    if (!acall_signature(f, abi)) { return 0; }
+    let expr: *Node = acall_return(f.body);
+    if (expr == null as *Node) { return 0; }
+    let args: AEnv = ac_env_new();
+    let regs: ArrayList[ALoopBinding] = make[ALoopBinding](8);
+    let code: ArrayList[AInstr] = make[AInstr](16);
+    let i: i32 = 0;
+    while (i < f.params.len) {
+        let p: Param = get[Param](f.params, i);
+        let slot: i32 = 0 - 8 * (i + 1);
+        acall_bind(&args, p, slot);
+        push[ALoopBinding](&regs, ALoopBinding{.disp=slot, .imm=0, .width=acall_width(p.pty), .dirty=0});
+        i = i + 1;
+    }
+    let width: i32 = aloop_eval(&code, &regs, &args, expr, A_X0(), A_X11(), 0);
+    let success: i32 = 0;
+    if (width == acall_width(f.ret) && code.len <= 16) {
+        aloop_fuse(&code, &regs);
+        // The standalone entry and a staged internal call have the same
+        // register inputs. Explicit SXTW models each i32 parameter reload.
+        if (lbl >= 0) { push[AInstr](out, ai_fn_label(lbl)); }
+        i = 0;
+        while (i < f.params.len) {
+            if (get[ALoopBinding](regs, i).width == 32) { push[AInstr](out, ai_sxtw(i, i)); }
+            i = i + 1;
+        }
+        while (i < regs.len) {
+            push[AInstr](out, ai_mov_imm(i, get[ALoopBinding](regs, i).imm));
+            i = i + 1;
+        }
+        i = 0;
+        while (i < code.len) {
+            push[AInstr](out, get[AInstr](code, i));
+            i = i + 1;
+        }
+        if (lbl >= 0) {
+            push[AInstr](out, ai_ret());
+            acall_report("leaf", f.name);
+        } else { acall_report("inline", f.name); }
+        success = 1;
+    }
+    ac_env_dispose(&args);
+    free[ALoopBinding](&regs);
+    free[AInstr](&code);
+    return success;
+}
+
+// A nullary, private, unannotated integer function consisting of
+// exactly one return of a representable integer literal can have no
+// caller-visible effects. Keep the definition available to function
+// pointers. Do not apply this rule to a binding resolved at runtime.
+fn acall_literal(out: *ArrayList[AInstr], f: FnDecl, lbl: i32, cg: *ACg) i32 {
+    if (f.params.len != 0 || f.is_pub != 0 || f.is_extern != 0 ||
+        f.body.len != 1 || !acall_integer_signature(f, "")) { return 0; }
+    let expr: *Node = acall_return(f.body);
+    if (expr == null as *Node) { return 0; }
+    switch (expr.*) {
+        .ilit => |lit| {
+            // Restrict the proof to nonnegative decimal values in range.
+            // Decimal spelling with no exponent also excludes float literals.
+            if (lit.text.len == 0 || lit.text.len > 18) { return 0; }
+            let i: i32 = 0;
+            let value: i64 = 0;
+            while (i < lit.text.len) {
+                let ch: u8 = lit.text[i];
+                if (ch < '0' || ch > '9') { return 0; }
+                value = value * 10 + (ch as i64) - 48;
+                i = i + 1;
+            }
+            if (@strEq(f.ret, "i32") && value > 2147483647) { return 0; }
+            if (lbl >= 0) { push[AInstr](out, ai_fn_label(lbl)); }
+            push[AInstr](out, ai_mov_imm(A_X0(), value));
+            if (lbl >= 0) { push[AInstr](out, ai_ret()); }
+            else { cg.*.literal_calls = cg.*.literal_calls + 1; }
+            return 1;
+        }
+        else => { return 0; }
+    }
+}
+
+// Hook AFTER normal callee resolution and argument staging. Even an unused
+// or repeated parameter therefore evaluates its caller's expression exactly
+// once, in the original order. Never inline an exported or imported ABI.
+fn acall_inline(out: *ArrayList[AInstr], cg: *ACg, name: []u8, nargs: i32) i32 {
+    if (!cg.*.fast_calls || cg.*.inside_allocator != 0 || nargs > 8 ||
+        (nargs != 0 && !acall_enabled(cg))) { return 0; }
+    let i: i32 = acall_unique(cg, name);
+    if (i < 0) { return 0; }
+    switch (get[*Node](cg.*.decls, i).*) {
+        .fn_decl => |f| {
+            if (nargs == 0) { return acall_literal(out, f, 0 - 1, cg); }
+            if (f.params.len == nargs) { return acall_leaf(out, f, 0 - 1, false); }
+        }
+        else => {}
+    }
+    return 0;
+}
+
+// Inside an otherwise promotable loop only exact-width private local reads
+// can be substituted. Rebind names in a separate environment, by displacement,
+// so shadowing and repeated arguments work without rewriting the source AST.
+// The caller discards all temporary code/bindings if any subsequent test fails.
+fn acall_loop(code: *ArrayList[AInstr], bindings: *ArrayList[ALoopBinding],
+              env: *AEnv, cg: *ACg, c: Call, dst: i32) i32 {
+    if (c.targs.len != 0 || !acall_enabled(cg)) { return 0; }
+    let name: []u8 = acall_name(c.callee);
+    if (name.len == 0 || ac_slot_find(env, name) != 0 || ac_global_find(cg, name) >= 0) { return 0; }
+    let index: i32 = acall_unique(cg, name);
+    if (index < 0) { return 0; }
+    switch (get[*Node](cg.*.decls, index).*) {
+        .fn_decl => |f| {
+            if (f.is_extern != 0 || f.params.len != c.args.len || !acall_signature(f, "")) { return 0; }
+            let expr: *Node = acall_return(f.body);
+            if (expr == null as *Node) { return 0; }
+            let args: AEnv = ac_env_new();
+            let i: i32 = 0;
+            while (i < c.args.len) {
+                let p: Param = get[Param](f.params, i);
+                let arg: []u8 = acall_name(get[*Node](c.args, i));
+                let disp: i32 = ac_slot_find(env, arg);
+                if (disp >= 0 || ac_slot_byref(env, arg) != 0 ||
+                    !@strEq(ac_slot_type(env, arg), p.pty) || @strEq(arg, "_") ||
+                    @strEq(arg, "true") || @strEq(arg, "false") || @strEq(arg, "null")) { break; }
+                acall_bind(&args, p, disp);
+                i = i + 1;
+            }
+            let width: i32 = 0;
+            if (i == c.args.len) { width = aloop_eval(code, bindings, &args, expr, dst, A_X11(), 0); }
+            ac_env_dispose(&args);
+            if (width == acall_width(f.ret)) { return width; }
+        }
+        else => {}
+    }
+    return 0;
+}
+
+// An exact public C-ABI relay is a sibling branch. Every input arrives in
+// precisely the register and width expected by its target. Only the same
+// return bits are defined. No frame, stack argument, cleanup or conversion
+// is live. The caller's LR and SP pass through untouched. The original
+// BRANCH26 relocation, symbol, ordinal and dyld-owned stub remain mandatory.
+fn acall_forward(f: FnDecl, c: Call, syms: *AFnSymbols, cg: *ACg) i32 {
+    if (c.targs.len != 0 || c.args.len != f.params.len) { return 0 - 1; }
+    let name: []u8 = acall_name(c.callee);
+    if (name.len == 0) { return 0 - 1; }
+    let ordinal: i32 = ac_find_extern(syms, name);
+    if (ordinal < 0) { return 0 - 1; }
+    let index: i32 = acall_unique(cg, name);
+    if (index < 0) { return 0 - 1; }
+    switch (get[*Node](cg.*.decls, index).*) {
+        .fn_decl => |t| {
+            if (t.is_extern != 1 || !acall_signature(t, "@cabi") ||
+                !@strEq(t.ret, f.ret) || t.params.len != f.params.len) { return 0 - 1; }
+            let i: i32 = 0;
+            while (i < f.params.len) {
+                let p: Param = get[Param](f.params, i);
+                if (!@strEq(p.pty, get[Param](t.params, i).pty) ||
+                    !@strEq(p.name, acall_name(get[*Node](c.args, i))) || @strEq(p.name, name)) { return 0 - 1; }
+                i = i + 1;
+            }
+            return ordinal;
+        }
+        else => {}
+    }
+    return 0 - 1;
+}
+
+fn acall_entry(out: *ArrayList[AInstr], f: FnDecl, lbl: i32, syms: *AFnSymbols, cg: *ACg) i32 {
+    if (f.body.len != 1 || !cg.*.fast_calls || cg.*.inside_allocator != 0) { return 0; }
+    if (f.params.len == 0) { return acall_literal(out, f, lbl, cg); }
+    if (!acall_enabled(cg)) { return 0; }
+    let exported: bool = cg.*.object_mode == 1 && f.is_pub == 1 && cg_fn_has_annot(f, "@cabi_export") == 1;
+    if (acall_leaf(out, f, lbl, exported) == 1) { return 1; }
+    if (!exported || !acall_signature(f, "@cabi_export")) { return 0; }
+    let expr: *Node = acall_return(f.body);
+    switch (get[*Node](f.body, 0).*) {
+        .unsafe_ => |u| { expr = acall_return(u.body); }
+        else => {}
+    }
+    if (expr == null as *Node) { return 0; }
+    switch (expr.*) {
+        .call => |c| {
+            let ordinal: i32 = acall_forward(f, c, syms, cg);
+            if (ordinal < 0) { return 0; }
+            push[AInstr](out, ai_fn_label(lbl));
+            push[AInstr](out, ai_extern_tail(ordinal));
+            acall_report("dyld-tail", f.name);
+            return 1;
+        }
+        else => {}
+    }
+    return 0;
+}
+
+// A separately linked import has no trusted body. Remove only argument
+// staging. Each operand is an exact-width scalar local or an integer literal.
+// Load the original arguments left-to-right into their ABI registers, retain
+// the ordinary BL to the selected dyld stub and normalize its result every
+// time. No assumption about purity, results, or the library version.
+fn acall_import(out: *ArrayList[AInstr], cg: *ACg, env: *AEnv, name: []u8,
+                ordinal: i32, c: Call) i32 {
+    if (ordinal < 0 || c.targs.len != 0 || !acall_enabled(cg)) { return 0; }
+    let index: i32 = acall_unique(cg, name);
+    if (index < 0) { return 0; }
+    switch (get[*Node](cg.*.decls, index).*) {
+        .fn_decl => |f| {
+            if (f.is_extern != 1 || f.params.len != c.args.len || !acall_signature(f, "@cabi")) { return 0; }
+            let i: i32 = 0;
+            while (i < c.args.len) {
+                let ty: []u8 = get[Param](f.params, i).pty;
+                switch (get[*Node](c.args, i).*) {
+                    .id => |x| {
+                        if (ac_slot_find(env, x.name) >= 0 || ac_slot_byref(env, x.name) != 0 ||
+                            !@strEq(ac_slot_type(env, x.name), ty) || @strEq(x.name, "_") ||
+                            @strEq(x.name, "true") || @strEq(x.name, "false") || @strEq(x.name, "null")) { return 0; }
+                    }
+                    .ilit => |v| {
+                        if (ac_is_int_text(v.text) != 1 || cg_is_float_text(v.text) != 0) { return 0; }
+                    }
+                    else => { return 0; }
+                }
+                i = i + 1;
+            }
+            i = 0;
+            while (i < c.args.len) {
+                let ty: []u8 = get[Param](f.params, i).pty;
+                switch (get[*Node](c.args, i).*) {
+                    .id => |x| {
+                        let off: i32 = ac_slot_find(env, x.name);
+                        if (@strEq(ty, "i32")) { push[AInstr](out, ai_loadw(i, A_X29(), off)); }
+                        else { push[AInstr](out, ai_load(i, A_X29(), off)); }
+                    }
+                    .ilit => |v| { push[AInstr](out, ai_mov_imm(i, ac_parse_i64(v.text))); }
+                    else => {}
+                }
+                ac_emit_cabi_int_normalize(out, i, ty);
+                i = i + 1;
+            }
+            push[AInstr](out, ai_extern_call(ordinal));
+            ac_emit_cabi_int_normalize(out, A_X0(), f.ret);
+            push[AInstr](out, ai_push(A_X0()));
+            acall_report("dyld-args", name);
+            return 1;
+        }
+        else => {}
+    }
+    return 0;
+}

@@ -1,0 +1,34 @@
+// All three unused bodies must disappear, including a recursive component.
+// The other recursive component, its indirect entry, and the runtime stay.
+fn detail(x: i32) i32 {
+    let result: i32 = 7;
+    let i: i32 = 0;
+    while (i < x) {
+        result = result * 3 + 7;
+        i = i + 1;
+    }
+    return result;
+}
+fn unused_a(n: i32) i32 {
+    if (n == 0) { return detail(5); }
+    return unused_b(n - 1);
+}
+fn unused_b(n: i32) i32 {
+    return unused_a(n);
+}
+fn odd(n: i32) i32 {
+    if (n == 0) { return 17; }
+    return even(n - 1);
+}
+fn even(n: i32) i32 {
+    if (n == 0) { return 42; }
+    return odd(n - 1);
+}
+struct Effect { eval: fn(i32) i32, }
+fn launch(e: Effect, n: i32) i32 { return e.eval(n); }
+fn main() i32 {
+    let active: Effect = Effect{ .eval = even };
+    let answer: i32 = launch(active, _zag_str_to_i64(_zag_arg(1)) as i32);
+    _zag_println(_zag_i64_to_str(answer as i64));
+    return 0;
+}

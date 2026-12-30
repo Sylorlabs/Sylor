@@ -1,0 +1,21 @@
+// Mixed-width arithmetic, function calls, heap startup and text output.
+fn score(seed: i64, factor: i64, count: i32) i64 {
+    let x: i64 = seed;
+    let i: i32 = 0;
+    while (i < count) {
+        x = (x * factor + 17) & 16777215;
+        i = i + 1;
+    }
+    return x;
+}
+
+fn main() i32 {
+    let a: i64 = score(7, 33, 10007);
+    let b: i64 = score(-239, -17, 41);
+    _zag_println("guest arithmetic");
+    _zag_println(_zag_i64_to_str(a));
+    _zag_println(_zag_i64_to_str(b));
+    if (a / 113 * 113 + a % 113 != a) { return 3; }
+    if (b <= 0) { return 4; }
+    return 0;
+}

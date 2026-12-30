@@ -1,0 +1,263 @@
+// Extra grammar and diagnostics for the edition-2027 compact Script surface.
+// Expressions still go through the existing Script emitter and shared parser.
+@import("diag.syl")
+@import("v2_edition.syl")
+
+struct ZsScriptContext {
+    edition2027: bool,
+    path: []u8,
+    original: []u8,
+    prefix_lines: i32,
+}
+
+fn script_syntax_context(path: []u8, active: []u8, original: []u8) ZsScriptContext {
+    let active_script: bool = zs_script_marker(active) == 1;
+    let modern: bool = active_script && @strEq(v2_project_edition(path), "2027");
+    let prefix_lines: i32 = 0;
+    if (active.len == original.len + 8 && @strEq(active[0..8], "script;\n")) {
+        prefix_lines = 1;
+    }
+    return ZsScriptContext{ .edition2027 = modern, .path = path, .original = original, .prefix_lines = prefix_lines };
+}
+
+fn zs27_error(ctx: ZsScriptContext, line: i32, column: i32, width: i32,
+    message: []u8, hint: []u8) void {
+    let actual_line: i32 = line - ctx.prefix_lines;
+    if (actual_line < 1) { actual_line = 1; }
+    diag_emit("E0018", message, ctx.path, actual_line, column, width, "", hint, ctx.original);
+    _zag_exit(1);
+}
+
+fn zs27_token_error(ctx: ZsScriptContext, token: ZsCstToken, message: []u8, hint: []u8) void {
+    zs27_error(ctx, token.line, token.col, token.byte_end - token.byte_start, message, hint);
+}
+
+struct Zs27Suite {
+    header: ZsCstLine,
+    body_indent: i32,
+    continues_if: bool,
+}
+
+// Validate layout in raw coordinates before the more general compact inference
+// and the brace emitter. Comments and blank lines cannot open or close suites.
+fn zs27_validate_layout(src: []u8, cst: ZsCst, ctx: ZsScriptContext) void {
+    if (cst.recoveries.len > 0) {
+        let repair: ZsCstRecovery = cst.recoveries.data[0];
+        let line: i32 = 1;
+        let start: i32 = 0;
+        let byte: i32 = 0;
+        // The invalid-byte recovery can precede construction of logical lines.
+        while (byte < repair.byte_start) {
+            if (src[byte] == 10) { line = line + 1; start = byte + 1; }
+            byte = byte + 1;
+        }
+        zs27_error(ctx, line, repair.byte_start - start + 1, 1, repair.message,
+            "Use consistent indentation and UTF-8 source.");
+    }
+
+    let suites: ArrayList[Zs27Suite] = make[Zs27Suite](8);
+    let line_index: i32 = 0;
+    while (line_index < cst.lines.len) {
+        let row: ZsCstLine = cst.lines.data[line_index];
+        line_index = line_index + 1;
+        if (row.token_start == row.token_end) { continue; }
+        let first: ZsCstToken = cst.tokens.data[row.token_start];
+        let word: []u8 = zs_cst_token_text(src, first);
+        let continuation: bool = @strEq(word, "else") || @strEq(word, "elif");
+        let opens_if: bool = @strEq(word, "if") || @strEq(word, "elif");
+
+        if (suites.len > 0 && suites.data[suites.len - 1].body_indent < 0) {
+            let header: ZsCstLine = suites.data[suites.len - 1].header;
+            if (row.indent <= header.indent) {
+                zs27_token_error(ctx, first, "expected an indented statement after the preceding header",
+                    "Indent the suite or add an indented pass.");
+            }
+            suites.data[suites.len - 1].body_indent = row.indent;
+        }
+        let continues_if: bool = false;
+        while (suites.len > 0 && row.indent < suites.data[suites.len - 1].body_indent) {
+            let suite: Zs27Suite = suites.data[suites.len - 1];
+            suites.len = suites.len - 1;
+            if (row.indent == suite.header.indent) { continues_if = suite.continues_if; }
+        }
+        let expected: i32 = 0;
+        if (suites.len > 0) { expected = suites.data[suites.len - 1].body_indent; }
+        if (row.indent != expected) {
+            zs27_token_error(ctx, first, "unexpected indentation", "Align this statement with the surrounding suite.");
+        }
+        if (continuation && !continues_if) {
+            zs27_token_error(ctx, first, "else or elif requires a preceding if or elif at this indentation",
+                "Align the continuation with its if header.");
+        }
+
+        let conditional: bool = opens_if || @strEq(word, "while");
+        let header_line: bool = conditional || continuation || @strEq(word, "for") || @strEq(word, "def");
+        if (header_line) {
+            let last: ZsCstToken = cst.tokens.data[row.token_end - 1];
+            if (!@strEq(zs_cst_token_text(src, last), ":")) {
+                zs27_error(ctx, last.line, last.col + last.byte_end - last.byte_start, 1,
+                    "compact block header must end with a colon", "Add : or write the block with Sylor braces.");
+            }
+            if (conditional) {
+                let angle: i32 = row.token_start + 1;
+                while (angle < row.token_end - 1) {
+                    let op: ZsCstToken = cst.tokens.data[angle];
+                    if (@strEq(zs_cst_token_text(src, op), "=")) {
+                        zs27_token_error(ctx, op, "assignment is not a condition",
+                            "Use == for equality, or move the assignment to its own statement.");
+                    }
+                    angle = angle + 1;
+                }
+            }
+            if (@strEq(word, "else") && row.token_end != row.token_start + 2) {
+                zs27_token_error(ctx, first, "else takes no condition", "Use elif condition: for a conditional branch.");
+            }
+            push[Zs27Suite](&suites, Zs27Suite{ .header = row, .body_indent = 0 - 1, .continues_if = opens_if });
+        }
+    }
+    if (suites.len > 0 && suites.data[suites.len - 1].body_indent < 0) {
+        let header: ZsCstLine = suites.data[suites.len - 1].header;
+        zs27_token_error(ctx, cst.tokens.data[header.token_start], "block header has no indented body",
+            "Add an indented statement or pass.");
+    }
+    free[Zs27Suite](&suites);
+}
+
+fn zs27_plain_name(text: []u8) bool {
+    if (text.len == 0 || !zs_ident(text[0]) || (text[0] >= '0' && text[0] <= '9')) { return false; }
+    let i: i32 = 1;
+    while (i < text.len) {
+        if (!zs_ident(text[i])) { return false; }
+        i = i + 1;
+    }
+    return true;
+}
+
+// Split range arguments at their own nesting depth. The shared expression
+// parser still resolves calls, operators and their types.
+fn zs27_top_comma(text: []u8) i32 {
+    let depth: i32 = 0;
+    let i: i32 = 0;
+    while (i < text.len) {
+        if (zs_fstring_at(text, i)) { i = zs_fstring_end(text, i); continue; }
+        let c: u8 = text[i];
+        if (c == 34 || c == 39) { i = zs_literal_end(text, i); continue; }
+        if (c == '(' || c == '[' || c == '{') { depth = depth + 1; }
+        if (c == ')' || c == ']' || c == '}') { depth = depth - 1; }
+        if (c == ',' && depth == 0) { return i; }
+        i = i + 1;
+    }
+    return -1;
+}
+
+struct Zs27ForHeader { capture: []u8, collection: []u8 }
+
+fn zs27_for_header(src: []u8, line: []u8, cst: ZsCst, row: ZsCstLine,
+    ctx: ZsScriptContext) Zs27ForHeader {
+    let start: i32 = row.token_start;
+    let first: ZsCstToken = cst.tokens.data[start];
+    if (row.token_end - start < 5) {
+        zs27_token_error(ctx, first, "invalid compact for header", "Write for name in collection:.");
+        return Zs27ForHeader{ .capture = "", .collection = "" };
+    }
+    let capture: ZsCstToken = cst.tokens.data[start + 1];
+    let name: []u8 = zs_cst_token_text(src, capture);
+    if (!zs27_plain_name(name) || !@strEq(zs_cst_token_text(src, cst.tokens.data[start + 2]), "in")) {
+        zs27_token_error(ctx, capture, "compact for requires one binding followed by in", "Write for name in collection:.");
+    }
+    let collection_start: i32 = cst.tokens.data[start + 3].byte_start - row.content_start;
+    let end: i32 = zs_trim_end(line[0..line.len - 1]);
+    return Zs27ForHeader{ .capture = name, .collection = line[collection_start..end] };
+}
+
+fn zs27_emit_import(out: *ArrayList[u8], src: []u8, cst: ZsCst, row: ZsCstLine, ctx: ZsScriptContext) void {
+    let first: ZsCstToken = cst.tokens.data[row.token_start];
+    let count: i32 = row.token_end - row.token_start;
+    if (row.indent != 0 || (count != 2 && count != 4)) {
+        zs27_token_error(ctx, first, "expected a module-level quoted import",
+            "Write import \"module.syl\" as name, or use @import(\"module.syl\") as name.");
+    }
+    let path: []u8 = zs_cst_token_text(src, cst.tokens.data[row.token_start + 1]);
+    if (path.len < 3 || path[0] != 34 || path[path.len - 1] != 34) {
+        zs27_token_error(ctx, cst.tokens.data[row.token_start + 1], "import requires a quoted Sylor module path",
+            "Write import \"module.syl\".");
+    }
+    zs_app(out, "@import(");
+    zs_app(out, path);
+    zs_ch(out, ')');
+    if (count == 4) {
+        let as_token: ZsCstToken = cst.tokens.data[row.token_start + 2];
+        let alias: []u8 = zs_cst_token_text(src, cst.tokens.data[row.token_start + 3]);
+        if (!@strEq(zs_cst_token_text(src, as_token), "as") || !zs27_plain_name(alias)) {
+            zs27_token_error(ctx, as_token, "invalid compact import alias", "Write as followed by a plain name.");
+        }
+        zs_app(out, " as ");
+        zs_app(out, alias);
+    }
+    let line: []u8 = src[row.content_start..row.content_end];
+    let comment: i32 = zs_comment_start(line);
+    if (comment >= 0) {
+        zs_app(out, " //");
+        zs_app(out, line[comment + zs_comment_width(line, comment)..]);
+    }
+    zs_ch(out, 10);
+}
+
+fn zs27_emit_statement(out: *ArrayList[u8], src: []u8, line: []u8, cst: ZsCst,
+    row: ZsCstLine, names: *ArrayList[[]u8], ctx: ZsScriptContext) void {
+    let first: ZsCstToken = cst.tokens.data[row.token_start];
+    let name: []u8 = zs_cst_token_text(src, first);
+    if (@strEq(name, "import")) {
+        zs27_emit_import(out, src, cst, row, ctx);
+        return;
+    }
+    // Existing explicit local declarations also occupy the lexical name set.
+    if (@strEq(name, "let") && row.token_end - row.token_start >= 2) {
+        let explicit: []u8 = zs_cst_token_text(src, cst.tokens.data[row.token_start + 1]);
+        if (zs27_plain_name(explicit)) { push[[]u8](names, explicit); }
+    }
+    let eq: i32 = zs_assignment_at(line);
+    let compound: i32 = zs_compound_assignment_at(line);
+    if (eq >= 0) {
+        let rhs: []u8 = line[eq + 1..];
+        let tail: i32 = zs_trim_start(rhs);
+        if (tail == rhs.len || zs_comment_width(rhs, tail) > 0 || rhs[tail] == ';') {
+            zs27_error(ctx, row.line, row.indent + eq + 1, 1,
+                "assignment requires a value", "Add an expression after =.");
+        }
+        let nested: i32 = zs_assignment_operator_at(rhs);
+        if (nested >= 0) {
+            zs27_error(ctx, row.line, row.indent + eq + nested + 2, 1,
+                "chained assignment is unsupported", "Use one assignment per statement.");
+        }
+    }
+    if (compound >= 0 && zs27_plain_name(name) && zs_name_seen(names.*, name) == 0) {
+        zs27_token_error(ctx, first, "compound assignment requires an existing binding",
+            "Assign an initial value before using this operator.");
+    }
+    if (eq >= 0 && zs27_plain_name(name) && row.token_end - row.token_start >= 2) {
+        let next: ZsCstToken = cst.tokens.data[row.token_start + 1];
+        let typed: bool = @strEq(zs_cst_token_text(src, next), ":") && next.byte_start < row.content_start + eq;
+        if (typed) {
+            let type_end: i32 = zs_trim_end(line[0..eq]);
+            let type_start: i32 = next.byte_end - row.content_start;
+            type_start = type_start + zs_trim_start(line[type_start..type_end]);
+            if (type_start == type_end || zs_name_seen(names.*, name) == 1) {
+                zs27_token_error(ctx, next, "type annotation requires a new local and a type",
+                    "Write name: Type = value for a declaration, or name = value to reassign.");
+            }
+            let annotated: ArrayList[u8] = make[u8](line.len + 12);
+            zs_app(&annotated, "let ");
+            zs_app(&annotated, name);
+            zs_app(&annotated, ": ");
+            zs_app(&annotated, zs_type_name(line[type_start..type_end]));
+            zs_ch(&annotated, ' ');
+            zs_app(&annotated, line[eq..line.len]);
+            push[[]u8](names, name);
+            zs_emit_statement(out, annotated.data[0..annotated.len], names);
+            free[u8](&annotated);
+            return;
+        }
+    }
+    zs_emit_statement(out, line, names);
+}

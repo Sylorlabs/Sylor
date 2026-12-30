@@ -1,0 +1,64 @@
+// Inspect first-party Darwin images with Sylor. Read code offsets from
+// __text rather than assuming a particular header or signature size.
+fn read32(s: @borrows []u8, p: i32) i64 {
+    return (s[p] as i64) + (s[p+1] as i64) * 256 +
+           (s[p+2] as i64) * 65536 + (s[p+3] as i64) * 16777216;
+}
+fn stub(s: @borrows []u8, p: i32) bool {
+    return (read32(s, p) & 0x9f00001f) == 0x90000010 &&
+           (read32(s, p+4) & 0xffc003ff) == 0x91000210 &&
+           read32(s, p+8) == 0xf9400210 && read32(s, p+12) == 0xd61f0200;
+}
+fn inspect(s: @borrows []u8, kind: @borrows []u8) i32 {
+    let section: i32 = 104;
+    if (@strEq(kind, "client")) { section = 176; }
+    if (s.len < 256 || !@strEq(s[section..section+6], "__text")) { return 1; }
+    let base: i32 = read32(s, section+48) as i32;
+    let length: i32 = read32(s, section+40) as i32;
+    if (base < 256 || base > s.len || length < 40 || length > s.len - base) { return 2; }
+    let limit: i32 = base + length;
+    if (@strEq(kind, "relay")) {
+        // Two exported sibling branches, each going to its own dyld stub.
+        if (length != 40 || read32(s, base) != 0x14000002 ||
+            read32(s, base+4) != 0x14000005 || !stub(s, base+8) || !stub(s, base+24)) { return 3; }
+        return 0;
+    }
+    if (@strEq(kind, "leaf")) {
+        // Original score entry: two signed inputs, mask, bias, MADD, AND, RET.
+        if (read32(s, base) != 0x93407c00 || read32(s, base+4) != 0x93407c21 ||
+            read32(s, base+20) != 0x9b010c00 || read32(s, base+24) != 0x8a020000 ||
+            read32(s, base+28) != 0xd65f03c0) { return 4; }
+        return 0;
+    }
+    // Both external calls still use BL. Check the i32 loop call's loads
+    // from distinct caller slots and sign extension before and after dyld.
+    if (!stub(s, limit-32) || !stub(s, limit-16)) { return 5; }
+    let n: i32 = 0;
+    let fast: i32 = 0;
+    let p: i32 = base + 16;
+    while (p < limit - 32) {
+        let word: i64 = read32(s, p);
+        if ((word & 0xfc000000) == 0x94000000) {
+            let target: i32 = p + ((word & 0x03ffffff) as i32) * 4;
+            if (target == limit-32 || target == limit-16) {
+                n = n + 1;
+                if ((read32(s, p-16) & 0xffe00fff) == 0xb84003a0 &&
+                    read32(s, p-12) == 0x93407c00 &&
+                    (read32(s, p-8) & 0xffe00fff) == 0xb84003a1 &&
+                    read32(s, p-4) == 0x93407c21 && read32(s, p+4) == 0x93407c00) {
+                    fast = fast + 1;
+                }
+            }
+        }
+        p = p + 4;
+    }
+    if (n != 2 || fast != 1) { return 6; }
+    return 0;
+}
+fn main() i32 {
+    if (_zag_argc() != 3) { return 7; }
+    let s: []u8 = _zag_read_file(_zag_arg(1));
+    let e: i32 = inspect(s, _zag_arg(2));
+    _zag_free(_zag_slice_ptr(s));
+    return e;
+}

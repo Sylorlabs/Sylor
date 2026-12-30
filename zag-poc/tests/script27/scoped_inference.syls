@@ -1,0 +1,13 @@
+def add_one(value):
+    return value + 1
+
+if True:
+    result: int = add_one(41)
+    print(result)
+else:
+    result: str = "unused"
+    print(result)
+
+for index in range(1):
+    index = index + 1
+    print(index)

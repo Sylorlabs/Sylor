@@ -1,0 +1,18 @@
+fn main() i32 {
+    let next: i64 = -249;
+    let limit: i64 = 421;
+    let scale: i64 = 97;
+    let net: i64 = -346;
+    while (next < limit) {
+        let bit: i64 = next & 4;
+        let delta: i64 = (next ^ scale) - 3;
+        if (bit != 0) { net = net + delta; }
+        else { net = net - delta; }
+        next = next + 1;
+    }
+    if (next != limit) { return 1; }
+    let text: []u8 = _zag_i64_to_str(net);
+    _zag_println(text);
+    _zag_str_free(text);
+    return 0;
+}

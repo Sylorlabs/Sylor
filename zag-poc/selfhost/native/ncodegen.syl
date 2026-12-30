@@ -675,7 +675,7 @@ fn RT_COUNT()    i32 { return 19; }  // number of runtime routines
 // Record an unsupported-construct error: warn loudly AND bump the count so the
 // driver ABORTS the build instead of ever emitting a silently-wrong binary.
 fn cg_err(cg: *Cg, msg: []u8) void {
-    let out: []u8 = "znc: error";
+    let out: []u8 = "archimedes: error";
     if (cg.*.cur_fn.len > 0) {
         out = _zag_str_concat(out, " in ");
         out = _zag_str_concat(out, cg.*.cur_fn);
@@ -1311,7 +1311,8 @@ fn cg_lower_addr(out: *ArrayList[Instr], n: *Node, env: *Env, syms: ArrayList[Fn
                     push[Instr](out, i_jne(l_ok));
                     cg_emit_panic(out, "panic: force-unwrap of null optional (.?)", l_panic, cg);
                     push[Instr](out, i_label(l_ok));
-                    push[Instr](out, i_load(R_RAX(), R_RBP(), blk + 8));
+                    let payload: []u8 = aty[1..];
+                    cg_emit_frame_load(out, cg, blk + 8, payload);
                     push[Instr](out, i_push(R_RAX()));
                     return;
                 }
@@ -1374,11 +1375,9 @@ fn cg_lower_addr(out: *ArrayList[Instr], n: *Node, env: *Env, syms: ArrayList[Fn
                 return;
             }
             // s[i] / xs.data[i] lvalue (slice base): address = load([base+0]) +
-            // stride*i. The base aggregate's data pointer lives at word 0. stride
-            // is 1 for a []u8/[]i8 byte slice, 8 for a word-stride numeric slice.
+            // stride*i. The slice base stores its data pointer at word zero.
             if (cg_type_is_slice(cg, ixt) == 1) {
-                let wstride: i32 = 1;
-                if (cg_slice_is_word(ixt) == 1) { wstride = 8; }
+                let wstride: i32 = cg_elem_stride(cg, cg_slice_elem(ixt));
                 cg_push_base_addr(out, ix.base, env, syms, cg);   // pushes block base
                 push[Instr](out, i_pop(R_R8()));                   // r8 = block base
                 push[Instr](out, i_load(R_RDX(), R_R8(), 8));     // rdx = len
@@ -1452,7 +1451,8 @@ fn cg_lower_expr(out: *ArrayList[Instr], n: *Node, env: *Env, syms: ArrayList[Fn
                 let gaddr: i64 = cg_global_addr(cg, x.name);
                 if (gaddr != 0) {
                     push[Instr](out, i_mov_imm(R_RAX(), gaddr));
-                    push[Instr](out, i_load(R_RAX(), R_RAX(), 0));
+                    let ty: []u8 = cg_global_type(cg, x.name);
+                    cg_emit_load_value(out, cg, R_RAX(), R_RAX(), 0, cg_compact_width(cg, ty), ty);
                     push[Instr](out, i_push(R_RAX()));
                     return;
                 }
@@ -1642,7 +1642,7 @@ fn cg_lower_expr(out: *ArrayList[Instr], n: *Node, env: *Env, syms: ArrayList[Fn
                     // (inline → lea, by-ref param → load the held pointer).
                     cg_push_agg_base(out, env, x.name, disp);
                 } else {
-                    push[Instr](out, i_load(R_RAX(), R_RBP(), disp));
+                    cg_emit_frame_load(out, cg, disp, ty);
                     push[Instr](out, i_push(R_RAX()));
                 }
             }
@@ -1706,7 +1706,8 @@ fn cg_lower_expr(out: *ArrayList[Instr], n: *Node, env: *Env, syms: ArrayList[Fn
                 if (cg_type_is_agg(cg, payload_ty) == 1) {
                     push[Instr](out, i_lea(R_RAX(), R_RSI(), 8));
                 } else {
-                    push[Instr](out, i_load(R_RAX(), R_RSI(), 8));
+                    cg_emit_load_value(out, cg, R_RAX(), R_RSI(), 8,
+                        cg_compact_width(cg, payload_ty), payload_ty);
                 }
                 push[Instr](out, i_push(R_RAX()));
             } else {
@@ -1721,10 +1722,8 @@ fn cg_lower_expr(out: *ArrayList[Instr], n: *Node, env: *Env, syms: ArrayList[Fn
             cg_lower_call(out, c, env, syms, cg);
         }
         .cast_ => |cst| {
-            // `expr as T`. Integer↔integer casts are no-ops at our 64-bit width.
-            // int↔float casts use SSE: cvtsi2sd (i64→f64) / cvttsd2si (f64→i64,
-            // truncating toward zero). f32↔f64 is a no-op internally (both held
-            // as a double bit pattern).
+            // Scalar expressions use word-sized registers. Narrowing casts
+            // establish the target representation before a value is reused.
             let stp: []u8 = cg_expr_type(cst.expr, env, syms, cg);
             let ttp: []u8 = cg_norm_type(cst.target);
             let sf: i32 = cg_is_float_ty(stp);
@@ -1735,12 +1734,14 @@ fn cg_lower_expr(out: *ArrayList[Instr], n: *Node, env: *Env, syms: ArrayList[Fn
                 push[Instr](out, i_pop(R_RAX()));
                 push[Instr](out, i_fsi2sd(R_XMM0(), R_RAX()));
                 push[Instr](out, i_fmovq_xg(R_RAX(), R_XMM0()));
+                if (cg.*.v2_edition == 1 && @strEq(ttp, "f32")) { cg_round_f32(out, R_RAX()); }
                 push[Instr](out, i_push(R_RAX()));
             } else if (tf == 0 && sf == 1) {
                 // double → int (truncate toward zero)
                 push[Instr](out, i_pop(R_RAX()));
                 push[Instr](out, i_fmovq_gx(R_XMM0(), R_RAX()));
                 push[Instr](out, i_ftsd2si(R_RAX(), R_XMM0()));
+                if (cg.*.v2_edition == 1) { cg_normalize_compact_int(out, ttp); }
                 push[Instr](out, i_push(R_RAX()));
             } else if (tf == 0 && sf == 0) {
                 // int→int: widen i32→i64 with sign-extend; narrow to i32/u32 wraps.
@@ -1779,9 +1780,16 @@ fn cg_lower_expr(out: *ArrayList[Instr], n: *Node, env: *Env, syms: ArrayList[Fn
                     push[Instr](out, i_sub(R_RAX(), R_RCX()));
                     push[Instr](out, i_push(R_RAX()));
                 }
-                // else: same width — value already on the stack as-is.
+                else if (cg.*.v2_edition == 1 && (@strEq(ttn, "i16") || @strEq(ttn, "u16"))) {
+                    push[Instr](out, i_pop(R_RAX()));
+                    cg_normalize_compact_int(out, ttn);
+                    push[Instr](out, i_push(R_RAX()));
+                }
+            } else if (cg.*.v2_edition == 1 && @strEq(ttp, "f32")) {
+                push[Instr](out, i_pop(R_RAX()));
+                cg_round_f32(out, R_RAX());
+                push[Instr](out, i_push(R_RAX()));
             }
-            // float→float — value already on the stack as-is.
         }
         .slit => |sl| {
             // A bare string literal used as a VALUE is a []u8 slice {ptr,len}.
@@ -1836,7 +1844,8 @@ fn cg_lower_expr(out: *ArrayList[Instr], n: *Node, env: *Env, syms: ArrayList[Fn
                     push[Instr](out, i_jne(l_ok2));
                     cg_emit_panic(out, "panic: force-unwrap of null optional (.?)", l_panic2, cg);
                     push[Instr](out, i_label(l_ok2));
-                    push[Instr](out, i_load(R_RAX(), R_RBP(), blk2 + 8));
+                    let payload: []u8 = obt2[1..];
+                    cg_emit_frame_load(out, cg, blk2 + 8, payload);
                     push[Instr](out, i_push(R_RAX()));
                     return;
                 }
@@ -1872,7 +1881,7 @@ fn cg_lower_expr(out: *ArrayList[Instr], n: *Node, env: *Env, syms: ArrayList[Fn
             // p.* as an rvalue. If the pointee is an AGGREGATE (struct/union/
             // slice/?T), the VALUE of `p.*` is the BLOCK ADDRESS = the pointer
             // itself (so switch/field-access/copy all work on it). Otherwise it
-            // is a scalar: load the pointed-to 8-byte word.
+            // is a scalar: load the pointed-to representation.
             if (@strEq(f.fname, "*")) {
                 let pt: []u8 = cg_expr_type(f.base, env, syms, cg);
                 let pet: []u8 = "";
@@ -1890,7 +1899,7 @@ fn cg_lower_expr(out: *ArrayList[Instr], n: *Node, env: *Env, syms: ArrayList[Fn
                 push[Instr](out,i_mov_rr(R_RDI(),R_RAX()));
                 let align:i32=1;if(pet.len>0){align=cg_type_alignment(cg,pet);}
                 cg_emit_checked_raw_access(out,cg,align,cg_elem_stride(cg,pet));
-                push[Instr](out, i_load(R_RAX(), R_RAX(), 0));
+                cg_emit_load_value(out, cg, R_RAX(), R_RAX(), 0, cg_compact_width(cg, pet), pet);
                 push[Instr](out, i_push(R_RAX()));
                 return;
             }
@@ -1940,8 +1949,8 @@ fn cg_lower_expr(out: *ArrayList[Instr], n: *Node, env: *Env, syms: ArrayList[Fn
             }
             cg_lower_addr(out, n, env, syms, cg);   // pushes &field
             push[Instr](out, i_pop(R_RAX()));
-            let cwidth: i32 = cg_repr_c_field_width(f, env, syms, cg);
-            cg_emit_load_scalar_width(out, R_RAX(), R_RAX(), cwidth, frt);
+            let width: i32 = cg_field_storage_width(f, env, syms, cg, frt);
+            cg_emit_load_value(out, cg, R_RAX(), R_RAX(), 0, width, frt);
             push[Instr](out, i_push(R_RAX()));
         }
         .idx => |ix| {
@@ -1963,12 +1972,12 @@ fn cg_lower_expr(out: *ArrayList[Instr], n: *Node, env: *Env, syms: ArrayList[Fn
                 else => { }
             }
             // slice-VALUE indexing s[i]. The base may be a variable OR a value
-            // (call result, slice expr). For a BYTE slice ([]u8/[]i8) the element
-            // is one byte at [data + i]. For a WORD-stride numeric slice the
-            // element is the full 8-byte word at [data + 8*i].
+            // (call result, slice expr). Use the same element width for the
+            // address calculation and for the load.
             let ixt: []u8 = cg_expr_type(ix.base, env, syms, cg);
             if (cg_type_is_slice(cg, ixt) == 1) {
-                let word: i32 = cg_slice_is_word(ixt);
+                let elem: []u8 = cg_slice_elem(ixt);
+                let stride: i32 = cg_elem_stride(cg, elem);
                 cg_push_base_addr(out, ix.base, env, syms, cg);     // pushes block base
                 push[Instr](out, i_pop(R_R8()));                     // r8 = block base
                 push[Instr](out, i_load(R_RDX(), R_R8(), 8));       // rdx = len
@@ -1991,24 +2000,18 @@ fn cg_lower_expr(out: *ArrayList[Instr], n: *Node, env: *Env, syms: ArrayList[Fn
                 cg_emit_panic(out, "panic: slice index out of bounds", l_dead_idx, cg);
                 push[Instr](out, i_label(l_ok_idx));
                 push[Instr](out, i_pop(R_RAX()));               // rax = data ptr
-                if (word == 1) {
-                    push[Instr](out, i_mov_imm(R_RDX(), 8));
-                    push[Instr](out, i_imul(R_RCX(), R_RDX()));  // rcx = 8*i
+                if (stride != 1) {
+                    push[Instr](out, i_mov_imm(R_RDX(), stride as i64));
+                    push[Instr](out, i_imul(R_RCX(), R_RDX()));
                 }
-                push[Instr](out, i_add(R_RAX(), R_RCX()));      // rax = ptr + stride*i
-                if (word == 0) {
-                    push[Instr](out, i_load8(R_RAX(), R_RAX(), 0));
-                } else {
-                    push[Instr](out, i_load(R_RAX(), R_RAX(), 0));
-                }
+                push[Instr](out, i_add(R_RAX(), R_RCX()));
+                cg_emit_load_element(out, cg, stride, elem);
                 push[Instr](out, i_push(R_RAX()));
                 return;
             }
             // pointer-VARIABLE indexing p[i] (base type *T) → element at
-            // [ ptr + stride*i ], stride = sizeof(T) under our uniform model. If T
-            // is an AGGREGATE (struct / []u8 / union / ?T), the element VALUE is
-            // its block ADDRESS (downstream copies/accesses it) — we must NOT load
-            // a word; for a SCALAR T we load the 8-byte word at that address.
+            // [ptr + stride*i]. Aggregate elements evaluate to their block
+            // address. Scalar elements are loaded at their storage width.
             if (ixt.len > 1) {
                 if (ixt[0] == '*') {
                     let elemty: []u8 = cg_norm_type(ixt[1..]);
@@ -2020,16 +2023,10 @@ fn cg_lower_expr(out: *ArrayList[Instr], n: *Node, env: *Env, syms: ArrayList[Fn
                     push[Instr](out, i_mov_rr(R_RDI(), R_RAX()));   // rdi = allocation root
                     cg_emit_raw_index_address(out,cg,stride);
                     cg_emit_checked_raw_access(out,cg,cg_type_alignment(cg,elemty),stride);
-                    if (cg_type_is_agg(cg, elemty) == 1) {
-                        // aggregate element: value = element ADDRESS.
-                        push[Instr](out, i_push(R_RAX()));
-                    } else if (cg_elem_is_byte(elemty) == 1) {
-                        push[Instr](out, i_load8(R_RAX(), R_RAX(), 0));
-                        push[Instr](out, i_push(R_RAX()));
-                    } else {
-                        push[Instr](out, i_load(R_RAX(), R_RAX(), 0));  // scalar word
-                        push[Instr](out, i_push(R_RAX()));
+                    if (cg_type_is_agg(cg, elemty) == 0) {
+                        cg_emit_load_element(out, cg, stride, elemty);
                     }
+                    push[Instr](out, i_push(R_RAX()));
                     return;
                 }
             }
@@ -2078,13 +2075,8 @@ fn cg_lower_slice(out: *ArrayList[Instr], sl: Slice, env: *Env, syms: ArrayList[
     if (handled == 0) {
         let bt: []u8 = cg_expr_type(sl.base, env, syms, cg);
         if (cg_slice_is_word(bt) == 1) {
-            // WORD-stride numeric slice ([]sat_i16, []fixed_I_F, []posit32, etc.).
-            // Each element occupies 8 bytes in memory.  The new sub-slice is:
-            //   ptr = base.ptr + lo * 8
-            //   len = hi - lo
-            // We load the base {ptr,len} block, compute lo/hi, then build the
-            // result block exactly like the []u8 path below but multiply lo by 8
-            // before adding it to the base pointer.
+            // Typed numeric slice. Advance by the element stride used by
+            // indexing and preserve the length in elements.
             cg_lower_expr(out, sl.base, env, syms, cg);        // pushes block base
             push[Instr](out, i_pop(R_RSI()));                  // rsi = src block base
             push[Instr](out, i_load(R_RAX(), R_RSI(), 0));     // rax = base ptr
@@ -2105,13 +2097,14 @@ fn cg_lower_slice(out: *ArrayList[Instr], sl: Slice, env: *Env, syms: ArrayList[
                 push[Instr](out, i_load(R_RAX(), R_RBP(), src + 8));   // hi = base len
             }
             push[Instr](out, i_store(R_RBP(), hislot_w, R_RAX()));
-            // Build result: ptr = base_ptr + lo*8, len = hi - lo
+            // Build result: ptr = base_ptr + lo * stride, len = hi - lo
             let res_w: i32 = cg_slot_scratch_n(env, 2);
             push[Instr](out, i_load(R_RAX(), R_RBP(), src + 0));   // base ptr
             push[Instr](out, i_load(R_RCX(), R_RBP(), loslot_w));  // lo
-            push[Instr](out, i_mov_imm(R_RDX(), 8));
-            push[Instr](out, i_imul(R_RCX(), R_RDX()));             // rcx = lo * 8
-            push[Instr](out, i_add(R_RAX(), R_RCX()));              // rax = ptr + lo*8
+            let stride: i32 = cg_elem_stride(cg, cg_slice_elem(bt));
+            push[Instr](out, i_mov_imm(R_RDX(), stride as i64));
+            push[Instr](out, i_imul(R_RCX(), R_RDX()));
+            push[Instr](out, i_add(R_RAX(), R_RCX()));
             push[Instr](out, i_store(R_RBP(), res_w + 0, R_RAX()));
             push[Instr](out, i_load(R_RAX(), R_RBP(), hislot_w));   // hi
             push[Instr](out, i_load(R_RCX(), R_RBP(), loslot_w));   // lo
@@ -2147,7 +2140,7 @@ fn cg_lower_slice(out: *ArrayList[Instr], sl: Slice, env: *Env, syms: ArrayList[
             push[Instr](out, i_mov_imm(R_RAX(), 0));           // len placeholder (unused: has_hi)
             push[Instr](out, i_store(R_RBP(), src + 8, R_RAX()));
             let pointer_slice: []u8 = cg_pointer_slice_type(cg, bt);
-            if (cg_slice_is_word(pointer_slice) == 1) { element_stride = 8; }
+            element_stride = cg_elem_stride(cg, cg_slice_elem(pointer_slice));
         } else {
             cg_err(cg, "native: slice base must be a supported slice, pointer, or string literal");
             push[Instr](out, i_mov_imm(R_RAX(), 0));
@@ -2322,10 +2315,15 @@ fn cg_materialize_into(out: *ArrayList[Instr], pslot: i32, off: i32, val: *Node,
         return;
     }
 
-    // 4. SCALAR field → one word.
-    cg_lower_expr(out, val, env, syms, cg);   // pushes scalar value
+    // 4. Addressable scalar payload in a word-spaced field.
+    cg_lower_expr(out, val, env, syms, cg);
     push[Instr](out, i_pop(R_RAX()));
-    cg_emit_store_at(out, pslot, off);
+    let width: i32 = cg_compact_width(cg, fty);
+    if (width == 0) { cg_emit_store_at(out, pslot, off); }
+    else {
+        push[Instr](out, i_load(R_RCX(), R_RBP(), pslot));
+        cg_emit_store_value(out, cg, R_RCX(), off, width, fty, R_RAX());
+    }
 }
 
 // Materialize a STRUCT literal `s` (type `sname`) at [*(rbp+pslot) + off]: write
@@ -2348,14 +2346,15 @@ fn cg_materialize_struct_into(out: *ArrayList[Instr], pslot: i32, off: i32, s: S
             if (narrow_layout == 1 && cg_type_is_agg(cg, fty) == 0) {
                 cg_lower_expr(out, fi.val, env, syms, cg);
                 push[Instr](out, i_pop(R_RAX()));
-                cg_emit_store_scalar_width_at(out, pslot, off + foff,
-                    cg_c_leaf_size(fty), R_RAX());
+                push[Instr](out, i_load(R_RCX(), R_RBP(), pslot));
+                cg_emit_store_value(out, cg, R_RCX(), off + foff, cg_c_leaf_size(fty), fty, R_RAX());
             } else {
                 cg_materialize_into(out, pslot, off + foff, fi.val, fty, env, syms, cg);
             }
         }
         i = i + 1;
     }
+    cg_default_fields(out, cg, s, sn, pslot, off);
 }
 
 // Materialize a UNION literal `s` (type `uname`) at [*(rbp+pslot) + off]: write
@@ -2536,7 +2535,9 @@ fn cg_lower_orelse(out: *ArrayList[Instr], bb: Bin, env: *Env, syms: ArrayList[F
     push[Instr](out, i_load(R_RAX(), R_RBP(), blk + 0));   // has
     push[Instr](out, i_cmp_imm(R_RAX(), 0));
     push[Instr](out, i_je(l_else));
-    push[Instr](out, i_load(R_RAX(), R_RBP(), blk + 8));   // a.val
+    let payload: []u8 = "i64";
+    if (aty.len > 1 && aty[0] == '?') { payload = aty[1..]; }
+    cg_emit_frame_load(out, cg, blk + 8, payload);
     push[Instr](out, i_push(R_RAX()));
     push[Instr](out, i_jmp(l_end));
     push[Instr](out, i_label(l_else));
@@ -2591,38 +2592,106 @@ fn cg_emit_sext_narrow_reg(out: *ArrayList[Instr], reg: i32, bits: i32) void {
     push[Instr](out, i_sub(reg, R_RCX()));
 }
 
-// Width zero selects ordinary Sylor's one-word scalar representation.
-fn cg_emit_load_scalar_width(out: *ArrayList[Instr], dst: i32, base: i32, width: i32, ty0: []u8) void {
-    if (width == 1) { push[Instr](out, i_load8(dst, base, 0)); }
-    else if (width == 2) { push[Instr](out, i_load16(dst, base, 0)); }
-    else if (width == 4) { push[Instr](out, i_load32(dst, base, 0)); }
-    else { push[Instr](out, i_load(dst, base, 0)); return; }
+// The source and destination of all explicit integer casts is RAX.
+fn cg_normalize_compact_int(out: *ArrayList[Instr], ty: []u8) void {
+    if (@strEq(ty, "i8")) { cg_emit_sext_narrow_reg(out, R_RAX(), 8); }
+    else if (@strEq(ty, "i16")) { cg_emit_sext_narrow_reg(out, R_RAX(), 16); }
+    else if (@strEq(ty, "u8") || @strEq(ty, "u16") || @strEq(ty, "bool")) {
+        let mask: i64 = 255;
+        if (@strEq(ty, "u16")) { mask = 65535; }
+        push[Instr](out, i_mov_imm(R_RCX(), mask));
+        push[Instr](out, i_and(R_RAX(), R_RCX()));
+    } else { cg_emit_norm_scalar_for_ty(out, ty, R_RAX()); }
+}
+
+// Expression values transport f32 as a widened double. Addressable f32 uses
+// IEEE binary32; a register-only move preserves the bits across the conversion.
+fn cg_pack_f32(out: *ArrayList[Instr], reg: i32) void {
+    push[Instr](out, i_fmovq_gx(R_XMM0(), reg));
+    push[Instr](out, i_fsd2ss(R_XMM0(), R_XMM0()));
+    push[Instr](out, i_fmovq_xg(reg, R_XMM0()));
+}
+
+fn cg_unpack_f32(out: *ArrayList[Instr], reg: i32) void {
+    push[Instr](out, i_fmovq_gx(R_XMM0(), reg));
+    push[Instr](out, i_fss2sd(R_XMM0(), R_XMM0()));
+    push[Instr](out, i_fmovq_xg(reg, R_XMM0()));
+}
+
+fn cg_round_f32(out: *ArrayList[Instr], reg: i32) void {
+    push[Instr](out, i_fmovq_gx(R_XMM0(), reg));
+    push[Instr](out, i_fsd2ss(R_XMM0(), R_XMM0()));
+    push[Instr](out, i_fss2sd(R_XMM0(), R_XMM0()));
+    push[Instr](out, i_fmovq_xg(reg, R_XMM0()));
+}
+
+// Width zero selects the historical one-word representation. Narrow signed
+// loads use RCX as scratch; destination must be distinct from RCX.
+fn cg_emit_load_value(out: *ArrayList[Instr], cg: *Cg, dst: i32, base: i32,
+        off: i32, width: i32, ty0: []u8) void {
+    if (width == 1) { push[Instr](out, i_load8(dst, base, off)); }
+    else if (width == 2) { push[Instr](out, i_load16(dst, base, off)); }
+    else if (width == 4) { push[Instr](out, i_load32(dst, base, off)); }
+    else { push[Instr](out, i_load(dst, base, off)); return; }
     let ty: []u8 = cg_norm_type(ty0);
     if (@strEq(ty, "i8")) { cg_emit_sext_narrow_reg(out, dst, 8); }
     else if (@strEq(ty, "i16")) { cg_emit_sext_narrow_reg(out, dst, 16); }
     else if (@strEq(ty, "i32")) { cg_emit_sext_narrow_reg(out, dst, 32); }
+    else if (cg.*.v2_edition == 1 && width == 4 && @strEq(ty, "f32")) {
+        cg_unpack_f32(out, dst);
+    }
 }
 
-fn cg_emit_store_scalar_width(out: *ArrayList[Instr], base: i32, width: i32, src: i32) void {
-    if (width == 1) { push[Instr](out, i_store8(base, 0, src)); }
-    else if (width == 2) { push[Instr](out, i_store16(base, 0, src)); }
-    else if (width == 4) { push[Instr](out, i_store32(base, 0, src)); }
-    else { push[Instr](out, i_store(base, 0, src)); }
+// Frame slots remain full words for register allocation. Normalize after
+// loading so writes through a typed address also update the local correctly.
+fn cg_emit_frame_load(out: *ArrayList[Instr], cg: *Cg, disp: i32, ty0: []u8) void {
+    push[Instr](out, i_load(R_RAX(), R_RBP(), disp));
+    if (cg.*.v2_edition == 1) {
+        let ty: []u8 = cg_norm_type(ty0);
+        if (@strEq(ty, "f32")) { cg_unpack_f32(out, R_RAX()); }
+        else { cg_normalize_compact_int(out, ty); }
+    }
 }
 
-fn cg_emit_store_scalar_width_at(out: *ArrayList[Instr], pslot: i32, off: i32, width: i32, src: i32) void {
-    push[Instr](out, i_load(R_RCX(), R_RBP(), pslot));
-    if (width == 1) { push[Instr](out, i_store8(R_RCX(), off, src)); }
-    else if (width == 2) { push[Instr](out, i_store16(R_RCX(), off, src)); }
-    else if (width == 4) { push[Instr](out, i_store32(R_RCX(), off, src)); }
-    else { push[Instr](out, i_store(R_RCX(), off, src)); }
+// Store a register value in a reserved word slot. f32 is packed in the low
+// half so a typed address sees the same representation as array elements.
+fn cg_emit_frame_value(out: *ArrayList[Instr], cg: *Cg, disp: i32, ty: []u8, src: i32) void {
+    if (cg.*.v2_edition == 1 && @strEq(cg_norm_type(ty), "f32")) {
+        push[Instr](out, i_mov_rr(R_RAX(), src));
+        cg_pack_f32(out, R_RAX());
+        push[Instr](out, i_store(R_RBP(), disp, R_RAX()));
+        return;
+    }
+    push[Instr](out, i_store(R_RBP(), disp, src));
 }
 
-fn cg_repr_c_field_width(f: Field, env: *Env, syms: ArrayList[FnSym], cg: *Cg) i32 {
+fn cg_emit_load_element(out: *ArrayList[Instr], cg: *Cg, stride: i32, ty: []u8) void {
+    if (cg.*.v2_edition == 0 && stride == 1) {
+        push[Instr](out, i_load8(R_RAX(), R_RAX(), 0));
+        return;
+    }
+    cg_emit_load_value(out, cg, R_RAX(), R_RAX(), 0, stride, ty);
+}
+
+// src is consumed by a binary32 store. The address register is independent.
+fn cg_emit_store_value(out: *ArrayList[Instr], cg: *Cg, base: i32, off: i32,
+        width: i32, ty: []u8, src: i32) void {
+    if (cg.*.v2_edition == 1 && width == 4 && @strEq(cg_norm_type(ty), "f32")) {
+        cg_pack_f32(out, src);
+    }
+    if (width == 1) { push[Instr](out, i_store8(base, off, src)); }
+    else if (width == 2) { push[Instr](out, i_store16(base, off, src)); }
+    else if (width == 4) { push[Instr](out, i_store32(base, off, src)); }
+    else { push[Instr](out, i_store(base, off, src)); }
+}
+
+fn cg_field_storage_width(f: Field, env: *Env, syms: ArrayList[FnSym], cg: *Cg, ty: []u8) i32 {
     let base_ty: []u8 = cg_norm_type(cg_expr_type(f.base, env, syms, cg));
     if (base_ty.len > 1 && base_ty[0] == '*') { base_ty = cg_norm_type(base_ty[1..]); }
-    if (cg_struct_repr_c(cg, base_ty) == 0 && cg_struct_is_packed(cg, base_ty) == 0) { return 0; }
-    return cg_c_leaf_size(cg_field_type(cg, base_ty, f.fname));
+    if (cg_struct_repr_c(cg, base_ty) == 1 || cg_struct_is_packed(cg, base_ty) == 1) {
+        return cg_c_leaf_size(cg_field_type(cg, base_ty, f.fname));
+    }
+    return cg_compact_width(cg, ty);
 }
 
 fn cg_bin_expr_type(bb: Bin, env: *Env, syms: ArrayList[FnSym], cg: *Cg) []u8 {
@@ -3004,16 +3073,19 @@ fn cg_lower_bin(out: *ArrayList[Instr], bb: Bin, env: *Env, syms: ArrayList[FnSy
     } else if (@strEq(bb.op, "*")) {
         push[Instr](out, i_imul(R_RAX(), R_RCX()));
     } else if (@strEq(bb.op, "/")) {
-        // DEFINED division: /0 panics (__div0); x/-1 = -x (wraps at i64 min,
-        // matching AArch64 SDIV) — hardware idiv would fault on both.
+        // Executables report division by zero. Text-only objects take the
+        // native divide exception and need no data or runtime import.
+        // Handle /-1 inline to keep the signed minimum quotient wrapping.
         let l_dnz: i32 = cg_fresh(cg);
         let l_ddo: i32 = cg_fresh(cg);
         let l_dm1: i32 = cg_fresh(cg);
-        push[Instr](out, i_cmp_imm(R_RCX(), 0));
-        push[Instr](out, i_jne(l_dnz));
-        cg.*.use_dz = 1;
-        push[Instr](out, i_call(cg.*.dz_lbl));
-        push[Instr](out, i_label(l_dnz));
+        if (cg.*.object_mode == 0) {
+            push[Instr](out, i_cmp_imm(R_RCX(), 0));
+            push[Instr](out, i_jne(l_dnz));
+            cg.*.use_dz = 1;
+            push[Instr](out, i_call(cg.*.dz_lbl));
+            push[Instr](out, i_label(l_dnz));
+        }
         push[Instr](out, i_cmp_imm(R_RCX(), 0 - 1));
         push[Instr](out, i_jne(l_dm1));
         push[Instr](out, i_neg(R_RAX()));
@@ -3022,15 +3094,18 @@ fn cg_lower_bin(out: *ArrayList[Instr], bb: Bin, env: *Env, syms: ArrayList[FnSy
         push[Instr](out, i_idiv(R_RCX()));                 // cqo+idiv; quotient → rax
         push[Instr](out, i_label(l_ddo));
     } else if (@strEq(bb.op, "%")) {
-        // DEFINED modulo: %0 panics; x % -1 = 0 (AArch64 semantics).
+        // Match division's zero handling. x % -1 is always zero, including
+        // the signed minimum, where a hardware quotient would overflow.
         let l_mnz: i32 = cg_fresh(cg);
         let l_mdo: i32 = cg_fresh(cg);
         let l_mm1: i32 = cg_fresh(cg);
-        push[Instr](out, i_cmp_imm(R_RCX(), 0));
-        push[Instr](out, i_jne(l_mnz));
-        cg.*.use_dz = 1;
-        push[Instr](out, i_call(cg.*.dz_lbl));
-        push[Instr](out, i_label(l_mnz));
+        if (cg.*.object_mode == 0) {
+            push[Instr](out, i_cmp_imm(R_RCX(), 0));
+            push[Instr](out, i_jne(l_mnz));
+            cg.*.use_dz = 1;
+            push[Instr](out, i_call(cg.*.dz_lbl));
+            push[Instr](out, i_label(l_mnz));
+        }
         push[Instr](out, i_cmp_imm(R_RCX(), 0 - 1));
         push[Instr](out, i_jne(l_mm1));
         push[Instr](out, i_mov_imm(R_RAX(), 0));
@@ -3539,23 +3614,26 @@ fn cg_emit_raw_slice_release(out:*ArrayList[Instr],cg:*Cg)void{
     cg_emit_panic(out,"zag runtime: invalid or double raw slice free",done,cg);
 }
 
-fn cg_lower_word_slice_alloc(out:*ArrayList[Instr],count:*Node,env:*Env,syms:ArrayList[FnSym],cg:*Cg)void{
+fn cg_lower_word_slice_alloc(out:*ArrayList[Instr],count:*Node,stride:i32,env:*Env,syms:ArrayList[FnSym],cg:*Cg)void{
     let slice_slot:i32=cg_slot_scratch_n(env,2);let invalid:i32=cg_fresh(cg);let count_ok:i32=cg_fresh(cg);let zero:i32=cg_fresh(cg);let done:i32=cg_fresh(cg);
     cg_lower_expr(out,count,env,syms,cg);push[Instr](out,i_pop(R_RCX()));push[Instr](out,i_store(R_RBP(),slice_slot+8,R_RCX()));
     // x86-64 CMP has no imm64 form: its immediate is sign-extended imm32.
     // Materialize the full overflow ceiling in a register instead of silently
     // truncating it to -1 and rejecting every non-negative count.
-    push[Instr](out,i_cmp_imm(R_RCX(),0));push[Instr](out,i_jl(invalid));push[Instr](out,i_mov_imm(R_RAX(),1152921504606846975));push[Instr](out,i_cmp(R_RCX(),R_RAX()));push[Instr](out,i_jle(count_ok));push[Instr](out,i_label(invalid));cg_emit_panic(out,"zag runtime: invalid word-slice allocation count",count_ok,cg);
-    push[Instr](out,i_mov_rr(R_RDI(),R_RCX()));push[Instr](out,i_mov_imm(R_RAX(),8));push[Instr](out,i_imul(R_RDI(),R_RAX()));
+    push[Instr](out,i_cmp_imm(R_RCX(),0));push[Instr](out,i_jl(invalid));push[Instr](out,i_mov_imm(R_RAX(),9223372036854775807 / (stride as i64)));push[Instr](out,i_cmp(R_RCX(),R_RAX()));push[Instr](out,i_jle(count_ok));push[Instr](out,i_label(invalid));cg_emit_panic(out,"zag runtime: invalid word-slice allocation count",count_ok,cg);
+    push[Instr](out,i_mov_rr(R_RDI(),R_RCX()));push[Instr](out,i_mov_imm(R_RAX(),stride as i64));push[Instr](out,i_imul(R_RDI(),R_RAX()));
     push[Instr](out,i_cmp_imm(R_RDI(),0));push[Instr](out,i_je(zero));push[Instr](out,i_push(R_RDI()));cg.*.use_al=1;push[Instr](out,i_call(cg.*.al_lbl));push[Instr](out,i_pop(R_RSI()));cg_emit_raw_slice_acquire(out,cg);if(cg.*.safety_checked==1){cg_emit_alloc_access_acquire(out,cg);}cg_emit_allocator_acquire(out,R_RSI(),cg);push[Instr](out,i_jmp(done));
     push[Instr](out,i_label(zero));push[Instr](out,i_mov_imm(R_RAX(),0));push[Instr](out,i_label(done));push[Instr](out,i_store(R_RBP(),slice_slot,R_RAX()));push[Instr](out,i_lea(R_RAX(),R_RBP(),slice_slot));push[Instr](out,i_push(R_RAX()));
 }
 
 fn cg_lower_word_slice_free(out:*ArrayList[Instr],value:*Node,env:*Env,syms:ArrayList[FnSym],cg:*Cg)void{
+    let ty: []u8 = cg_expr_type(value, env, syms, cg);
+    let stride: i32 = 8;
+    if (cg.*.v2_edition == 1) { stride = cg_elem_stride(cg, cg_slice_elem(ty)); }
     let null_ok:i32=cg_fresh(cg);let count_ok:i32=cg_fresh(cg);let invalid:i32=cg_fresh(cg);let unmap_ok:i32=cg_fresh(cg);let done:i32=cg_fresh(cg);
     cg_lower_expr(out,value,env,syms,cg);push[Instr](out,i_pop(R_RDX()));push[Instr](out,i_load(R_RDI(),R_RDX(),0));push[Instr](out,i_load(R_RSI(),R_RDX(),8));
     push[Instr](out,i_cmp_imm(R_RDI(),0));push[Instr](out,i_jne(count_ok));push[Instr](out,i_cmp_imm(R_RSI(),0));push[Instr](out,i_je(null_ok));push[Instr](out,i_jmp(invalid));
-    push[Instr](out,i_label(count_ok));push[Instr](out,i_cmp_imm(R_RSI(),0));push[Instr](out,i_jle(invalid));push[Instr](out,i_mov_imm(R_RAX(),1152921504606846975));push[Instr](out,i_cmp(R_RSI(),R_RAX()));push[Instr](out,i_jg(invalid));push[Instr](out,i_mov_imm(R_RAX(),8));push[Instr](out,i_imul(R_RSI(),R_RAX()));
+    push[Instr](out,i_label(count_ok));push[Instr](out,i_cmp_imm(R_RSI(),0));push[Instr](out,i_jle(invalid));push[Instr](out,i_mov_imm(R_RAX(),9223372036854775807 / (stride as i64)));push[Instr](out,i_cmp(R_RSI(),R_RAX()));push[Instr](out,i_jg(invalid));push[Instr](out,i_mov_imm(R_RAX(),stride as i64));push[Instr](out,i_imul(R_RSI(),R_RAX()));
     push[Instr](out,i_push(R_RDX()));cg_emit_raw_slice_release(out,cg);push[Instr](out,i_pop(R_RDX()));
     push[Instr](out,i_push(R_RDX()));push[Instr](out,i_mov_imm(R_RAX(),11));push[Instr](out,i_syscall());push[Instr](out,i_pop(R_RDX()));push[Instr](out,i_cmp_imm(R_RAX(),0));push[Instr](out,i_je(unmap_ok));cg_emit_panic(out,"zag runtime: raw slice unmap failed",unmap_ok,cg);
     push[Instr](out,i_mov_rr(R_R9(),R_RDI()));push[Instr](out,i_neg(R_R9()));push[Instr](out,i_store(R_R10(),0,R_R9()));
@@ -3568,7 +3646,7 @@ fn cg_lower_word_slice_free(out:*ArrayList[Instr],value:*Node,env:*Env,syms:Arra
 // ── @-builtins ───────────────────────────────────────────────────────────────
 // Compile-time SIZE of a type in bytes, under the PROPER variable-size layout
 // (cg_type_size): struct → sum of 8-aligned field sizes; union → 8 + max payload;
-// []u8 → 16; ?T → 8 + size(T); scalar/pointer/enum → 8. Generic-app types are
+// []u8 → 16; ?T → a tag and aligned payload. Generic-app types are
 // normalised to their concrete mangled name first (handled inside cg_type_size).
 fn cg_sizeof_type(cg: *Cg, t0: []u8) i32 {
     return cg_type_size(cg, t0);
@@ -4565,8 +4643,9 @@ fn cg_lower_builtin(out: *ArrayList[Instr], fname: []u8, c: Call, env: *Env, sym
 
     // @sizeOf[T]() → compile-time constant byte size.
     if (@strEq(b, "sizeOf")) {
-        let t: []u8 = "i32";
-        if (len[[]u8](c.targs) > 0) { t = get[[]u8](c.targs, 0); }
+        let t: []u8 = "";
+        if (c.targs.len == 1 && nargs == 0) { t = c.targs.data[0]; }
+        else { cg_err(cg, "E2706 @sizeOf expects one type. Use @sizeOf[Type]() or @sizeOf(Name)"); }
         push[Instr](out, i_mov_imm(R_RAX(), cg_sizeof_type(cg, t) as i64));
         push[Instr](out, i_push(R_RAX()));
         return;
@@ -4809,7 +4888,7 @@ fn cg_lower_builtin(out: *ArrayList[Instr], fname: []u8, c: Call, env: *Env, sym
     }
     if (@strEq(b, "cacheAlignedAlloc")) {
         if(nargs!=1){cg_err(cg,"native: @cacheAlignedAlloc expects one count");push[Instr](out,i_mov_imm(R_RAX(),0));push[Instr](out,i_push(R_RAX()));return;}
-        cg_lower_word_slice_alloc(out,get[*Node](c.args,0),env,syms,cg);
+        cg_lower_word_slice_alloc(out,get[*Node](c.args,0),cg_elem_stride(cg,"f32"),env,syms,cg);
         return;
     }
     if (@strEq(b, "cacheAlignedFree")) {
@@ -6336,7 +6415,11 @@ fn cg_lower_call(out: *ArrayList[Instr], c: Call, env: *Env, syms: ArrayList[FnS
         cg_lower_expr(out, get[*Node](c.args, 2), env, syms, cg);  // fallback (pushed)
         push[Instr](out, i_jmp(l_done_cc));
         push[Instr](out, i_label(l_ok_cc));
-        push[Instr](out, i_load(R_RAX(), R_RSI(), 8));   // val on success
+        let wrapped: []u8 = cg_expr_type(get[*Node](c.args, 0), env, syms, cg);
+        let payload: []u8 = "";
+        if (wrapped.len > 1 && wrapped[0] == '!') { payload = wrapped[1..]; }
+        cg_emit_load_value(out, cg, R_RAX(), R_RSI(), 8,
+            cg_compact_width(cg, payload), payload);
         push[Instr](out, i_push(R_RAX()));
         push[Instr](out, i_label(l_done_cc));
         return;
@@ -6352,11 +6435,13 @@ fn cg_lower_call(out: *ArrayList[Instr], c: Call, env: *Env, syms: ArrayList[FnS
     // delete(ptr) heap deallocation → _zag_free(ptr). Same user-shadow rule.
     if (@strEq(fname, "delete") && cg_find_fn(syms, "delete") < 0) { cg_lower_delete(out, c, env, syms, cg); return; }
     if (@strEq(fname, "close") && cg_find_fn(syms, "close") < 0) { cg_lower_close(out, c, env, syms, cg); return; }
-    // zalloc(n) / zfree(s): paired typed raw-slice allocation for []f32,
-    // []f64, etc. Each element takes the native backend's 8-byte word stride.
+    // zalloc(n) / zfree(s): paired typed raw-slice allocation. The byte count
+    // uses the same stride as indexing.
     if (@strEq(fname, "zalloc") || @strEq(fname, "zalloc_i")) {
         if(c.args.len!=1){cg_err(cg,"native: zalloc expects one count");push[Instr](out,i_mov_imm(R_RAX(),0));push[Instr](out,i_push(R_RAX()));return;}
-        cg_lower_word_slice_alloc(out,get[*Node](c.args,0),env,syms,cg);
+        let elem: []u8 = "f32";
+        if (@strEq(fname, "zalloc_i")) { elem = "i32"; }
+        cg_lower_word_slice_alloc(out,get[*Node](c.args,0),cg_elem_stride(cg,elem),env,syms,cg);
         return;
     }
     if (@strEq(fname, "zfree") || @strEq(fname, "zfree_i")) {
@@ -7163,7 +7248,7 @@ fn cg_lower_stmt(out: *ArrayList[Instr], n: *Node, env: *Env, syms: ArrayList[Fn
                 }
                 let disp: i32 = cg_slot_alloc_typed(env, l.name, lty, 1);
                 cg_emit_norm_scalar_for_ty(out, lty, R_RAX());
-                push[Instr](out, i_store(R_RBP(), disp, R_RAX()));
+                cg_emit_frame_value(out, cg, disp, lty, R_RAX());
                 if(l.has_init==1){switch(l.expr.*){.call=>|task_call|{switch(task_call.callee.*){.id=>|task_fn|{if(@strEq(task_fn.name,"@asyncSpawn")){push[i32](&env.*.async_task_disps,disp);}}else=>{}}}else=>{}}}
             }
         }
@@ -7208,7 +7293,9 @@ fn cg_lower_stmt(out: *ArrayList[Instr], n: *Node, env: *Env, syms: ArrayList[Fn
                         cg_lower_expr(out, a.expr, env, syms, cg);     // pushes value
                         push[Instr](out, i_pop(R_RAX()));
                         push[Instr](out, i_pop(R_RCX()));
-                        push[Instr](out, i_store(R_RCX(), 8, R_RAX()));
+                        let payload: []u8 = tty[1..];
+                        cg_emit_store_value(out, cg, R_RCX(), 8,
+                            cg_compact_width(cg, payload), payload, R_RAX());
                         push[Instr](out, i_mov_imm(R_RAX(), 1));
                         push[Instr](out, i_store(R_RCX(), 0, R_RAX()));
                         return;
@@ -7228,18 +7315,18 @@ fn cg_lower_stmt(out: *ArrayList[Instr], n: *Node, env: *Env, syms: ArrayList[Fn
                     }
                     return;
                 }
-                let cwidth: i32 = 0;
+                let width: i32 = cg_compact_width(cg, tty);
                 switch (a.target.*) {
-                    .fld => |cf| { cwidth = cg_repr_c_field_width(cf, env, syms, cg); }
+                    .fld => |cf| { width = cg_field_storage_width(cf, env, syms, cg, tty); }
                     else => { }
                 }
-                if (cwidth > 0 && cwidth < 8) {
+                if (width > 0 && width < 8) {
                     cg_lower_addr(out, a.target, env, syms, cg);
                     cg_lower_expr(out, a.expr, env, syms, cg);
                     push[Instr](out, i_pop(R_RAX()));
                     cg_emit_norm_scalar_for_ty(out, tty, R_RAX());
                     push[Instr](out, i_pop(R_RCX()));
-                    cg_emit_store_scalar_width(out, R_RCX(), cwidth, R_RAX());
+                    cg_emit_store_value(out, cg, R_RCX(), 0, width, tty, R_RAX());
                     return;
                 }
                 // BYTE-element lvalue (`xs.data[i] = b` for a *u8/*i8 array, or a
@@ -7314,7 +7401,8 @@ fn cg_lower_stmt(out: *ArrayList[Instr], n: *Node, env: *Env, syms: ArrayList[Fn
                 let gaddr: i64 = cg_global_addr(cg, tname);
                 if (gaddr != 0) {
                     push[Instr](out, i_mov_imm(R_RCX(), gaddr));
-                    push[Instr](out, i_store(R_RCX(), 0, R_RAX()));
+                    let ty: []u8 = cg_global_type(cg, tname);
+                    cg_emit_store_value(out, cg, R_RCX(), 0, cg_compact_width(cg, ty), ty, R_RAX());
                     return;
                 }
                 let disp: i32 = cg_slot_find(env.*, tname);
@@ -7322,7 +7410,7 @@ fn cg_lower_stmt(out: *ArrayList[Instr], n: *Node, env: *Env, syms: ArrayList[Fn
                     // assignment to an as-yet-unseen name: allocate it
                     disp = cg_slot_alloc(env, tname);
                 }
-                push[Instr](out, i_store(R_RBP(), disp, R_RAX()));
+                cg_emit_frame_value(out, cg, disp, stty, R_RAX());
             }
         }
         .ret => |r| {
@@ -7825,12 +7913,12 @@ fn cg_lower_fn(out: *ArrayList[Instr], f: FnDecl, lbl: i32, syms: ArrayList[FnSy
         }
         if (i + param_shift < 6) {
             // args arrive in registers rdi,rsi,rdx,rcx,r8,r9.
-            push[Instr](out, i_store(R_RBP(), pdisp, arg_reg(i + param_shift)));
+            cg_emit_frame_value(out, cg, pdisp, pty, arg_reg(i + param_shift));
         } else {
             // args arrive on the stack: at the `call`, the first stack arg was at
             // [rsp], so after `push rbp` the callee reads it at [rbp + 16 + 8*(i+shift-6)].
             push[Instr](out, i_load(R_RAX(), R_RBP(), 16 + 8 * (i + param_shift - 6)));
-            push[Instr](out, i_store(R_RBP(), pdisp, R_RAX()));
+            cg_emit_frame_value(out, cg, pdisp, pty, R_RAX());
         }
         i = i + 1;
     }
@@ -7897,8 +7985,8 @@ fn cg_lower_fn(out: *ArrayList[Instr], f: FnDecl, lbl: i32, syms: ArrayList[FnSy
         push[Instr](out, i_label(async_init_lbl));
         push[Instr](out, i_mov_imm(R_RAX(), 0));
         let async_init_i: i32 = 0;
-        while (async_init_i < len[i32](&env.async_task_disps)) {
-            push[Instr](out, i_store(R_RBP(), get[i32](&env.async_task_disps, async_init_i), R_RAX()));
+        while (async_init_i < len[i32](env.async_task_disps)) {
+            push[Instr](out, i_store(R_RBP(), get[i32](env.async_task_disps, async_init_i), R_RAX()));
             async_init_i = async_init_i + 1;
         }
         push[Instr](out, i_jmp(async_body_lbl));
@@ -7924,22 +8012,22 @@ fn cg_lower_fn(out: *ArrayList[Instr], f: FnDecl, lbl: i32, syms: ArrayList[FnSy
     push[Instr](out, i_label(pre_epilogue));
     push[Instr](out, i_push(R_RAX()));   // save return value
     // Run all defer expressions (unconditional), in reverse registration order (LIFO).
-    let di: i32 = len[*Node](&env.defer_exprs) - 1;
+    let di: i32 = len[*Node](env.defer_exprs) - 1;
     while (di >= 0) {
-        let dexpr: *Node = get[*Node](&env.defer_exprs, di);
+        let dexpr: *Node = get[*Node](env.defer_exprs, di);
         cg_lower_expr(out, dexpr, &env, syms, cg);
         push[Instr](out, i_pop(R_RAX()));   // discard expression result
         di = di - 1;
     }
     // Run errdefer expressions only if is_err_slot != 0.
-    if (len[*Node](&env.errdefer_exprs) > 0) {
+    if (len[*Node](env.errdefer_exprs) > 0) {
         let skip_err: i32 = cg_fresh(cg);
         push[Instr](out, i_load(R_RAX(), R_RBP(), env.is_err_slot));
         push[Instr](out, i_cmp_imm(R_RAX(), 0));
         push[Instr](out, i_je(skip_err));
-        let ei: i32 = len[*Node](&env.errdefer_exprs) - 1;
+        let ei: i32 = len[*Node](env.errdefer_exprs) - 1;
         while (ei >= 0) {
-            let eexpr: *Node = get[*Node](&env.errdefer_exprs, ei);
+            let eexpr: *Node = get[*Node](env.errdefer_exprs, ei);
             cg_lower_expr(out, eexpr, &env, syms, cg);
             push[Instr](out, i_pop(R_RAX()));   // discard expression result
             ei = ei - 1;
@@ -7952,9 +8040,9 @@ fn cg_lower_fn(out: *ArrayList[Instr], f: FnDecl, lbl: i32, syms: ArrayList[FnSy
     // wait for CLONE_CHILD_CLEARTID to publish completion, release both native
     // mappings, and tombstone the local. Do this in reverse declaration order
     // while the return value remains saved on the machine stack.
-    let ati: i32 = len[i32](&env.async_task_disps) - 1;
+    let ati: i32 = len[i32](env.async_task_disps) - 1;
     while (ati >= 0) {
-        let task_disp: i32 = get[i32](&env.async_task_disps, ati);
+        let task_disp: i32 = get[i32](env.async_task_disps, ati);
         let task_wait: i32 = cg_fresh(cg);
         let task_clean: i32 = cg_fresh(cg);
         let task_done: i32 = cg_fresh(cg);
@@ -12917,4 +13005,36 @@ fn lower_zir_program_mode_cpu(ir:ZirAuthority,errout:*i32,dataout:*ArrayList[u8]
     let route:i32=0;return lower_zir_program_mode_cpu_with_route(ir,errout,dataout,
         dynamic_mode,allow_popcnt,allow_bmi1,allow_avx2,safety_checked,sanitize_memory,
         v2_edition,object_mode,&route);
+}
+
+// Store exactly the missing field bytes after all explicit initializers.
+// The destination can be a nested record or a caller-owned return buffer.
+fn cg_default_fields(out: *ArrayList[Instr], cg: *Cg, lit: StructLit, name: []u8,
+                     pslot: i32, base: i32) void {
+    let sd: StructDecl = StructDecl{};
+    if (cg_find_struct(cg, cg_norm_type(name), &sd) == 0 || sd.fields.len == lit.fields.len) { return; }
+    let narrow: bool = sd.repr_c == 1 || cg_struct_layout_annot(sd, "@repr(packed)") == 1;
+    push[Instr](out, i_load(R_RCX(), R_RBP(), pslot));
+    push[Instr](out, i_mov_imm(R_RAX(), 0));
+    let i: i32 = 0;
+    while (i < sd.fields.len) {
+        let field: Param = sd.fields.data[i];
+        if (!cg_lit_supplied(lit, field.name)) {
+            let off: i32 = cg_field_offset(cg, name, field.name);
+            if (off < 0) { cg_err(cg, "native: cannot resolve default record field"); return; }
+            let bytes: i32 = 0;
+            if (narrow) { bytes = cg_c_leaf_size(field.pty); }
+            else { bytes = cg_round8(cg_type_size(cg, field.pty)); }
+            while (bytes >= 8) {
+                push[Instr](out, i_store(R_RCX(), base + off, R_RAX()));
+                off = off + 8;
+                bytes = bytes - 8;
+            }
+            if (bytes == 4) { push[Instr](out, i_store32(R_RCX(), base + off, R_RAX())); }
+            else if (bytes == 2) { push[Instr](out, i_store16(R_RCX(), base + off, R_RAX())); }
+            else if (bytes == 1) { push[Instr](out, i_store8(R_RCX(), base + off, R_RAX())); }
+            else if (bytes != 0) { cg_err(cg, "native: unsupported default field layout"); }
+        }
+        i = i + 1;
+    }
 }

@@ -1,0 +1,5 @@
+extern fn archimedes_run(seed: i32, iterations: i32) i32 @cabi;
+
+pub fn archimedes_relay(seed: i32, iterations: i32) i32 @cabi_export {
+    unsafe { return archimedes_run(seed, iterations); }
+}

@@ -1,0 +1,426 @@
+// Native Apple Silicon process boundary for the Archimedes adaptation example.
+// Only a trusted Archimedes compiler or its own staged worker is executed.
+@import("std:rt")
+extern fn _zag_darwin_syscall(num: i64, a1: i64, a2: i64, a3: i64, a4: i64, a5: i64, a6: i64) i64 @io;
+
+pub enum AdaptState { running, exited, launch_error, timed_out, output_limit, memory_limit, io_error, stopped }
+
+pub struct AdaptProcess {
+    state: AdaptState,
+    exit_status: i32,
+    bytes: i32,
+    pid: i64,
+    capture_fd: i64,
+    deadline_ms: i64,
+    memory_cap_bytes: i64,
+    peak_observed_rss_bytes: i64,
+    unsampled_polls: i32,
+}
+
+struct AdaptArgv {
+    entries: i32,
+    cursor: i32,
+}
+
+struct AdaptKernelPair { first: i64, second: i64 }
+
+// Darwin PROC_PIDTASKINFO has six u64 values followed by twelve i32 fields.
+struct AdaptTaskInfo {
+    virtual_bytes: i64, resident_bytes: i64, user_ns: i64, system_ns: i64,
+    thread_user_ns: i64, thread_system_ns: i64,
+    policy_and_faults: i64, pageins_and_cow: i64, messages: i64,
+    syscalls: i64, switches_and_threads: i64, runnable_and_priority: i64,
+}
+
+pub fn adapt_capture_capacity() i32 { return 8192; }
+
+pub fn adapt_path_valid(path: @borrows []u8) bool {
+    if (path.len < 2 || path.len > 512 || path[0] != '/') { return false; }
+    let at: i32 = 0;
+    while (at < path.len) {
+        if (path[at] == 0) { return false; }
+        at = at + 1;
+    }
+    return true;
+}
+
+fn adapt_unstarted() AdaptProcess {
+    return AdaptProcess{
+        .state = AdaptState.launch_error, .exit_status = -1, .bytes = 0,
+        .pid = 0, .capture_fd = -1, .deadline_ms = 0,
+        .memory_cap_bytes = 0, .peak_observed_rss_bytes = 0, .unsampled_polls = 0,
+    };
+}
+
+fn adapt_make_arg(block: @borrows_mut *i8, begin: i32, arg: @borrows []u8) i32 {
+    let index: i32 = 0;
+    while (index < arg.len) {
+        block[begin + index] = arg[index] as i8;
+        index = index + 1;
+    }
+    block[begin + index] = 0;
+    return begin + index + 1;
+}
+
+fn adapt_add_arg(block: @borrows_mut *i8, args: *AdaptArgv, arg: @borrows []u8) void {
+    let entries: *i64 = block as *i64;
+    entries[args.entries] = (block as i64) + args.cursor;
+    args.cursor = adapt_make_arg(block, args.cursor, arg);
+    args.entries = args.entries + 1;
+}
+
+fn adapt_add_number(block: @borrows_mut *i8, args: *AdaptArgv, number: i64) void {
+    let entries: *i64 = block as *i64;
+    entries[args.entries] = (block as i64) + args.cursor;
+    args.entries = args.entries + 1;
+    let digits: i64 = 1;
+    while (digits <= number / 10) { digits = digits * 10; }
+    let rest: i64 = number;
+    while (digits > 0) {
+        let digit: i64 = rest / digits;
+        block[args.cursor] = (digit + 48) as i8;
+        args.cursor = args.cursor + 1;
+        rest = rest - digit * digits;
+        digits = digits / 10;
+    }
+    block[args.cursor] = 0;
+    args.cursor = args.cursor + 1;
+}
+
+fn adapt_limit_child_resources() bool {
+    // Darwin RLIMIT_FSIZE. The compiler needs a small native executable, and
+    // neither child needs to write a larger file for this closed workload.
+    let limit: AdaptKernelPair = AdaptKernelPair{ .first = 2097152, .second = 2097152 };
+    let cpu: AdaptKernelPair = AdaptKernelPair{ .first = 3, .second = 3 };
+    return _zag_darwin_syscall(195, 1, (&limit) as i64, 0, 0, 0, 0) == 0 &&
+        _zag_darwin_syscall(195, 0, (&cpu) as i64, 0, 0, 0, 0) == 0;
+}
+
+fn adapt_spawn(block: @borrows *i8, directory: i32, timeout_ms: i64, memory: i64) AdaptProcess {
+    let process: AdaptProcess = adapt_unstarted();
+    let start: i64 = _zag_clock_monotonic_ms();
+    if (start < 0) { return process; }
+    let pair: i64 = 0;
+    // O_CLOEXEC. Child stdout/stderr are duplicated to the pipe explicitly.
+    if (_zag_raw_syscall(293, (&pair) as i64, 524288, 0, 0, 0, 0) < 0) { return process; }
+    let rd: i64 = pair & 4294967295;
+    let wr: i64 = pair >> 32;
+    if (rd < 3 || wr < 3 ||
+        _zag_darwin_syscall(92, rd, 2, 1, 0, 0, 0) < 0 ||
+        _zag_darwin_syscall(92, wr, 2, 1, 0, 0, 0) < 0 ||
+        _zag_raw_syscall(72, rd, 4, 2048, 0, 0, 0) < 0) {
+        adapt_close(rd);
+        adapt_close(wr);
+        return process;
+    }
+    let pid: i64 = _zag_raw_syscall(57, 0, 0, 0, 0, 0, 0);
+    if (pid == 0) {
+        if (_zag_raw_syscall(109, 0, 0, 0, 0, 0, 0) < 0 ||
+            _zag_raw_syscall(33, wr, 1, 0, 0, 0, 0) < 0 ||
+            _zag_raw_syscall(33, wr, 2, 0, 0, 0, 0) < 0 ||
+            !adapt_limit_child_resources() ||
+            (directory > 0 && _zag_darwin_syscall(12, (block as i64) + directory, 0, 0, 0, 0, 0) < 0)) {
+            _zag_exit(126);
+        }
+        adapt_close(rd);
+        adapt_close(wr);
+        let entries: *i64 = block as *i64;
+        let _exec: i64 = _zag_raw_syscall(59, entries[0], block as i64, (block as i64) + 152, 0, 0, 0);
+        _zag_exit(127);
+    }
+    adapt_close(wr);
+    if (pid < 0) {
+        adapt_close(rd);
+        return process;
+    }
+    let _group: i64 = _zag_raw_syscall(109, pid, pid, 0, 0, 0, 0);
+    process.state = AdaptState.running;
+    process.pid = pid;
+    process.capture_fd = rd;
+    process.deadline_ms = start + timeout_ms;
+    process.memory_cap_bytes = memory;
+    return process;
+}
+
+fn adapt_compile_in(block: @borrows_mut *i8, compiler: @borrows []u8, directory: @borrows []u8, checked: bool) AdaptProcess {
+    let args: AdaptArgv = AdaptArgv{ .entries = 0, .cursor = 160 };
+    adapt_add_arg(block, &args, compiler);
+    adapt_add_arg(block, &args, "worker.syl");
+    adapt_add_arg(block, &args, "--target");
+    adapt_add_arg(block, &args, "macos-arm64");
+    adapt_add_arg(block, &args, "--archimedes=performance");
+    adapt_add_arg(block, &args, "--archimedes-report");
+    adapt_add_arg(block, &args, "--no-zagd");
+    adapt_add_arg(block, &args, "--no-foreground-cache");
+    adapt_add_arg(block, &args, "--no-analyze");
+    if (checked) { adapt_add_arg(block, &args, "--safety=checked"); }
+    adapt_add_arg(block, &args, "-o");
+    adapt_add_arg(block, &args, "candidate");
+    let entries: *i64 = block as *i64;
+    entries[args.entries] = 0;
+    entries[19] = 0; // Empty environment.
+    let end: i32 = adapt_make_arg(block, args.cursor, directory);
+    return adapt_spawn(block, end - directory.len - 1, 3000, 268435456);
+}
+
+pub fn adapt_compile(compiler: @borrows []u8, directory: @borrows []u8, checked: bool) AdaptProcess {
+    if (!adapt_path_valid(compiler) || !adapt_path_valid(directory)) { return adapt_unstarted(); }
+    let block: *i8 = _zag_malloc(4096);
+    if (block == null as *i8) { return adapt_unstarted(); }
+    let child: AdaptProcess = adapt_compile_in(block, compiler, directory, checked);
+    _zag_free(block);
+    return child;
+}
+
+fn adapt_worker_in(block: @borrows_mut *i8, path: @borrows []u8, seed: i64, count: i64, token: i64) AdaptProcess {
+    let args: AdaptArgv = AdaptArgv{ .entries = 0, .cursor = 160 };
+    adapt_add_arg(block, &args, path);
+    adapt_add_number(block, &args, seed);
+    adapt_add_number(block, &args, count);
+    adapt_add_number(block, &args, token);
+    let entries: *i64 = block as *i64;
+    entries[args.entries] = 0;
+    entries[19] = 0;
+    return adapt_spawn(block, 0, 500, 67108864);
+}
+
+pub fn adapt_worker(path: @borrows []u8, seed: i64, count: i64, token: i64) AdaptProcess {
+    if (!adapt_path_valid(path) || seed < 0 || seed > 16777215 || count < 0 || count > 10000000 ||
+        token < 0 || token > 2147483647) { return adapt_unstarted(); }
+    let block: *i8 = _zag_malloc(4096);
+    if (block == null as *i8) { return adapt_unstarted(); }
+    let child: AdaptProcess = adapt_worker_in(block, path, seed, count, token);
+    _zag_free(block);
+    return child;
+}
+
+fn adapt_close(fd: i64) void {
+    if (fd >= 0) {
+        let _closed: i64 = _zag_raw_syscall(3, fd, 0, 0, 0, 0, 0);
+    }
+}
+
+fn adapt_stop(process: *AdaptProcess, state: AdaptState) void {
+    adapt_close(process.capture_fd);
+    process.capture_fd = -1;
+    if (process.pid > 1) {
+        let _group: i64 = _zag_raw_syscall(62, 0 - process.pid, 9, 0, 0, 0, 0);
+        let _child: i64 = _zag_raw_syscall(62, process.pid, 9, 0, 0, 0, 0);
+        let reaped: i64 = _zag_raw_syscall(61, process.pid, 0, 0, 0, 0, 0);
+        while (reaped == (0 - 4)) { reaped = _zag_raw_syscall(61, process.pid, 0, 0, 0, 0, 0); }
+        process.pid = 0;
+    }
+    process.state = state;
+}
+
+pub fn adapt_cancel(process: *AdaptProcess) void {
+    if (process.state == AdaptState.running) { adapt_stop(process, AdaptState.stopped); }
+}
+
+fn adapt_sample_memory(pid: i64) i64 {
+    let task: AdaptTaskInfo = AdaptTaskInfo{
+        .virtual_bytes = 0, .resident_bytes = 0, .user_ns = 0, .system_ns = 0,
+        .thread_user_ns = 0, .thread_system_ns = 0, .policy_and_faults = 0, .pageins_and_cow = 0,
+        .messages = 0, .syscalls = 0, .switches_and_threads = 0, .runnable_and_priority = 0,
+    };
+    // proc_info(PROC_INFO_CALL_PIDINFO, pid, PROC_PIDTASKINFO, 0, ...)
+    if (_zag_darwin_syscall(336, 2, pid, 4, 0, (&task) as i64, 96) != 96) { return -1; }
+    return task.resident_bytes;
+}
+
+pub fn adapt_poll(process: *AdaptProcess, buffer: @borrows_mut *i8, capacity: i32) AdaptState {
+    if (process.state != AdaptState.running) { return process.state; }
+    let now: i64 = _zag_clock_monotonic_ms();
+    if (now < 0 || capacity < 1 || capacity > adapt_capture_capacity() || buffer == null as *i8) {
+        adapt_stop(process, AdaptState.io_error);
+        return process.state;
+    }
+    if (now >= process.deadline_ms) {
+        adapt_stop(process, AdaptState.timed_out);
+        return process.state;
+    }
+    if (process.capture_fd >= 0) {
+        let count: i64 = 0;
+        if (process.bytes < capacity) {
+            count = _zag_raw_syscall(0, process.capture_fd, (buffer as i64) + process.bytes,
+                capacity - process.bytes, 0, 0, 0);
+        } else {
+            let excess: i64 = 0;
+            count = _zag_raw_syscall(0, process.capture_fd, (&excess) as i64, 1, 0, 0, 0);
+        }
+        if (count > 0) { process.bytes = process.bytes + (count as i32); }
+        if (process.bytes > capacity) {
+            adapt_stop(process, AdaptState.output_limit);
+            return process.state;
+        }
+        if (count == 0) {
+            adapt_close(process.capture_fd);
+            process.capture_fd = -1;
+        } else if (count < 0 && count != (0 - 4) && count != (0 - 35)) {
+            adapt_stop(process, AdaptState.io_error);
+            return process.state;
+        }
+    }
+    if (process.pid > 1) {
+        let rss: i64 = adapt_sample_memory(process.pid);
+        if (rss < 0) { process.unsampled_polls = process.unsampled_polls + 1; }
+        else { process.unsampled_polls = 0; }
+        if (rss > process.peak_observed_rss_bytes) { process.peak_observed_rss_bytes = rss; }
+        if (rss > process.memory_cap_bytes) {
+            adapt_stop(process, AdaptState.memory_limit);
+            return process.state;
+        }
+        let status: i64 = 0;
+        let waited: i64 = _zag_raw_syscall(61, process.pid, (&status) as i64, 1, 0, 0, 0);
+        if (waited == process.pid) {
+            process.pid = 0;
+            process.exit_status = (status & 65535) as i32;
+        // A just-exiting process can disappear from task reporting before
+        // wait4 reports it. Allow brief misses and retain the wall deadline.
+        } else if ((waited < 0 && waited != (0 - 4)) || process.unsampled_polls >= 4) {
+            adapt_stop(process, AdaptState.io_error);
+            return process.state;
+        }
+    }
+    if (process.pid == 0 && process.capture_fd < 0) { process.state = AdaptState.exited; }
+    return process.state;
+}
+
+pub fn adapt_wait(process: *AdaptProcess, buffer: @borrows_mut *i8, capacity: i32) AdaptState {
+    let state: AdaptState = adapt_poll(process, buffer, capacity);
+    while (state == AdaptState.running) {
+        let delay: AdaptKernelPair = AdaptKernelPair{ .first = 0, .second = 1000000 };
+        let _slept: i64 = _zag_raw_syscall(35, (&delay) as i64, 0, 0, 0, 0, 0);
+        state = adapt_poll(process, buffer, capacity);
+    }
+    return state;
+}
+
+pub fn adapt_report_promoted(buffer: @borrows *i8, count: i32) bool {
+    if (count < 0 || count > adapt_capture_capacity()) { return false; }
+    let prefix: []u8 = "Archimedes mode=performance promoted_loops=";
+    let start: i32 = 0;
+    let found: i32 = 0;
+    while (start < count) {
+        let end: i32 = start;
+        while (end < count && buffer[end] != 10) { end = end + 1; }
+        let matched: i32 = 0;
+        while (matched < prefix.len && start + matched < end &&
+            (buffer[start + matched] as u8) == prefix[matched]) { matched = matched + 1; }
+        if (matched == prefix.len) {
+            let first: i32 = start + prefix.len;
+            if (first + 1 >= end || buffer[first] != 49 || buffer[first + 1] != 32) { return false; }
+            found = found + 1;
+        }
+        start = end + 1;
+    }
+    return found == 1;
+}
+
+fn adapt_terminated(path: @borrows []u8) *i8 {
+    let capacity: i32 = path.len + 1;
+    let raw: *i8 = _zag_malloc(capacity);
+    adapt_terminate(raw, path);
+    return raw;
+}
+
+fn adapt_terminate(raw: @borrows_mut *i8, path: @borrows []u8) void {
+    if (raw != null as *i8) {
+        let _end: i32 = adapt_make_arg(raw, 0, path);
+    }
+}
+
+fn adapt_mkdir(path: @borrows *i8) bool {
+    return path != null as *i8 && _zag_raw_syscall(83, path as i64, 448, 0, 0, 0, 0) == 0;
+}
+
+pub fn adapt_make_private(directory: @borrows []u8) bool {
+    if (!adapt_path_valid(directory)) { return false; }
+    let c_path: *i8 = adapt_terminated(directory);
+    let made: bool = adapt_mkdir(c_path);
+    _zag_free(c_path);
+    return made;
+}
+
+fn adapt_unlink(path: @borrows *i8, directory: bool) bool {
+    if (path == null as *i8) { return false; }
+    let rc: i64 = 0;
+    if (directory) { rc = _zag_raw_syscall(84, path as i64, 0, 0, 0, 0, 0); }
+    else { rc = _zag_raw_syscall(87, path as i64, 0, 0, 0, 0, 0); }
+    return rc == 0 || rc == (0 - 2);
+}
+
+pub fn adapt_discard(path: @borrows []u8, directory: bool) bool {
+    if (!adapt_path_valid(path)) { return false; }
+    let c_path: *i8 = adapt_terminated(path);
+    let removed: bool = adapt_unlink(c_path, directory);
+    _zag_free(c_path);
+    return removed;
+}
+
+fn adapt_stage_file(path: @borrows *i8, source: []u8) bool {
+    if (path == null as *i8) { return false; }
+    let fd: i64 = _zag_raw_syscall(2, path as i64, 655553, 384, 0, 0, 0);
+    if (fd < 0) { return false; }
+    let offset: i32 = 0;
+    while (offset < source.len) {
+        let written: i64 = _zag_raw_syscall(1, fd, (_zag_slice_ptr(source) as i64) + offset,
+            source.len - offset, 0, 0, 0);
+        if (written == (0 - 4)) { continue; }
+        if (written <= 0) { break; }
+        offset = offset + (written as i32);
+    }
+    let sealed: bool = offset == source.len && _zag_darwin_syscall(124, fd, 256, 0, 0, 0, 0) == 0;
+    adapt_close(fd);
+    if (!sealed) { let _removed: bool = adapt_unlink(path, false); }
+    return sealed;
+}
+
+pub fn adapt_stage(path: @borrows []u8, source: []u8) bool {
+    if (!adapt_path_valid(path) || source.len < 1 || source.len > 16384) { return false; }
+    let c_path: *i8 = adapt_terminated(path);
+    let staged: bool = adapt_stage_file(c_path, source);
+    _zag_free(c_path);
+    return staged;
+}
+
+fn adapt_u32(bytes: @borrows *i8, start: i32) i64 {
+    let result: i64 = 0;
+    let offset: i32 = 3;
+    while (offset >= 0) {
+        result = result * 256 + ((bytes[start + offset] as i64) & 255);
+        offset = offset - 1;
+    }
+    return result;
+}
+
+fn adapt_check_image(path: @borrows *i8, scratch: @borrows_mut *i8) bool {
+    if (path == null as *i8 || scratch == null as *i8) { return false; }
+    let fd: i64 = _zag_raw_syscall(2, path as i64, 657408, 0, 0, 0, 0);
+    if (fd < 0) { return false; }
+    // The Darwin fstat64 layout has st_mode at +4 and st_size at +96.
+    let checked: bool = false;
+    if (_zag_raw_syscall(5, fd, scratch as i64, 0, 0, 0, 0) == 0) {
+        let mode: i64 = adapt_u32(scratch, 4) & 65535;
+        let size: i64 = adapt_u32(scratch, 96);
+        if ((mode & 61440) == 32768 && (mode & 64) != 0 &&
+            adapt_u32(scratch, 100) == 0 && size >= 16 && size <= 2097152 &&
+            _zag_raw_syscall(0, fd, scratch as i64, 16, 0, 0, 0) == 16 &&
+            adapt_u32(scratch, 0) == 4277009103 && adapt_u32(scratch, 4) == 16777228 &&
+            adapt_u32(scratch, 12) == 2) {
+            checked = _zag_darwin_syscall(124, fd, 320, 0, 0, 0, 0) == 0;
+        }
+    }
+    adapt_close(fd);
+    return checked;
+}
+
+pub fn adapt_seal_native_image(path: @borrows []u8) bool {
+    if (!adapt_path_valid(path)) { return false; }
+    let c_path: *i8 = adapt_terminated(path);
+    let scratch: *i8 = _zag_malloc(144);
+    let checked: bool = adapt_check_image(c_path, scratch);
+    _zag_free(scratch);
+    _zag_free(c_path);
+    return checked;
+}

@@ -1,0 +1,392 @@
+// Pure runtime policy for selecting an implementation from comparable evidence.
+
+pub enum ArchimedesProfile { performance, balanced, reference }
+pub enum ArchimedesChoice { keep_current, use_candidate, need_alternative, need_reference }
+pub enum ArchimedesReason {
+    invalid_constraints, invalid_evidence, changed_behavior, visible_quality_loss,
+    memory_budget_exceeded, reference_selected, reference_required, meets_constraints,
+    protected_performance_regression, performance_improved, efficiency_improved,
+    appearance_improved, no_gain,
+}
+
+// Smaller is better for all four metrics. Frame-time tail and missed frames
+// protect smoothness independently of the median.
+pub struct ArchimedesPerformance {
+    median_frame_us: i64,
+    p99_frame_us: i64,
+    input_latency_us: i64,
+    missed_frames_ppm: i64,
+}
+
+pub struct ArchimedesMemoryCaps {
+    system_bytes: i64,
+    graphics_bytes: i64,
+}
+
+pub struct ArchimedesProtectionRequest {
+    minimum_system_bytes: i64,
+    preferred_system_bytes: i64,
+}
+
+pub struct ArchimedesPreferences {
+    profile: ArchimedesProfile,
+    allow_visible_quality_loss: bool,
+    allowed_regression: ArchimedesPerformance,
+    memory_caps: ArchimedesMemoryCaps,
+    protection: ArchimedesProtectionRequest,
+}
+
+// Apply only the groups that the player actually set.
+pub struct ArchimedesOverrides {
+    values: ArchimedesPreferences,
+    profile: bool,
+    quality: bool,
+    regression: bool,
+    memory_caps: bool,
+    protection: bool,
+}
+
+pub struct ArchimedesMemoryHost {
+    shared: bool,
+    available_system_bytes: i64,
+    available_graphics_bytes: i64,
+}
+
+pub struct ArchimedesMemoryBudget {
+    valid: bool,
+    shared: bool,
+    system_bytes: i64,
+    graphics_bytes: i64,
+}
+
+pub struct ArchimedesFootprint {
+    system_bytes: i64,
+    graphics_bytes: i64,
+}
+
+pub struct ArchimedesEvidence {
+    comparable: bool,
+    is_reference: bool,
+    behavior_equivalent: bool,
+    appearance_equivalent: bool,
+    performance: ArchimedesPerformance,
+    memory: ArchimedesFootprint,
+    energy_measured: bool,
+    energy_microjoules: i64,
+}
+
+pub struct ArchimedesDecision {
+    choice: ArchimedesChoice,
+    reason: ArchimedesReason,
+    current_fits_memory: bool,
+    candidate_fits_memory: bool,
+}
+
+pub fn archimedes_default_preferences() ArchimedesPreferences {
+    return ArchimedesPreferences{
+        .profile = ArchimedesProfile.performance,
+        .allow_visible_quality_loss = false,
+        .allowed_regression = ArchimedesPerformance{
+            .median_frame_us = 0, .p99_frame_us = 0, .input_latency_us = 0, .missed_frames_ppm = 0,
+        },
+        .memory_caps = ArchimedesMemoryCaps{ .system_bytes = 0, .graphics_bytes = 0 },
+        .protection = ArchimedesProtectionRequest{ .minimum_system_bytes = 0, .preferred_system_bytes = 0 },
+    };
+}
+
+pub fn archimedes_no_overrides() ArchimedesOverrides {
+    return ArchimedesOverrides{
+        .values = archimedes_default_preferences(),
+        .profile = false, .quality = false, .regression = false, .memory_caps = false, .protection = false,
+    };
+}
+
+pub fn archimedes_resolve_preferences(developer: ArchimedesPreferences,
+    player: ArchimedesOverrides) ArchimedesPreferences {
+    let selected: ArchimedesPreferences = developer;
+    if (player.profile) { selected.profile = player.values.profile; }
+    if (player.quality) { selected.allow_visible_quality_loss = player.values.allow_visible_quality_loss; }
+    if (player.regression) { selected.allowed_regression = player.values.allowed_regression; }
+    if (player.memory_caps) { selected.memory_caps = player.values.memory_caps; }
+    if (player.protection) { selected.protection = player.values.protection; }
+    return selected;
+}
+
+fn archimedes_metrics_nonnegative(values: ArchimedesPerformance) bool {
+    return values.median_frame_us >= 0 && values.p99_frame_us >= 0 &&
+        values.input_latency_us >= 0 && values.missed_frames_ppm >= 0 &&
+        values.missed_frames_ppm <= 1000000;
+}
+
+pub fn archimedes_preferences_valid(prefs: ArchimedesPreferences) bool {
+    if (prefs.profile != ArchimedesProfile.performance && prefs.profile != ArchimedesProfile.balanced &&
+        prefs.profile != ArchimedesProfile.reference) { return false; }
+    let request: ArchimedesProtectionRequest = prefs.protection;
+    return archimedes_metrics_nonnegative(prefs.allowed_regression) &&
+        prefs.memory_caps.system_bytes >= 0 && prefs.memory_caps.graphics_bytes >= 0 &&
+        request.minimum_system_bytes >= 0 && request.preferred_system_bytes >= request.minimum_system_bytes &&
+        (request.minimum_system_bytes > 0 || request.preferred_system_bytes == 0);
+}
+
+fn archimedes_limit(available: i64, cap: i64) i64 {
+    if (cap > 0 && cap < available) { return cap; }
+    return available;
+}
+
+pub fn archimedes_memory_budget(host: ArchimedesMemoryHost, prefs: ArchimedesPreferences) ArchimedesMemoryBudget {
+    if (!archimedes_preferences_valid(prefs) || host.available_system_bytes < 0 ||
+        host.available_graphics_bytes < 0 || (host.shared && host.available_graphics_bytes != 0)) {
+        return ArchimedesMemoryBudget{ .valid = false, .shared = host.shared, .system_bytes = 0, .graphics_bytes = 0 };
+    }
+    let system: i64 = archimedes_limit(host.available_system_bytes, prefs.memory_caps.system_bytes);
+    let graphics: i64 = host.available_graphics_bytes;
+    if (host.shared) { graphics = system; }
+    return ArchimedesMemoryBudget{
+        .valid = true, .shared = host.shared, .system_bytes = system,
+        .graphics_bytes = archimedes_limit(graphics, prefs.memory_caps.graphics_bytes),
+    };
+}
+
+pub fn archimedes_memory_fits(budget: ArchimedesMemoryBudget, usage: ArchimedesFootprint) bool {
+    if (!budget.valid || budget.system_bytes < 0 || budget.graphics_bytes < 0 ||
+        usage.system_bytes < 0 || usage.graphics_bytes < 0 ||
+        usage.system_bytes > budget.system_bytes || usage.graphics_bytes > budget.graphics_bytes) {
+        return false;
+    }
+    return !budget.shared || usage.graphics_bytes <= budget.system_bytes - usage.system_bytes;
+}
+
+fn archimedes_evidence_valid(evidence: ArchimedesEvidence) bool {
+    let metrics: ArchimedesPerformance = evidence.performance;
+    return evidence.comparable && archimedes_metrics_nonnegative(metrics) &&
+        metrics.median_frame_us > 0 && metrics.p99_frame_us >= metrics.median_frame_us &&
+        evidence.memory.system_bytes >= 0 && evidence.memory.graphics_bytes >= 0 &&
+        (evidence.energy_microjoules >= 0 || !evidence.energy_measured) &&
+        (!evidence.is_reference || evidence.appearance_equivalent);
+}
+
+fn archimedes_regresses(candidate: i64, current: i64, allowance: i64) bool {
+    return candidate > current && candidate - current > allowance;
+}
+
+fn archimedes_exceeds_regression(candidate: ArchimedesPerformance, current: ArchimedesPerformance,
+    allow: ArchimedesPerformance) bool {
+    return archimedes_regresses(candidate.median_frame_us, current.median_frame_us, allow.median_frame_us) ||
+        archimedes_regresses(candidate.p99_frame_us, current.p99_frame_us, allow.p99_frame_us) ||
+        archimedes_regresses(candidate.input_latency_us, current.input_latency_us, allow.input_latency_us) ||
+        archimedes_regresses(candidate.missed_frames_ppm, current.missed_frames_ppm, allow.missed_frames_ppm);
+}
+
+fn archimedes_improves(candidate: ArchimedesPerformance, current: ArchimedesPerformance) bool {
+    return candidate.median_frame_us < current.median_frame_us || candidate.p99_frame_us < current.p99_frame_us ||
+        candidate.input_latency_us < current.input_latency_us || candidate.missed_frames_ppm < current.missed_frames_ppm;
+}
+
+// Both footprints have already fitted the budget, so a shared total fits i64.
+fn archimedes_efficiency_gain(candidate: ArchimedesEvidence, current: ArchimedesEvidence, shared: bool) bool {
+    let candidate_system: i64 = candidate.memory.system_bytes;
+    let current_system: i64 = current.memory.system_bytes;
+    let candidate_graphics: i64 = candidate.memory.graphics_bytes;
+    let current_graphics: i64 = current.memory.graphics_bytes;
+    if (shared) {
+        candidate_system = candidate_system + candidate_graphics;
+        current_system = current_system + current_graphics;
+        candidate_graphics = 0;
+        current_graphics = 0;
+    }
+    if (candidate_system > current_system || candidate_graphics > current_graphics) { return false; }
+    let lower_memory: bool = candidate_system < current_system || candidate_graphics < current_graphics;
+    if (candidate.energy_measured && current.energy_measured) {
+        return candidate.energy_microjoules <= current.energy_microjoules &&
+            (candidate.energy_microjoules < current.energy_microjoules || lower_memory);
+    }
+    return lower_memory;
+}
+
+fn archimedes_decision(choice: ArchimedesChoice, reason: ArchimedesReason,
+    current_fits: bool, candidate_fits: bool) ArchimedesDecision {
+    return ArchimedesDecision{
+        .choice = choice, .reason = reason,
+        .current_fits_memory = current_fits, .candidate_fits_memory = candidate_fits,
+    };
+}
+
+pub fn archimedes_evaluate(prefs: ArchimedesPreferences, host: ArchimedesMemoryHost,
+    current: ArchimedesEvidence, candidate: ArchimedesEvidence) ArchimedesDecision {
+    let budget: ArchimedesMemoryBudget = archimedes_memory_budget(host, prefs);
+    if (!budget.valid) {
+        return archimedes_decision(ArchimedesChoice.need_alternative, ArchimedesReason.invalid_constraints, false, false);
+    }
+    let current_fits: bool = archimedes_memory_fits(budget, current.memory);
+    let candidate_fits: bool = archimedes_memory_fits(budget, candidate.memory);
+    let current_allowed: bool = current_fits && archimedes_evidence_valid(current) && current.behavior_equivalent &&
+        (current.appearance_equivalent || prefs.allow_visible_quality_loss);
+    let fallback: ArchimedesChoice = ArchimedesChoice.need_alternative;
+    if (current_allowed) { fallback = ArchimedesChoice.keep_current; }
+    if (prefs.profile == ArchimedesProfile.reference) {
+        if (current_allowed && current.is_reference) {
+            return archimedes_decision(ArchimedesChoice.keep_current, ArchimedesReason.reference_selected,
+                current_fits, candidate_fits);
+        }
+        fallback = ArchimedesChoice.need_reference;
+    }
+    if (!archimedes_evidence_valid(candidate) ||
+        (prefs.profile != ArchimedesProfile.reference && !archimedes_evidence_valid(current))) {
+        return archimedes_decision(fallback, ArchimedesReason.invalid_evidence, current_fits, candidate_fits);
+    }
+    if (!candidate.behavior_equivalent) {
+        return archimedes_decision(fallback, ArchimedesReason.changed_behavior, current_fits, candidate_fits);
+    }
+    if (!candidate.appearance_equivalent && !prefs.allow_visible_quality_loss) {
+        return archimedes_decision(fallback, ArchimedesReason.visible_quality_loss, current_fits, candidate_fits);
+    }
+    if (!candidate_fits) {
+        return archimedes_decision(fallback, ArchimedesReason.memory_budget_exceeded, current_fits, candidate_fits);
+    }
+    if (prefs.profile == ArchimedesProfile.reference) {
+        if (candidate.is_reference) {
+            return archimedes_decision(ArchimedesChoice.use_candidate, ArchimedesReason.reference_selected,
+                current_fits, candidate_fits);
+        }
+        return archimedes_decision(fallback, ArchimedesReason.reference_required, current_fits, candidate_fits);
+    }
+    if (archimedes_exceeds_regression(candidate.performance, current.performance, prefs.allowed_regression)) {
+        return archimedes_decision(fallback, ArchimedesReason.protected_performance_regression, current_fits, candidate_fits);
+    }
+    if (!current_allowed) {
+        return archimedes_decision(ArchimedesChoice.use_candidate, ArchimedesReason.meets_constraints, current_fits, candidate_fits);
+    }
+    if (archimedes_improves(candidate.performance, current.performance)) {
+        return archimedes_decision(ArchimedesChoice.use_candidate, ArchimedesReason.performance_improved, current_fits, candidate_fits);
+    }
+    // Pure efficiency trades with a permitted regression require balanced mode.
+    let no_regression: bool = !archimedes_improves(current.performance, candidate.performance);
+    if ((no_regression || prefs.profile == ArchimedesProfile.balanced) &&
+        archimedes_efficiency_gain(candidate, current, host.shared)) {
+        return archimedes_decision(ArchimedesChoice.use_candidate, ArchimedesReason.efficiency_improved, current_fits, candidate_fits);
+    }
+    if (no_regression && !current.appearance_equivalent && candidate.appearance_equivalent) {
+        return archimedes_decision(ArchimedesChoice.use_candidate, ArchimedesReason.appearance_improved, current_fits, candidate_fits);
+    }
+    return archimedes_decision(fallback, ArchimedesReason.no_gain, current_fits, candidate_fits);
+}
+
+pub enum ArchimedesProtectionReason {
+    not_requested, feasible, invalid_constraints, insufficient_system_memory, configured_cap, system_memory_and_cap,
+}
+
+pub struct ArchimedesProtectionDecision {
+    reason: ArchimedesProtectionReason,
+    minimum_system_bytes: i64,
+    preferred_system_bytes: i64,
+    possible_system_bytes: i64,
+    planned_system_bytes: i64,
+}
+
+pub fn archimedes_protection(host: ArchimedesMemoryHost, prefs: ArchimedesPreferences) ArchimedesProtectionDecision {
+    let budget: ArchimedesMemoryBudget = archimedes_memory_budget(host, prefs);
+    let request: ArchimedesProtectionRequest = prefs.protection;
+    let reason: ArchimedesProtectionReason = ArchimedesProtectionReason.not_requested;
+    let possible: i64 = 0;
+    let planned: i64 = 0;
+    if (!budget.valid) {
+        reason = ArchimedesProtectionReason.invalid_constraints;
+    } else if (request.minimum_system_bytes > 0) {
+        possible = archimedes_limit(budget.system_bytes, request.preferred_system_bytes);
+        if (possible >= request.minimum_system_bytes) {
+            reason = ArchimedesProtectionReason.feasible;
+            planned = possible;
+        } else {
+            let host_short: bool = host.available_system_bytes < request.minimum_system_bytes;
+            let cap_short: bool = prefs.memory_caps.system_bytes > 0 &&
+                prefs.memory_caps.system_bytes < request.minimum_system_bytes;
+            reason = ArchimedesProtectionReason.configured_cap;
+            if (host_short && cap_short) {
+                reason = ArchimedesProtectionReason.system_memory_and_cap;
+            } else if (host_short) {
+                reason = ArchimedesProtectionReason.insufficient_system_memory;
+            }
+        }
+    }
+    return ArchimedesProtectionDecision{
+        .reason = reason, .minimum_system_bytes = request.minimum_system_bytes,
+        .preferred_system_bytes = request.preferred_system_bytes, .possible_system_bytes = possible,
+        .planned_system_bytes = planned,
+    };
+}
+
+pub fn archimedes_protection_reason(reason: ArchimedesProtectionReason) []u8 {
+    if (reason == ArchimedesProtectionReason.insufficient_system_memory) {
+        return "Available system memory is below the requested minimum.";
+    }
+    if (reason == ArchimedesProtectionReason.configured_cap) {
+        return "The configured system memory cap is below the requested minimum.";
+    }
+    if (reason == ArchimedesProtectionReason.system_memory_and_cap) {
+        return "Available system memory and the configured cap are both below the requested minimum.";
+    }
+    if (reason == ArchimedesProtectionReason.invalid_constraints) { return "The memory constraints are invalid."; }
+    if (reason == ArchimedesProtectionReason.feasible) { return "The request fits the selected memory budget."; }
+    return "";
+}
+
+pub fn archimedes_protection_action(reason: ArchimedesProtectionReason) []u8 {
+    if (reason == ArchimedesProtectionReason.insufficient_system_memory) {
+        return "Lower the requested minimum or free system memory.";
+    }
+    if (reason == ArchimedesProtectionReason.configured_cap) {
+        return "Lower the requested minimum or raise the system memory cap.";
+    }
+    if (reason == ArchimedesProtectionReason.system_memory_and_cap) {
+        return "Lower the requested minimum, or free system memory and raise the cap.";
+    }
+    if (reason == ArchimedesProtectionReason.invalid_constraints) { return "Review the memory settings and request range."; }
+    return "";
+}
+
+pub struct ArchimedesNoticeState {
+    reason: ArchimedesProtectionReason,
+    minimum_system_bytes: i64,
+    preferred_system_bytes: i64,
+    quiet_warning_sent: bool,
+    prompt_sent: bool,
+}
+
+pub struct ArchimedesNotice {
+    state: ArchimedesNoticeState,
+    warn_quietly: bool,
+    prompt_now: bool,
+    prompt_pending: bool,
+}
+
+pub fn archimedes_notice_start() ArchimedesNoticeState {
+    return ArchimedesNoticeState{
+        .reason = ArchimedesProtectionReason.not_requested,
+        .minimum_system_bytes = 0, .preferred_system_bytes = 0,
+        .quiet_warning_sent = false, .prompt_sent = false,
+    };
+}
+
+// The host identifies a natural break and stores the returned state. These
+// signals support a passive warning and a nonblocking prompt.
+pub fn archimedes_protection_notice(protection: ArchimedesProtectionDecision,
+    previous: ArchimedesNoticeState, at_natural_break: bool) ArchimedesNotice {
+    let state: ArchimedesNoticeState = archimedes_notice_start();
+    let warn: bool = false;
+    let prompt: bool = false;
+    let pending: bool = false;
+    if (protection.reason != ArchimedesProtectionReason.not_requested &&
+        protection.reason != ArchimedesProtectionReason.feasible) {
+        if (previous.reason == protection.reason && previous.minimum_system_bytes == protection.minimum_system_bytes &&
+            previous.preferred_system_bytes == protection.preferred_system_bytes) { state = previous; }
+        state.reason = protection.reason;
+        state.minimum_system_bytes = protection.minimum_system_bytes;
+        state.preferred_system_bytes = protection.preferred_system_bytes;
+        warn = !state.quiet_warning_sent;
+        prompt = at_natural_break && !state.prompt_sent;
+        pending = !at_natural_break && !state.prompt_sent;
+        state.quiet_warning_sent = true;
+        if (prompt) { state.prompt_sent = true; }
+    }
+    return ArchimedesNotice{ .state = state, .warn_quietly = warn, .prompt_now = prompt, .prompt_pending = pending };
+}

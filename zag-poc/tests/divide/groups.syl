@@ -1,0 +1,26 @@
+// Repeated signed row and offset calculation in groups of 15.
+fn group_positions(start: i64, end: i64) i32 {
+    let i: i64 = start;
+    let rows: i64 = 113;
+    let offsets: i64 = -24;
+    while (i < end) {
+        rows = rows + i / 15;
+        offsets = offsets + i % 15;
+        i = i+1;
+    }
+    let r: []u8 = _zag_i64_to_str(rows);
+    _zag_println(r);
+    _zag_str_free(r);
+    let t: []u8 = _zag_i64_to_str(offsets);
+    _zag_println(t);
+    _zag_str_free(t);
+    let after: []u8 = _zag_i64_to_str(i);
+    _zag_println(after);
+    _zag_str_free(after);
+    return 0;
+}
+
+fn main() i32 {
+    if (_zag_argc() != 3) { return 1; }
+    return group_positions(_zag_str_to_i64(_zag_arg(1)), _zag_str_to_i64(_zag_arg(2)));
+}

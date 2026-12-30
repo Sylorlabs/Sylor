@@ -1,0 +1,6 @@
+pub fn valid() bool {
+    let bytes: []u8 = #embed("../assets/witness.bin");
+    let empty: []u8 = #embed("../assets/empty.bin");
+    if (bytes.len != 4 || empty.len != 0) { return false; }
+    return bytes[0] == 0 && bytes[1] == 255 && bytes[2] == 'A' && bytes[3] == 10;
+}

@@ -1,0 +1,19 @@
+// Bytes of a live local, little endian. Incrementing 255 changes byte 1
+// from zero to one. The next read must see that change immediately.
+fn main() i32 {
+    let tally: i64 = 255;
+    let pos: i32 = 0;
+    unsafe {
+        let view: *u8 = (&tally) as *u8;
+        let bytes: []u8 = view[0..2];
+        while (pos < bytes.len) {
+            let b: u8 = bytes[pos];
+            if (b == 255) { tally = tally + 1; }
+            else if (b == 1) { tally = tally + 7; }
+            pos = pos + 1;
+        }
+    }
+    if (pos != 2 || tally != 263) { return 2; }
+    _zag_println("local alias preserved");
+    return 0;
+}

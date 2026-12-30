@@ -1,0 +1,19 @@
+@import("std:decimal") as decimal
+
+pub fn crosses_threshold() bool {
+    let start: decimal.Decimal = decimal.decimal_parse("0.59", 16);
+    let rise: decimal.Decimal = decimal.decimal_parse("0.06", 16);
+    let fall: decimal.Decimal = decimal.decimal_parse("0.05", 16);
+    let threshold: decimal.Decimal = decimal.decimal_parse("0.60", 16);
+    let lifted: decimal.Decimal = decimal.decimal_add(&start, &rise, 16);
+    let finished: decimal.Decimal = decimal.decimal_sub(&lifted, &fall, 16);
+    let order: i32 = 99;
+    let status: i32 = decimal.decimal_compare(&finished, &threshold, &order);
+    decimal.decimal_free(&finished);
+    decimal.decimal_free(&lifted);
+    decimal.decimal_free(&threshold);
+    decimal.decimal_free(&fall);
+    decimal.decimal_free(&rise);
+    decimal.decimal_free(&start);
+    return status == 0 && order == 0;
+}

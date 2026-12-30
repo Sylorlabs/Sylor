@@ -1,0 +1,71 @@
+// These cases must remain byte-identical when only the math switch changes.
+// Some are still eligible for ordinary register promotion.
+fn holes(v: i32, end: i32) i32 {
+    let i: i32 = 0;
+    while (i < end) { v = (v * 65 + 17) & 65521; i = i + 1; }
+    return v;
+}
+fn dependent(v: i32, end: i32) i32 {
+    let i: i32 = 0;
+    while (i < end) { v = (v * 7 + i) & 255; i = i + 1; }
+    return v;
+}
+fn extra(v: i32, end: i32) i32 {
+    let i: i32 = 0;
+    let sum: i32 = 0;
+    while (i < end) {
+        v = (v * 17 + 3) & 255;
+        sum = sum + v;
+        i = i + 1;
+    }
+    return sum;
+}
+fn unstable(v: i32, end: i32) i32 {
+    let i: i32 = 0;
+    while (i < end) { v = (v * 7 + 3) & 255; end = end - 1; i = i + 1; }
+    return v;
+}
+fn twice(v: i32, end: i32) i32 {
+    let i: i32 = 0;
+    while (i < end) { v = (v * 7 + 3) & 255; i = i + 2; }
+    return v;
+}
+fn escape(v: i32, end: i32) i32 {
+    let i: i32 = 0;
+    let observed: *i32 = &v;
+    while (i < end) { v = (v * 7 + 3) & 255; i = i + 1; }
+    return observed.*;
+}
+fn square(v: i32, end: i32) i32 {
+    let i: i32 = 0;
+    while (i < end) { v = (v * v + 3) & 255; i = i + 1; }
+    return v;
+}
+fn early(v: i32, end: i32) i32 {
+    let i: i32 = 0;
+    while (i < end) {
+        v = (v * 7 + 3) & 255;
+        if (i == 61) { break; }
+        i = i + 1;
+    }
+    return v;
+}
+fn mark(v: i32) i32 { _zag_print("."); return v + 3; }
+fn effects(v: i32, end: i32) i32 {
+    let i: i32 = 0;
+    while (i < end) { v = mark(v * 7) & 255; i = i + 1; }
+    return v;
+}
+// When first < end this loop runs forever. Only the zero-trip case runs.
+fn stationary(v: i32, first: i32, end: i32) i32 {
+    while (first < end) { v = (v * 7 + 3) & 255; first = first + 0; }
+    return v;
+}
+fn main() i32 {
+    let n: i32 = 173;
+    let v: i32 = holes(71, n) + dependent(17, n) + extra(91, n) + unstable(15, n);
+    v = v + twice(77, n) + escape(88, n) + square(99, n) + early(93, n);
+    v = v + stationary(564, n, n) + effects(13, n);
+    _zag_println(_zag_i64_to_str(v as i64));
+    return 0;
+}

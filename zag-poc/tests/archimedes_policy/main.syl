@@ -1,0 +1,287 @@
+@import("std:archimedes") as arch
+
+fn check(ok: bool, name: []u8) i32 {
+    if (ok) { return 0; }
+    _zag_eprintln(name);
+    return 1;
+}
+
+fn gib(count: i64) i64 { return count * 1073741824; }
+
+fn shared_host() arch.ArchimedesMemoryHost {
+    return arch.ArchimedesMemoryHost{
+        .shared = true, .available_system_bytes = gib(12), .available_graphics_bytes = 0,
+    };
+}
+
+fn baseline() arch.ArchimedesEvidence {
+    return arch.ArchimedesEvidence{
+        .comparable = true, .is_reference = false,
+        .behavior_equivalent = true, .appearance_equivalent = true,
+        .performance = arch.ArchimedesPerformance{
+            .median_frame_us = 8000, .p99_frame_us = 11500, .input_latency_us = 3000,
+            .missed_frames_ppm = 1000,
+        },
+        .memory = arch.ArchimedesFootprint{ .system_bytes = gib(6), .graphics_bytes = gib(2) },
+        .energy_measured = true, .energy_microjoules = 100000,
+    };
+}
+
+fn chooses(prefs: arch.ArchimedesPreferences, current: arch.ArchimedesEvidence,
+    candidate: arch.ArchimedesEvidence, choice: arch.ArchimedesChoice, reason: arch.ArchimedesReason) bool {
+    let decision: arch.ArchimedesDecision = arch.archimedes_evaluate(prefs, shared_host(), current, candidate);
+    return decision.choice == choice && decision.reason == reason;
+}
+
+fn protects(prefs: arch.ArchimedesPreferences, current: arch.ArchimedesEvidence, candidate: arch.ArchimedesEvidence) bool {
+    return chooses(prefs, current, candidate,
+        arch.ArchimedesChoice.keep_current, arch.ArchimedesReason.protected_performance_regression);
+}
+
+fn performance_defaults() i32 {
+    let errors: i32 = 0;
+    let prefs: arch.ArchimedesPreferences = arch.archimedes_default_preferences();
+    let current: arch.ArchimedesEvidence = baseline();
+    let candidate: arch.ArchimedesEvidence = baseline();
+    errors = errors + check(arch.archimedes_preferences_valid(prefs) &&
+        prefs.profile == arch.ArchimedesProfile.performance && !prefs.allow_visible_quality_loss,
+        "strong defaults");
+    errors = errors + check(chooses(prefs, current, candidate,
+        arch.ArchimedesChoice.keep_current, arch.ArchimedesReason.no_gain), "ties keep current");
+
+    candidate.energy_microjoules = 50000;
+    errors = errors + check(chooses(prefs, current, candidate,
+        arch.ArchimedesChoice.use_candidate, arch.ArchimedesReason.efficiency_improved),
+        "accept energy savings at equal performance");
+    candidate.performance.median_frame_us = 8001;
+    errors = errors + check(protects(prefs, current, candidate), "protect median frame time");
+    candidate.performance.median_frame_us = 7600;
+    candidate.performance.p99_frame_us = 11501;
+    errors = errors + check(protects(prefs, current, candidate), "protect frame-time tail despite faster median");
+    candidate.performance.p99_frame_us = 11500;
+    candidate.performance.input_latency_us = 3001;
+    errors = errors + check(protects(prefs, current, candidate), "protect input response");
+    candidate.performance.input_latency_us = 3000;
+    candidate.performance.missed_frames_ppm = 1001;
+    errors = errors + check(protects(prefs, current, candidate), "protect missed frames despite faster median");
+    candidate.performance.missed_frames_ppm = 1000;
+    candidate.energy_microjoules = 150000;
+    errors = errors + check(chooses(prefs, current, candidate,
+        arch.ArchimedesChoice.use_candidate, arch.ArchimedesReason.performance_improved),
+        "performance gain takes priority over energy");
+
+    candidate = baseline();
+    candidate.energy_measured = false;
+    candidate.energy_microjoules = 1000;
+    errors = errors + check(chooses(prefs, current, candidate,
+        arch.ArchimedesChoice.keep_current, arch.ArchimedesReason.no_gain), "unknown energy yields no energy gain");
+    candidate.memory.system_bytes = gib(4);
+    candidate.memory.graphics_bytes = gib(3);
+    errors = errors + check(chooses(prefs, current, candidate,
+        arch.ArchimedesChoice.use_candidate, arch.ArchimedesReason.efficiency_improved), "reduce combined shared memory");
+    return errors;
+}
+
+fn preference_layers() i32 {
+    let errors: i32 = 0;
+    let developer: arch.ArchimedesPreferences = arch.archimedes_default_preferences();
+    developer.profile = arch.ArchimedesProfile.balanced;
+    developer.allowed_regression.p99_frame_us = 200;
+    developer.allow_visible_quality_loss = true;
+    developer.memory_caps.system_bytes = gib(8);
+    let player: arch.ArchimedesOverrides = arch.archimedes_no_overrides();
+    let prefs: arch.ArchimedesPreferences = arch.archimedes_resolve_preferences(developer, player);
+    let current: arch.ArchimedesEvidence = baseline();
+    let candidate: arch.ArchimedesEvidence = baseline();
+    candidate.energy_microjoules = 50000;
+    candidate.performance.p99_frame_us = 11700;
+    candidate.appearance_equivalent = false;
+    errors = errors + check(prefs.memory_caps.system_bytes == gib(8) &&
+        chooses(prefs, current, candidate, arch.ArchimedesChoice.use_candidate, arch.ArchimedesReason.efficiency_improved),
+        "developer opt-in permits a bounded balanced trade and visual loss");
+    candidate.performance.p99_frame_us = 11701;
+    errors = errors + check(protects(prefs, current, candidate), "regression above explicit allowance");
+    candidate.performance.p99_frame_us = 11700;
+
+    player.quality = true;
+    player.values.allow_visible_quality_loss = false;
+    prefs = arch.archimedes_resolve_preferences(developer, player);
+    errors = errors + check(prefs.profile == arch.ArchimedesProfile.balanced && prefs.allowed_regression.p99_frame_us == 200 &&
+        chooses(prefs, current, candidate, arch.ArchimedesChoice.keep_current, arch.ArchimedesReason.visible_quality_loss),
+        "player quality override preserves other developer preferences");
+    candidate.appearance_equivalent = true;
+    player.regression = true;
+    prefs = arch.archimedes_resolve_preferences(developer, player);
+    errors = errors + check(protects(prefs, current, candidate), "player resets developer tolerance");
+    player.regression = false;
+    player.profile = true;
+    player.values.profile = arch.ArchimedesProfile.performance;
+    prefs = arch.archimedes_resolve_preferences(developer, player);
+    errors = errors + check(chooses(prefs, current, candidate,
+        arch.ArchimedesChoice.keep_current, arch.ArchimedesReason.no_gain),
+        "performance profile declines a pure efficiency trade with a permitted loss");
+
+    player.values.profile = arch.ArchimedesProfile.reference;
+    prefs = arch.archimedes_resolve_preferences(developer, player);
+    errors = errors + check(chooses(prefs, current, candidate,
+        arch.ArchimedesChoice.need_reference, arch.ArchimedesReason.reference_required),
+        "reference preference requests a reference implementation");
+    candidate.is_reference = true;
+    candidate.performance.median_frame_us = 20000;
+    candidate.performance.p99_frame_us = 25000;
+    candidate.performance.input_latency_us = 4000;
+    errors = errors + check(chooses(prefs, current, candidate,
+        arch.ArchimedesChoice.use_candidate, arch.ArchimedesReason.reference_selected),
+        "force reference despite lower measured performance");
+    candidate.behavior_equivalent = false;
+    errors = errors + check(chooses(prefs, current, candidate,
+        arch.ArchimedesChoice.need_reference, arch.ArchimedesReason.changed_behavior),
+        "reference override preserves behavior requirements");
+    candidate.behavior_equivalent = true;
+    player.memory_caps = true;
+    player.values.memory_caps.system_bytes = gib(7);
+    prefs = arch.archimedes_resolve_preferences(developer, player);
+    errors = errors + check(prefs.memory_caps.system_bytes == gib(7) &&
+        chooses(prefs, current, candidate, arch.ArchimedesChoice.need_reference, arch.ArchimedesReason.memory_budget_exceeded),
+        "player memory cap also applies to a forced reference");
+    return errors;
+}
+
+fn memory_budgets() i32 {
+    let errors: i32 = 0;
+    let prefs: arch.ArchimedesPreferences = arch.archimedes_default_preferences();
+    prefs.memory_caps.system_bytes = gib(8);
+    prefs.memory_caps.graphics_bytes = gib(5);
+    let host: arch.ArchimedesMemoryHost = shared_host();
+    let budget: arch.ArchimedesMemoryBudget = arch.archimedes_memory_budget(host, prefs);
+    let usage: arch.ArchimedesFootprint = arch.ArchimedesFootprint{ .system_bytes = gib(6), .graphics_bytes = gib(2) };
+    errors = errors + check(budget.valid && budget.shared && budget.system_bytes == gib(8) &&
+        budget.graphics_bytes == gib(5) && arch.archimedes_memory_fits(budget, usage), "8 GiB shared cap boundary");
+    usage.graphics_bytes = gib(3);
+    errors = errors + check(!arch.archimedes_memory_fits(budget, usage), "combined shared memory exceeds 8 GiB cap");
+
+    let current: arch.ArchimedesEvidence = baseline();
+    let candidate: arch.ArchimedesEvidence = baseline();
+    candidate.performance.median_frame_us = 7500;
+    candidate.memory = usage;
+    let result: arch.ArchimedesDecision = arch.archimedes_evaluate(prefs, host, current, candidate);
+    errors = errors + check(result.choice == arch.ArchimedesChoice.keep_current &&
+        result.reason == arch.ArchimedesReason.memory_budget_exceeded &&
+        result.current_fits_memory && !result.candidate_fits_memory, "faster candidate still obeys hard cap");
+    result = arch.archimedes_evaluate(prefs, host, candidate, candidate);
+    errors = errors + check(result.choice == arch.ArchimedesChoice.need_alternative &&
+        !result.current_fits_memory && !result.candidate_fits_memory, "both implementations exceed the cap");
+
+    host.shared = false;
+    host.available_graphics_bytes = gib(7);
+    budget = arch.archimedes_memory_budget(host, prefs);
+    errors = errors + check(budget.valid && !budget.shared && arch.archimedes_memory_fits(budget, usage),
+        "discrete graphics uses separate memory");
+    usage.graphics_bytes = gib(6);
+    errors = errors + check(!arch.archimedes_memory_fits(budget, usage), "configured graphics cap applies on discrete");
+    host.shared = true;
+    errors = errors + check(!arch.archimedes_memory_budget(host, prefs).valid, "reject double-counted shared inventory");
+
+    host.available_graphics_bytes = 0;
+    host.available_system_bytes = 9223372036854775807;
+    prefs.memory_caps.system_bytes = 0;
+    prefs.memory_caps.graphics_bytes = 0;
+    usage.system_bytes = 9223372036854775807;
+    usage.graphics_bytes = 1;
+    budget = arch.archimedes_memory_budget(host, prefs);
+    errors = errors + check(!arch.archimedes_memory_fits(budget, usage), "shared admission avoids signed overflow");
+    usage.graphics_bytes = 0;
+    errors = errors + check(arch.archimedes_memory_fits(budget, usage), "maximum signed budget is admitted exactly");
+    prefs.memory_caps.system_bytes = 0 - 1;
+    errors = errors + check(!arch.archimedes_preferences_valid(prefs), "negative caps rejected");
+    return errors;
+}
+
+fn protection_and_notices() i32 {
+    let errors: i32 = 0;
+    let prefs: arch.ArchimedesPreferences = arch.archimedes_default_preferences();
+    let host: arch.ArchimedesMemoryHost = shared_host();
+    let request: arch.ArchimedesProtectionDecision = arch.archimedes_protection(host, prefs);
+    errors = errors + check(request.reason == arch.ArchimedesProtectionReason.not_requested, "default has no protection request");
+    prefs.protection.minimum_system_bytes = gib(16);
+    prefs.protection.preferred_system_bytes = gib(32);
+    request = arch.archimedes_protection(host, prefs);
+    errors = errors + check(request.reason == arch.ArchimedesProtectionReason.insufficient_system_memory &&
+        request.minimum_system_bytes == gib(16) && request.preferred_system_bytes == gib(32) &&
+        request.possible_system_bytes == gib(12) && request.planned_system_bytes == 0 &&
+        @strEq(arch.archimedes_protection_reason(request.reason), "Available system memory is below the requested minimum.") &&
+        @strEq(arch.archimedes_protection_action(request.reason), "Lower the requested minimum or free system memory."),
+        "16 to 32 GiB request denied with 12 GiB possible and a suggested action");
+
+    let first: arch.ArchimedesNotice = arch.archimedes_protection_notice(request, arch.archimedes_notice_start(), false);
+    let during: arch.ArchimedesNotice = arch.archimedes_protection_notice(request, first.state, false);
+    let at_break: arch.ArchimedesNotice = arch.archimedes_protection_notice(request, during.state, true);
+    let after: arch.ArchimedesNotice = arch.archimedes_protection_notice(request, at_break.state, true);
+    errors = errors + check(first.warn_quietly && !first.prompt_now && first.prompt_pending &&
+        !during.warn_quietly && !during.prompt_now && during.prompt_pending &&
+        !at_break.warn_quietly && at_break.prompt_now && !at_break.prompt_pending &&
+        !after.warn_quietly && !after.prompt_now && !after.prompt_pending,
+        "warn once quietly and defer the one prompt until a natural break");
+
+    host.available_system_bytes = gib(24);
+    let feasible: arch.ArchimedesProtectionDecision = arch.archimedes_protection(host, prefs);
+    let restored: arch.ArchimedesNotice = arch.archimedes_protection_notice(feasible, after.state, false);
+    let denied_again: arch.ArchimedesNotice = arch.archimedes_protection_notice(request, restored.state, false);
+    errors = errors + check(feasible.reason == arch.ArchimedesProtectionReason.feasible &&
+        feasible.planned_system_bytes == gib(24) && !restored.warn_quietly && denied_again.warn_quietly,
+        "partial preferred range fits and resolution resets notice state");
+    host.available_system_bytes = gib(64);
+    feasible = arch.archimedes_protection(host, prefs);
+    errors = errors + check(feasible.planned_system_bytes == gib(32), "plan ends at the preferred endpoint");
+    prefs.memory_caps.system_bytes = gib(8);
+    let capped: arch.ArchimedesProtectionDecision = arch.archimedes_protection(host, prefs);
+    errors = errors + check(capped.reason == arch.ArchimedesProtectionReason.configured_cap &&
+        capped.possible_system_bytes == gib(8) && capped.planned_system_bytes == 0 &&
+        @strEq(arch.archimedes_protection_action(capped.reason), "Lower the requested minimum or raise the system memory cap."),
+        "8 GiB configured cap denial identifies its own suggested action");
+    host.available_system_bytes = gib(12);
+    capped = arch.archimedes_protection(host, prefs);
+    errors = errors + check(capped.reason == arch.ArchimedesProtectionReason.system_memory_and_cap &&
+        capped.possible_system_bytes == gib(8), "report both memory restrictions");
+
+    let player: arch.ArchimedesOverrides = arch.archimedes_no_overrides();
+    player.protection = true;
+    player.values.protection.minimum_system_bytes = gib(6);
+    player.values.protection.preferred_system_bytes = gib(10);
+    prefs = arch.archimedes_resolve_preferences(prefs, player);
+    feasible = arch.archimedes_protection(host, prefs);
+    errors = errors + check(feasible.reason == arch.ArchimedesProtectionReason.feasible &&
+        feasible.planned_system_bytes == gib(8), "player lowers protection range and preserves configured cap");
+    prefs.protection.minimum_system_bytes = gib(11);
+    capped = arch.archimedes_protection(host, prefs);
+    errors = errors + check(capped.reason == arch.ArchimedesProtectionReason.invalid_constraints,
+        "invalid protection interval fails closed");
+    return errors;
+}
+
+fn evidence_validation() i32 {
+    let errors: i32 = 0;
+    let prefs: arch.ArchimedesPreferences = arch.archimedes_default_preferences();
+    let current: arch.ArchimedesEvidence = baseline();
+    let candidate: arch.ArchimedesEvidence = baseline();
+    candidate.comparable = false;
+    errors = errors + check(chooses(prefs, current, candidate,
+        arch.ArchimedesChoice.keep_current, arch.ArchimedesReason.invalid_evidence), "incomparable candidate evidence rejected");
+    candidate.comparable = true;
+    candidate.performance.p99_frame_us = 7999;
+    errors = errors + check(chooses(prefs, current, candidate,
+        arch.ArchimedesChoice.keep_current, arch.ArchimedesReason.invalid_evidence), "invalid tail and median relationship rejected");
+    candidate.performance.p99_frame_us = 11500;
+    candidate.performance.missed_frames_ppm = 1000001;
+    errors = errors + check(chooses(prefs, current, candidate,
+        arch.ArchimedesChoice.keep_current, arch.ArchimedesReason.invalid_evidence), "invalid missed-frame rate rejected");
+    return errors;
+}
+
+fn main() i32 {
+    let failures: i32 = performance_defaults() + preference_layers() + memory_budgets() +
+        protection_and_notices() + evidence_validation();
+    if (failures != 0) { return 1; }
+    _zag_println("Archimedes runtime policy tests passed");
+    return 0;
+}

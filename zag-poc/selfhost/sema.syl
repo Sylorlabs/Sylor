@@ -18,6 +18,7 @@
 //  not a binary operator; `a + b - (a & b)` is the OR of two masks.)
 
 @import("diag.syl")
+@import("decl_lookup.syl")
 @import("parse.syl")
 @import("../std/map.syl") as map
 
@@ -871,14 +872,16 @@ fn decl_struct_name(d: *Node) []u8 {
         else     => "",
     };
 }
-fn find_fn(decls: ArrayList[*Node], nm: []u8) i32 {
+fn find_fn(decls: *DeclLookup, nm: []u8) i32 {
     // Prefer the last definition with a body over an earlier forward decl
     // (`fn foo() T;` … `fn foo() T { ... }`).
     let best: i32 = 0 - 1;
-    let i: i32 = 0;
-    while (i < len[*Node](decls)) {
-        if (@strEq(decl_fn_name(get[*Node](decls, i)), nm)) {
-            switch (get[*Node](decls, i).*) {
+    let index: *DeclLookup = decls;
+    if (nm.len == 0) { index = null as *DeclLookup; }
+    let i: i32 = decl_lookup_first(index, nm);
+    while (i < decls.*.nodes.len) {
+        if (@strEq(decl_fn_name(decls.*.nodes.data[i]), nm)) {
+            switch (decls.*.nodes.data[i].*) {
                 .fn_decl => |f| {
                     if (len[*Node](f.body) > 0) { best = i; }
                     else if (best < 0) { best = i; }
@@ -886,15 +889,17 @@ fn find_fn(decls: ArrayList[*Node], nm: []u8) i32 {
                 else => { }
             }
         }
-        i = i + 1;
+        i = decl_lookup_next(index, i);
     }
     return best;
 }
-fn find_struct(decls: ArrayList[*Node], nm: []u8) i32 {
-    let i: i32 = 0;
-    while (i < len[*Node](decls)) {
-        if (@strEq(decl_struct_name(get[*Node](decls, i)), nm)) { return i; }
-        i = i + 1;
+fn find_struct(decls: *DeclLookup, nm: []u8) i32 {
+    let index: *DeclLookup = decls;
+    if (nm.len == 0) { index = null as *DeclLookup; }
+    let i: i32 = decl_lookup_first(index, nm);
+    while (i < decls.*.nodes.len) {
+        if (@strEq(decl_struct_name(decls.*.nodes.data[i]), nm)) { return i; }
+        i = decl_lookup_next(index, i);
     }
     return 0 - 1;
 }
@@ -939,7 +944,7 @@ fn env_struct_get(env:*map.StringMap[i32],name:[]u8)i32{
     if(v<0){return 0-v-1;}
     return 0-1;
 }
-fn seed_struct_params(f:FnDecl,env:*map.StringMap[i32],decls:ArrayList[*Node])void{
+fn seed_struct_params(f:FnDecl,env:*map.StringMap[i32],decls: *DeclLookup)void{
     let i:i32=0;while(i<len[Param](f.params)){
         let p:Param=get[Param](f.params,i);
         let si:i32=find_struct(decls,p.pty);
@@ -947,7 +952,7 @@ fn seed_struct_params(f:FnDecl,env:*map.StringMap[i32],decls:ArrayList[*Node])vo
         i=i+1;
     }
 }
-fn expr_struct_index(n:*Node,env:*map.StringMap[i32],decls:ArrayList[*Node])i32{
+fn expr_struct_index(n:*Node,env:*map.StringMap[i32],decls: *DeclLookup)i32{
     return switch(n.*){
         .id=>|x|env_struct_get(env,x.name),
         .slit_=>|x|find_struct(decls,x.sname),
@@ -970,14 +975,14 @@ fn struct_field_row_at(dn:*Node,fname:[]u8)[]u8{
 fn known_effect(eff:map.StringMap[i32],name:[]u8)i32{
     return map.get[i32](eff,name) orelse 0;
 }
-fn verified_field_call_effect(n:*Node,env:*map.StringMap[i32],decls:ArrayList[*Node],eff:map.StringMap[i32])i32{
+fn verified_field_call_effect(n:*Node,env:*map.StringMap[i32],decls: *DeclLookup,eff:map.StringMap[i32])i32{
     return switch(n.*){
         .fld=>|x|{
             let si:i32=expr_struct_index(x.base,env,decls);
             if(si<0){return 0-1;}
-            let row:[]u8=struct_field_row_at(get[*Node](decls,si),x.fname);
+            let row:[]u8=struct_field_row_at(decls.*.nodes.data[si],x.fname);
             if(row.len>0){return row_default_call(row);}
-            let sname:[]u8=decl_struct_name(get[*Node](decls,si));
+            let sname:[]u8=decl_struct_name(decls.*.nodes.data[si]);
             let method:[]u8=_zag_str_concat(_zag_str_concat(sname,"_"),x.fname);
             let fi:i32=find_fn(decls,method);
             if(fi>=0){return known_effect(eff,method);}
@@ -988,7 +993,7 @@ fn verified_field_call_effect(n:*Node,env:*map.StringMap[i32],decls:ArrayList[*N
 }
 
 // ── latent effect of a function-VALUED expression (used to bind call sites) ──
-fn val_eff(n: *Node, env: *map.StringMap[i32], decls: ArrayList[*Node], eff: map.StringMap[i32]) i32 {
+fn val_eff(n: *Node, env: *map.StringMap[i32], decls: *DeclLookup, eff: map.StringMap[i32]) i32 {
     return switch (n.*) {
         .id   => |d| val_eff_id(d.name, env, decls, eff),
         .call => |c| val_eff_call(c, decls),
@@ -1004,27 +1009,27 @@ fn store_effect_forbidden(value: i32) i32 { return value / 1024; }
 fn store_effect_pack(payload: i32, forbidden: i32) i32 {
     return (payload % 1024) + ((forbidden % 1024) * 1024);
 }
-fn val_eff_id(nm: []u8, env: *map.StringMap[i32], decls: ArrayList[*Node], eff: map.StringMap[i32]) i32 {
+fn val_eff_id(nm: []u8, env: *map.StringMap[i32], decls: *DeclLookup, eff: map.StringMap[i32]) i32 {
     if (map.has[i32](env.*, nm)) { return store_effect_payload(map.get[i32](env.*, nm) orelse 0); }
     let b: i32 = builtin_eff(nm);
     if (b != 0) { return b; }
     if (find_fn(decls, nm) >= 0) { return map.get[i32](eff, nm) orelse 0; }  // named fn / hoisted closure
     return 0;
 }
-fn val_eff_call(c: Call, decls: ArrayList[*Node]) i32 {
+fn val_eff_call(c: Call, decls: *DeclLookup) i32 {
     let fi: i32 = find_fn(decls, callee_name(c.callee));
-    if (fi >= 0) { return ret_row_default(get[*Node](decls, fi)); }
+    if (fi >= 0) { return ret_row_default(decls.*.nodes.data[fi]); }
     return 0;
 }
 
 // ── context-sensitive latent-effect walk over a function body ───────────────
-fn fn_latent(f: FnDecl, env: *map.StringMap[i32], decls: ArrayList[*Node], eff: map.StringMap[i32], depth: i32) i32 {
+fn fn_latent(f: FnDecl, env: *map.StringMap[i32], decls: *DeclLookup, eff: map.StringMap[i32], depth: i32) i32 {
     if (depth > 48) { return effect_universe(); }
     seed_params(f, env);
     seed_struct_params(f, env, decls);
     return le_body(f.body, env, decls, eff, depth);
 }
-fn le_body(body: ArrayList[*Node], env: *map.StringMap[i32], decls: ArrayList[*Node], eff: map.StringMap[i32], depth: i32) i32 {
+fn le_body(body: ArrayList[*Node], env: *map.StringMap[i32], decls: *DeclLookup, eff: map.StringMap[i32], depth: i32) i32 {
     let acc: i32 = 0;
     let i: i32 = 0;
     while (i < len[*Node](body)) {
@@ -1033,7 +1038,7 @@ fn le_body(body: ArrayList[*Node], env: *map.StringMap[i32], decls: ArrayList[*N
     }
     return acc;
 }
-fn le_stmt(n: *Node, env: *map.StringMap[i32], decls: ArrayList[*Node], eff: map.StringMap[i32], depth: i32) i32 {
+fn le_stmt(n: *Node, env: *map.StringMap[i32], decls: *DeclLookup, eff: map.StringMap[i32], depth: i32) i32 {
     return switch (n.*) {
         .let_    => |l| le_let(l, env, decls, eff, depth),
         .ret     => |r| le_ret(r, env, decls, eff, depth),
@@ -1050,7 +1055,7 @@ fn le_stmt(n: *Node, env: *map.StringMap[i32], decls: ArrayList[*Node], eff: map
 // Function-valued locals are mutable.  Preserve the latent effect of their
 // replacement so an indirect call after `op = value` cannot retain the stale
 // effect row from the initializer and launder Unsafe through @pure/@realtime.
-fn le_assign(a: Assign, env: *map.StringMap[i32], decls: ArrayList[*Node], eff: map.StringMap[i32], depth: i32) i32 {
+fn le_assign(a: Assign, env: *map.StringMap[i32], decls: *DeclLookup, eff: map.StringMap[i32], depth: i32) i32 {
     let acc: i32 = bor(le_expr(a.target, env, decls, eff, depth), le_expr(a.expr, env, decls, eff, depth));
     switch (a.target.*) {
         .id => |id| {
@@ -1068,11 +1073,11 @@ fn le_assign(a: Assign, env: *map.StringMap[i32], decls: ArrayList[*Node], eff: 
     }
     return acc;
 }
-fn le_ret(r: Return, env: *map.StringMap[i32], decls: ArrayList[*Node], eff: map.StringMap[i32], depth: i32) i32 {
+fn le_ret(r: Return, env: *map.StringMap[i32], decls: *DeclLookup, eff: map.StringMap[i32], depth: i32) i32 {
     if (r.has_expr == 1) { return le_expr(r.expr, env, decls, eff, depth); }
     return 0;
 }
-fn le_let(l: Let, env: *map.StringMap[i32], decls: ArrayList[*Node], eff: map.StringMap[i32], depth: i32) i32 {
+fn le_let(l: Let, env: *map.StringMap[i32], decls: *DeclLookup, eff: map.StringMap[i32], depth: i32) i32 {
     let e: i32 = le_expr(l.expr, env, decls, eff, depth);
     if (is_fn_pty(l.dty) == 1) {
         if (l.eff.len > 0) { map.put[i32](env, l.name, row_default_call(l.eff)); }   // contract bound
@@ -1084,7 +1089,7 @@ fn le_let(l: Let, env: *map.StringMap[i32], decls: ArrayList[*Node], eff: map.St
     }
     return e;
 }
-fn le_switch(sw: Switch, env: *map.StringMap[i32], decls: ArrayList[*Node], eff: map.StringMap[i32], depth: i32) i32 {
+fn le_switch(sw: Switch, env: *map.StringMap[i32], decls: *DeclLookup, eff: map.StringMap[i32], depth: i32) i32 {
     let acc: i32 = 0;
     let i: i32 = 0;
     while (i < len[SwitchArm](sw.arms)) {
@@ -1094,7 +1099,7 @@ fn le_switch(sw: Switch, env: *map.StringMap[i32], decls: ArrayList[*Node], eff:
     if (sw.has_els == 1) { acc = bor(acc, le_body(sw.els_body, env, decls, eff, depth)); }
     return acc;
 }
-fn le_flds(fields: ArrayList[FieldInit], env: *map.StringMap[i32], decls: ArrayList[*Node], eff: map.StringMap[i32], depth: i32) i32 {
+fn le_flds(fields: ArrayList[FieldInit], env: *map.StringMap[i32], decls: *DeclLookup, eff: map.StringMap[i32], depth: i32) i32 {
     let acc: i32 = 0;
     let i: i32 = 0;
     while (i < len[FieldInit](fields)) {
@@ -1103,7 +1108,7 @@ fn le_flds(fields: ArrayList[FieldInit], env: *map.StringMap[i32], decls: ArrayL
     }
     return acc;
 }
-fn le_expr(n: *Node, env: *map.StringMap[i32], decls: ArrayList[*Node], eff: map.StringMap[i32], depth: i32) i32 {
+fn le_expr(n: *Node, env: *map.StringMap[i32], decls: *DeclLookup, eff: map.StringMap[i32], depth: i32) i32 {
     return switch (n.*) {
         .call   => |c| le_call(c, env, decls, eff, depth),
         .bin    => |b| bor(bor(le_expr(b.l, env, decls, eff, depth), le_expr(b.r, env, decls, eff, depth)), div_eff(b)),
@@ -1116,7 +1121,7 @@ fn le_expr(n: *Node, env: *map.StringMap[i32], decls: ArrayList[*Node], eff: map
         else    => 0,
     };
 }
-fn le_call(c: Call, env: *map.StringMap[i32], decls: ArrayList[*Node], eff: map.StringMap[i32], depth: i32) i32 {
+fn le_call(c: Call, env: *map.StringMap[i32], decls: *DeclLookup, eff: map.StringMap[i32], depth: i32) i32 {
     let acc: i32 = 0;
     let i: i32 = 0;
     while (i < len[*Node](c.args)) {
@@ -1142,10 +1147,10 @@ fn le_call(c: Call, env: *map.StringMap[i32], decls: ArrayList[*Node], eff: map.
     // calling a fn-typed parameter or local bound in the env (effect polymorphism)
     if (map.has[i32](env.*, cn)) { return bor(acc, map.get[i32](env.*, cn) orelse 0); }
     let fi: i32 = find_fn(decls, cn);
-    if (fi >= 0) { return bor(acc, call_user_fn(get[*Node](decls, fi), c, env, decls, eff, depth)); }
+    if (fi >= 0) { return bor(acc, call_user_fn(decls.*.nodes.data[fi], c, env, decls, eff, depth)); }
     return bor(acc, map.get[i32](eff, cn) orelse 0);
 }
-fn call_user_fn(dn: *Node, c: Call, env: *map.StringMap[i32], decls: ArrayList[*Node], eff: map.StringMap[i32], depth: i32) i32 {
+fn call_user_fn(dn: *Node, c: Call, env: *map.StringMap[i32], decls: *DeclLookup, eff: map.StringMap[i32], depth: i32) i32 {
     return switch (dn.*) {
         .fn_decl => |f| call_user_fn2(f, c, env, decls, eff, depth),
         else     => 0,
@@ -1159,7 +1164,7 @@ fn fn_has_fnparam(f: FnDecl) i32 {
     }
     return 0;
 }
-fn call_user_fn2(f: FnDecl, c: Call, env: *map.StringMap[i32], decls: ArrayList[*Node], eff: map.StringMap[i32], depth: i32) i32 {
+fn call_user_fn2(f: FnDecl, c: Call, env: *map.StringMap[i32], decls: *DeclLookup, eff: map.StringMap[i32], depth: i32) i32 {
     // No function-valued parameter ⇒ ordinary call: context-free transitive effect.
     if (fn_has_fnparam(f) == 0) {
         let known:i32=map.get[i32](eff,f.name) orelse 0;
@@ -1184,7 +1189,7 @@ fn call_user_fn2(f: FnDecl, c: Call, env: *map.StringMap[i32], decls: ArrayList[
 }
 
 // ── violation report: annotated functions ───────────────────────────────────
-fn fn_violation_mask(f: FnDecl, decls: ArrayList[*Node], eff: map.StringMap[i32]) i32 {
+fn fn_violation_mask(f: FnDecl, decls: *DeclLookup, eff: map.StringMap[i32]) i32 {
     let env: map.StringMap[i32] = map.make[i32](16);
     return fn_latent(f, &env, decls, eff, 0);
 }
@@ -1282,15 +1287,15 @@ fn trace_value_name(n: *Node, bindings: *ArrayList[TraceBinding]) []u8 {
     };
 }
 
-fn trace_expr(n: *Node, bindings: *ArrayList[TraceBinding], decls: ArrayList[*Node],
+fn trace_expr(n: *Node, bindings: *ArrayList[TraceBinding], decls: *DeclLookup,
               eff: map.StringMap[i32], bit: i32, stack: *ArrayList[[]u8],
               root_origin: []u8) []u8;
-fn trace_body(body: ArrayList[*Node], bindings: *ArrayList[TraceBinding], decls: ArrayList[*Node],
+fn trace_body(body: ArrayList[*Node], bindings: *ArrayList[TraceBinding], decls: *DeclLookup,
               eff: map.StringMap[i32], bit: i32, stack: *ArrayList[[]u8],
               root_origin: []u8) []u8;
 
 fn trace_fields(fields: ArrayList[FieldInit], bindings: *ArrayList[TraceBinding],
-                decls: ArrayList[*Node], eff: map.StringMap[i32], bit: i32,
+                decls: *DeclLookup, eff: map.StringMap[i32], bit: i32,
                 stack: *ArrayList[[]u8], root_origin: []u8) []u8 {
     let i: i32 = 0;
     while (i < len[FieldInit](fields)) {
@@ -1301,7 +1306,7 @@ fn trace_fields(fields: ArrayList[FieldInit], bindings: *ArrayList[TraceBinding]
     return "";
 }
 
-fn trace_fn_node(d: *Node, bindings: *ArrayList[TraceBinding], decls: ArrayList[*Node],
+fn trace_fn_node(d: *Node, bindings: *ArrayList[TraceBinding], decls: *DeclLookup,
                  eff: map.StringMap[i32], bit: i32, stack: *ArrayList[[]u8],
                  root_origin: []u8) []u8 {
     return switch (d.*) {
@@ -1310,7 +1315,7 @@ fn trace_fn_node(d: *Node, bindings: *ArrayList[TraceBinding], decls: ArrayList[
     };
 }
 
-fn trace_fn_effect(f: FnDecl, bindings: *ArrayList[TraceBinding], decls: ArrayList[*Node],
+fn trace_fn_effect(f: FnDecl, bindings: *ArrayList[TraceBinding], decls: *DeclLookup,
                    eff: map.StringMap[i32], bit: i32, stack: *ArrayList[[]u8],
                    root_origin: []u8) []u8 {
     if (trace_has(stack.*, f.name) == 1) { return ""; }
@@ -1325,7 +1330,7 @@ fn trace_fn_effect(f: FnDecl, bindings: *ArrayList[TraceBinding], decls: ArrayLi
     return "";
 }
 
-fn trace_call(c: Call, bindings: *ArrayList[TraceBinding], decls: ArrayList[*Node],
+fn trace_call(c: Call, bindings: *ArrayList[TraceBinding], decls: *DeclLookup,
               eff: map.StringMap[i32], bit: i32, stack: *ArrayList[[]u8],
               root_origin: []u8) []u8 {
     // Argument evaluation is part of the caller's path and happens before the
@@ -1351,9 +1356,9 @@ fn trace_call(c: Call, bindings: *ArrayList[TraceBinding], decls: ArrayList[*Nod
         let ti: i32 = find_fn(decls, target);
         if (ti >= 0) {
             let child_bindings: ArrayList[TraceBinding] = make[TraceBinding](8);
-            let child: []u8 = trace_fn_node(get[*Node](decls, ti), &child_bindings, decls, eff, bit, stack, root_origin);
+            let child: []u8 = trace_fn_node(decls.*.nodes.data[ti], &child_bindings, decls, eff, bit, stack, root_origin);
             if (child.len > 0) {
-                return trace_join(_zag_str_concat(cn, _zag_str_concat(" (callback=", _zag_str_concat(trace_fn_label_from_node(get[*Node](decls, ti), root_origin), ")"))), child);
+                return trace_join(_zag_str_concat(cn, _zag_str_concat(" (callback=", _zag_str_concat(trace_fn_label_from_node(decls.*.nodes.data[ti], root_origin), ")"))), child);
             }
         }
         return _zag_str_concat(cn, _zag_str_concat("() [", _zag_str_concat(effect_name(bit), ", effect row]")));
@@ -1366,8 +1371,8 @@ fn trace_call(c: Call, bindings: *ArrayList[TraceBinding], decls: ArrayList[*Nod
         // statements for the concrete source operation.
         if (trace_has(stack.*, cn) == 1) { return ""; }
         let child_bindings: ArrayList[TraceBinding] = make[TraceBinding](8);
-        trace_bind_call(get[*Node](decls, fi), c, bindings, &child_bindings);
-        let child: []u8 = trace_fn_node(get[*Node](decls, fi), &child_bindings, decls, eff, bit, stack, root_origin);
+        trace_bind_call(decls.*.nodes.data[fi], c, bindings, &child_bindings);
+        let child: []u8 = trace_fn_node(decls.*.nodes.data[fi], &child_bindings, decls, eff, bit, stack, root_origin);
         if (child.len > 0) { return child; }
         // An extern or body-less declaration is itself the source boundary.
         let known: i32 = map.get[i32](eff, cn) orelse 0;
@@ -1399,7 +1404,7 @@ fn trace_bind_call(d: *Node, c: Call, outer: *ArrayList[TraceBinding], inner: *A
     }
 }
 
-fn trace_expr(n: *Node, bindings: *ArrayList[TraceBinding], decls: ArrayList[*Node],
+fn trace_expr(n: *Node, bindings: *ArrayList[TraceBinding], decls: *DeclLookup,
               eff: map.StringMap[i32], bit: i32, stack: *ArrayList[[]u8],
               root_origin: []u8) []u8 {
     return switch (n.*) {
@@ -1432,7 +1437,7 @@ fn trace_expr(n: *Node, bindings: *ArrayList[TraceBinding], decls: ArrayList[*No
     };
 }
 
-fn trace_switch(sw: Switch, bindings: *ArrayList[TraceBinding], decls: ArrayList[*Node],
+fn trace_switch(sw: Switch, bindings: *ArrayList[TraceBinding], decls: *DeclLookup,
                 eff: map.StringMap[i32], bit: i32, stack: *ArrayList[[]u8],
                 root_origin: []u8) []u8 {
     let i: i32 = 0;
@@ -1445,7 +1450,7 @@ fn trace_switch(sw: Switch, bindings: *ArrayList[TraceBinding], decls: ArrayList
     return "";
 }
 
-fn trace_stmt(n: *Node, bindings: *ArrayList[TraceBinding], decls: ArrayList[*Node],
+fn trace_stmt(n: *Node, bindings: *ArrayList[TraceBinding], decls: *DeclLookup,
               eff: map.StringMap[i32], bit: i32, stack: *ArrayList[[]u8],
               root_origin: []u8) []u8 {
     return switch (n.*) {
@@ -1492,7 +1497,7 @@ fn trace_stmt(n: *Node, bindings: *ArrayList[TraceBinding], decls: ArrayList[*No
     };
 }
 
-fn trace_body(body: ArrayList[*Node], bindings: *ArrayList[TraceBinding], decls: ArrayList[*Node],
+fn trace_body(body: ArrayList[*Node], bindings: *ArrayList[TraceBinding], decls: *DeclLookup,
               eff: map.StringMap[i32], bit: i32, stack: *ArrayList[[]u8],
               root_origin: []u8) []u8 {
     let i: i32 = 0;
@@ -1504,13 +1509,13 @@ fn trace_body(body: ArrayList[*Node], bindings: *ArrayList[TraceBinding], decls:
     return "";
 }
 
-fn effect_witness(f: FnDecl, decls: ArrayList[*Node], eff: map.StringMap[i32], bit: i32) []u8 {
+fn effect_witness(f: FnDecl, decls: *DeclLookup, eff: map.StringMap[i32], bit: i32) []u8 {
     let bindings: ArrayList[TraceBinding] = make[TraceBinding](8);
     let stack: ArrayList[[]u8] = make[[]u8](8);
     return trace_fn_effect(f, &bindings, decls, eff, bit, &stack, f.origin);
 }
 
-fn witness_notes(f: FnDecl, decls: ArrayList[*Node], eff: map.StringMap[i32], violated: i32) []u8 {
+fn witness_notes(f: FnDecl, decls: *DeclLookup, eff: map.StringMap[i32], violated: i32) []u8 {
     let out: []u8 = "";
     let bit: i32 = 1;
     while (bit <= 512) {
@@ -1526,7 +1531,7 @@ fn witness_notes(f: FnDecl, decls: ArrayList[*Node], eff: map.StringMap[i32], vi
     return out;
 }
 
-fn report_fn(f: FnDecl, decls: ArrayList[*Node], eff: map.StringMap[i32], src: []u8, file: []u8) i32 {
+fn report_fn(f: FnDecl, decls: *DeclLookup, eff: map.StringMap[i32], src: []u8, file: []u8) i32 {
     if (f.is_extern == 1) { return 0; }
     let count: i32 = 0;
     // Raises check: `try` may only appear inside a function that returns !T.
@@ -1579,10 +1584,10 @@ fn report_fn(f: FnDecl, decls: ArrayList[*Node], eff: map.StringMap[i32], src: [
 }
 
 // ── violation report: fn-type contracts at the point of STORE ───────────────
-fn struct_field_eff(decls: ArrayList[*Node], sname: []u8, fname: []u8) []u8 {
+fn struct_field_eff(decls: *DeclLookup, sname: []u8, fname: []u8) []u8 {
     let si: i32 = find_struct(decls, sname);
     if (si < 0) { return ""; }
-    return sfeff(get[*Node](decls, si), fname);
+    return sfeff(decls.*.nodes.data[si], fname);
 }
 fn sfeff(dn: *Node, fname: []u8) []u8 {
     return switch (dn.*) {
@@ -1612,14 +1617,14 @@ fn contract_check(where: []u8, forb: i32, veff: i32, src: []u8, file: []u8) i32 
     }
     return 0;
 }
-fn store_fn(f: FnDecl, decls: ArrayList[*Node], eff: map.StringMap[i32], src: []u8, file: []u8) i32 {
+fn store_fn(f: FnDecl, decls: *DeclLookup, eff: map.StringMap[i32], src: []u8, file: []u8) i32 {
     if (f.is_extern == 1) { return 0; }
     let env: map.StringMap[i32] = map.make[i32](16);
     seed_params(f, &env);
     seed_struct_params(f, &env, decls);
     return store_body(f.body, &env, f, decls, eff, src, file);
 }
-fn store_body(body: ArrayList[*Node], env: *map.StringMap[i32], f: FnDecl, decls: ArrayList[*Node], eff: map.StringMap[i32], src: []u8, file: []u8) i32 {
+fn store_body(body: ArrayList[*Node], env: *map.StringMap[i32], f: FnDecl, decls: *DeclLookup, eff: map.StringMap[i32], src: []u8, file: []u8) i32 {
     let acc: i32 = 0;
     let i: i32 = 0;
     while (i < len[*Node](body)) {
@@ -1628,7 +1633,7 @@ fn store_body(body: ArrayList[*Node], env: *map.StringMap[i32], f: FnDecl, decls
     }
     return acc;
 }
-fn store_stmt(n: *Node, env: *map.StringMap[i32], f: FnDecl, decls: ArrayList[*Node], eff: map.StringMap[i32], src: []u8, file: []u8) i32 {
+fn store_stmt(n: *Node, env: *map.StringMap[i32], f: FnDecl, decls: *DeclLookup, eff: map.StringMap[i32], src: []u8, file: []u8) i32 {
     return switch (n.*) {
         .let_    => |l| store_let(l, env, decls, eff, src, file),
         .ret     => |r| store_ret(r, env, f, decls, eff, src, file),
@@ -1642,7 +1647,7 @@ fn store_stmt(n: *Node, env: *map.StringMap[i32], f: FnDecl, decls: ArrayList[*N
         else     => 0,
     };
 }
-fn store_switch(sw: Switch, env: *map.StringMap[i32], f: FnDecl, decls: ArrayList[*Node], eff: map.StringMap[i32], src: []u8, file: []u8) i32 {
+fn store_switch(sw: Switch, env: *map.StringMap[i32], f: FnDecl, decls: *DeclLookup, eff: map.StringMap[i32], src: []u8, file: []u8) i32 {
     let acc: i32 = 0;
     let i: i32 = 0;
     while (i < len[SwitchArm](sw.arms)) {
@@ -1652,7 +1657,7 @@ fn store_switch(sw: Switch, env: *map.StringMap[i32], f: FnDecl, decls: ArrayLis
     if (sw.has_els == 1) { acc = acc + store_body(sw.els_body, env, f, decls, eff, src, file); }
     return acc;
 }
-fn store_let(l: Let, env: *map.StringMap[i32], decls: ArrayList[*Node], eff: map.StringMap[i32], src: []u8, file: []u8) i32 {
+fn store_let(l: Let, env: *map.StringMap[i32], decls: *DeclLookup, eff: map.StringMap[i32], src: []u8, file: []u8) i32 {
     let acc: i32 = store_expr(l.expr, env, decls, eff, src, file);
     if (is_fn_pty(l.dty) == 1) {
         let forb: i32 = row_forbidden(l.eff);
@@ -1669,7 +1674,7 @@ fn store_let(l: Let, env: *map.StringMap[i32], decls: ArrayList[*Node], eff: map
     }
     return acc;
 }
-fn store_assign(a: Assign, env: *map.StringMap[i32], decls: ArrayList[*Node], eff: map.StringMap[i32], src: []u8, file: []u8) i32 {
+fn store_assign(a: Assign, env: *map.StringMap[i32], decls: *DeclLookup, eff: map.StringMap[i32], src: []u8, file: []u8) i32 {
     let acc: i32 = store_expr(a.expr, env, decls, eff, src, file);
     switch (a.target.*) {
         .id => |id| {
@@ -1691,7 +1696,7 @@ fn store_assign(a: Assign, env: *map.StringMap[i32], decls: ArrayList[*Node], ef
         .fld => |field| {
             let si:i32=expr_struct_index(field.base,env,decls);
             if(si>=0){
-                let row:[]u8=struct_field_row_at(get[*Node](decls,si),field.fname);
+                let row:[]u8=struct_field_row_at(decls.*.nodes.data[si],field.fname);
                 let forb:i32=row_forbidden(row);
                 if(forb!=0){
                     acc=acc+contract_check(_zag_str_concat("assigning aggregate field `",_zag_str_concat(field.fname,"` breaks its effect contract")),forb,val_eff(a.expr,env,decls,eff),src,file);
@@ -1702,7 +1707,7 @@ fn store_assign(a: Assign, env: *map.StringMap[i32], decls: ArrayList[*Node], ef
     }
     return acc;
 }
-fn store_ret(r: Return, env: *map.StringMap[i32], f: FnDecl, decls: ArrayList[*Node], eff: map.StringMap[i32], src: []u8, file: []u8) i32 {
+fn store_ret(r: Return, env: *map.StringMap[i32], f: FnDecl, decls: *DeclLookup, eff: map.StringMap[i32], src: []u8, file: []u8) i32 {
     if (r.has_expr == 0) { return 0; }
     let acc: i32 = store_expr(r.expr, env, decls, eff, src, file);
     // Only pointer captures retain the defining frame. Scalar captures are
@@ -1724,16 +1729,16 @@ fn store_ret(r: Return, env: *map.StringMap[i32], f: FnDecl, decls: ArrayList[*N
     }
     return acc;
 }
-fn ret_escapes_capturing(n: *Node, decls: ArrayList[*Node]) i32 {
+fn ret_escapes_capturing(n: *Node, decls: *DeclLookup) i32 {
     return switch (n.*) {
         .id => |d| id_caps(d.name, decls),
         else => 0,
     };
 }
-fn id_caps(nm: []u8, decls: ArrayList[*Node]) i32 {
+fn id_caps(nm: []u8, decls: *DeclLookup) i32 {
     let fi: i32 = find_fn(decls, nm);
     if (fi < 0) { return 0; }
-    switch (get[*Node](decls, fi).*) {
+    switch (decls.*.nodes.data[fi].*) {
         .fn_decl => |f| {
             let i: i32 = 0;
             while (i < f.cap_names.len) {
@@ -1745,7 +1750,7 @@ fn id_caps(nm: []u8, decls: ArrayList[*Node]) i32 {
     }
     return 0;
 }
-fn store_expr(n: *Node, env: *map.StringMap[i32], decls: ArrayList[*Node], eff: map.StringMap[i32], src: []u8, file: []u8) i32 {
+fn store_expr(n: *Node, env: *map.StringMap[i32], decls: *DeclLookup, eff: map.StringMap[i32], src: []u8, file: []u8) i32 {
     return switch (n.*) {
         .call   => |c| store_call(c, env, decls, eff, src, file),
         .slit_  => |s| store_slit(s, env, decls, eff, src, file),
@@ -1756,23 +1761,23 @@ fn store_expr(n: *Node, env: *map.StringMap[i32], decls: ArrayList[*Node], eff: 
         else    => 0,
     };
 }
-fn store_call(c: Call, env: *map.StringMap[i32], decls: ArrayList[*Node], eff: map.StringMap[i32], src: []u8, file: []u8) i32 {
+fn store_call(c: Call, env: *map.StringMap[i32], decls: *DeclLookup, eff: map.StringMap[i32], src: []u8, file: []u8) i32 {
     let acc: i32 = 0;
     // recurse into argument expressions first
     let k: i32 = 0;
     while (k < len[*Node](c.args)) { acc = acc + store_expr(get[*Node](c.args, k), env, decls, eff, src, file); k = k + 1; }
     // check each argument against the callee parameter's effect contract
     let fi: i32 = find_fn(decls, callee_name(c.callee));
-    if (fi >= 0) { acc = acc + store_call_params(get[*Node](decls, fi), c, env, decls, eff, src, file); }
+    if (fi >= 0) { acc = acc + store_call_params(decls.*.nodes.data[fi], c, env, decls, eff, src, file); }
     return acc;
 }
-fn store_call_params(dn: *Node, c: Call, env: *map.StringMap[i32], decls: ArrayList[*Node], eff: map.StringMap[i32], src: []u8, file: []u8) i32 {
+fn store_call_params(dn: *Node, c: Call, env: *map.StringMap[i32], decls: *DeclLookup, eff: map.StringMap[i32], src: []u8, file: []u8) i32 {
     return switch (dn.*) {
         .fn_decl => |f| store_call_params2(f, c, env, decls, eff, src, file),
         else     => 0,
     };
 }
-fn store_call_params2(f: FnDecl, c: Call, env: *map.StringMap[i32], decls: ArrayList[*Node], eff: map.StringMap[i32], src: []u8, file: []u8) i32 {
+fn store_call_params2(f: FnDecl, c: Call, env: *map.StringMap[i32], decls: *DeclLookup, eff: map.StringMap[i32], src: []u8, file: []u8) i32 {
     let acc: i32 = 0;
     let i: i32 = 0;
     while (i < len[Param](f.params)) {
@@ -1789,7 +1794,7 @@ fn store_call_params2(f: FnDecl, c: Call, env: *map.StringMap[i32], decls: Array
     }
     return acc;
 }
-fn store_slit(s: StructLit, env: *map.StringMap[i32], decls: ArrayList[*Node], eff: map.StringMap[i32], src: []u8, file: []u8) i32 {
+fn store_slit(s: StructLit, env: *map.StringMap[i32], decls: *DeclLookup, eff: map.StringMap[i32], src: []u8, file: []u8) i32 {
     let acc: i32 = 0;
     let i: i32 = 0;
     while (i < len[FieldInit](s.fields)) {
@@ -1813,13 +1818,13 @@ fn store_slit(s: StructLit, env: *map.StringMap[i32], decls: ArrayList[*Node], e
 // The fixpoint analysis propagates Raises transitively for capability contracts,
 // but that would flag every caller of a function that transitively calls a !T
 // function — even if the caller itself does not return !T.
-fn eu_bare_callee(n: *Node, decls: ArrayList[*Node]) []u8 {
+fn eu_bare_callee(n: *Node, decls: *DeclLookup) []u8 {
     switch (n.*) {
         .call => |c| {
             let cn: []u8 = callee_name(c.callee);
             let fi: i32 = find_fn(decls, cn);
             if (fi >= 0) {
-                let fd: *Node = get[*Node](decls, fi);
+                let fd: *Node = decls.*.nodes.data[fi];
                 switch (fd.*) {
                     .fn_decl => |f| {
                         if (is_eu_ret(f.ret) == 1) { return cn; }
@@ -1835,7 +1840,7 @@ fn eu_bare_callee(n: *Node, decls: ArrayList[*Node]) []u8 {
 
 // Walk every statement in a list looking for bare !T calls that are not
 // handled with `try` or `catch`.  Returns the number of violations found.
-fn check_eu_stmts(fn_name: []u8, body: ArrayList[*Node], decls: ArrayList[*Node], src: []u8, file: []u8) i32 {
+fn check_eu_stmts(fn_name: []u8, body: ArrayList[*Node], decls: *DeclLookup, src: []u8, file: []u8) i32 {
     let acc: i32 = 0;
     let i: i32 = 0;
     while (i < len[*Node](body)) {
@@ -1845,7 +1850,7 @@ fn check_eu_stmts(fn_name: []u8, body: ArrayList[*Node], decls: ArrayList[*Node]
     return acc;
 }
 
-fn check_eu_stmt(fn_name: []u8, n: *Node, decls: ArrayList[*Node], src: []u8, file: []u8) i32 {
+fn check_eu_stmt(fn_name: []u8, n: *Node, decls: *DeclLookup, src: []u8, file: []u8) i32 {
     switch (n.*) {
         .let_ => |l| {
             // Only flag when there is an explicit non-!T type annotation AND an
@@ -1915,7 +1920,7 @@ fn check_eu_stmt(fn_name: []u8, n: *Node, decls: ArrayList[*Node], src: []u8, fi
 // propagated (the caller must be !T, checked separately by the Raises check).
 // A !T call in any other position (bare statement, argument to a non-catching
 // call, condition, binary operand, etc.) is an unhandled error.
-fn check_eu_expr(fn_name: []u8, n: *Node, decls: ArrayList[*Node], src: []u8, file: []u8) i32 {
+fn check_eu_expr(fn_name: []u8, n: *Node, decls: *DeclLookup, src: []u8, file: []u8) i32 {
     switch (n.*) {
         .call => |c| {
             let cn: []u8 = callee_name(c.callee);
@@ -1936,7 +1941,7 @@ fn check_eu_expr(fn_name: []u8, n: *Node, decls: ArrayList[*Node], src: []u8, fi
             // since those are handled above.)
             let fi: i32 = find_fn(decls, cn);
             if (fi >= 0) {
-                let fd: *Node = get[*Node](decls, fi);
+                let fd: *Node = decls.*.nodes.data[fi];
                 switch (fd.*) {
                     .fn_decl => |f| {
                         if (is_eu_ret(f.ret) == 1) {
@@ -2021,12 +2026,12 @@ fn check_eu_expr(fn_name: []u8, n: *Node, decls: ArrayList[*Node], src: []u8, fi
     }
 }
 
-fn check_eu_fn(f: FnDecl, decls: ArrayList[*Node], src: []u8, file: []u8) i32 {
+fn check_eu_fn(f: FnDecl, decls: *DeclLookup, src: []u8, file: []u8) i32 {
     if (f.is_extern == 1) { return 0; }
     return check_eu_stmts(f.name, f.body, decls, src, file);
 }
 
-fn check_eu_decl(d: *Node, decls: ArrayList[*Node], src: []u8, file: []u8) i32 {
+fn check_eu_decl(d: *Node, decls: *DeclLookup, src: []u8, file: []u8) i32 {
     return switch (d.*) {
         .fn_decl => |f| check_eu_fn(f, decls, src, file),
         else     => 0,
@@ -2036,25 +2041,28 @@ fn check_eu_decl(d: *Node, decls: ArrayList[*Node], src: []u8, file: []u8) i32 {
 // Top-level entry: print every capability/contract violation, return the count.
 // `src`  = full source text of the file being checked (for source-line extraction).
 // `file` = display path for diagnostics (e.g. "examples/audio_render_bad.syl").
-fn report_violations(decls: ArrayList[*Node], eff: map.StringMap[i32], src: []u8, file: []u8) i32 {
+fn report_violations(nodes: ArrayList[*Node], eff: map.StringMap[i32], src: []u8, file: []u8) i32 {
+    let table: DeclLookup = decl_lookup_make(nodes);
+    let decls: *DeclLookup = &table;
     let total: i32 = 0;
     let i: i32 = 0;
-    while (i < len[*Node](decls)) {
-        let d: *Node = get[*Node](decls, i);
+    while (i < decls.*.nodes.len) {
+        let d: *Node = decls.*.nodes.data[i];
         total = total + report_decl(d, decls, eff, src, file);
         total = total + store_decl(d, decls, eff, src, file);
         total = total + check_eu_decl(d, decls, src, file);
         i = i + 1;
     }
+    decl_lookup_free(&table);
     return total;
 }
-fn report_decl(d: *Node, decls: ArrayList[*Node], eff: map.StringMap[i32], src: []u8, file: []u8) i32 {
+fn report_decl(d: *Node, decls: *DeclLookup, eff: map.StringMap[i32], src: []u8, file: []u8) i32 {
     return switch (d.*) {
         .fn_decl => |f| report_fn(f, decls, eff, src, file),
         else     => 0,
     };
 }
-fn store_decl(d: *Node, decls: ArrayList[*Node], eff: map.StringMap[i32], src: []u8, file: []u8) i32 {
+fn store_decl(d: *Node, decls: *DeclLookup, eff: map.StringMap[i32], src: []u8, file: []u8) i32 {
     return switch (d.*) {
         .fn_decl => |f| store_fn(f, decls, eff, src, file),
         else     => 0,

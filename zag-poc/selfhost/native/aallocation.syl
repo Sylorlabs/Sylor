@@ -1,0 +1,67 @@
+// Compile the private, first-party allocation runtime through the same
+// native pipeline as the application. No runtime imports for other programs.
+@import("../parse.syl")
+@import("aisa.syl")
+
+fn aa_state_offset() i32 { return ac_darwin_wait_state_offset() + ac_darwin_wait_state_size(); }
+fn aa_state_end() i32 { return aa_state_offset() + 8579 * 8; }
+
+fn aa_private(name: []u8) bool {
+    return name.len >= 7 && @strEq(name[0..7], "__sy27_");
+}
+
+fn aa_entry(name: []u8) []u8 {
+    if (name.len < 11) { return ""; }
+    if (name[0] == '@') {
+        if (@strEq(name, "@allocationCreate")) { return "__sy27_create"; }
+        if (@strEq(name, "@allocationValidate")) { return "__sy27_validate"; }
+        if (@strEq(name, "@allocationAllocatorId")) { return "__sy27_identity"; }
+        if (@strEq(name, "@allocationFree")) { return "__sy27_free"; }
+        if (@strEq(name, "@allocationLen")) { return "__sy27_len"; }
+        if (@strEq(name, "@allocationReadU8")) { return "__sy27_read"; }
+        if (@strEq(name, "@allocationWriteU8")) { return "__sy27_write"; }
+        if (@strEq(name, "@allocationRegionInit")) { return "__sy27_region_init"; }
+        if (@strEq(name, "@allocationRegionDeinit")) { return "__sy27_region_take"; }
+    }
+    if (name.len > 18 && @strEq(name[0..18], "_zag_fixed_buffer_")) {
+        let suffix: []u8 = name[18..];
+        if (@strEq(suffix, "allocate")) { return "__sy27_allocate"; }
+        if (@strEq(suffix, "reset")) { return "__sy27_reset"; }
+        if (@strEq(suffix, "capacity")) { return "__sy27_capacity"; }
+        if (@strEq(suffix, "used")) { return "__sy27_used"; }
+        if (@strEq(suffix, "remaining")) { return "__sy27_remaining"; }
+        if (@strEq(suffix, "high_water")) { return "__sy27_high_water"; }
+        if (@strEq(suffix, "generation")) { return "__sy27_generation"; }
+        if (@strEq(suffix, "read_u8")) { return "__sy27_read_u8"; }
+        if (@strEq(suffix, "write_u8")) { return "__sy27_write_u8"; }
+        if (@strEq(suffix, "block_len")) { return "__sy27_block_len"; }
+    }
+    return "";
+}
+
+fn aa_merge(original: ArrayList[*Node], err: *i32) ArrayList[*Node] {
+    let src: []u8 = #embed("allocator_runtime.syl");
+    let rt: ArrayList[*Node] = parse_program_dir(src, "");
+    let all: ArrayList[*Node] = make[*Node](original.len + rt.len + 1);
+    let i: i32 = 0;
+    while (i < rt.len) {
+        push[*Node](&all, rt.data[i]);
+        i = i + 1;
+    }
+    i = 0;
+    while (i < original.len) {
+        switch (original.data[i].*) {
+            .fn_decl => |f| {
+                if (aa_private(f.name)) {
+                    _zag_eprintln("arm64: reserved allocator runtime function name");
+                    err.* = err.* + 1;
+                }
+            }
+            else => { }
+        }
+        push[*Node](&all, original.data[i]);
+        i = i + 1;
+    }
+    free[*Node](&rt);
+    return all;
+}

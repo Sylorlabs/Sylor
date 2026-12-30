@@ -1,0 +1,297 @@
+// Bounded device selection for depth-aware fixed-point RGB blending.
+// Eight bytes per pixel, little endian: packed XRGB then unsigned depth.
+@import("rt.syl")
+
+pub enum ArchimedesDeviceRoute { cpu, metal, simulated_amd, simulated_nvidia }
+pub enum ArchimedesDeviceReason {
+    selected, disabled, below_threshold, unavailable, capability, budget,
+    dispatch_limit, dispatch_failed, invalid_task
+}
+
+pub struct ArchimedesBlendTask {
+    rgb: u32,
+    depth: u32,
+    alpha: i32,
+}
+
+pub struct ArchimedesDeviceOptions {
+    device_enabled: bool,
+    minimum_device_pixels: i32,
+    device_bytes: i64,
+}
+
+pub struct ArchimedesDeviceCaps {
+    available: bool,
+    route: ArchimedesDeviceRoute,
+    preferred_threads: i32,
+    max_threads: i32,
+    max_groups: i32,
+    max_buffer_bytes: i64,
+}
+
+pub struct ArchimedesDeviceResult {
+    ok: bool,
+    route: ArchimedesDeviceRoute,
+    reason: ArchimedesDeviceReason,
+    pixels: i32,
+    dispatches: i32,
+    threads_per_group: i32,
+    pixels_per_dispatch: i32,
+    adapter_status: i32,
+}
+
+struct ArchimedesDevicePlan {
+    reason: ArchimedesDeviceReason,
+    threads: i32,
+    pixels: i32,
+}
+
+pub fn archimedes_device_defaults() ArchimedesDeviceOptions {
+    return ArchimedesDeviceOptions{
+        .device_enabled=true, .minimum_device_pixels=4096, .device_bytes=4194304,
+    };
+}
+
+pub fn archimedes_no_device() ArchimedesDeviceCaps {
+    return ArchimedesDeviceCaps{
+        .available=false, .route=ArchimedesDeviceRoute.cpu,
+        .preferred_threads=0, .max_threads=0, .max_groups=0, .max_buffer_bytes=0,
+    };
+}
+
+// These deliberately constrained teaching profiles run wholly on the CPU.
+pub fn archimedes_simulated_amd() ArchimedesDeviceCaps {
+    return ArchimedesDeviceCaps{
+        .available=true, .route=ArchimedesDeviceRoute.simulated_amd,
+        .preferred_threads=64, .max_threads=64, .max_groups=4, .max_buffer_bytes=2048,
+    };
+}
+
+pub fn archimedes_simulated_nvidia() ArchimedesDeviceCaps {
+    return ArchimedesDeviceCaps{
+        .available=true, .route=ArchimedesDeviceRoute.simulated_nvidia,
+        .preferred_threads=32, .max_threads=32, .max_groups=2, .max_buffer_bytes=512,
+    };
+}
+
+pub fn archimedes_device_route_name(route: ArchimedesDeviceRoute) []u8 {
+    return switch (route) {
+        .cpu => "cpu",
+        .metal => "metal",
+        .simulated_amd => "simulated-amd",
+        .simulated_nvidia => "simulated-nvidia",
+    };
+}
+
+pub fn archimedes_device_reason_name(reason: ArchimedesDeviceReason) []u8 {
+    return switch (reason) {
+        .selected => "selected",
+        .disabled => "disabled",
+        .below_threshold => "below-threshold",
+        .unavailable => "unavailable",
+        .capability => "capability",
+        .budget => "budget",
+        .dispatch_limit => "dispatch-limit",
+        .dispatch_failed => "dispatch-failed",
+        .invalid_task => "invalid-task",
+    };
+}
+
+pub fn archimedes_pixel_read_word(bytes: @borrows []u8, at: i32) u32 {
+    return (bytes[at] as u32) | ((bytes[at + 1] as u32) << 8) |
+        ((bytes[at + 2] as u32) << 16) | ((bytes[at + 3] as u32) << 24);
+}
+
+pub fn archimedes_pixel_write_word(bytes: @borrows_mut []u8, at: i32, value: u32) void {
+    bytes[at] = (value & 255) as u8;
+    bytes[at + 1] = ((value >> 8) & 255) as u8;
+    bytes[at + 2] = ((value >> 16) & 255) as u8;
+    bytes[at + 3] = ((value >> 24) & 255) as u8;
+}
+
+fn archimedes_mix_channel(old: u32, new: u32, alpha: u32) u32 {
+    return (new * alpha + old * (256 - alpha)) / 256;
+}
+
+fn archimedes_blend_pixel(source: @borrows []u8, destination: @borrows_mut []u8,
+        at: i32, task: ArchimedesBlendTask) void {
+    let word: u32 = archimedes_pixel_read_word(source, at);
+    let z: u32 = archimedes_pixel_read_word(source, at + 4);
+    if (task.depth > z) {
+        archimedes_pixel_write_word(destination, at, word);
+        archimedes_pixel_write_word(destination, at + 4, z);
+        return;
+    }
+    let a: u32 = task.alpha as u32;
+    let r: u32 = archimedes_mix_channel((word >> 16) & 255, (task.rgb >> 16) & 255, a);
+    let g: u32 = archimedes_mix_channel((word >> 8) & 255, (task.rgb >> 8) & 255, a);
+    let b: u32 = archimedes_mix_channel(word & 255, task.rgb & 255, a);
+    let mixed: u32 = (word & (4278190080 as u32)) | (r << 16) | (g << 8) | b;
+    archimedes_pixel_write_word(destination, at, mixed);
+    archimedes_pixel_write_word(destination, at + 4, task.depth);
+}
+
+fn archimedes_software_blend(source: @borrows []u8, destination: @borrows_mut []u8,
+        task: ArchimedesBlendTask) void {
+    let at: i32 = 0;
+    while (at < source.len) {
+        archimedes_blend_pixel(source, destination, at, task);
+        at = at + 8;
+    }
+}
+
+fn archimedes_device_plan(count: i32, options: ArchimedesDeviceOptions,
+        caps: ArchimedesDeviceCaps) ArchimedesDevicePlan {
+    let plan: ArchimedesDevicePlan = ArchimedesDevicePlan{
+        .reason=ArchimedesDeviceReason.disabled, .threads=0, .pixels=0,
+    };
+    if (!options.device_enabled) { return plan; }
+    if (count < options.minimum_device_pixels || count == 0) {
+        plan.reason = ArchimedesDeviceReason.below_threshold;
+        return plan;
+    }
+    if (options.device_bytes < 8) {
+        plan.reason = ArchimedesDeviceReason.budget;
+        return plan;
+    }
+    if (!caps.available || caps.route == ArchimedesDeviceRoute.cpu) {
+        plan.reason = ArchimedesDeviceReason.unavailable;
+        return plan;
+    }
+    if (caps.preferred_threads < 1 || caps.max_threads < 1 || caps.max_groups < 1) {
+        plan.reason = ArchimedesDeviceReason.capability;
+        return plan;
+    }
+    let bytes: i64 = options.device_bytes;
+    if (bytes > caps.max_buffer_bytes) { bytes = caps.max_buffer_bytes; }
+    if (bytes < 8) { plan.reason = ArchimedesDeviceReason.budget; return plan; }
+    let threads: i32 = caps.preferred_threads;
+    if (threads > caps.max_threads) { threads = caps.max_threads; }
+    if (threads > 256) { threads = 256; }
+    let groups: i32 = caps.max_groups;
+    if (groups > 4096) { groups = 4096; }
+    let pixels: i32 = threads * groups;
+    if (bytes / 8 < pixels as i64) { pixels = (bytes / 8) as i32; }
+    if (pixels > count) { pixels = count; }
+    if ((count + pixels - 1) / pixels > 64) {
+        plan.reason = ArchimedesDeviceReason.dispatch_limit;
+        return plan;
+    }
+    plan.threads = threads;
+    plan.pixels = pixels;
+    plan.reason = ArchimedesDeviceReason.selected;
+    return plan;
+}
+
+fn archimedes_no_dispatch(context: i64, input: i64, output: i64, count: i64,
+        rgb: i64, depth: i64, control: i64) i32 {
+    return 0 - 1;
+}
+
+pub fn archimedes_blend_input_valid(source: @borrows []u8, destination: @borrows []u8,
+        task: ArchimedesBlendTask, options: ArchimedesDeviceOptions) bool {
+    if (source.len < 0 || source.len != destination.len || source.len % 8 != 0 ||
+        source.len > 8388608 || task.alpha < 0 || task.alpha > 256 ||
+        (task.rgb & (4278190080 as u32)) != 0 ||
+        options.minimum_device_pixels < 0 || options.device_bytes < 0) { return false; }
+    if (source.len == 0) { return true; }
+    let input: i64 = _zag_slice_ptr(source) as i64;
+    let output: i64 = _zag_slice_ptr(destination) as i64;
+    if (input == 0 || output == 0) { return false; }
+    return input >= output + destination.len || output >= input + source.len;
+}
+
+// Internal adapter ABI uses synchronous calls and carries both byte addresses
+// as scalar words. The last word is threads * 512 + alpha. A nonzero adapter
+// result triggers a whole-task CPU retry, so no partial readback escapes.
+pub fn archimedes_blend(source: @borrows []u8, destination: @borrows_mut []u8,
+        task: ArchimedesBlendTask, options: ArchimedesDeviceOptions, caps: ArchimedesDeviceCaps,
+        context: i64, dispatch: fn(i64,i64,i64,i64,i64,i64,i64)i32) ArchimedesDeviceResult {
+    let result: ArchimedesDeviceResult = ArchimedesDeviceResult{
+        .ok=false, .route=ArchimedesDeviceRoute.cpu, .reason=ArchimedesDeviceReason.invalid_task,
+        .pixels=0, .dispatches=0, .threads_per_group=0, .pixels_per_dispatch=0, .adapter_status=0,
+    };
+    if (!archimedes_blend_input_valid(source, destination, task, options)) { return result; }
+    let count: i32 = source.len / 8;
+    let in_address: i64 = _zag_slice_ptr(source) as i64;
+    let out_address: i64 = _zag_slice_ptr(destination) as i64;
+    result.pixels = count;
+    let plan: ArchimedesDevicePlan = archimedes_device_plan(count, options, caps);
+    result.reason = plan.reason;
+    if (plan.reason == ArchimedesDeviceReason.selected) {
+        result.threads_per_group = plan.threads;
+        result.pixels_per_dispatch = plan.pixels;
+        let control: i64 = (plan.threads as i64) * 512 + task.alpha;
+        let first: i32 = 0;
+        while (first < count) {
+            let batch: i32 = plan.pixels;
+            if (batch > count - first) { batch = count - first; }
+            let offset: i64 = (first as i64) * 8;
+            let status: i32 = dispatch(context, in_address + offset, out_address + offset,
+                batch as i64, task.rgb as i64, task.depth as i64, control);
+            if (status != 0) {
+                result.reason = ArchimedesDeviceReason.dispatch_failed;
+                result.adapter_status = status;
+                break;
+            }
+            result.dispatches = result.dispatches + 1;
+            first = first + batch;
+        }
+        if (first == count) {
+            result.route = caps.route;
+            result.ok = true;
+            return result;
+        }
+    }
+    archimedes_software_blend(source, destination, task);
+    result.ok = true;
+    return result;
+}
+
+pub fn archimedes_blend_cpu(source: @borrows []u8, destination: @borrows_mut []u8,
+        task: ArchimedesBlendTask) ArchimedesDeviceResult {
+    let options: ArchimedesDeviceOptions = archimedes_device_defaults();
+    options.device_enabled = false;
+    return archimedes_blend(source, destination, task, options, archimedes_no_device(),
+        0, archimedes_no_dispatch);
+}
+
+fn archimedes_simulated_dispatch(context: i64, input: i64, output: i64, count: i64,
+        rgb: i64, depth: i64, control: i64) i32 {
+    let width: i32 = (control / 512) as i32;
+    let alpha: i32 = (control % 512) as i32;
+    let batch: i32 = count as i32;
+    let groups: i32 = (batch + width - 1) / width;
+    let bytes: i32 = batch * 8;
+    let task: ArchimedesBlendTask = ArchimedesBlendTask{.rgb=rgb as u32, .depth=depth as u32, .alpha=alpha};
+    unsafe {
+        let in_bytes: *u8 = input as *u8;
+        let out_bytes: *u8 = output as *u8;
+        let group: i32 = 0;
+        while (group < groups) {
+            let lane: i32 = 0;
+            while (lane < width) {
+                let id: i32 = group * width + lane;
+                if (id < batch) {
+                    archimedes_blend_pixel(in_bytes[0..bytes], out_bytes[0..bytes], id * 8, task);
+                }
+                lane = lane + 1;
+            }
+            group = group + 1;
+        }
+    }
+    return 0;
+}
+
+pub fn archimedes_blend_simulated(source: @borrows []u8, destination: @borrows_mut []u8,
+        task: ArchimedesBlendTask, options: ArchimedesDeviceOptions, caps: ArchimedesDeviceCaps) ArchimedesDeviceResult {
+    if (caps.route != ArchimedesDeviceRoute.simulated_amd &&
+        caps.route != ArchimedesDeviceRoute.simulated_nvidia) {
+        return ArchimedesDeviceResult{
+            .ok=false, .route=ArchimedesDeviceRoute.cpu, .reason=ArchimedesDeviceReason.invalid_task,
+            .pixels=0, .dispatches=0, .threads_per_group=0, .pixels_per_dispatch=0, .adapter_status=0,
+        };
+    }
+    return archimedes_blend(source, destination, task, options, caps,
+        0, archimedes_simulated_dispatch);
+}

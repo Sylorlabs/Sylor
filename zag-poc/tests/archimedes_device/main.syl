@@ -1,0 +1,181 @@
+@import("std:archimedes_device") as device
+
+fn set_record(bytes: @borrows_mut []u8, pixel: i32, word: u32, depth: u32) void {
+    device.archimedes_pixel_write_word(bytes, pixel * 8, word);
+    device.archimedes_pixel_write_word(bytes, pixel * 8 + 4, depth);
+}
+
+fn is_record(bytes: @borrows []u8, pixel: i32, word: u32, depth: u32) bool {
+    return device.archimedes_pixel_read_word(bytes, pixel * 8) == word &&
+        device.archimedes_pixel_read_word(bytes, pixel * 8 + 4) == depth;
+}
+
+fn same(first: @borrows []u8, second: @borrows []u8) bool {
+    if (first.len != second.len) { return false; }
+    let i: i32 = 0;
+    while (i < first.len) {
+        if (first[i] != second[i]) { return false; }
+        i = i + 1;
+    }
+    return true;
+}
+
+fn filled(bytes: @borrows []u8, value: u8) bool {
+    let i: i32 = 0;
+    while (i < bytes.len) {
+        if (bytes[i] != value) { return false; }
+        i = i + 1;
+    }
+    return true;
+}
+
+fn fake_failure(context: i64, input: i64, output: i64, count: i64,
+        rgb: i64, depth: i64, control: i64) i32 {
+    unsafe {
+        let calls: *i64 = context as *i64;
+        let bytes: *u8 = output as *u8;
+        calls.* = calls.* + 1;
+        bytes[0] = 255;
+        if (calls.* == 1) { return 0; }
+        return 0 - 77;
+    }
+}
+
+fn never_dispatch(context: i64, input: i64, output: i64, count: i64,
+        rgb: i64, depth: i64, control: i64) i32 {
+    unsafe {
+        let bytes: *u8 = output as *u8;
+        bytes[0] = 255;
+    }
+    return 0 - 1;
+}
+
+fn prepare_input(input: @borrows_mut []u8) void {
+    let i: i32 = 0;
+    while (i < input.len / 8) {
+        let word: u32 = ((i * 17 & 255) as u32) << 24 | ((i * 17137) as u32);
+        set_record(input, i, word, (i % 100) as u32);
+        i = i + 1;
+    }
+    set_record(input, 0, (0xaa204060 as u32), 100); // aa204060
+    set_record(input, 1, 0x33010203, 10);
+    set_record(input, 2, 0x00ff0000, 50);
+    set_record(input, 3, (0xf0abcdef as u32), (4294967295 as u32)); // f0abcdef
+}
+
+fn check_reference(input: @borrows []u8, reference: @borrows_mut []u8,
+        task: device.ArchimedesBlendTask) i32 {
+    let status: device.ArchimedesDeviceResult = device.archimedes_blend_cpu(input, reference, task);
+    if (!status.ok || status.route != device.ArchimedesDeviceRoute.cpu ||
+        status.reason != device.ArchimedesDeviceReason.disabled || status.pixels != 653) { return 10; }
+    if (!is_record(reference, 0, (0xaa508040 as u32), 50)) { return 11; } // aa508040
+    if (!is_record(reference, 1, 0x33010203, 10)) { return 12; }
+    if (!is_record(reference, 2, 0x00bf6010, 50)) { return 13; }
+    if (!is_record(reference, 3, (0xf095c687 as u32), 50)) { return 14; } // f095c687
+    return 0;
+}
+
+fn check_routes(input: @borrows []u8, reference: @borrows []u8, output: @borrows_mut []u8,
+        task: device.ArchimedesBlendTask) i32 {
+    let options: device.ArchimedesDeviceOptions = device.archimedes_device_defaults();
+    let amd: device.ArchimedesDeviceCaps = device.archimedes_simulated_amd();
+    let nvidia: device.ArchimedesDeviceCaps = device.archimedes_simulated_nvidia();
+    if (options.minimum_device_pixels != 4096 || options.device_bytes != 4194304 || !options.device_enabled) {
+        return 20;
+    }
+    let result: device.ArchimedesDeviceResult = device.archimedes_blend_simulated(input, output, task, options, amd);
+    if (!result.ok || result.route != device.ArchimedesDeviceRoute.cpu || result.dispatches != 0 ||
+        result.reason != device.ArchimedesDeviceReason.below_threshold || !same(reference, output)) { return 21; }
+
+    options.minimum_device_pixels = 0;
+    result = device.archimedes_blend_simulated(input, output, task, options, amd);
+    if (!result.ok || result.route != device.ArchimedesDeviceRoute.simulated_amd || result.dispatches != 3 ||
+        result.threads_per_group != 64 || result.pixels_per_dispatch != 256 || !same(reference, output)) { return 22; }
+    result = device.archimedes_blend_simulated(input, output, task, options, nvidia);
+    if (!result.ok || result.route != device.ArchimedesDeviceRoute.simulated_nvidia || result.dispatches != 11 ||
+        result.threads_per_group != 32 || result.pixels_per_dispatch != 64 || !same(reference, output)) { return 23; }
+
+    result = device.archimedes_blend(input, output, task, options, device.archimedes_no_device(), 0, never_dispatch);
+    if (!result.ok || result.route != device.ArchimedesDeviceRoute.cpu || result.dispatches != 0 ||
+        result.reason != device.ArchimedesDeviceReason.unavailable || !same(reference, output)) { return 24; }
+    let unsupported: device.ArchimedesDeviceCaps = nvidia;
+    unsupported.max_threads = 0;
+    result = device.archimedes_blend(input, output, task, options, unsupported, 0, never_dispatch);
+    if (!result.ok || result.route != device.ArchimedesDeviceRoute.cpu || result.dispatches != 0 ||
+        result.reason != device.ArchimedesDeviceReason.capability || !same(reference, output)) { return 25; }
+
+    options.device_bytes = 7;
+    result = device.archimedes_blend(input, output, task, options, amd, 0, never_dispatch);
+    if (!result.ok || result.route != device.ArchimedesDeviceRoute.cpu || result.dispatches != 0 ||
+        result.reason != device.ArchimedesDeviceReason.budget || !same(reference, output)) { return 26; }
+    options.device_bytes = 8;
+    result = device.archimedes_blend(input, output, task, options, amd, 0, never_dispatch);
+    if (!result.ok || result.route != device.ArchimedesDeviceRoute.cpu || result.dispatches != 0 ||
+        result.reason != device.ArchimedesDeviceReason.dispatch_limit || !same(reference, output)) { return 27; }
+
+    options.device_bytes = 120;
+    result = device.archimedes_blend_simulated(input, output, task, options, nvidia);
+    if (!result.ok || result.route != device.ArchimedesDeviceRoute.simulated_nvidia || result.dispatches != 44 ||
+        result.pixels_per_dispatch != 15 || !same(reference, output)) { return 28; }
+    let calls: i64 = 0;
+    result = device.archimedes_blend(input, output, task, options, amd, (&calls) as i64, fake_failure);
+    if (!result.ok || result.route != device.ArchimedesDeviceRoute.cpu || result.dispatches != 1 ||
+        result.reason != device.ArchimedesDeviceReason.dispatch_failed || result.adapter_status != -77 ||
+        calls != 2 || !same(reference, output)) { return 29; }
+    return 0;
+}
+
+fn check_edges(input: @borrows []u8, output: @borrows_mut []u8) i32 {
+    let task: device.ArchimedesBlendTask = device.ArchimedesBlendTask{.rgb=0x80c020, .depth=50, .alpha=0};
+    let result: device.ArchimedesDeviceResult = device.archimedes_blend_cpu(input[0..32], output[0..32], task);
+    if (!result.ok || !is_record(output, 0, (0xaa204060 as u32), 50)) { return 31; }
+    task.alpha = 256;
+    result = device.archimedes_blend_cpu(input[0..32], output[0..32], task);
+    if (!result.ok || !is_record(output, 0, (0xaa80c020 as u32), 50) ||
+        !is_record(output, 1, 0x33010203, 10)) { return 32; }
+    let i: i32 = 0;
+    while (i < 32) { output[i] = 42; i = i + 1; }
+    task.alpha = 257;
+    result = device.archimedes_blend_cpu(input[0..32], output[0..32], task);
+    if (result.ok || result.reason != device.ArchimedesDeviceReason.invalid_task || !filled(output[0..32], 42)) {
+        return 33;
+    }
+    task.alpha = 128;
+    task.rgb = (0xff000000 as u32);
+    result = device.archimedes_blend_cpu(input[0..32], output[0..32], task);
+    if (result.ok || result.reason != device.ArchimedesDeviceReason.invalid_task || !filled(output[0..32], 42)) {
+        return 34;
+    }
+    task.rgb = 0;
+    result = device.archimedes_blend_cpu(input[0..31], output[0..31], task);
+    if (result.ok || result.reason != device.ArchimedesDeviceReason.invalid_task || !filled(output[0..32], 42)) {
+        return 35;
+    }
+    result = device.archimedes_blend_cpu(input[0..32], output[0..24], task);
+    if (result.ok || result.reason != device.ArchimedesDeviceReason.invalid_task || !filled(output[0..32], 42)) {
+        return 36;
+    }
+    result = device.archimedes_blend_cpu(input[0..0], output[0..0], task);
+    if (!result.ok || result.pixels != 0 || !filled(output[0..32], 42)) { return 37; }
+    if (device.archimedes_blend_input_valid(input[0..32], input[8..40], task, device.archimedes_device_defaults())) {
+        return 38;
+    }
+    return 0;
+}
+
+fn main() i32 {
+    let size: i32 = 653 * 8;
+    let input: *u8 = _zag_malloc(size) as *u8;
+    let output: *u8 = _zag_malloc(size) as *u8;
+    let reference: *u8 = _zag_malloc(size) as *u8;
+    prepare_input(input[0..size]);
+    let task: device.ArchimedesBlendTask = device.ArchimedesBlendTask{.rgb=0x80c020, .depth=50, .alpha=128};
+    let status: i32 = check_reference(input[0..size], reference[0..size], task);
+    if (status == 0) { status = check_routes(input[0..size], reference[0..size], output[0..size], task); }
+    if (status == 0) { status = check_edges(input[0..size], output[0..size]); }
+    _zag_free(input as *i8);
+    _zag_free(output as *i8);
+    _zag_free(reference as *i8);
+    if (status == 0) { _zag_println("packed CPU and simulated GPU checks passed"); }
+    return status;
+}

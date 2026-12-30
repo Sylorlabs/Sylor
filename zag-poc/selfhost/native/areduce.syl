@@ -1,0 +1,330 @@
+// Exact ascending integer reductions on Apple Silicon, edition 2027.
+// Recognize only the two assignments
+//     sum = sum + base[i]   (also an explicit i32 -> i64 widening)
+//     i = i + 1
+// under a strict signed i < end guard. The body reads one ordinary element,
+// has no other memory operations except private local traffic, and cannot
+// observe intermediate sums. Calls, volatile operations, mutations, captures,
+// escaped slots and nested control flow stay on the ordinary path.
+@import("aisa.syl")
+@import("aloop.syl")
+
+struct AReduce {
+    index: i32,
+    index_width: i32,
+    limit: i32,        // frame displacement, zero for a literal or slice length
+    limit_width: i32,
+    literal: i64,
+    base: i32,
+    slice: bool,       // by-value slice parameter with a caller-copied header
+    stride: i32,
+    sum: i32,
+    sum_width: i32,
+}
+
+fn areduce_name(n: *Node) []u8 {
+    switch (n.*) {
+        .id => |id| {
+            if (@strEq(id.name, "_") || @strEq(id.name, "true") ||
+                @strEq(id.name, "false") || @strEq(id.name, "null")) { return ""; }
+            return id.name;
+        }
+        else => { return ""; }
+    }
+}
+
+fn areduce_width(env: *AEnv, name: []u8) i32 {
+    if (name.len == 0 || ac_slot_find(env, name) >= 0 || ac_slot_byref(env, name) != 0) { return 0; }
+    let ty: []u8 = ac_slot_type(env, name);
+    if (@strEq(ty, "i64")) { return 8; }
+    if (@strEq(ty, "i32")) { return 4; }
+    return 0;
+}
+
+fn areduce_unit_step(n: *Node, index: []u8) bool {
+    switch (n.*) {
+        .assign => |a| {
+            if (!@strEq(areduce_name(a.target), index)) { return false; }
+            switch (a.expr.*) {
+                .bin => |b| {
+                    if (!@strEq(b.op, "+") || !@strEq(areduce_name(b.l), index)) { return false; }
+                    switch (b.r.*) {
+                        .ilit => |one| { return @strEq(one.text, "1"); }
+                        else => { return false; }
+                    }
+                }
+                else => { return false; }
+            }
+        }
+        else => { return false; }
+    }
+}
+
+fn areduce_add(n: *Node, index: []u8, env: *AEnv, plan: *AReduce) []u8 {
+    switch (n.*) {
+        .assign => |a| {
+            let name: []u8 = areduce_name(a.target);
+            let width: i32 = areduce_width(env, name);
+            if (width == 0) { return ""; }
+            plan.*.sum = ac_slot_find(env, name);
+            plan.*.sum_width = width;
+            if (plan.*.sum == plan.*.index) { return ""; }
+            switch (a.expr.*) {
+                .bin => |b| {
+                    if (!@strEq(b.op, "+") || !@strEq(areduce_name(b.l), name)) { return ""; }
+                    let term: *Node = b.r;
+                    switch (b.r.*) {
+                        .cast_ => |c| {
+                            if (width != 8 || !@strEq(c.target, "i64")) { return ""; }
+                            term = c.expr;
+                        }
+                        else => {}
+                    }
+                    switch (term.*) {
+                        .idx => |ix| {
+                            if (!@strEq(areduce_name(ix.idx), index)) { return ""; }
+                            return areduce_name(ix.base);
+                        }
+                        else => { return ""; }
+                    }
+                }
+                else => { return ""; }
+            }
+        }
+        else => { return ""; }
+    }
+}
+
+fn areduce_match(plan: *AReduce, lhs: *Node, rhs: *Node, body: ArrayList[*Node],
+                 env: *AEnv, cg: *ACg) bool {
+    let index: []u8 = areduce_name(lhs);
+    plan.*.index_width = areduce_width(env, index);
+    if (plan.*.index_width == 0 || !areduce_unit_step(get[*Node](body, 1), index)) { return false; }
+    plan.*.index = ac_slot_find(env, index);
+    let base: []u8 = areduce_add(get[*Node](body, 0), index, env, plan);
+    if (base.len == 0) { return false; }
+    plan.*.base = ac_slot_find(env, base);
+    if (plan.*.base >= 0 || plan.*.base == plan.*.index || plan.*.base == plan.*.sum) { return false; }
+    let ty: []u8 = ac_slot_type(env, base);
+    let elem: []u8 = "";
+    if (@strEq(ty, "*i64") || @strEq(ty, "*i32")) {
+        if (ac_slot_byref(env, base) != 0) { return false; }
+        elem = ty[1..];
+    } else if (@strEq(ty, "[]i64") || @strEq(ty, "[]i32")) {
+        if (ac_slot_byref(env, base) != 1 || plan.*.index_width != 8) { return false; }
+        plan.*.slice = true;
+        elem = ac_slice_elem(ty);
+    } else { return false; }
+    plan.*.stride = ac_elem_stride(cg, elem);
+    if (plan.*.stride != ac_scalar_bytes(cg, elem) || plan.*.stride > plan.*.sum_width) { return false; }
+    if (plan.*.stride != 4 && plan.*.stride != 8) { return false; }
+
+    // With a slice accept only the exact length of this same slice. The entry
+    // guard and a single negative-index check then imply all original bounds
+    // checks succeed. An unrelated limit must retain per-element checks.
+    if (plan.*.slice) {
+        switch (rhs.*) {
+            .fld => |f| { return @strEq(f.fname, "len") && @strEq(areduce_name(f.base), base); }
+            else => { return false; }
+        }
+    }
+    switch (rhs.*) {
+        .id => |_id| {
+            let limit: []u8 = areduce_name(rhs);
+            let width: i32 = areduce_width(env, limit);
+            if (width == 0 || width > plan.*.index_width) { return false; }
+            plan.*.limit_width = width;
+            plan.*.limit = ac_slot_find(env, limit);
+            return plan.*.limit != plan.*.sum && plan.*.limit != plan.*.index;
+        }
+        .ilit => |v| {
+            if (ac_is_int_text(v.text) != 1 || cg_is_float_text(v.text) != 0) { return false; }
+            plan.*.literal = ac_parse_i64(v.text);
+            return plan.*.literal >= 0 && (plan.*.index_width == 8 || plan.*.literal <= 2147483647);
+        }
+        else => { return false; }
+    }
+}
+
+fn areduce_load(out: *ArrayList[AInstr], r: i32, base: i32, offset: i32, width: i32) void {
+    if (width == 4) {
+        push[AInstr](out, ai_loadw(r, base, offset));
+        push[AInstr](out, ai_sxtw(r, r));
+    } else { push[AInstr](out, ai_load(r, base, offset)); }
+}
+
+fn areduce_store(out: *ArrayList[AInstr], r: i32, offset: i32, width: i32) void {
+    if (width == 4) { push[AInstr](out, ai_storew(A_X29(), offset, r)); }
+    else { push[AInstr](out, ai_store(A_X29(), offset, r)); }
+}
+
+// X11 = remaining elements, X12 = final index, X13 = next address,
+// X14 = sum including its entry value, X15 = count of complete groups.
+// X0..X7 and V0..V7 are scratch. All are caller-saved. No register or
+// expression-stack spills occur between the first and last element loads.
+fn areduce_one(out: *ArrayList[AInstr], stride: i32) void {
+    areduce_load(out, A_X0(), A_X13(), 0, stride);
+    push[AInstr](out, ai_add(A_X14(), A_X0()));
+    push[AInstr](out, ai_add_imm(A_X13(), stride as i64));
+    push[AInstr](out, ai_subs_one(A_X11()));
+}
+
+// Each group covers 64 contiguous bytes exactly once in increasing order.
+// Each lane accumulates a disjoint subsequence. Addition modulo 2^w is
+// associative and commutative, so the horizontal fold plus the initial sum
+// equals the original left fold. For i32, STOREW projects to those same low
+// bits. This proof requires the accumulator and element widths to agree.
+fn areduce_neon(out: *ArrayList[AInstr], cg: *ACg, stride: i32) void {
+    let top: i32 = ac_fresh(cg);
+    let width: i32 = VW_128();
+    let block: i32 = zvec_wclass_bytes(width);
+    let i: i32 = 0;
+    while (i < 4) {
+        push[AInstr](out, ai_vzero(i, width, stride));
+        i = i + 1;
+    }
+    push[AInstr](out, ai_label(top));
+    i = 0;
+    while (i < 4) {
+        push[AInstr](out, ai_vloadq(4 + i, A_X13(), i * block));
+        i = i + 1;
+    }
+    i = 0;
+    while (i < 4) {
+        push[AInstr](out, ai_vadd(i, 4 + i, width, stride));
+        i = i + 1;
+    }
+    push[AInstr](out, ai_add_imm(A_X13(), (block * 4) as i64));
+    push[AInstr](out, ai_subs_one(A_X15()));
+    push[AInstr](out, ai_jne(top));
+    push[AInstr](out, ai_vadd(0, 1, width, stride));
+    push[AInstr](out, ai_vadd(2, 3, width, stride));
+    push[AInstr](out, ai_vadd(0, 2, width, stride));
+    i = 0;
+    while (i < block / stride) {
+        push[AInstr](out, ai_vextract(A_X0(), 0, width, stride, i));
+        push[AInstr](out, ai_add(A_X14(), A_X0()));
+        i = i + 1;
+    }
+}
+
+// A 32-bit lane would silently lose carries in an i64 sum. Sign extend
+// every i32 element separately and keep all four partial sums 64 bits wide.
+fn areduce_widen(out: *ArrayList[AInstr], cg: *ACg) void {
+    let top: i32 = ac_fresh(cg);
+    let i: i32 = 0;
+    while (i < 4) {
+        push[AInstr](out, ai_mov_imm(4 + i, 0));
+        i = i + 1;
+    }
+    push[AInstr](out, ai_label(top));
+    i = 0;
+    while (i < 4) {
+        areduce_load(out, i, A_X13(), 4 * i, 4);
+        push[AInstr](out, ai_add(4 + i, i));
+        i = i + 1;
+    }
+    push[AInstr](out, ai_add_imm(A_X13(), 16));
+    push[AInstr](out, ai_subs_one(A_X15()));
+    push[AInstr](out, ai_jne(top));
+    i = 0;
+    while (i < 4) {
+        push[AInstr](out, ai_add(A_X14(), 4 + i));
+        i = i + 1;
+    }
+}
+
+fn areduce_emit(out: *ArrayList[AInstr], p: AReduce, cg: *ACg) void {
+    let done: i32 = ac_fresh(cg);
+    let write: i32 = ac_fresh(cg);
+    let tail: i32 = ac_fresh(cg);
+    let vector: bool = p.stride == p.sum_width;
+    areduce_load(out, A_X11(), A_X29(), p.index, p.index_width);
+    if (p.slice) {
+        push[AInstr](out, ai_load(A_X13(), A_X29(), p.base));
+        push[AInstr](out, ai_load(A_X12(), A_X13(), 8));
+    } else if (p.limit == 0) { push[AInstr](out, ai_mov_imm(A_X12(), p.literal)); }
+    else { areduce_load(out, A_X12(), A_X29(), p.limit, p.limit_width); }
+    push[AInstr](out, ai_cmp(A_X11(), A_X12()));
+    push[AInstr](out, ai_jge(done));
+    if (p.slice) {
+        let good: i32 = ac_fresh(cg);
+        push[AInstr](out, ai_cmp_imm(A_X11(), 0));
+        push[AInstr](out, ai_jge(good));
+        ac_emit_panic(out, "panic: slice index out of bounds", good, cg);
+        push[AInstr](out, ai_load(A_X13(), A_X13(), 0));
+    } else { push[AInstr](out, ai_load(A_X13(), A_X29(), p.base)); }
+    areduce_load(out, A_X14(), A_X29(), p.sum, p.sum_width);
+    let shift: i32 = 2;
+    if (p.stride == 8) { shift = 3; }
+    push[AInstr](out, ai_add_shifted(A_X13(), A_X11(), shift));
+
+    // The strict guard and representable endpoint prove monotone increment
+    // cannot overflow. The unsigned distance is exact even across zero.
+    push[AInstr](out, ai_neg(A_X11(), A_X11()));
+    push[AInstr](out, ai_add(A_X11(), A_X12()));
+    let group_shift: i32 = 2;
+    if (vector) {
+        group_shift = 6 - shift;
+        // Peel complete scalar elements until a 16-byte-aligned cursor.
+        // A raw pointer with an odd byte alignment stays scalar throughout.
+        let align: i32 = ac_fresh(cg);
+        let aligned: i32 = ac_fresh(cg);
+        push[AInstr](out, ai_mov_imm(A_X0(), 15));
+        push[AInstr](out, ai_label(align));
+        push[AInstr](out, ai_mov_rr(A_X1(), A_X13()));
+        push[AInstr](out, ai_andr(A_X1(), A_X0()));
+        push[AInstr](out, ai_cmp_imm(A_X1(), 0));
+        push[AInstr](out, ai_je(aligned));
+        areduce_one(out, p.stride);
+        push[AInstr](out, ai_je(write));
+        push[AInstr](out, ai_mov_imm(A_X0(), 15));
+        push[AInstr](out, ai_jmp(align));
+        push[AInstr](out, ai_label(aligned));
+    }
+
+    // Quotient and remainder partition precisely the remaining element set.
+    // Neither the peel nor the tail may issue a speculative extra load.
+    let block: i32 = 1 << group_shift;
+    push[AInstr](out, ai_mov_imm(A_X0(), group_shift as i64));
+    push[AInstr](out, ai_mov_rr(A_X15(), A_X11()));
+    push[AInstr](out, ai_lshr(A_X15(), A_X0()));
+    push[AInstr](out, ai_cmp_imm(A_X15(), 0));
+    push[AInstr](out, ai_je(tail));
+    if (vector) { areduce_neon(out, cg, p.stride); }
+    else { areduce_widen(out, cg); }
+    push[AInstr](out, ai_mov_imm(A_X0(), (block - 1) as i64));
+    push[AInstr](out, ai_andr(A_X11(), A_X0()));
+    push[AInstr](out, ai_cmp_imm(A_X11(), 0));
+    push[AInstr](out, ai_je(write));
+    push[AInstr](out, ai_label(tail));
+    areduce_one(out, p.stride);
+    push[AInstr](out, ai_jne(tail));
+    push[AInstr](out, ai_label(write));
+    areduce_store(out, A_X14(), p.sum, p.sum_width);
+    areduce_store(out, A_X12(), p.index, p.index_width);
+    push[AInstr](out, ai_label(done));
+}
+
+fn areduce_try(out: *ArrayList[AInstr], cond: *Node, body: ArrayList[*Node], env: *AEnv, cg: *ACg) i32 {
+    // Checked raw accesses include overflow, null, alignment and per-element
+    // allocation registry probes. Keep the original lowering intact for them.
+    if (cg.*.v2_edition != 1 || cg.*.safety_checked != 0 || cg.*.sanitize_memory != 0 ||
+        body.len != 2 || env.*.break_lbls.len != 0) { return 0; }
+    switch (cond.*) {
+        .bin => |b| {
+            if (!@strEq(b.op, "<") || aloop_private(out, env) == 0) { return 0; }
+            let p: AReduce = AReduce{.index=0, .index_width=0, .limit=0, .limit_width=0,
+                .literal=0, .base=0, .slice=false, .stride=0, .sum=0, .sum_width=0};
+            if (!areduce_match(&p, b.l, b.r, body, env, cg)) { return 0; }
+            if (archimedes_report_enabled() == 1) {
+                if (p.stride != p.sum_width) { _zag_eprintln("Archimedes reduction=widen-i32-i64"); }
+                else if (p.stride == 4) { _zag_eprintln("Archimedes reduction=neon-i32"); }
+                else { _zag_eprintln("Archimedes reduction=neon-i64"); }
+            }
+            areduce_emit(out, p, cg);
+            return 1;
+        }
+        else => { return 0; }
+    }
+}

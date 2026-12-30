@@ -1,0 +1,25 @@
+# The .syls suffix selects Script. This file uses edition 2027.
+import "bonus.syl" as bonus # local strict Sylor module
+
+def double(points: int) -> int:
+    return points * 2
+
+total: int = 0
+for points in range(bonus.limit(2, 4)):
+    if points == 2:
+        score: int = 10
+        total += score
+    elif points == 1:
+        score: int = 3
+        total += score
+    else:
+        score: int = double(points)
+        total += score
+
+remaining = 2
+while remaining > 0:
+    remaining -= 1
+
+if remaining == 0:
+    print(bonus.finish(total))
+    print("level #1 = complete")

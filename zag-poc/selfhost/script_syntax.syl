@@ -9,6 +9,7 @@
 @import("../std/list.syl")
 @import("lex.syl")
 @import("script_inference.syl")
+@import("script_2027.syl")
 
 // Lossless indentation CST.  The CST owns no rewritten text: every node is an
 // exact byte range into `source`, including comments, trailing whitespace,
@@ -498,12 +499,17 @@ fn zs_script_marker(src:[]u8)i32{
 
 fn zs_has_canonical_brace(src:[]u8)i32{
     let start:i32=0;
+    // The closing parenthesis and opening brace of a control header may
+    // occupy a later physical line. A record within its condition is an
+    // expression and must not make a compact script look like a brace block.
+    let nesting:i32=0;
+    let continuing:bool=false;
     while(start<src.len){
         let end:i32=start;while(end<src.len&&src[end]!=10){end=end+1;}
         let raw:[]u8=src[start..end];let a:i32=zs_trim_start(raw);let line:[]u8=raw[a..raw.len];
         if(zs_starts(line,"script;")){let rest:[]u8=line[7..line.len];let skip:i32=zs_trim_start(rest);line=rest[skip..rest.len];}
         // Named record and map expressions are not canonical statement blocks.
-        let block:bool=zs_starts(line,"fn ")||zs_starts(line,"pub fn ")||
+        let block:bool=continuing||zs_starts(line,"fn ")||zs_starts(line,"pub fn ")||
             zs_starts(line,"struct ")||zs_starts(line,"enum ")||zs_starts(line,"union ")||
             zs_starts(line,"if ")||zs_starts(line,"if(")||zs_starts(line,"else")||
             zs_starts(line,"while ")||zs_starts(line,"while(")||zs_starts(line,"for ")||
@@ -512,7 +518,7 @@ fn zs_has_canonical_brace(src:[]u8)i32{
         if(comment>=0){code_end=comment;}
         let code:[]u8=line[0..code_end];let trimmed:i32=zs_trim_end(code);
         if(trimmed>0&&code[trimmed-1]==':'){block=false;}
-        let i:i32=0;let nesting:i32=0;
+        let i:i32=0;
         while(i<line.len){
             if(zs_fstring_at(line,i)){i=zs_fstring_end(line,i);continue;}
             if(line[i]==34||line[i]==39){i=zs_literal_end(line,i);continue;}
@@ -522,6 +528,8 @@ fn zs_has_canonical_brace(src:[]u8)i32{
             else if(block&&nesting==0&&(line[i]=='{'||line[i]=='}')){return 1;}
             i=i+1;
         }
+        continuing=block&&nesting>0;
+        if(!continuing){nesting=0;}
         start=end+1;
     }
     return 0;
@@ -579,19 +587,48 @@ fn zs_emit_script_line(out:*ArrayList[u8],line:[]u8,names:*ArrayList[[]u8])void{
     if(start<line.len){zs_emit_statement(out,line[start..line.len],names);}
 }
 
-fn script_syntax_normalize_with_origins(src:[]u8)ZsNormalized{
+struct ZsNameMark { scope: i32, count: i32 }
+
+fn zs_header_condition(line: []u8, keyword_width: i32) []u8 {
+    let content: []u8 = line[keyword_width..line.len - 1];
+    return content[zs_trim_start(content)..];
+}
+
+fn zs_open_script_suite(blocks: *ArrayList[i32], marks: *ArrayList[ZsNameMark],
+    indent: i32, scope: i32, names: ArrayList[[]u8], modern: bool) void {
+    push[i32](blocks, indent);
+    if (modern) { push[ZsNameMark](marks, ZsNameMark{ .scope = scope, .count = names.len }); }
+}
+
+fn zs_close_script_suite(out: *ArrayList[u8], blocks: *ArrayList[i32],
+    marks: *ArrayList[ZsNameMark], scope: i32, names: *ArrayList[[]u8], modern: bool) void {
+    zs_app(out, "}\n");
+    blocks.*.len = blocks.*.len - 1;
+    if (modern) {
+        marks.*.len = marks.*.len - 1;
+        let mark: ZsNameMark = marks.*.data[marks.*.len];
+        if (mark.scope == scope) { names.*.len = mark.count; }
+    }
+}
+
+fn script_syntax_normalize_with_context(src:[]u8, ctx: ZsScriptContext)ZsNormalized{
     let cst:ZsCst=script_syntax_cst(src);
-    if(zs_script_marker(src)==1&&script_syntax_cst_valid(cst)==0){
+    let scripted: i32 = zs_script_marker(src);
+    let canonical: i32 = 0;
+    if (scripted == 1) { canonical = zs_has_canonical_brace(src); }
+    if (ctx.edition2027 && canonical == 0) { zs27_validate_layout(src, cst, ctx); }
+    if(scripted==1&&script_syntax_cst_valid(cst)==0){
         _zag_eprintln("Sylor Script: inconsistent indentation layout");_zag_exit(1);
     }
     let origins:ArrayList[ZsOriginSegment]=make[ZsOriginSegment](16);
-    if(zs_script_marker(src)==0||zs_has_canonical_brace(src)==1){
+    if(scripted==0||canonical==1){
         if(src.len>0){push[ZsOriginSegment](&origins,ZsOriginSegment{.generated_start=0,.generated_end=src.len,.source_start=0,.source_end=src.len,.origin_id=zs_origin_id(src,0,src.len,1),.exact=1});}
         return ZsNormalized{.source=src,.cst=cst,.origins=origins};
     }
-    let signatures:ZsiState=zs_infer_signatures(src,cst);
+    let signatures:ZsiState=zs_infer_signatures(src,cst,ctx.edition2027);
     let out:ArrayList[u8]=make[u8](src.len+64);
     let blocks:ArrayList[i32]=make[i32](8);
+    let marks: ArrayList[ZsNameMark] = make[ZsNameMark](8);
     let names:ArrayList[[]u8]=make[[]u8](16);
     let root_names:ArrayList[[]u8]=names;let prior_scope:i32=-1;
     let need_indent:i32=-1;let ci:i32=0;let last_origin:i64=0;let last_source_start:i32=0;let last_source_end:i32=0;
@@ -626,7 +663,7 @@ fn script_syntax_normalize_with_origins(src:[]u8)ZsNormalized{
                 while(layout_i<cst.layouts.len&&cst.layouts.data[layout_i].byte_offset<=node.content_start){
                     let layout:ZsCstLayout=cst.layouts.data[layout_i];
                     if((layout.kind==2||layout.kind==3)&&continuation_line==0){
-                        if(blocks.len>0){zs_app(&out,"}\n");blocks.len=blocks.len-1;}
+                        if(blocks.len>0){zs_close_script_suite(&out,&blocks,&marks,scope,&names,ctx.edition2027);}
                     }
                     layout_i=layout_i+1;
                 }
@@ -646,38 +683,61 @@ fn script_syntax_normalize_with_origins(src:[]u8)ZsNormalized{
                         // Close only the prior `if` block at the same indentation
                         // level, then emit the continuation form.
                         while (blocks.len > 0 && blocks.data[blocks.len - 1] > indent) {
-                            zs_app(&out, "}\n");
-                            blocks.len = blocks.len - 1;
+                            zs_close_script_suite(&out,&blocks,&marks,scope,&names,ctx.edition2027);
                         }
                         if (blocks.len == 0 || blocks.data[blocks.len - 1] != indent) {
                             _zag_eprintln("Sylor Script: unexpected `else`/`elif` without matching `if`");
                             _zag_exit(1);
                         }
-                        zs_app(&out, "}\n");
-                        blocks.len = blocks.len - 1;
+                        zs_close_script_suite(&out,&blocks,&marks,scope,&names,ctx.edition2027);
                     }
                     if(zs_line_keyword(src,cst,node,"script")==1&&
                         zs_line_ends_punct(src,cst,node,";")==1){zs_emit_script_line(&out,line,&names);}
                     else if(zs_line_keyword(src,cst,node,"if")==1&&
-                        zs_line_ends_punct(src,cst,node,":" )==1){zs_app(&out,"if (");zs_emit_expr(&out,line[3..line.len-1]);zs_app(&out,") {\n");push[i32](&blocks,indent);need_indent=indent;}
+                        zs_line_ends_punct(src,cst,node,":" )==1){zs_app(&out,"if (");zs_emit_expr(&out,zs_header_condition(line,2));zs_app(&out,") {\n");zs_open_script_suite(&blocks,&marks,indent,scope,names,ctx.edition2027);need_indent=indent;}
                     else if(zs_line_keyword(src,cst,node,"while")==1&&
-                        zs_line_ends_punct(src,cst,node,":" )==1){zs_app(&out,"while (");zs_emit_expr(&out,line[6..line.len-1]);zs_app(&out,") {\n");push[i32](&blocks,indent);need_indent=indent;}
-                    else if(is_else==1){zs_app(&out,"else {\n");push[i32](&blocks,indent);need_indent=indent;}
-                    else if(is_elif==1){zs_app(&out,"else if (");zs_emit_expr(&out,line[5..line.len-1]);zs_app(&out,") {\n");push[i32](&blocks,indent);need_indent=indent;}
+                        zs_line_ends_punct(src,cst,node,":" )==1){zs_app(&out,"while (");zs_emit_expr(&out,zs_header_condition(line,5));zs_app(&out,") {\n");zs_open_script_suite(&blocks,&marks,indent,scope,names,ctx.edition2027);need_indent=indent;}
+                    else if(is_else==1){zs_app(&out,"else {\n");zs_open_script_suite(&blocks,&marks,indent,scope,names,ctx.edition2027);need_indent=indent;}
+                    else if(is_elif==1){zs_app(&out,"else if (");zs_emit_expr(&out,zs_header_condition(line,4));zs_app(&out,") {\n");zs_open_script_suite(&blocks,&marks,indent,scope,names,ctx.edition2027);need_indent=indent;}
                     else if(zs_line_keyword(src,cst,node,"def")==1&&
-                        zs_line_ends_punct(src,cst,node,":" )==1){zs_emit_inferred_def(&out,&signatures,ci);push[i32](&blocks,indent);need_indent=indent;}
+                        zs_line_ends_punct(src,cst,node,":" )==1){zs_emit_inferred_def(&out,&signatures,ci);zs_open_script_suite(&blocks,&marks,indent,scope,names,ctx.edition2027);need_indent=indent;}
                     else if(zs_line_keyword(src,cst,node,"for")==1&&
                         zs_line_ends_punct(src,cst,node,":" )==1){
-                        let body:[]u8=line[4..line.len-1];let in_at:i32=zs_find(body," in ");
-                        if(in_at<=0){_zag_eprintln("Sylor Script: `for` should read `for name in collection:`");_zag_exit(1);}
-                        let collection:[]u8=body[in_at+4..body.len];
+                        let header: Zs27ForHeader = Zs27ForHeader{ .capture = "", .collection = "" };
+                        if (ctx.edition2027) {
+                            header = zs27_for_header(src,line,cst,node,ctx);
+                        } else {
+                            let body: []u8 = line[4..line.len-1];
+                            let in_at: i32 = zs_find(body," in ");
+                            if(in_at<=0){_zag_eprintln("Sylor Script: `for` should read `for name in collection:`");_zag_exit(1);}
+                            header.capture = body[0..in_at];
+                            header.collection = body[in_at+4..];
+                        }
+                        let collection: []u8 = header.collection;
                         zs_app(&out,"for (");
                         if(zs_starts(collection,"range(")&&zs_ends(collection,")")){
-                            let range_body:[]u8=collection[6..collection.len-1];let comma:i32=zs_find(range_body,",");
+                            let body_text: []u8 = collection[6..collection.len-1];
+                            let range_body: []u8 = body_text[0..zs_trim_end(body_text)];
+                            let comma: i32 = zs_find(range_body,",");
+                            if (ctx.edition2027) {
+                                comma = zs27_top_comma(range_body);
+                                if (range_body.len == 0 || (comma >= 0 &&
+                                    (comma == 0 || comma + 1 == range_body.len || zs27_top_comma(range_body[comma+1..]) >= 0))) {
+                                    zs27_token_error(ctx,cst.tokens.data[node.token_start],
+                                        "compact range requires a stop or start and stop",
+                                        "Use range(stop), range(start, stop), or an explicit while loop.");
+                                }
+                            }
                             if(comma<0){zs_app(&out,"0..");zs_emit_expr(&out,range_body);}
                             else{zs_emit_expr(&out,range_body[0..comma]);zs_app(&out,"..");let rs:i32=zs_trim_start(range_body[comma+1..range_body.len]);zs_emit_expr(&out,range_body[comma+1+rs..range_body.len]);}
                         }else{zs_emit_expr(&out,collection);}
-                        zs_app(&out,") |");zs_app(&out,body[0..in_at]);zs_app(&out,"| {\n");push[i32](&blocks,indent);need_indent=indent;
+                        let capture: []u8 = header.capture;
+                        zs_app(&out,") |");zs_app(&out,capture);zs_app(&out,"| {\n");
+                        zs_open_script_suite(&blocks,&marks,indent,scope,names,ctx.edition2027);
+                        if (ctx.edition2027) { push[[]u8](&names,capture); }
+                        need_indent=indent;
+                    }else if (ctx.edition2027 && node.token_start < node.token_end) {
+                        zs27_emit_statement(&out,src,line,cst,node,&names,ctx);
                     }else{zs_emit_statement(&out,line,&names);}
                 }
             }else{zs_ch(&out,10);}
@@ -703,7 +763,14 @@ fn script_syntax_normalize_with_origins(src:[]u8)ZsNormalized{
         .generated_start=generated_start,.generated_end=out.len,.source_start=last_source_start,
         .source_end=last_source_end,.origin_id=last_origin,.exact=0,
     });}
+    free[ZsNameMark](&marks);
     return ZsNormalized{.source=out.data[0..out.len],.cst=cst,.origins=origins};
+}
+
+fn script_syntax_normalize_with_origins(src:[]u8)ZsNormalized{
+    return script_syntax_normalize_with_context(src,ZsScriptContext{
+        .edition2027=false,.path="",.original=src,.prefix_lines=0,
+    });
 }
 
 fn script_syntax_normalize(src:[]u8)[]u8{

@@ -1,0 +1,81 @@
+// Source-ordered declaration chains for the front end. A bucket contains
+// candidates only. The caller still compares the full declaration name and
+// applies its own namespace, arity, effects and ambiguity rules. Collisions
+// can affect the cost of a lookup but cannot change the order of witnesses.
+// Build once per immutable declaration list. Never reuse across graph edits.
+@import("ast.syl")
+
+struct DeclLookup {
+    nodes: ArrayList[*Node], // Borrowed. The table owns only the three lists below.
+    heads: ArrayList[i32],
+    next: ArrayList[i32],
+    globals: ArrayList[*Node],
+}
+
+fn decl_bucket(name: []u8, mask: i32) i32 {
+    let h: i64 = name.len as i64;
+    let i: i32 = 0;
+    while (i < name.len) {
+        h = (h * 131 + (name[i] as i64)) & (mask as i64);
+        i = i + 1;
+    }
+    return (h as i32) & mask;
+}
+
+fn decl_lookup_name(n: *Node) []u8 {
+    switch (n.*) {
+        .fn_decl => |f| { return f.name; }
+        .struct_ => |s| { return s.name; }
+        .union_ => |u| { return u.name; }
+        .enum_ => |e| { return e.name; }
+        else => { return ""; }
+    }
+}
+
+fn decl_lookup_make(decls: ArrayList[*Node]) DeclLookup {
+    let size: i32 = 16;
+    while (size < decls.len && size < 16777216) { size = size * 2; }
+    let heads: ArrayList[i32] = make[i32](size);
+    let next: ArrayList[i32] = make[i32](decls.len);
+    let globals: ArrayList[*Node] = make[*Node](4);
+    let i: i32 = 0;
+    while (i < size) {
+        push[i32](&heads, decls.len);
+        i = i + 1;
+    }
+    i = 0;
+    while (i < decls.len) {
+        switch (decls.data[i].*) {
+            .let_ => |l| { if (l.is_global == 1) { push[*Node](&globals, decls.data[i]); } }
+            else => { }
+        }
+        i = i + 1;
+    }
+    next.len = decls.len;
+    while (i > 0) {
+        i = i - 1;
+        let name: []u8 = decl_lookup_name(decls.data[i]);
+        if (name.len > 0) {
+            let bucket: i32 = decl_bucket(name, size - 1);
+            next.data[i] = heads.data[bucket];
+            heads.data[bucket] = i;
+        } else { next.data[i] = decls.len; }
+    }
+    return DeclLookup{.nodes=decls, .heads=heads, .next=next, .globals=globals};
+}
+
+fn decl_lookup_free(table: *DeclLookup) void {
+    free[i32](&table.*.heads);
+    free[i32](&table.*.next);
+    free[*Node](&table.*.globals);
+}
+
+fn decl_lookup_first(table: *DeclLookup, name: []u8) i32 {
+    if (table == null as *DeclLookup) { return 0; }
+    let bucket: i32 = decl_bucket(name, table.*.heads.len - 1);
+    return table.*.heads.data[bucket];
+}
+fn decl_lookup_next(table: *DeclLookup, i: i32) i32 {
+    if (table == null as *DeclLookup) { return i + 1; }
+    return table.*.next.data[i];
+}

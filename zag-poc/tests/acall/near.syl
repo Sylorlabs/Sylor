@@ -1,0 +1,19 @@
+// Same ABI with conversions, reordering, nontrivial return, or real side effects.
+extern fn score(value: i32, factor: i32) i32 @cabi;
+global let observed: i32;
+pub fn swap(a: i32, b: i32) i32 @cabi_export {
+    unsafe { return score(b, a); }
+}
+pub fn effect(a: i32, b: i32) i32 @cabi_export {
+    observed = observed + 1;
+    unsafe { return score(a, b); }
+}
+pub fn modified(a: i32, b: i32) i32 @cabi_export {
+    unsafe { return score(a, b + 1); }
+}
+pub fn convert(a: i32, b: i32) i64 @cabi_export {
+    unsafe { return score(a, b) as i64; }
+}
+pub fn extra(a: i32, b: i32) i32 @cabi_export {
+    unsafe { return score(a, b) + observed; }
+}

@@ -1,0 +1,298 @@
+@import("std:archimedes") as arch
+@import("std:archimedes_settings") as settings
+
+fn expect(ok: bool, problem: []u8) i32 {
+    if (ok) { return 0; }
+    _zag_eprintln(problem);
+    return 1;
+}
+
+fn gib(value: i64) i64 { return value * 1073741824; }
+
+fn host_shared(gibibytes: i64) settings.SettingsHost {
+    return settings.archimedes_settings_observed_host(arch.ArchimedesMemoryHost{
+        .shared = true, .available_system_bytes = gib(gibibytes), .available_graphics_bytes = 0,
+    });
+}
+
+fn evidence() arch.ArchimedesEvidence {
+    return arch.ArchimedesEvidence{
+        .comparable = true, .is_reference = false, .behavior_equivalent = true, .appearance_equivalent = true,
+        .performance = arch.ArchimedesPerformance{
+            .median_frame_us = 10000, .p99_frame_us = 15000, .input_latency_us = 5000, .missed_frames_ppm = 50,
+        },
+        .memory = arch.ArchimedesFootprint{ .system_bytes = gib(6), .graphics_bytes = gib(2) },
+        .energy_measured = true, .energy_microjoules = 1000,
+    };
+}
+
+fn test_quality() i32 {
+    let dev: settings.SettingsDefaults = settings.archimedes_settings_defaults();
+    let player: settings.SettingsPlayer = settings.archimedes_settings_player_defaults();
+    let host: settings.SettingsHost = host_shared(12);
+    let state: settings.SettingsStatus = settings.archimedes_settings_resolve(&dev, &player, host);
+    let errors: i32 = expect(state.gate == settings.SettingsGate.available &&
+        state.quality == settings.SettingsQuality.indistinguishable &&
+        state.priority == arch.ArchimedesProfile.performance && !state.policy.allow_visible_quality_loss,
+        "strong default quality and priorities");
+    let base: arch.ArchimedesEvidence = evidence();
+    let candidate: arch.ArchimedesEvidence = base;
+    candidate.appearance_equivalent = false;
+    candidate.performance.median_frame_us = 9000;
+    let result: settings.SettingsEvaluation = settings.archimedes_settings_evaluate(&state, base, candidate);
+    errors = errors + expect(!result.candidate_allowed &&
+        result.policy_decision.reason == arch.ArchimedesReason.visible_quality_loss, "indistinguishable guard");
+    player.quality_set = true;
+    player.quality = settings.SettingsQuality.reduced;
+    state = settings.archimedes_settings_resolve(&dev, &player, host);
+    errors = errors + expect(state.quality_denied && state.quality == settings.SettingsQuality.indistinguishable &&
+        settings.archimedes_settings_quality_help(state.quality_denied).len > 0, "developer reduction authorization");
+    dev.policy.allow_visible_quality_loss = true;
+    state = settings.archimedes_settings_resolve(&dev, &player, host);
+    result = settings.archimedes_settings_evaluate(&state, base, candidate);
+    errors = errors + expect(!state.quality_denied && state.quality == settings.SettingsQuality.reduced &&
+        result.candidate_allowed, "authorized reduced quality");
+    candidate.behavior_equivalent = false;
+    result = settings.archimedes_settings_evaluate(&state, base, candidate);
+    errors = errors + expect(!result.candidate_allowed && result.policy_decision.reason == arch.ArchimedesReason.changed_behavior,
+        "reduction still protects behavior");
+    player.quality = settings.SettingsQuality.reference;
+    player.policy.profile = true;
+    player.policy.values.profile = arch.ArchimedesProfile.balanced;
+    candidate = base;
+    candidate.is_reference = true;
+    candidate.performance.median_frame_us = 11000;
+    state = settings.archimedes_settings_resolve(&dev, &player, host);
+    result = settings.archimedes_settings_evaluate(&state, base, candidate);
+    errors = errors + expect(result.candidate_allowed && state.quality == settings.SettingsQuality.reference &&
+        state.priority == arch.ArchimedesProfile.balanced && state.policy.profile == arch.ArchimedesProfile.reference &&
+        result.policy_decision.reason == arch.ArchimedesReason.reference_selected, "reference independent of priority");
+    player.quality = settings.SettingsQuality.indistinguishable;
+    player.policy.profile = false;
+    state = settings.archimedes_settings_resolve(&dev, &player, host);
+    candidate = base;
+    candidate.performance.median_frame_us = 9000;
+    candidate.performance.p99_frame_us = 15001;
+    result = settings.archimedes_settings_evaluate(&state, base, candidate);
+    errors = errors + expect(!result.candidate_allowed &&
+        result.policy_decision.reason == arch.ArchimedesReason.protected_performance_regression, "tail protected with faster median");
+    candidate.performance.p99_frame_us = 15000;
+    candidate.performance.missed_frames_ppm = 51;
+    result = settings.archimedes_settings_evaluate(&state, base, candidate);
+    errors = errors + expect(!result.candidate_allowed &&
+        result.policy_decision.reason == arch.ArchimedesReason.protected_performance_regression, "missed frames protected");
+    candidate.performance.p99_frame_us = 15001;
+    player.policy.regression = true;
+    player.policy.values.allowed_regression.p99_frame_us = 1;
+    player.policy.values.allowed_regression.missed_frames_ppm = 1;
+    state = settings.archimedes_settings_resolve(&dev, &player, host);
+    result = settings.archimedes_settings_evaluate(&state, base, candidate);
+    errors = errors + expect(result.candidate_allowed, "explicit smoothness allowance");
+    player.policy.quality = true;
+    state = settings.archimedes_settings_resolve(&dev, &player, host);
+    errors = errors + expect(state.gate == settings.SettingsGate.invalid_settings, "only the quality tier authorizes reduced quality");
+    return errors;
+}
+
+fn test_memory() i32 {
+    let dev: settings.SettingsDefaults = settings.archimedes_settings_defaults();
+    dev.policy.memory_caps.system_bytes = gib(8);
+    dev.policy.protection.minimum_system_bytes = gib(16);
+    dev.policy.protection.preferred_system_bytes = gib(32);
+    let player: settings.SettingsPlayer = settings.archimedes_settings_player_defaults();
+    let host: settings.SettingsHost = host_shared(12);
+    let state: settings.SettingsStatus = settings.archimedes_settings_resolve(&dev, &player, host);
+    let errors: i32 = expect(state.gate == settings.SettingsGate.protection_unavailable &&
+        state.memory_budget.shared && state.memory_budget.system_bytes == gib(8) &&
+        state.protection.reason == arch.ArchimedesProtectionReason.system_memory_and_cap &&
+        state.protection.possible_system_bytes == gib(8) && state.protection.planned_system_bytes == 0 &&
+        state.os_floor == settings.SettingsGuarantee.infeasible, "shared cap and infeasible 16 to 32 GiB floor");
+    errors = errors + expect(settings.archimedes_settings_protection_reason(&state).len > 0 &&
+        settings.archimedes_settings_protection_action(&state).len > 0, "denial reason and help");
+
+    dev.policy.memory_caps.system_bytes = 0;
+    state = settings.archimedes_settings_resolve(&dev, &player, host);
+    errors = errors + expect(state.protection.possible_system_bytes == gib(12) &&
+        state.protection.reason == arch.ArchimedesProtectionReason.insufficient_system_memory, "host 12 GiB possible");
+    host = host_shared(24);
+    state = settings.archimedes_settings_resolve(&dev, &player, host);
+    errors = errors + expect(state.gate == settings.SettingsGate.available &&
+        state.protection.planned_system_bytes == gib(24) && state.os_floor == settings.SettingsGuarantee.unsupported,
+        "policy feasibility independent of OS floor");
+    player.requirements_set = true;
+    player.requirements.require_os_floor = true;
+    state = settings.archimedes_settings_resolve(&dev, &player, host);
+    errors = errors + expect(state.gate == settings.SettingsGate.guarantee_unavailable &&
+        settings.archimedes_settings_guarantee_help(state.os_floor).len > 0, "unsupported strict floor");
+    host.supports_os_floor = true;
+    host.reserved_system_floor_bytes = gib(15);
+    state = settings.archimedes_settings_resolve(&dev, &player, host);
+    errors = errors + expect(state.os_floor == settings.SettingsGuarantee.unconfirmed &&
+        state.gate == settings.SettingsGate.guarantee_unavailable, "reservation below minimum");
+    host.reserved_system_floor_bytes = gib(16);
+    state = settings.archimedes_settings_resolve(&dev, &player, host);
+    errors = errors + expect(state.os_floor == settings.SettingsGuarantee.confirmed &&
+        state.gate == settings.SettingsGate.available, "confirmed installed floor");
+
+    dev = settings.archimedes_settings_defaults();
+    player = settings.archimedes_settings_player_defaults();
+    player.policy.memory_caps = true;
+    player.policy.values.memory_caps.system_bytes = gib(8);
+    host = host_shared(12);
+    state = settings.archimedes_settings_resolve(&dev, &player, host);
+    let base: arch.ArchimedesEvidence = evidence();
+    let candidate: arch.ArchimedesEvidence = base;
+    candidate.performance.median_frame_us = 9000;
+    candidate.memory.graphics_bytes = gib(3);
+    let result: settings.SettingsEvaluation = settings.archimedes_settings_evaluate(&state, base, candidate);
+    errors = errors + expect(state.os_caps == settings.SettingsGuarantee.unsupported && !result.candidate_allowed &&
+        result.policy_decision.reason == arch.ArchimedesReason.memory_budget_exceeded, "shared budget hard selection rule");
+    host.memory.shared = false;
+    host.memory.available_graphics_bytes = gib(4);
+    state = settings.archimedes_settings_resolve(&dev, &player, host);
+    result = settings.archimedes_settings_evaluate(&state, base, candidate);
+    errors = errors + expect(!state.memory_budget.shared && result.candidate_allowed, "discrete pools");
+    player.requirements_set = true;
+    player.requirements.require_os_caps = true;
+    player.policy.values.memory_caps.graphics_bytes = gib(3);
+    host.supports_os_caps = true;
+    host.active_system_cap_bytes = gib(6);
+    host.active_graphics_cap_bytes = gib(4);
+    state = settings.archimedes_settings_resolve(&dev, &player, host);
+    result = settings.archimedes_settings_evaluate(&state, base, candidate);
+    errors = errors + expect(state.os_caps == settings.SettingsGuarantee.unconfirmed && !result.candidate_allowed &&
+        result.policy_decision.choice == arch.ArchimedesChoice.use_candidate, "measured match separate from strict OS admission");
+    host.active_graphics_cap_bytes = gib(3);
+    host.has_observation = true;
+    host.observed.system_bytes = gib(7);
+    host.observed.graphics_bytes = gib(2);
+    state = settings.archimedes_settings_resolve(&dev, &player, host);
+    errors = errors + expect(state.os_caps == settings.SettingsGuarantee.unconfirmed &&
+        state.observed_over_budget, "observation contradicts asserted OS cap");
+    host.memory.available_system_bytes = gib(5);
+    host.observed.system_bytes = gib(6);
+    state = settings.archimedes_settings_resolve(&dev, &player, host);
+    errors = errors + expect(state.os_caps == settings.SettingsGuarantee.confirmed &&
+        state.requested_policy.memory_caps.system_bytes == gib(8) && state.memory_budget.system_bytes == gib(5) &&
+        state.observed_over_budget, "confirmed OS cap and distinct observed pressure against the available budget");
+    return errors;
+}
+
+fn test_notices() i32 {
+    let dev: settings.SettingsDefaults = settings.archimedes_settings_defaults();
+    dev.policy.protection.minimum_system_bytes = gib(16);
+    dev.policy.protection.preferred_system_bytes = gib(32);
+    let player: settings.SettingsPlayer = settings.archimedes_settings_player_defaults();
+    let state: settings.SettingsStatus = settings.archimedes_settings_resolve(&dev, &player, host_shared(12));
+    let previous: settings.SettingsNoticeState = settings.archimedes_settings_notice_start();
+    let notice: settings.SettingsNotice = settings.archimedes_settings_notice(&state, &previous, false);
+    let errors: i32 = expect(notice.warn_quietly && notice.prompt_pending && !notice.prompt_now, "instant quiet denial");
+    previous = notice.state;
+    notice = settings.archimedes_settings_notice(&state, &previous, false);
+    errors = errors + expect(!notice.warn_quietly && notice.prompt_pending && !notice.prompt_now, "coalesce during gameplay");
+    previous = notice.state;
+    notice = settings.archimedes_settings_notice(&state, &previous, true);
+    errors = errors + expect(!notice.warn_quietly && !notice.prompt_pending && notice.prompt_now, "prompt only at natural break");
+    previous = notice.state;
+    notice = settings.archimedes_settings_notice(&state, &previous, true);
+    errors = errors + expect(!notice.prompt_now && !notice.prompt_pending, "one prompt per denial");
+    previous = notice.state;
+    state = settings.archimedes_settings_resolve(&dev, &player, host_shared(24));
+    notice = settings.archimedes_settings_notice(&state, &previous, false);
+    errors = errors + expect(!notice.prompt_now && !notice.prompt_pending && !notice.warn_quietly, "recovery clears denial");
+    previous = notice.state;
+    player.quality_set = true;
+    player.quality = settings.SettingsQuality.reduced;
+    state = settings.archimedes_settings_resolve(&dev, &player, host_shared(24));
+    notice = settings.archimedes_settings_notice(&state, &previous, false);
+    errors = errors + expect(notice.warn_quietly && !notice.prompt_now && notice.prompt_pending, "authorization denial deferred");
+    previous = notice.state;
+    notice = settings.archimedes_settings_notice(&state, &previous, true);
+    errors = errors + expect(notice.prompt_now && !notice.prompt_pending, "authorization notice at break");
+    return errors;
+}
+
+fn scope() settings.SettingsScope { return settings.SettingsScope{ .app = 71, .user = 15, .device = 26 }; }
+
+fn test_file(mode: []u8, path: []u8) i32 {
+    let who: settings.SettingsScope = scope();
+    let player: settings.SettingsPlayer = settings.archimedes_settings_player_defaults();
+    if (@strEq(mode, "seed")) {
+        let errors: i32 = expect(settings.archimedes_settings_load(path, who, &player) == settings.SettingsFile.absent, "new file");
+        player.policy.profile = true;
+        player.policy.values.profile = arch.ArchimedesProfile.balanced;
+        player.quality_set = true;
+        player.quality = settings.SettingsQuality.reduced;
+        player.policy.memory_caps = true;
+        player.policy.values.memory_caps.system_bytes = gib(8);
+        player.policy.values.memory_caps.graphics_bytes = gib(2);
+        player.policy.protection = true;
+        player.policy.values.protection.minimum_system_bytes = gib(16);
+        player.policy.values.protection.preferred_system_bytes = gib(32);
+        player.policy.regression = true;
+        player.policy.values.allowed_regression.median_frame_us = 50;
+        player.policy.values.allowed_regression.p99_frame_us = 75;
+        player.policy.values.allowed_regression.input_latency_us = 5;
+        player.policy.values.allowed_regression.missed_frames_ppm = 1;
+        player.requirements_set = true;
+        player.requirements.require_os_floor = true;
+        errors = errors + expect(settings.archimedes_settings_save(path, who, &player) == settings.SettingsFile.ok, "save player settings");
+        return errors;
+    }
+    let status: settings.SettingsFile = settings.archimedes_settings_load(path, who, &player);
+    if (@strEq(mode, "malformed")) {
+        return expect(status == settings.SettingsFile.malformed && !player.quality_set &&
+            settings.archimedes_settings_save(path, who, &player) == settings.SettingsFile.malformed, "reject malformed and preserve file");
+    }
+    if (@strEq(mode, "symlink")) {
+        return expect(status == settings.SettingsFile.io_error && !player.quality_set, "leaf symlink rejected");
+    }
+    if (status != settings.SettingsFile.ok) { return 2; }
+    if (@strEq(mode, "pending")) {
+        return expect(settings.archimedes_settings_save(path, who, &player) == settings.SettingsFile.io_error, "exclusive staging");
+    }
+    if (@strEq(mode, "reset")) {
+        return expect(settings.archimedes_settings_reset(path, who) == settings.SettingsFile.ok, "reset persisted groups");
+    }
+    if (@strEq(mode, "check-reset")) {
+        let dev: settings.SettingsDefaults = settings.archimedes_settings_defaults();
+        dev.quality = settings.SettingsQuality.reference;
+        dev.policy.profile = arch.ArchimedesProfile.balanced;
+        let state: settings.SettingsStatus = settings.archimedes_settings_resolve(&dev, &player, host_shared(12));
+        return expect(!player.quality_set && !player.policy.profile && !player.policy.regression &&
+            !player.policy.memory_caps && !player.policy.protection && !player.requirements_set &&
+            state.quality == settings.SettingsQuality.reference && state.priority == arch.ArchimedesProfile.balanced,
+            "reset file inherits updated developer defaults");
+    }
+    let errors: i32 = expect(player.quality_set && player.quality == settings.SettingsQuality.reduced &&
+        player.policy.profile && player.policy.values.profile == arch.ArchimedesProfile.balanced &&
+        player.policy.memory_caps && player.policy.values.memory_caps.system_bytes == gib(8) &&
+        player.policy.values.memory_caps.graphics_bytes == gib(2) && player.policy.protection &&
+        player.policy.values.protection.minimum_system_bytes == gib(16) &&
+        player.policy.values.protection.preferred_system_bytes == gib(32) && player.policy.regression &&
+        player.policy.values.allowed_regression.median_frame_us == 50 &&
+        player.policy.values.allowed_regression.p99_frame_us == 75 &&
+        player.policy.values.allowed_regression.input_latency_us == 5 &&
+        player.policy.values.allowed_regression.missed_frames_ppm == 1 &&
+        player.requirements_set && player.requirements.require_os_floor && !player.requirements.require_os_caps,
+        "fresh process round trip all groups");
+    let changed: settings.SettingsScope = who;
+    changed.app = 72;
+    errors = errors + expect(settings.archimedes_settings_load(path, changed, &player) == settings.SettingsFile.different_scope, "app scope mismatch");
+    changed = who;
+    changed.user = 16;
+    errors = errors + expect(settings.archimedes_settings_load(path, changed, &player) == settings.SettingsFile.different_scope &&
+        settings.archimedes_settings_save(path, changed, &player) == settings.SettingsFile.different_scope, "user scope mismatch");
+    changed = who;
+    changed.device = 27;
+    errors = errors + expect(settings.archimedes_settings_load(path, changed, &player) == settings.SettingsFile.different_scope, "device scope mismatch");
+    errors = errors + expect(player.quality == settings.SettingsQuality.reduced, "failed load preserves caller state");
+    return errors;
+}
+
+fn main() i32 {
+    if (_zag_argc() != 3) { return 2; }
+    let mode: []u8 = _zag_arg(1);
+    if (@strEq(mode, "policy")) { return test_quality() + test_memory() + test_notices(); }
+    return test_file(mode, _zag_arg(2));
+}

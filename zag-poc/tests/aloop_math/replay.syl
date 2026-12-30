@@ -1,0 +1,129 @@
+// The reference functions are deliberately ordinary calls. Each reference
+// loop must execute the step and the counter update for every iteration.
+fn step32(x: i32, a: i32, b: i32, mask: i32) i32 {
+    return (x * a + b) & mask;
+}
+fn step64(x: i64, a: i64, b: i64, mask: i64) i64 {
+    return (x * a + b) & mask;
+}
+fn up32(seed: i32, a: i32, b: i32, mask: i32, first: i32, end: i32) bool {
+    let actual: i32 = seed;
+    let i: i32 = first;
+    while (i < end) {
+        actual = actual * a + b;
+        actual = actual & mask;
+        i = i + 1;
+    }
+    let control: i32 = seed;
+    let j: i32 = first;
+    while (j < end) {
+        control = step32(control, a, b, mask);
+        j = j + 1;
+    }
+    return actual == control && i == j;
+}
+fn down64(seed: i64, a: i64, b: i64, mask: i64, first: i64, end: i64) bool {
+    let actual: i64 = seed;
+    let i: i64 = first;
+    while (i > end) {
+        actual = (actual * a + b) & mask;
+        i = i - 1;
+    }
+    let control: i64 = seed;
+    let j: i64 = first;
+    while (j > end) {
+        control = step64(control, a, b, mask);
+        j = j - 1;
+    }
+    return actual == control && i == j;
+}
+fn shifted(seed: i32, delta: i32, end: i32) bool {
+    let actual: i32 = seed;
+    let i: i32 = 0;
+    while (i < end) {
+        actual = (actual * 65 - delta) & 32767;
+        i = i + 1;
+    }
+    let control: i32 = seed;
+    let j: i32 = 0;
+    while (j < end) {
+        control = step32(control, 65, 0 - delta, 32767);
+        j = j + 1;
+    }
+    return actual == control && i == j;
+}
+fn sub64(seed: i64, factor: i64, end: i32) bool {
+    let actual: i64 = seed;
+    let i: i32 = 0;
+    while (i < end) {
+        actual = (actual * factor - 37) & 9223372036854775807;
+        i = i + 1;
+    }
+    let control: i64 = seed;
+    let j: i32 = 0;
+    while (j < end) {
+        control = step64(control, factor, 0 - 37, 9223372036854775807);
+        j = j + 1;
+    }
+    return actual == control && i == j;
+}
+fn mask_at(k: i32) i64 {
+    if (k == 0) { return 0; }
+    if (k == 1) { return 1; }
+    if (k == 2) { return 3; }
+    if (k == 3) { return 255; }
+    if (k == 4) { return 2147483647; }
+    if (k == 5) { return 4294967295; }
+    if (k == 6) { return 9223372036854775807; }
+    if (k == 7) { return 0 - 1; }
+    // Dropping the AND between steps would be unsound for these masks.
+    if (k == 8) { return 16904793; }
+    if (k == 9) { return 0 - 2; }
+    if (k == 10) { return 12; }
+    return 65537;
+}
+fn count_at(k: i32) i32 {
+    if (k == 0) { return 0 - 2; }
+    if (k == 1) { return 0; }
+    if (k == 2) { return 1; }
+    if (k == 3) { return 2; }
+    if (k == 4) { return 31; }
+    if (k == 5) { return 63; }
+    if (k == 6) { return 64; }
+    if (k == 7) { return 65; }
+    if (k == 8) { return 127; }
+    if (k == 9) { return 128; }
+    if (k == 10) { return 129; }
+    if (k == 11) { return 255; }
+    if (k == 12) { return 512; }
+    if (k == 13) { return 1025; }
+    if (k == 14) { return 4095; }
+    return 8191;
+}
+fn main() i32 {
+    if (_zag_argc() != 2) { return 1; }
+    let seed: i64 = _zag_str_to_i64(_zag_arg(1));
+    let total: i32 = 0;
+    let c: i32 = 0;
+    while (c < 16) {
+        let n: i32 = count_at(c);
+        let k: i32 = 0;
+        while (k < 12) {
+            let mask: i64 = mask_at(k);
+            let a: i64 = 0 - 3;
+            while (a <= 3) {
+                let b: i64 = seed * a + (n as i64) - 1003;
+                if (!up32(seed as i32, a as i32, b as i32, mask as i32, 0 - 27, n - 27)) { return 2; }
+                if (!down64(seed, a, b, mask, (n as i64) - 27, 0 - 27)) { return 3; }
+                if (!shifted(seed as i32, b as i32, n)) { return 4; }
+                if (!sub64(seed, b, n)) { return 5; }
+                total = total + 4;
+                a = a + 1;
+            }
+            k = k + 1;
+        }
+        c = c + 1;
+    }
+    _zag_println(_zag_i64_to_str(total as i64));
+    return 0;
+}

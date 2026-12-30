@@ -3,7 +3,23 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 . tests/portable.sh
-ZNC=${ZNC:-./znc}
+ZNC=${ZNC:-$(zag_native_compiler "$PWD")}
+# The x86 allocator reports physical class capacity. The ARM64 allocator
+# reports the 112-byte context and the exact committed Script charges.
+context_bytes=128
+arena_live=152
+heap_live=192
+heap_empty_live=208
+result_live=192
+case "$(zag_native_platform)" in
+  *-arm64)
+    context_bytes=112
+    arena_live=$((context_bytes + 24))
+    heap_live=$((context_bytes + 24 + 16))
+    heap_empty_live=$((heap_live + 16))
+    result_live=$((context_bytes + 32 + 16))
+    ;;
+esac
 case "$ZNC" in /*) ;; *) ZNC="$(pwd)/${ZNC#./}" ;; esac
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/zag-script-allocator-policy.XXXXXX")
 trap 'rm -rf "$tmp"' EXIT
@@ -30,33 +46,33 @@ printf '%s\n' \
     'script_memory_bytes=1048576' >"$tmp/project/.zagd.conf"
 (cd "$tmp/project" && "$ZNC" policy.syl -o arena --no-zagd --no-analyze \
     --cache-report >arena-build.log)
-grep -q 'znc cache: MISS' "$tmp/project/arena-build.log"
+grep -q 'archimedes cache: MISS' "$tmp/project/arena-build.log"
 set +e
 "$tmp/project/arena"
 arena_status=$?
 set -e
-test "$arena_status" -eq 152
+test "$arena_status" -eq "$arena_live"
 
 (cd "$tmp/project" && "$ZNC" policy.syl -o heap \
     --script-allocator script_bounded_heap --no-zagd --no-analyze \
     --cache-report >heap-build.log)
-grep -q 'znc cache: MISS' "$tmp/project/heap-build.log"
+grep -q 'archimedes cache: MISS' "$tmp/project/heap-build.log"
 set +e
 "$tmp/project/heap"
 heap_status=$?
 set -e
-test "$heap_status" -eq 192
+test "$heap_status" -eq "$heap_live"
 
 (cd "$tmp/project" && "$ZNC" policy.syl -o heap-hit \
     --script-allocator script_bounded_heap --no-zagd --no-analyze \
     --cache-report >heap-hit-build.log)
-grep -q 'znc cache: HIT revalidated machine code and data; codegen skipped' \
+grep -q 'archimedes cache: HIT revalidated machine code and data; codegen skipped' \
     "$tmp/project/heap-hit-build.log"
 set +e
 "$tmp/project/heap-hit"
 heap_hit_status=$?
 set -e
-test "$heap_hit_status" -eq 192
+test "$heap_hit_status" -eq "$heap_live"
 
 cat >"$tmp/project/limit.syl" <<'ZAG'
 script;
@@ -141,7 +157,7 @@ grep -q 'supported allocator=script_process_arena or script_bounded_heap' \
 mkdir -p "$tmp/runtime"
 printf '%s\n' 'name = "script-bounded-heap-runtime"' 'edition = "2027"' \
     >"$tmp/runtime/sylor.mod"
-cat >"$tmp/runtime/main.syl" <<'ZAG'
+cat >"$tmp/runtime/main.syl" <<ZAG
 extern fn _zag_script_context_init(limit:i64, capabilities:i64, execution_policy:i64) *opaque
 extern fn _zag_script_context_shutdown(context:*opaque) void
 extern fn _zag_script_alloc(context:*opaque, count:i64) *i8
@@ -150,17 +166,17 @@ extern fn _zag_allocator_live_bytes() i64
 fn main() i32 {
     unsafe {
         let context:*opaque = _zag_script_context_init(1048576, 7, 16843010);
-        if (context == null as *opaque || _zag_allocator_live_bytes() != 128) { return 1; }
+        if (context == null as *opaque || _zag_allocator_live_bytes() != $context_bytes) { return 1; }
         let first:*i8 = _zag_script_alloc(context, 24);
         let empty:*i8 = _zag_script_alloc(context, 0);
         if (first == null as *i8 || empty == null as *i8) { return 2; }
         if (_zag_script_alloc_used(context) != 56) { return 3; }
-        if (_zag_allocator_live_bytes() != 208) { return 4; }
+        if (_zag_allocator_live_bytes() != $heap_empty_live) { return 4; }
         let words:*i64 = context as *i64;
         let overflow:*i8 = _zag_script_alloc(context, 9223372036854775807);
         if (overflow != null as *i8) { return 5; }
         if (_zag_script_alloc_used(context) != 56 || words[11] != 2 ||
-            words[12] != 1 || _zag_allocator_live_bytes() != 208) { return 6; }
+            words[12] != 1 || _zag_allocator_live_bytes() != $heap_empty_live) { return 6; }
         _zag_script_context_shutdown(context);
         if (_zag_allocator_live_bytes() != 0) { return 7; }
     }
@@ -175,7 +191,7 @@ ZAG
 # ordinary Script allocations. Policy 2 charges its 16-byte ownership header,
 # links the full block for shutdown, and commits used/count only after the
 # complete 48-byte charge fits.
-cat >"$tmp/runtime/process_result.syl" <<'ZAG'
+cat >"$tmp/runtime/process_result.syl" <<ZAG
 extern fn _zag_script_context_init(limit:i64, capabilities:i64, execution_policy:i64) *opaque
 extern fn _zag_script_context_shutdown(context:*opaque) void
 extern fn _zag_script_alloc_used(context:*opaque) i64
@@ -188,7 +204,7 @@ extern fn _zag_allocator_live_bytes() i64
 fn main() i32 {
     unsafe {
         let context:*opaque = _zag_script_context_init(64, 7, 16843010);
-        if (context == null as *opaque || _zag_allocator_live_bytes() != 128) { return 1; }
+        if (context == null as *opaque || _zag_allocator_live_bytes() != $context_bytes) { return 1; }
         let words:*i64 = context as *i64;
         let result:*opaque = _zag_script_process_result_abi_new(
             context, 23, 2, "heap-result");
@@ -198,7 +214,7 @@ fn main() i32 {
             !@strEq(_zag_process_result_output(result), "heap-result")) { return 3; }
         if (_zag_script_alloc_used(context) != 48 || words[11] != 1 ||
             words[12] != 0 || _zag_allocator_allocation_count() != 2 ||
-            _zag_allocator_live_bytes() != 192) { return 4; }
+            _zag_allocator_live_bytes() != $result_live) { return 4; }
         let native_count_before:i64 = _zag_allocator_allocation_count();
         let rejected:*opaque = _zag_script_process_result_abi_new(
             context, 99, 3, "must-not-fit");
@@ -206,7 +222,7 @@ fn main() i32 {
         if (_zag_script_alloc_used(context) != 48 || words[11] != 1 ||
             words[12] != 1 ||
             _zag_allocator_allocation_count() != native_count_before ||
-            _zag_allocator_live_bytes() != 192) { return 6; }
+            _zag_allocator_live_bytes() != $result_live) { return 6; }
         _zag_script_context_shutdown(context);
         if (_zag_allocator_live_bytes() != 0) { return 7; }
     }

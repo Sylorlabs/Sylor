@@ -1,0 +1,398 @@
+// Validate the restricted source graph before any prepare staging is created.
+@import("universal_format.syl")
+
+struct UniversalReference { path: []u8, start: i32, end: i32 }
+struct UniversalSyntax {
+    imports: ArrayList[UniversalReference],
+    resources: ArrayList[UniversalReference],
+    source: []u8,
+    owns_source: bool,
+    error: []u8,
+}
+
+fn universal_reference_target(module: []u8, specifier: []u8, resource: bool) []u8 {
+    if (specifier.len == 0 || specifier.len > universal_max_path() ||
+        specifier[0] == '/') { return ""; }
+    let i: i32 = 0;
+    while (i < specifier.len) {
+        if (specifier[i] != '/' && universal_char(specifier[i]) == 0) { return ""; }
+        i = i + 1;
+    }
+    let joined: []u8 = package_import_join(dir_of(module), specifier);
+    let normalized: []u8 = package_manifest_path_normalize(joined);
+    _zag_str_free(joined);
+    if ((resource && universal_resource_path(normalized)) ||
+        (!resource && universal_source_path(normalized) != 0)) { return normalized; }
+    _zag_str_free(normalized);
+    return "";
+}
+
+fn universal_read_import(tokens: ArrayList[Token], at: i32, module: []u8) UniversalReference {
+    let bad: UniversalReference = UniversalReference{.path="", .start=0, .end=0};
+    if (at + 3 >= tokens.len || tokens.data[at + 1].kind != Tk.Lp ||
+        tokens.data[at + 2].kind != Tk.Str || tokens.data[at + 3].kind != Tk.Rp) {
+        return bad;
+    }
+    let literal: []u8 = tokens.data[at + 2].val;
+    if (literal.len < 3 || literal[0] != '"' || literal[literal.len - 1] != '"') { return bad; }
+    let end: i32 = at + 3;
+    if (end + 1 < tokens.len && tokens.data[end + 1].kind == Tk.Ident &&
+        @strEq(tokens.data[end + 1].val, "as")) {
+        if (end + 2 >= tokens.len || tokens.data[end + 2].kind != Tk.Ident) { return bad; }
+        end = end + 2;
+    }
+    if (end + 1 < tokens.len && tokens.data[end + 1].kind == Tk.Semi) { end = end + 1; }
+    let path: []u8 = universal_reference_target(module, literal[1..literal.len - 1], false);
+    return UniversalReference{.path=path, .start=tokens.data[at].byte_start,
+        .end=tokens.data[end].byte_end};
+}
+
+fn universal_read_resource(tokens: ArrayList[Token], at: i32, module: []u8) UniversalReference {
+    let bad: UniversalReference = UniversalReference{.path="", .start=0, .end=0};
+    if (at + 4 >= tokens.len || tokens.data[at + 1].kind != Tk.Ident ||
+        !@strEq(tokens.data[at + 1].val, "embed") || tokens.data[at + 2].kind != Tk.Lp ||
+        tokens.data[at + 3].kind != Tk.Str || tokens.data[at + 4].kind != Tk.Rp ||
+        tokens.data[at].line != tokens.data[at + 4].line) { return bad; }
+    let literal: []u8 = tokens.data[at + 3].val;
+    if (literal.len < 3 || literal[0] != '"' || literal[literal.len - 1] != '"') { return bad; }
+    let path: []u8 = universal_reference_target(module, literal[1..literal.len - 1], true);
+    return UniversalReference{.path=path, .start=tokens.data[at].byte_start,
+        .end=tokens.data[at + 4].byte_end};
+}
+
+// The Script resolver currently recognizes these implicit module dependencies
+// in the actual source bytes, including literals and comments. Check the same
+// source before any path-resolving parser runs. Other prelude bindings are
+// validated from tokens or the preflight AST.
+fn universal_script_loads_implicit(source: []u8) bool {
+    return contains_text(source, "process_run_timeout") == 1 ||
+        contains_text(source, "read_file(") == 1 || contains_text(source, "string_builder") == 1 ||
+        contains_text(source, "input(") == 1 || contains_text(source, "list(") == 1 ||
+        contains_text(source, "append(") == 1 || contains_text(source, "length(") == 1 ||
+        contains_text(source, "item_at(") == 1 || contains_text(source, "args(") == 1 ||
+        contains_text(source, "path_") == 1 || contains_text(source, "string_concat(") == 1;
+}
+
+fn universal_portable_token(t: Token, next: Token, script: bool) i32 {
+    if (t.kind == Tk.KwExtern || t.kind == Tk.Hash) { return 0; }
+    if (t.kind == Tk.Annot && !@strEq(t.val, "@strEq")) { return 0; }
+    if (t.kind != Tk.Ident) { return 1; }
+    if (v2_starts_with(t.val, "_zag_") == 1 || v2_starts_with(t.val, "__zag_") == 1 ||
+        @strEq(t.val, "unsafe") || @strEq(t.val, "syscall")) { return 0; }
+    if (@strEq(t.val, "script") && next.kind == Tk.Semi) { return 0; }
+    if (script && (@strEq(t.val, "env") || @strEq(t.val, "input") ||
+        @strEq(t.val, "read_file") || @strEq(t.val, "write_file") ||
+        script_json_call_kind(t.val) != 0)) { return 0; }
+    // Interpolation holes are parsed separately and could contain #embed.
+    if (@strEq(t.val, "f") && next.kind == Tk.Str && t.byte_end == next.byte_start) { return 0; }
+    return 1;
+}
+
+fn universal_script_normalize(file: UniversalSource, result: *UniversalSyntax) void {
+    let active: []u8 = znc_activate_script_source(file.path, file.source, 0);
+    let prefix: i32 = (active.len != file.source.len) as i32;
+    let context: ZsScriptContext = ZsScriptContext{
+        .edition2027=true, .path=file.path, .original=file.source, .prefix_lines=prefix};
+    let normalized: ZsNormalized = script_syntax_normalize_with_context(active, context);
+    result.*.source = normalized.source;
+    result.*.owns_source = _zag_slice_ptr(normalized.source) != _zag_slice_ptr(file.source);
+    if (prefix != 0 && _zag_slice_ptr(normalized.source) != _zag_slice_ptr(active)) {
+        _zag_str_free(active);
+    }
+    free[ZsCstLine](&normalized.cst.lines);
+    free[ZsCstToken](&normalized.cst.tokens);
+    free[ZsCstLayout](&normalized.cst.layouts);
+    free[ZsCstRecovery](&normalized.cst.recoveries);
+    free[ZsOriginSegment](&normalized.origins);
+}
+
+fn universal_scan(file: UniversalSource) UniversalSyntax {
+    let result: UniversalSyntax = UniversalSyntax{.imports=make[UniversalReference](4),
+        .resources=make[UniversalReference](2), .source=file.source, .owns_source=false, .error=""};
+    let i: i32 = 0;
+    while (i < file.source.len) {
+        if (file.source[i] == 0) { result.error = "source contains an embedded NUL"; return result; }
+        i = i + 1;
+    }
+    let script: bool = universal_script_path(file.path);
+    if (script) {
+        if (universal_script_loads_implicit(file.source)) {
+            result.error = "portable Script source requests an implicit standard-library dependency";
+            return result;
+        }
+        universal_script_normalize(file, &result);
+        if (result.source.len > universal_max_source()) {
+            result.error = "expanded compact Script exceeds the module size limit";
+            return result;
+        }
+    }
+    let tokens: ArrayList[Token] = parser_lex(result.source);
+    let depth: i32 = 0;
+    i = 0;
+    if (script) {
+        if (tokens.len < 3 || tokens.data[0].kind != Tk.Ident ||
+            !@strEq(tokens.data[0].val, "script") || tokens.data[1].kind != Tk.Semi) {
+            result.error = "portable .syls entry needs the Script profile";
+        } else { i = 2; }
+    }
+    while (i + 1 < tokens.len && result.error.len == 0) {
+        let t: Token = tokens.data[i];
+        if (t.kind == Tk.Annot && @strEq(t.val, "@import")) {
+            let dependency: UniversalReference = universal_read_import(tokens, i, file.path);
+            if (depth != 0 || dependency.path.len == 0 || result.imports.len >= universal_max_files()) {
+                if (dependency.path.len > 0) { _zag_str_free(dependency.path); }
+                result.error = "import must be a bounded project-local .syl path";
+                break;
+            }
+            push[UniversalReference](&result.imports, dependency);
+            while (i < tokens.len && tokens.data[i].byte_end <= dependency.end) { i = i + 1; }
+            continue;
+        }
+        if (t.kind == Tk.Hash && tokens.data[i + 1].kind == Tk.Ident &&
+            @strEq(tokens.data[i + 1].val, "embed")) {
+            if (script) { result.error = "put #embed expressions in a strict .syl module"; break; }
+            let dependency: UniversalReference = universal_read_resource(tokens, i, file.path);
+            if (dependency.path.len == 0 || result.resources.len >= universal_max_edges()) {
+                if (dependency.path.len > 0) { _zag_str_free(dependency.path); }
+                result.error = "#embed requires one bounded project-local resource path on one line";
+                break;
+            }
+            push[UniversalReference](&result.resources, dependency);
+            i = i + 5;
+            continue;
+        }
+        if (universal_portable_token(t, tokens.data[i + 1], script) == 0) {
+            result.error = "package uses an unsupported Script, resource, foreign, or machine-dependent construct";
+            break;
+        }
+        if (t.kind == Tk.Lbrace || t.kind == Tk.Lp || t.kind == Tk.Lbracket) { depth = depth + 1; }
+        if (t.kind == Tk.Rbrace || t.kind == Tk.Rp || t.kind == Tk.Rbracket) { depth = depth - 1; }
+        if (depth > 128 || depth < 0) { result.error = "invalid or excessive source nesting"; break; }
+        i = i + 1;
+    }
+    if (result.error.len == 0 && depth != 0) { result.error = "unbalanced source nesting"; }
+    free[Token](&tokens);
+    return result;
+}
+
+fn universal_release_references(references: *ArrayList[UniversalReference]) void {
+    let i: i32 = 0;
+    while (i < references.*.len) {
+        _zag_str_free(references.*.data[i].path);
+        i = i + 1;
+    }
+    free[UniversalReference](references);
+}
+
+fn universal_release_syntax(syntax: *UniversalSyntax) void {
+    universal_release_references(&syntax.*.imports);
+    universal_release_references(&syntax.*.resources);
+    if (syntax.*.owns_source) { _zag_free(_zag_slice_ptr(syntax.*.source)); }
+}
+
+fn universal_blank_reference(text: *ArrayList[u8], ref: UniversalReference, resource: bool) void {
+    let i: i32 = ref.start;
+    while (i < ref.end) {
+        if (text.*.data[i] != '\n') { text.*.data[i] = ' '; }
+        i = i + 1;
+    }
+    // A placeholder expression keeps parse-time resource resolution disabled.
+    if (resource) {
+        text.*.data[ref.start] = '"';
+        text.*.data[ref.start + 1] = '"';
+    }
+}
+
+// Parse the bounded normalized Script surface without the root driver's
+// implicit ModuleProfile.script prelude loads. These are the same parser
+// entry points used for script functions and top-level statements.
+fn universal_check_script_syntax(source: []u8, path: []u8) bool {
+    let tokens: ArrayList[Token] = parser_lex(source);
+    let resolved: ArrayList[ResolvedResource] = make[ResolvedResource](1);
+    let origins: ArrayList[NodeOrigin] = make[NodeOrigin](16);
+    let origin_projection: ArrayList[ZsOriginSegment] = make[ZsOriginSegment](1);
+    let parser: Parser = Parser{.toks=tokens, .i=2, .closures=make[*Node](2),
+        .cctr=0, .fn_eff="", .consts=make[[]u8](4), .unsafe_next=0, .pipe_op=1,
+        .origin=path, .base_dir="", .source=source, .resources=&resolved, .origins=&origins,
+        .origin_projection=origin_projection, .compact_source=source, .compact_cst=script_syntax_cst("")};
+    let body: ArrayList[*Node] = make[*Node](16);
+    let decls: ArrayList[*Node] = make[*Node](8);
+    while (!at_k(&parser, Tk.Eof)) {
+        if (at_k(&parser, Tk.KwFn)) {
+            push[*Node](&decls, parse_fn(&parser, 0));
+        } else if (at_k(&parser, Tk.KwFor)) {
+            let expanded: ArrayList[*Node] = parse_for(&parser, 1);
+            let i: i32 = 0;
+            while (i < expanded.len) { push[*Node](&body, expanded.data[i]); i = i + 1; }
+            free[*Node](&expanded);
+        } else { push[*Node](&body, parse_stmt(&parser)); }
+    }
+    let ok: bool = script_map_body_present(body) == 0 && script_map_decls_present(decls) == 0 &&
+        script_map_decls_present(parser.closures) == 0 &&
+        script_json_bind_body(body, decls) == 0;
+    free[Token](&tokens); free[ResolvedResource](&resolved); free[NodeOrigin](&origins);
+    free[ZsOriginSegment](&origin_projection); free[*Node](&body); free[*Node](&decls);
+    free[*Node](&parser.closures); free[[]u8](&parser.consts);
+    return ok;
+}
+
+// Grammar preflight sees no live imports or embeds. The actual native build
+// later sees the original bytes and the validated staged closure.
+fn universal_check_module_syntax(file: UniversalSource, syntax: UniversalSyntax,
+        closed_script: bool) bool {
+    let blanked: ArrayList[u8] = make[u8](syntax.source.len);
+    sc_append(&blanked, syntax.source);
+    let i: i32 = 0;
+    while (i < syntax.imports.len) {
+        universal_blank_reference(&blanked, syntax.imports.data[i], false); i = i + 1;
+    }
+    i = 0;
+    while (i < syntax.resources.len) {
+        universal_blank_reference(&blanked, syntax.resources.data[i], true); i = i + 1;
+    }
+    let source: []u8 = blanked.data[0..blanked.len];
+    if (universal_script_path(file.path)) {
+        let ok: bool = universal_check_script_syntax(source, file.path);
+        free[u8](&blanked);
+        return ok;
+    }
+    let seen: ArrayList[[]u8] = make[[]u8](1);
+    let decls: ArrayList[*Node] = make[*Node](8);
+    let aliases: ArrayList[[]u8] = make[[]u8](1);
+    let loading: ArrayList[[]u8] = make[[]u8](1);
+    let modules: ArrayList[ResolvedModule] = make[ResolvedModule](1);
+    let resolved: ArrayList[ResolvedImport] = make[ResolvedImport](1);
+    let resources: ArrayList[ResolvedResource] = make[ResolvedResource](1);
+    let origins: ArrayList[NodeOrigin] = make[NodeOrigin](32);
+    let profile: i32 = 0;
+    let context: ZsScriptContext = ZsScriptContext{
+        .edition2027=false, .path=file.path, .original=source, .prefix_lines=0};
+    resolve_src_with_context(source, "", &seen, &decls, &aliases, &loading, 1, &profile,
+        file.path, &modules, &resolved, &resources, &origins, context);
+    let ok: bool = !closed_script || script_map_decls_present(decls) == 0;
+    free[u8](&blanked);
+    free[[]u8](&seen); free[*Node](&decls); free[[]u8](&aliases); free[[]u8](&loading);
+    free[ResolvedModule](&modules); free[ResolvedImport](&resolved);
+    free[ResolvedResource](&resources); free[NodeOrigin](&origins);
+    return ok;
+}
+
+fn universal_visit(files: ArrayList[UniversalSource], edges: ArrayList[UniversalSyntax],
+        state: *ArrayList[i32], heights: *ArrayList[i32], index: i32, depth: i32) []u8 {
+    if (depth + heights.*.data[index] >= 32) { return "import nesting exceeds the package limit"; }
+    if (state.*.data[index] == 1) { return "package contains a circular import"; }
+    if (state.*.data[index] == 2) { return ""; }
+    state.*.data[index] = 1;
+    let height: i32 = 0;
+    let imports: ArrayList[UniversalReference] = edges.data[index].imports;
+    let i: i32 = 0;
+    while (i < imports.len) {
+        let child: i32 = universal_source_index(files, imports.data[i].path);
+        if (child < 0) { return "package is missing a local import"; }
+        let error: []u8 = universal_visit(files, edges, state, heights, child, depth + 1);
+        if (error.len > 0) { return error; }
+        let child_height: i32 = heights.*.data[child] + 1;
+        if (child_height > height) { height = child_height; }
+        i = i + 1;
+    }
+    state.*.data[index] = 2;
+    heights.*.data[index] = height;
+    return "";
+}
+
+fn universal_report(message: []u8, context: []u8) void {
+    let text: []u8 = _zag_str_concat("archimedes universal: ", message);
+    _zag_eprintln(text);
+    _zag_str_free(text);
+    if (context.len > 0) { _zag_eprintln(context); }
+}
+
+// All records are checked for source restrictions before grammar preflight.
+// Nothing in an untrusted package can ask the compiler to read another file.
+fn universal_validate_graph(package: UniversalPackage) i32 {
+    let count: i32 = package.files.len;
+    let entry: i32 = universal_source_index(package.files, package.entry);
+    if (entry < 0) { universal_report("package entry is missing", package.entry); return 0; }
+    let edges: ArrayList[UniversalSyntax] = make[UniversalSyntax](count);
+    let state: ArrayList[i32] = make[i32](count);
+    let heights: ArrayList[i32] = make[i32](count);
+    let used_resources: ArrayList[i32] = make[i32](package.resources.len + 1);
+    let resource: i32 = 0;
+    while (resource < package.resources.len) { push[i32](&used_resources, 0); resource = resource + 1; }
+    let closed_script: bool = universal_script_path(package.entry);
+    let edge_count: i32 = 0;
+    let expanded: i32 = package.files.data[entry].source.len;
+    let expanded_resources: i32 = 0;
+    let error: []u8 = "";
+    let context: []u8 = "";
+    let i: i32 = 0;
+    while (i < count) {
+        let file: UniversalSource = package.files.data[i];
+        let syntax: UniversalSyntax = universal_scan(file);
+        push[UniversalSyntax](&edges, syntax);
+        push[i32](&state, 0);
+        push[i32](&heights, 0);
+        if (syntax.error.len > 0) { error = syntax.error; context = file.path; break; }
+        edge_count = edge_count + syntax.imports.len + syntax.resources.len;
+        if (edge_count > universal_max_edges()) { error = "too many import or resource edges"; break; }
+        let j: i32 = 0;
+        while (j < syntax.imports.len && error.len == 0) {
+            let child: i32 = universal_source_index(package.files, syntax.imports.data[j].path);
+            if (child < 0) { error = "package is missing a local import"; context = file.path; }
+            else {
+                expanded = expanded + package.files.data[child].source.len;
+                if (expanded > universal_max_expanded()) { error = "expanded source exceeds the package limit"; }
+            }
+            j = j + 1;
+        }
+        j = 0;
+        while (j < syntax.resources.len && error.len == 0) {
+            let wanted: []u8 = syntax.resources.data[j].path;
+            let index: i32 = universal_resource_index(package.resources, wanted);
+            if (index < 0) { error = "package is missing a local embedded resource"; context = wanted; }
+            else {
+                used_resources.data[index] = 1;
+                expanded_resources = expanded_resources + package.resources.data[index].data.len;
+                if (expanded_resources > universal_max_expanded()) {
+                    error = "expanded embedded resources exceed the package limit";
+                    context = file.path;
+                }
+            }
+            j = j + 1;
+        }
+        if (error.len > 0) { break; }
+        i = i + 1;
+    }
+    if (error.len == 0) { error = universal_visit(package.files, edges, &state, &heights, entry, 0); }
+    if (error.len == 0) {
+        i = 0;
+        while (i < count) {
+            if (state.data[i] != 2) { error = "package contains an unreachable module"; break; }
+            i = i + 1;
+        }
+    }
+    resource = 0;
+    while (error.len == 0 && resource < used_resources.len) {
+        if (used_resources.data[resource] == 0) {
+            error = "package contains an undeclared embedded resource";
+            context = package.resources.data[resource].path;
+        }
+        resource = resource + 1;
+    }
+    i = 0;
+    while (error.len == 0 && i < count) {
+        if (!universal_check_module_syntax(package.files.data[i], edges.data[i], closed_script)) {
+            error = "portable Script source requests an implicit standard-library dependency";
+            context = package.files.data[i].path;
+        }
+        i = i + 1;
+    }
+    if (error.len > 0) { universal_report(error, context); }
+    i = 0;
+    while (i < edges.len) { universal_release_syntax(&edges.data[i]); i = i + 1; }
+    free[UniversalSyntax](&edges);
+    free[i32](&used_resources);
+    free[i32](&state);
+    free[i32](&heights);
+    return (error.len == 0) as i32;
+}

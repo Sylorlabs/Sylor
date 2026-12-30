@@ -1,0 +1,21 @@
+// A, Hi, Jc and Fo collide in the 256-bucket index used by the padded
+// version in run_arm64_decl_index.sh. Cover both same- and cross-kind lookup.
+struct A { left: i32, right: i32 }
+struct Hi { code: i32, pair: A }
+enum Jc { bad, ok }
+union V { payload: Hi, other: i32 }
+interface Value { fn value(self) i32; }
+fn (self: Hi) value() i32 { return self.pair.right + self.code; }
+fn Fo(v: Value) i32 { return v.value(); }
+fn read_payload(u: Jc, v: V) i32 {
+    if (u != Jc.ok) { return 1; }
+    switch (v) {
+        .payload => |k| { return Fo(k.*); }
+        .other => |n| { return n; }
+    }
+    return 2;
+}
+fn main() i32 {
+    let k: Hi = Hi{.code=5, .pair=A{.left=0, .right=37}};
+    return read_payload(Jc.ok, V{.payload=k});
+}

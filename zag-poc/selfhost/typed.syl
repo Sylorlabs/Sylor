@@ -8,6 +8,8 @@
 @import("parse.syl")
 @import("v2_edition.syl")
 @import("vsa_type.syl")
+@import("decl_lookup.syl")
+@import("native/archimedes_options.syl")
 
 fn zt_starts(s: []u8, prefix: []u8) i32 {
     if (s.len < prefix.len) { return 0; }
@@ -101,7 +103,10 @@ fn zt_repr_c_field_supported_target(ty: []u8, target: i32) i32 {
 }
 
 fn zt_is_repr_c_type(ty: []u8, decls: ArrayList[*Node]) i32 {
-    let i: i32 = 0;
+    return zt_is_repr_c_type_in(null as *DeclLookup, ty, decls);
+}
+fn zt_is_repr_c_type_in(scope_index: *DeclLookup, ty: []u8, decls: ArrayList[*Node]) i32 {
+    let i: i32 = decl_lookup_first(scope_index, ty);
     while (i < len[*Node](decls)) {
         switch (get[*Node](decls, i).*) {
             .struct_ => |s| {
@@ -109,7 +114,7 @@ fn zt_is_repr_c_type(ty: []u8, decls: ArrayList[*Node]) i32 {
             }
             else => { }
         }
-        i = i + 1;
+        i = decl_lookup_next(scope_index, i);
     }
     return 0;
 }
@@ -204,6 +209,20 @@ fn zt_layout_field_exists(ty: []u8, field: []u8, decls: ArrayList[*Node]) i32 {
 }
 fn zt_layout_builtin(c: Call, decls: ArrayList[*Node], context: []u8) ZTExpr {
     let name: []u8 = zt_direct_name(c.callee);
+    if (@strEq(name, "@sizeOf")) {
+        if (c.targs.len != 1 || c.args.len != 0) {
+            return zt_expr_known("i32", 1, zt_machine_error(
+                "E2706 @sizeOf expects one type. Use @sizeOf[Type]() or @sizeOf(Name)", context));
+        }
+        let ty: []u8 = c.targs.data[0];
+        if (ty.len == 0 || (ty[0] != '[' && ty[0] != '*' && ty[0] != '?' && ty[0] != '!' &&
+            zt_is_builtin(ty) == 0 && zt_is_type_param(ty) == 0 && zt_layout_declared(ty, decls) == 0 &&
+            !zt_starts(ty, "fn("))) {
+            return zt_expr_known("i32", 1, zt_machine_error(
+                _zag_str_concat("E2706 @sizeOf requires a declared type. Unknown type ", ty), context));
+        }
+        return zt_expr_unknown(0);
+    }
     if (!@strEq(name, "@alignOf") && !@strEq(name, "@offsetOf")) { return zt_expr_unknown(0); }
     let errors: i32 = 0;
     if (c.targs.len != 1) {
@@ -591,9 +610,13 @@ fn zt_fn_ret(decls: ArrayList[*Node], name: []u8) []u8 {
 // expression checker, which then emitted a false VSA operand mismatch.
 fn zt_instantiated_call_ret(decls: ArrayList[*Node], name: []u8,
                             targs: ArrayList[[]u8]) []u8 {
+    return zt_instantiated_call_ret_in(null as *DeclLookup, decls, name, targs);
+}
+fn zt_instantiated_call_ret_in(scope_index: *DeclLookup, decls: ArrayList[*Node], name: []u8,
+                            targs: ArrayList[[]u8]) []u8 {
     if (zt_starts(name, "fn(") == 1) { return fn_type_part(name, -1); }
     let fallback: []u8 = "";
-    let i: i32 = 0;
+    let i: i32 = decl_lookup_first(scope_index, name);
     while (i < decls.len) {
         switch (decls.data[i].*) {
             .fn_decl => |f| {
@@ -611,7 +634,7 @@ fn zt_instantiated_call_ret(decls: ArrayList[*Node], name: []u8,
             }
             else => { }
         }
-        i = i + 1;
+        i = decl_lookup_next(scope_index, i);
     }
     return fallback;
 }
@@ -670,6 +693,10 @@ fn zt_subst_type(t: []u8, names: ArrayList[[]u8], vals: ArrayList[[]u8]) []u8 {
 // still preserving pointer-carrying field types.
 fn zt_aggregate_field_type(base_type: []u8, field: []u8,
                            decls: ArrayList[*Node]) []u8 {
+    return zt_aggregate_field_type_in(null as *DeclLookup, base_type, field, decls);
+}
+fn zt_aggregate_field_type_in(scope_index: *DeclLookup, base_type: []u8, field: []u8,
+                           decls: ArrayList[*Node]) []u8 {
     let base: []u8 = base_type;
     let args: ArrayList[[]u8] = make[[]u8](0);
     if (is_generic_app(base_type)) {
@@ -678,7 +705,7 @@ fn zt_aggregate_field_type(base_type: []u8, field: []u8,
         free[[]u8](&args);
         args = split_args(base_type[lb + 1..base_type.len - 1]);
     }
-    let i: i32 = 0;
+    let i: i32 = decl_lookup_first(scope_index, base);
     while (i < decls.len) {
         switch (decls.data[i].*) {
             .struct_ => |s| {
@@ -710,20 +737,20 @@ fn zt_aggregate_field_type(base_type: []u8, field: []u8,
             }
             else => { }
         }
-        i = i + 1;
+        i = decl_lookup_next(scope_index, i);
     }
     free[[]u8](&args);
     return "";
 }
-fn zt_fn_tparams(decls: ArrayList[*Node], name: []u8,
+fn zt_fn_tparams_in(scope_index: *DeclLookup, decls: ArrayList[*Node], name: []u8,
                  fallback: ArrayList[[]u8]) ArrayList[[]u8] {
-    let i: i32 = 0;
+    let i: i32 = decl_lookup_first(scope_index, name);
     while (i < len[*Node](decls)) {
         switch (get[*Node](decls, i).*) {
             .fn_decl => |f| { if (@strEq(f.name, name)) { return f.tparams; } }
             else => { }
         }
-        i = i + 1;
+        i = decl_lookup_next(scope_index, i);
     }
     // Unknown calls have no declared parameter/return type to substitute, so
     // a borrowed caller list is a safe allocation-free fallback; its contents
@@ -764,8 +791,11 @@ fn zt_generic_decl_name_candidate(candidate: []u8, base: []u8) i32 {
     return 1;
 }
 fn zt_fn_param(decls: ArrayList[*Node], name: []u8, index: i32) []u8 {
+    return zt_fn_param_in(null as *DeclLookup, decls, name, index);
+}
+fn zt_fn_param_in(scope_index: *DeclLookup, decls: ArrayList[*Node], name: []u8, index: i32) []u8 {
     if (zt_starts(name, "fn(") == 1) { return fn_type_payload(fn_type_part(name, index)); }
-    let i: i32 = 0;
+    let i: i32 = decl_lookup_first(scope_index, name);
     while (i < len[*Node](decls)) {
         switch (get[*Node](decls, i).*) {
             .fn_decl => |f| {
@@ -780,7 +810,7 @@ fn zt_fn_param(decls: ArrayList[*Node], name: []u8, index: i32) []u8 {
             }
             else => { }
         }
-        i = i + 1;
+        i = decl_lookup_next(scope_index, i);
     }
     // If the call has already been normalized, recover the concrete clone's
     // parameter type.  This is deliberately a fallback after exact lookup.
@@ -800,10 +830,13 @@ fn zt_fn_param(decls: ArrayList[*Node], name: []u8, index: i32) []u8 {
     return "";
 }
 fn zt_fn_param_contract(decls: ArrayList[*Node], name: []u8, index: i32) []u8 {
+    return zt_fn_param_contract_in(null as *DeclLookup, decls, name, index);
+}
+fn zt_fn_param_contract_in(scope_index: *DeclLookup, decls: ArrayList[*Node], name: []u8, index: i32) []u8 {
     if (zt_starts(name, "fn(") == 1) { return fn_type_contract(fn_type_part(name, index)); }
     let found: []u8 = "";
     let exact: i32 = 0;
-    let i: i32 = 0;
+    let i: i32 = decl_lookup_first(scope_index, name);
     while (i < len[*Node](decls)) {
         switch (get[*Node](decls, i).*) {
             .fn_decl => |f| {
@@ -822,7 +855,7 @@ fn zt_fn_param_contract(decls: ArrayList[*Node], name: []u8, index: i32) []u8 {
             }
             else => { }
         }
-        i = i + 1;
+        i = decl_lookup_next(scope_index, i);
     }
     // An exact declaration, including one with an intentionally empty
     // parameter contract, is authoritative.  The generated-name fallback is
@@ -866,7 +899,10 @@ fn zt_owner_param_type(ty: []u8) i32 {
 // Accepting it here only defers the decision; it does not itself authorize
 // an unproven transfer.
 fn zt_consumable_param_type(ty:[]u8,decls:ArrayList[*Node])i32{
-    return (zt_owner_param_type(ty)==1||zt_resource_type(ty,decls)==1||
+    return zt_consumable_param_type_in(null as *DeclLookup, ty, decls);
+}
+fn zt_consumable_param_type_in(scope_index: *DeclLookup, ty:[]u8,decls:ArrayList[*Node])i32{
+    return (zt_owner_param_type(ty)==1||zt_resource_type_in(scope_index, ty,decls)==1||
         zt_is_type_param(ty)==1) as i32;
 }
 // A slice is a pointer-length view, not an ownership-transfer capability. An
@@ -907,13 +943,16 @@ fn zt_borrow_param_kind(ty: []u8, decls: ArrayList[*Node]) i32 {
     return result;
 }
 fn zt_consumes_param(decls: ArrayList[*Node], name: []u8, index: i32) i32 {
-    let contract: []u8 = zt_fn_param_contract(decls, name, index);
+    return zt_consumes_param_in(null as *DeclLookup, decls, name, index);
+}
+fn zt_consumes_param_in(scope_index: *DeclLookup, decls: ArrayList[*Node], name: []u8, index: i32) i32 {
+    let contract: []u8 = zt_fn_param_contract_in(scope_index, decls, name, index);
     if (contract.len > 0) {
         return (@strEq(contract, "@consumes") &&
-            zt_consumable_param_type(zt_fn_param(decls, name, index),decls) == 1) as i32;
+            zt_consumable_param_type_in(scope_index, zt_fn_param_in(scope_index, decls, name, index),decls) == 1) as i32;
     }
-    if (zt_fn_has_annot(decls, name, "@consumes") == 0) { return 0; }
-    return zt_consumable_param_type(zt_fn_param(decls, name, index),decls);
+    if (zt_fn_has_annot_in(scope_index, decls, name, "@consumes") == 0) { return 0; }
+    return zt_consumable_param_type_in(scope_index, zt_fn_param_in(scope_index, decls, name, index),decls);
 }
 // The legacy statement-level ownership checker runs before the generic call
 // boundary is substituted.  A bare `T` in std:list.push[T] is therefore not
@@ -1022,20 +1061,23 @@ fn zt_fn_first_retained_param(decls:ArrayList[*Node],name:[]u8)i32{
 }
 fn zt_fn_has_retained_param(decls:ArrayList[*Node],name:[]u8)i32{return (zt_fn_first_retained_param(decls,name)>=0) as i32;}
 fn zt_fn_has_consumes_contract(decls:ArrayList[*Node],name:[]u8)i32{
+    return zt_fn_has_consumes_contract_in(null as *DeclLookup, decls, name);
+}
+fn zt_fn_has_consumes_contract_in(scope_index: *DeclLookup, decls:ArrayList[*Node],name:[]u8)i32{
     if (zt_starts(name, "fn(") == 1) {
         let j: i32 = 0;
         while (fn_type_part(name, j).len > 0) {
-            if (@strEq(zt_fn_param_contract(decls, name, j), "@consumes")) { return 1; }
+            if (@strEq(zt_fn_param_contract_in(scope_index, decls, name, j), "@consumes")) { return 1; }
             j = j + 1;
         }
         return 0;
     }
-    if(zt_fn_has_annot(decls,name,"@consumes")==1){return 1;}
-    let i:i32=0;while(i<decls.len){switch(decls.data[i].*){.fn_decl=>|f|{
+    if(zt_fn_has_annot_in(scope_index, decls,name,"@consumes")==1){return 1;}
+    let i: i32 = decl_lookup_first(scope_index, name);while(i<decls.len){switch(decls.data[i].*){.fn_decl=>|f|{
         if(@strEq(f.name,name)){let pi:i32=0;while(pi<f.params.len){
             if(@strEq(f.params.data[pi].contract,"@consumes")){return 1;}pi=pi+1;
         }}
-    }else=>{}}i=i+1;}return 0;
+    }else=>{}}i = decl_lookup_next(scope_index, i);}return 0;
 }
 fn zt_consumes_owner_named(decls: ArrayList[*Node], fname: []u8, pname: []u8) i32 {
     let i: i32 = 0;
@@ -1063,7 +1105,10 @@ fn zt_consumes_owner_named(decls: ArrayList[*Node], fname: []u8, pname: []u8) i3
 // contracts from legacy function-level syntax (otherwise every imported
 // `first:@borrows []u8` would be reported as a mixed contract).
 fn zt_fn_has_legacy_annot(decls: ArrayList[*Node], name: []u8, annot: []u8) i32 {
-    let i: i32 = 0;
+    return zt_fn_has_legacy_annot_in(null as *DeclLookup, decls, name, annot);
+}
+fn zt_fn_has_legacy_annot_in(scope_index: *DeclLookup, decls: ArrayList[*Node], name: []u8, annot: []u8) i32 {
+    let i: i32 = decl_lookup_first(scope_index, name);
     while (i < len[*Node](decls)) {
         switch (get[*Node](decls, i).*) {
             .fn_decl => |f| {
@@ -1077,7 +1122,7 @@ fn zt_fn_has_legacy_annot(decls: ArrayList[*Node], name: []u8, annot: []u8) i32 
             }
             else => { }
         }
-        i = i + 1;
+        i = decl_lookup_next(scope_index, i);
     }
     return 0;
 }
@@ -1087,9 +1132,12 @@ fn zt_fn_has_legacy_borrow(decls:ArrayList[*Node],name:[]u8)i32{
     }else=>{}}i=i+1;}return 0;
 }
 fn zt_fn_has_annot(decls: ArrayList[*Node], name: []u8, annot: []u8) i32 {
-    if (zt_fn_has_legacy_annot(decls, name, annot) == 1) { return 1; }
+    return zt_fn_has_annot_in(null as *DeclLookup, decls, name, annot);
+}
+fn zt_fn_has_annot_in(scope_index: *DeclLookup, decls: ArrayList[*Node], name: []u8, annot: []u8) i32 {
+    if (zt_fn_has_legacy_annot_in(scope_index, decls, name, annot) == 1) { return 1; }
     if (!@strEq(annot, "@borrows") && !@strEq(annot, "@borrows_mut")) { return 0; }
-    let i: i32 = 0;
+    let i: i32 = decl_lookup_first(scope_index, name);
     while (i < decls.len) {
         switch (decls.data[i].*) {
             .fn_decl => |f| {
@@ -1102,7 +1150,7 @@ fn zt_fn_has_annot(decls: ArrayList[*Node], name: []u8, annot: []u8) i32 {
             }
             else => { }
         }
-        i = i + 1;
+        i = decl_lookup_next(scope_index, i);
     }
     return 0;
 }
@@ -1135,7 +1183,7 @@ fn zt_driver_handle_type(ty0:[]u8,decls:ArrayList[*Node])i32{
         else=>{}
     }i=i+1;}return 0;
 }
-fn zt_resource_type_depth(ty0:[]u8,decls:ArrayList[*Node],depth:i32)i32{
+fn zt_resource_type_depth_in(scope_index: *DeclLookup, ty0:[]u8,decls:ArrayList[*Node],depth:i32)i32{
     let ty:[]u8=ty0;while(ty.len>0&&(ty[0]=='?'||ty[0]=='!')){ty=ty[1..];}
     if(ty.len==0||ty[0]=='*'||zt_starts(ty,"[]")==1){return 0;}
     if(zt_is_builtin(ty)==1||@strEq(ty,"void")){return 0;}
@@ -1151,18 +1199,21 @@ fn zt_resource_type_depth(ty0:[]u8,decls:ArrayList[*Node],depth:i32)i32{
     if(depth>64){return 0;}
     let base:[]u8=ty;let args:ArrayList[[]u8]=make[[]u8](0);
     if(is_generic_app(ty)){let lb:i32=zt_find(ty,'[');base=ty[0..lb];free[[]u8](&args);args=split_args(ty[lb+1..ty.len-1]);}
-    let i:i32=0;while(i<decls.len){switch(decls.data[i].*){.struct_=>|s|{if(@strEq(s.name,base)&&s.tparams.len==args.len){
+    let i: i32 = decl_lookup_first(scope_index, base);while(i<decls.len){switch(decls.data[i].*){.struct_=>|s|{if(@strEq(s.name,base)&&s.tparams.len==args.len){
         if(zt_struct_has_annot(s,"@resource")==1){free[[]u8](&args);return 1;}
         // Affinity is structural.  A plain wrapper around an ArrayList or any
         // other concrete @resource value cannot safely become copyable merely
         // because the outer struct omitted a redundant annotation.
-        let fi:i32=0;while(fi<s.fields.len){let field_ty:[]u8=zt_subst_type(s.fields.data[fi].pty,s.tparams,args);if(zt_resource_type_depth(field_ty,decls,depth+1)==1){free[[]u8](&args);return 1;}fi=fi+1;}
+        let fi:i32=0;while(fi<s.fields.len){let field_ty:[]u8=zt_subst_type(s.fields.data[fi].pty,s.tparams,args);if(zt_resource_type_depth_in(scope_index, field_ty,decls,depth+1)==1){free[[]u8](&args);return 1;}fi=fi+1;}
         free[[]u8](&args);return 0;
-    }}else=>{}}i=i+1;}
+    }}else=>{}}i = decl_lookup_next(scope_index, i);}
     free[[]u8](&args);
     return 0;
 }
-fn zt_resource_type(ty0:[]u8,decls:ArrayList[*Node])i32{return zt_resource_type_depth(ty0,decls,0);}
+fn zt_resource_type(ty0:[]u8,decls:ArrayList[*Node])i32{
+    return zt_resource_type_in(null as *DeclLookup, ty0, decls);
+}
+fn zt_resource_type_in(scope_index: *DeclLookup, ty0:[]u8,decls:ArrayList[*Node])i32{return zt_resource_type_depth_in(scope_index, ty0,decls,0);}
 // The older name-only allocation flow owns raw allocation identities.  A
 // structural resource consume is field-sensitive and belongs exclusively to
 // ZTResFlow; seeding its aggregate/pointer name in both passes makes releasing
@@ -2066,7 +2117,7 @@ fn zt_resolve_callee(n: *Node, env: ArrayList[ZTBind]) []u8 {
 
 // Unknown named functions normally defer to codegen. A contracted callback
 // needs a positive witness before the caller may rely on its lifetime rules.
-fn zt_check_callback(expected: []u8, value: *Node, actual: ZTExpr,
+fn zt_check_callback_in(scope_index: *DeclLookup, expected: []u8, value: *Node, actual: ZTExpr,
                      decls: ArrayList[*Node], context: []u8) i32 {
     if (zt_starts(expected, "fn(") == 0 || zt_find(expected, '@') < 0) { return 0; }
     if (actual.known == 1) {
@@ -2074,7 +2125,7 @@ fn zt_check_callback(expected: []u8, value: *Node, actual: ZTExpr,
         return zt_type_error(expected, actual.ty, context);
     }
     let name: []u8 = zt_direct_name(value);
-    let i: i32 = 0;
+    let i: i32 = decl_lookup_first(scope_index, name);
     while (i < decls.len) {
         switch (decls.data[i].*) {
             .fn_decl => |f| {
@@ -2093,7 +2144,7 @@ fn zt_check_callback(expected: []u8, value: *Node, actual: ZTExpr,
             }
             else => {}
         }
-        i = i + 1;
+        i = decl_lookup_next(scope_index, i);
     }
     return zt_machine_error(_zag_str_concat("callback signature or lifetime contract mismatch, expected ", expected), context);
 }
@@ -2134,6 +2185,25 @@ fn zt_compatible(expected: []u8, actual: ZTExpr) i32 {
     if (zt_is_concrete(expected) == 0 && zt_is_concrete(actual.ty) == 0) { return 1; }
     return 0;
 }
+// An internal aggregate value and a pointer may both travel in a GPR,
+// but their ABI carriers have different meanings. Distinguish a named
+// record from an explicit address at a direct call, before lowering.
+fn zt_record_value(table: *DeclLookup, decls: ArrayList[*Node], ty: []u8) bool {
+    if (ty.len == 0 || ty[0] == '*' || ty[0] == '[' || ty[0] == '!' || ty[0] == '?') { return false; }
+    let name: []u8 = ty;
+    if (is_generic_app(ty) == 1) { name = ty[0..zt_find(ty, '[')]; }
+    let i: i32 = decl_lookup_first(table, name);
+    while (i < decls.len) {
+        switch (decls.data[i].*) {
+            .struct_ => |record| { if (@strEq(record.name, name)) { return true; } }
+            .union_ => |variant| { if (@strEq(variant.name, name)) { return true; } }
+            else => { }
+        }
+        i = decl_lookup_next(table, i);
+    }
+    return false;
+}
+
 fn zt_type_error(expected: []u8, actual: []u8, context: []u8) i32 {
     _zag_eprintln(_zag_str_concat(_zag_str_concat(
         _zag_str_concat("error[E0203]: expected ", expected),
@@ -2156,6 +2226,9 @@ fn zt_deref_pointee_type(ty0:[]u8)[]u8{
 }
 
 fn zt_expr_type(n: *Node, env: ArrayList[ZTBind], decls: ArrayList[*Node], context: []u8) ZTExpr {
+    return zt_expr_type_in(null as *DeclLookup, n, env, decls, context);
+}
+fn zt_expr_type_in(scope_index: *DeclLookup, n: *Node, env: ArrayList[ZTBind], decls: ArrayList[*Node], context: []u8) ZTExpr {
     switch (n.*) {
         .ilit => |x| {
             if (zt_has_dot(x.text) == 1) { return zt_expr_known("f32", 2, 0); }
@@ -2171,9 +2244,9 @@ fn zt_expr_type(n: *Node, env: ArrayList[ZTBind], decls: ArrayList[*Node], conte
             return zt_expr_unknown(0);
         }
         .cast_ => |c| {
-            let inner: ZTExpr = zt_expr_type(c.expr, env, decls, context);
-            let errors: i32 = inner.errors + zt_check_callback(c.target, c.expr, inner, decls, context);
-            if (zt_is_repr_c_type(c.target, decls) == 1) {
+            let inner: ZTExpr = zt_expr_type_in(scope_index, c.expr, env, decls, context);
+            let errors: i32 = inner.errors + zt_check_callback_in(scope_index, c.target, c.expr, inner, decls, context);
+            if (zt_is_repr_c_type_in(scope_index, c.target, decls) == 1) {
                 errors = errors + zt_repr_c_by_value_error(context);
             }
             return zt_expr_known(c.target, 0, errors);
@@ -2183,12 +2256,12 @@ fn zt_expr_type(n: *Node, env: ArrayList[ZTBind], decls: ArrayList[*Node], conte
             if (@strEq(s.sname,"Allocation")) {
                 errors = errors + zt_machine_error("Allocation is opaque; use SystemAllocator and allocation access operations", context);
             }
-            if (zt_is_repr_c_type(s.sname, decls) == 1) {
+            if (zt_is_repr_c_type_in(scope_index, s.sname, decls) == 1) {
                 errors = errors + zt_repr_c_by_value_error(context);
             }
             let i: i32 = 0;
             while (i < len[FieldInit](s.fields)) {
-                errors = errors + zt_expr_type(get[FieldInit](s.fields, i).val, env, decls, context).errors;
+                errors = errors + zt_expr_type_in(scope_index, get[FieldInit](s.fields, i).val, env, decls, context).errors;
                 i = i + 1;
             }
             let ty: []u8 = s.sname;
@@ -2203,7 +2276,7 @@ fn zt_expr_type(n: *Node, env: ArrayList[ZTBind], decls: ArrayList[*Node], conte
                 ty = _zag_str_concat(ty, "]");
             }
             if(s.complete_fields==1){
-                let found:i32=0;let di:i32=0;
+                let found:i32=0;let di:i32=decl_lookup_first(scope_index, s.sname);
                 while(di<decls.len){switch(decls.data[di].*){.struct_=>|record|{
                     if(@strEq(record.name,s.sname)){
                         found=1;let ri:i32=0;
@@ -2212,12 +2285,12 @@ fn zt_expr_type(n: *Node, env: ArrayList[ZTBind], decls: ArrayList[*Node], conte
                             if(supplied!=1){errors=errors+zt_machine_error(_zag_str_concat("record shorthand requires field ",record.fields.data[ri].name),context);}ri=ri+1;
                         }
                     }
-                }else=>{}}di=di+1;}
+                }else=>{}}di=decl_lookup_next(scope_index, di);}
                 if(found==0){errors=errors+zt_machine_error("record shorthand requires a named struct",context);}
                 let si:i32=0;while(si<s.fields.len){
-                    let field:FieldInit=s.fields.data[si];let expected:[]u8=zt_aggregate_field_type(ty,field.name,decls);
+                    let field:FieldInit=s.fields.data[si];let expected:[]u8=zt_aggregate_field_type_in(scope_index, ty,field.name,decls);
                     if(expected.len==0){errors=errors+zt_machine_error(_zag_str_concat("unknown record field ",field.name),context);}
-                    else{let actual:ZTExpr=zt_expr_type(field.val,env,decls,context);if(zt_compatible(expected,actual)==0){errors=errors+zt_type_error(expected,actual.ty,context);}}
+                    else{let actual:ZTExpr=zt_expr_type_in(scope_index, field.val,env,decls,context);if(zt_compatible(expected,actual)==0){errors=errors+zt_type_error(expected,actual.ty,context);}}
                     si=si+1;
                 }
             }
@@ -2228,18 +2301,18 @@ fn zt_expr_type(n: *Node, env: ArrayList[ZTBind], decls: ArrayList[*Node], conte
             let name: []u8 = zt_resolve_callee(c.callee, env);
             if(@strEq(name,"__zag_script_map_literal")){
                 if(c.args.len<1||c.args.len%2!=1||c.args.len>129){return zt_expr_unknown(zt_machine_error("map literal requires at most 64 key/value pairs",context));}
-                let ctx:ZTExpr=zt_expr_type(c.args.data[0],env,decls,context);
+                let ctx:ZTExpr=zt_expr_type_in(scope_index, c.args.data[0],env,decls,context);
                 if(ctx.known==0||!@strEq(ctx.ty,"*opaque")){return zt_expr_unknown(zt_machine_error("map literal requires a Script context",context));}
                 let value_ty:[]u8="";if(c.targs.len==1){value_ty=c.targs.data[0];}
-                let pi:i32=2;while(pi<c.args.len){let value:ZTExpr=zt_expr_type(c.args.data[pi],env,decls,context);
+                let pi:i32=2;while(pi<c.args.len){let value:ZTExpr=zt_expr_type_in(scope_index, c.args.data[pi],env,decls,context);
                     errors=errors+value.errors;
                     if(value.known==0){errors=errors+zt_machine_error("map value type is unknown; add an annotation",context);}
                     else if(value.literal==0){if(value_ty.len==0){value_ty=value.ty;}else if(!@strEq(value_ty,value.ty)){errors=errors+zt_machine_error("map values must have one homogeneous type",context);}}
                     pi=pi+2;
                 }
-                if(value_ty.len==0&&c.args.len>1){value_ty=zt_expr_type(c.args.data[2],env,decls,context).ty;}
+                if(value_ty.len==0&&c.args.len>1){value_ty=zt_expr_type_in(scope_index, c.args.data[2],env,decls,context).ty;}
                 if(value_ty.len==0){return zt_expr_unknown(errors+zt_machine_error("empty map needs a ScriptMap[T] annotation",context));}
-                pi=1;while(pi<c.args.len){let key:ZTExpr=zt_expr_type(c.args.data[pi],env,decls,context);let value:ZTExpr=zt_expr_type(c.args.data[pi+1],env,decls,context);
+                pi=1;while(pi<c.args.len){let key:ZTExpr=zt_expr_type_in(scope_index, c.args.data[pi],env,decls,context);let value:ZTExpr=zt_expr_type_in(scope_index, c.args.data[pi+1],env,decls,context);
                     errors=errors+key.errors;
                     if(key.known==0||!@strEq(key.ty,"[]u8")){errors=errors+zt_machine_error("map keys must be strings",context);}
                     if(zt_compatible(value_ty,value)==0){errors=errors+zt_type_error(value_ty,value.ty,context);}
@@ -2253,13 +2326,13 @@ fn zt_expr_type(n: *Node, env: ArrayList[ZTBind], decls: ArrayList[*Node], conte
                 n.*=result.*;return zt_expr_known(_zag_str_concat("ScriptMap[",_zag_str_concat(value_ty,"]")),0,0);
             }
             if((@strEq(name,"script_list_get")||@strEq(name,"script_list_len"))&&c.args.len>0){
-                let base:ZTExpr=zt_expr_type(c.args.data[0],env,decls,context);
+                let base:ZTExpr=zt_expr_type_in(scope_index, c.args.data[0],env,decls,context);
                 if(base.known==1&&zt_starts(base.ty,"ScriptMap[")==1&&base.ty[base.ty.len-1]==']'){
                     let ty:[]u8=base.ty[10..base.ty.len-1];let types:ArrayList[[]u8]=make[[]u8](1);push[[]u8](&types,ty);
                     let target:[]u8="script_map_len";
                     if(@strEq(name,"script_list_get")){
                         if(c.args.len!=2){return zt_expr_unknown(zt_machine_error("map indexing requires a string key",context));}
-                        let key:ZTExpr=zt_expr_type(c.args.data[1],env,decls,context);if(key.known==0||!@strEq(key.ty,"[]u8")){return zt_expr_unknown(zt_machine_error("map indexing requires a string key",context));}
+                        let key:ZTExpr=zt_expr_type_in(scope_index, c.args.data[1],env,decls,context);if(key.known==0||!@strEq(key.ty,"[]u8")){return zt_expr_unknown(zt_machine_error("map indexing requires a string key",context));}
                         target="script_map_index_checked";
                     }
                     n.*=mk_gcall(mk_ident(target),c.args,types).*;
@@ -2268,14 +2341,14 @@ fn zt_expr_type(n: *Node, env: ArrayList[ZTBind], decls: ArrayList[*Node], conte
             }
             if(@strEq(name,"script_interpolation_new")){
                 if(c.args.len!=1){return zt_expr_unknown(zt_machine_error("interpolation initialization requires one context",context));}
-                let ctx:ZTExpr=zt_expr_type(c.args.data[0],env,decls,context);
+                let ctx:ZTExpr=zt_expr_type_in(scope_index, c.args.data[0],env,decls,context);
                 if(ctx.known==0||(!@strEq(ctx.ty,"*opaque")&&!@strEq(ctx.ty,"*i8"))){return zt_expr_unknown(zt_machine_error("interpolation needs a Script root context or an explicit __zag_script_context: *opaque parameter",context));}
             }
             if(@strEq(name,"__zag_script_format")){
                 if(c.args.len!=2){return zt_expr_known("[]u8",0,zt_machine_error("invalid interpolation conversion",context));}
-                let ctx:ZTExpr=zt_expr_type(c.args.data[0],env,decls,context);
+                let ctx:ZTExpr=zt_expr_type_in(scope_index, c.args.data[0],env,decls,context);
                 if(ctx.known==0||(!@strEq(ctx.ty,"*opaque")&&!@strEq(ctx.ty,"*i8"))){return zt_expr_known("[]u8",0,zt_machine_error("interpolation needs a Script root context or an explicit __zag_script_context: *opaque parameter",context));}
-                let scalar:ZTExpr=zt_expr_type(c.args.data[1],env,decls,context);
+                let scalar:ZTExpr=zt_expr_type_in(scope_index, c.args.data[1],env,decls,context);
                 let helper:[]u8="";
                 if(scalar.known==1){
                     if(@strEq(scalar.ty,"[]u8")){helper="script_format_string_checked";}
@@ -2289,7 +2362,7 @@ fn zt_expr_type(n: *Node, env: ArrayList[ZTBind], decls: ArrayList[*Node], conte
             }
             switch (c.callee.*) {
                 .fld => |f| {
-                    if (zt_is_atomic_i64(zt_expr_type(f.base, env, decls, context).ty) == 1) {
+                    if (zt_is_atomic_i64(zt_expr_type_in(scope_index, f.base, env, decls, context).ty) == 1) {
                         if (@strEq(f.fname, "store")) { return zt_expr_known("void", 0, 0); }
                         if (@strEq(f.fname, "load") || @strEq(f.fname, "exchange") ||
                             @strEq(f.fname, "fetch_add") || @strEq(f.fname, "fetch_sub") ||
@@ -2333,7 +2406,7 @@ fn zt_expr_type(n: *Node, env: ArrayList[ZTBind], decls: ArrayList[*Node], conte
                     if (len[*Node](c.args) != 1) {
                         errors = errors + zt_machine_error("@vsaFromWords expects exactly one []i64 or []u64 argument", context);
                     } else {
-                        let a: ZTExpr = zt_expr_type(get[*Node](c.args, 0), env, decls, context);
+                        let a: ZTExpr = zt_expr_type_in(scope_index, get[*Node](c.args, 0), env, decls, context);
                         errors = errors + a.errors;
                         if (a.known == 1 && !@strEq(a.ty, "[]i64") && !@strEq(a.ty, "[]u64")) {
                             errors = errors + zt_machine_error("@vsaFromWords input must be []i64 or []u64", context);
@@ -2345,7 +2418,7 @@ fn zt_expr_type(n: *Node, env: ArrayList[ZTBind], decls: ArrayList[*Node], conte
                     } else {
                         let vi: i32 = 0;
                         while (vi < 3) {
-                            let a: ZTExpr = zt_expr_type(get[*Node](c.args, vi), env, decls, context);
+                            let a: ZTExpr = zt_expr_type_in(scope_index, get[*Node](c.args, vi), env, decls, context);
                             errors = errors + a.errors;
                             if (a.known == 1 && (ty.len == 0 || !@strEq(a.ty, ty))) {
                                 errors = errors + zt_type_error(ty, a.ty, context);
@@ -2365,8 +2438,8 @@ fn zt_expr_type(n: *Node, env: ArrayList[ZTBind], decls: ArrayList[*Node], conte
                     errors = errors + zt_machine_error("@vsaWord expects a vector and integer index with no type arguments", context);
                     return zt_expr_known("i64", 0, errors);
                 }
-                let vector: ZTExpr = zt_expr_type(get[*Node](c.args, 0), env, decls, context);
-                let index: ZTExpr = zt_expr_type(get[*Node](c.args, 1), env, decls, context);
+                let vector: ZTExpr = zt_expr_type_in(scope_index, get[*Node](c.args, 0), env, decls, context);
+                let index: ZTExpr = zt_expr_type_in(scope_index, get[*Node](c.args, 1), env, decls, context);
                 errors = errors + vector.errors + index.errors;
                 if (vector.known == 1 && vsa_type_valid(vector.ty) == 0) {
                     errors = errors + zt_machine_error("@vsaWord first argument must be vsa_b<N>", context);
@@ -2382,8 +2455,8 @@ fn zt_expr_type(n: *Node, env: ArrayList[ZTBind], decls: ArrayList[*Node], conte
                     errors = errors + zt_machine_error("@vsaHamming expects two vectors with no type arguments", context);
                     return zt_expr_known("i64", 0, errors);
                 }
-                let l: ZTExpr = zt_expr_type(get[*Node](c.args, 0), env, decls, context);
-                let r: ZTExpr = zt_expr_type(get[*Node](c.args, 1), env, decls, context);
+                let l: ZTExpr = zt_expr_type_in(scope_index, get[*Node](c.args, 0), env, decls, context);
+                let r: ZTExpr = zt_expr_type_in(scope_index, get[*Node](c.args, 1), env, decls, context);
                 errors = errors + l.errors + r.errors;
                 if (l.known == 1 && r.known == 1 &&
                     (vsa_type_valid(l.ty) == 0 || !@strEq(l.ty, r.ty))) {
@@ -2396,31 +2469,39 @@ fn zt_expr_type(n: *Node, env: ArrayList[ZTBind], decls: ArrayList[*Node], conte
                  (c.args.len > 0 && fn_type_part(name, c.args.len - 1).len == 0))) {
                 errors = errors + zt_machine_error("callback argument count mismatch", context);
             }
-            let tparams: ArrayList[[]u8] = zt_fn_tparams(decls, name, c.targs);
+            let tparams: ArrayList[[]u8] = zt_fn_tparams_in(scope_index, decls, name, c.targs);
             let i: i32 = 0;
             while (i < len[*Node](c.args)) {
-                let a: ZTExpr = zt_expr_type(get[*Node](c.args, i), env, decls, context);
+                let a: ZTExpr = zt_expr_type_in(scope_index, get[*Node](c.args, i), env, decls, context);
                 errors = errors + a.errors;
-                if (a.known == 1 && zt_is_repr_c_type(a.ty, decls) == 1) {
+                if (a.known == 1 && zt_is_repr_c_type_in(scope_index, a.ty, decls) == 1) {
                     errors = errors + zt_repr_c_by_value_error(_zag_str_concat("call to ", name));
                 }
-                let expected: []u8 = zt_subst_type(zt_fn_param(decls, name, i), tparams, c.targs);
-                errors = errors + zt_check_callback(expected, c.args.data[i], a, decls, context);
-                // Generic parameters are resolved later; do not pretend T is concrete.
+                let expected: []u8 = zt_subst_type(zt_fn_param_in(scope_index, decls, name, i), tparams, c.targs);
+                errors = errors + zt_check_callback_in(scope_index, expected, c.args.data[i], a, decls, context);
+                // A register carrying a record address is internal ABI state.
+                // No implicit reference or dereference may cross a source call.
+                // Use only concrete records, leaving generic inference alone.
+                if (expected.len > 0 && a.known == 1 && a.ty.len > 0 &&
+                    zt_direct_name(c.callee).len > 0 &&
+                    ((expected[0] == '*' && zt_record_value(scope_index, decls, a.ty)) ||
+                     (a.ty[0] == '*' && zt_record_value(scope_index, decls, expected)))) {
+                    errors = errors + zt_type_error(expected, a.ty, _zag_str_concat(_zag_str_concat("call to ", name), _zag_str_concat(" from ", context)));
+                }
                 if (expected.len > 0 && zt_is_builtin(expected) == 1 && zt_compatible(expected, a) == 0) {
-                    errors = errors + zt_type_error(expected, a.ty, _zag_str_concat("call to ", name));
+                    errors = errors + zt_type_error(expected, a.ty, _zag_str_concat(_zag_str_concat("call to ", name), _zag_str_concat(" from ", context)));
                 }
                 i = i + 1;
             }
-            let ret: []u8 = zt_instantiated_call_ret(decls, name, c.targs);
+            let ret: []u8 = zt_instantiated_call_ret_in(scope_index, decls, name, c.targs);
             // An unsubstituted generic result (T/K/V) is not a concrete type.
             if (zt_is_type_param(ret) == 1) { return zt_expr_unknown(errors); }
             if (ret.len > 0) { return zt_expr_known(ret, 0, errors); }
             return zt_expr_unknown(errors);
         }
         .bin => |b| {
-            let l: ZTExpr = zt_expr_type(b.l, env, decls, context);
-            let r: ZTExpr = zt_expr_type(b.r, env, decls, context);
+            let l: ZTExpr = zt_expr_type_in(scope_index, b.l, env, decls, context);
+            let r: ZTExpr = zt_expr_type_in(scope_index, b.r, env, decls, context);
             let errors: i32 = l.errors + r.errors;
             let lvsa: i32 = 0;
             let rvsa: i32 = 0;
@@ -2468,7 +2549,7 @@ fn zt_expr_type(n: *Node, env: ArrayList[ZTBind], decls: ArrayList[*Node], conte
             return zt_expr_unknown(errors);
         }
         .un => |u| {
-            let e: ZTExpr = zt_expr_type(u.e, env, decls, context);
+            let e: ZTExpr = zt_expr_type_in(scope_index, u.e, env, decls, context);
             if (@strEq(u.op, "try") && e.known == 1 && e.ty.len > 1 && e.ty[0] == '!') {
                 return zt_expr_known(e.ty[1..], 0, e.errors);
             }
@@ -2478,7 +2559,7 @@ fn zt_expr_type(n: *Node, env: ArrayList[ZTBind], decls: ArrayList[*Node], conte
             return e;
         }
         .idx => |x| {
-            let b:ZTExpr=zt_expr_type(x.base,env,decls,context);let ix:ZTExpr=zt_expr_type(x.idx,env,decls,context);
+            let b:ZTExpr=zt_expr_type_in(scope_index, x.base,env,decls,context);let ix:ZTExpr=zt_expr_type_in(scope_index, x.idx,env,decls,context);
             if(b.known==1&&zt_starts(b.ty,"ScriptMap[")==1&&b.ty[b.ty.len-1]==']'){
                 if(ix.known==0||!@strEq(ix.ty,"[]u8")){return zt_expr_unknown(b.errors+ix.errors+zt_machine_error("map indexing requires a string key",context));}
                 let ty:[]u8=b.ty[10..b.ty.len-1];let types:ArrayList[[]u8]=make[[]u8](1);push[[]u8](&types,ty);
@@ -2488,13 +2569,28 @@ fn zt_expr_type(n: *Node, env: ArrayList[ZTBind], decls: ArrayList[*Node], conte
             }
             if(b.known==1&&b.ty.len>2&&b.ty[0]=='['&&b.ty[1]==']'){return zt_expr_known(b.ty[2..],0,b.errors+ix.errors);}if(b.known==1&&b.ty.len>1&&b.ty[0]=='*'){return zt_expr_known(b.ty[1..],0,b.errors+ix.errors);}return zt_expr_unknown(b.errors+ix.errors);
         }
-        .slice_ => |x| { let b:ZTExpr=zt_expr_type(x.base,env,decls,context);let lo:ZTExpr=zt_expr_type(x.lo,env,decls,context);let errors:i32=b.errors+lo.errors;if(x.has_hi==1){errors=errors+zt_expr_type(x.hi,env,decls,context).errors;}if(b.known==1&&b.ty.len>2&&b.ty[0]=='['&&b.ty[1]==']'){return zt_expr_known(b.ty,0,errors);}return zt_expr_unknown(errors); }
-        .fld => |x| { let b:ZTExpr=zt_expr_type(x.base,env,decls,context);if(b.known==0){return zt_expr_unknown(b.errors);}if(@strEq(x.fname,"*")&&b.ty.len>1&&b.ty[0]=='*'){return zt_expr_known(zt_deref_pointee_type(b.ty),0,b.errors);}let field_type:[]u8=zt_aggregate_field_type(b.ty,x.fname,decls);if(field_type.len>0){return zt_expr_known(field_type,0,b.errors);}return zt_expr_unknown(b.errors); }
+        .slice_ => |x| { let b:ZTExpr=zt_expr_type_in(scope_index, x.base,env,decls,context);let lo:ZTExpr=zt_expr_type_in(scope_index, x.lo,env,decls,context);let errors:i32=b.errors+lo.errors;if(x.has_hi==1){errors=errors+zt_expr_type_in(scope_index, x.hi,env,decls,context).errors;}if(b.known==1&&b.ty.len>2&&b.ty[0]=='['&&b.ty[1]==']'){return zt_expr_known(b.ty,0,errors);}return zt_expr_unknown(errors); }
+        .fld => |x| {
+            let b: ZTExpr = zt_expr_type_in(scope_index, x.base, env, decls, context);
+            if (b.known == 0) { return zt_expr_unknown(b.errors); }
+            if (@strEq(x.fname, "*") && b.ty.len > 1 && b.ty[0] == '*') {
+                return zt_expr_known(zt_deref_pointee_type(b.ty), 0, b.errors);
+            }
+            // Native slices store an integer count. Copying that word does
+            // not pass the loan to a callee. Ordinary records named 'len'
+            // must still use the declared field type and ownership rules.
+            if (@strEq(x.fname, "len") && (zt_starts(b.ty, "[]") == 1 || zt_starts(b.ty, "*[]") == 1)) {
+                return zt_expr_known("i64", 0, b.errors);
+            }
+            let field_type: []u8 = zt_aggregate_field_type_in(scope_index, b.ty, x.fname, decls);
+            if (field_type.len > 0) { return zt_expr_known(field_type, 0, b.errors); }
+            return zt_expr_unknown(b.errors);
+        }
         else => { return zt_expr_unknown(0); }
     }
 }
 
-fn zt_script_map_assignment(node:*Node,a:Assign,env:ArrayList[ZTBind],decls:ArrayList[*Node],context:[]u8)ZTExpr{
+fn zt_script_map_assignment_in(scope_index: *DeclLookup, node:*Node,a:Assign,env:ArrayList[ZTBind],decls:ArrayList[*Node],context:[]u8)ZTExpr{
     let base:*Node=a.target;let key:*Node=a.target;let indexed:i32=0;
     switch(a.target.*){
         .idx=>|x|{base=x.base;key=x.idx;indexed=1;}
@@ -2502,10 +2598,10 @@ fn zt_script_map_assignment(node:*Node,a:Assign,env:ArrayList[ZTBind],decls:Arra
         else=>{}
     }
     if(indexed==0){return zt_expr_unknown(0);}
-    let map:ZTExpr=zt_expr_type(base,env,decls,context);
+    let map:ZTExpr=zt_expr_type_in(scope_index, base,env,decls,context);
     if(map.known==0||zt_starts(map.ty,"ScriptMap[")==0){return zt_expr_unknown(0);}
     if(zt_direct_name(base).len==0){return zt_expr_known("void",0,zt_machine_error("map assignment requires a named mutable map",context));}
-    let k:ZTExpr=zt_expr_type(key,env,decls,context);let value:ZTExpr=zt_expr_type(a.expr,env,decls,context);
+    let k:ZTExpr=zt_expr_type_in(scope_index, key,env,decls,context);let value:ZTExpr=zt_expr_type_in(scope_index, a.expr,env,decls,context);
     let errors:i32=map.errors+k.errors+value.errors;let ty:[]u8=map.ty[10..map.ty.len-1];
     if(k.known==0||!@strEq(k.ty,"[]u8")){errors=errors+zt_machine_error("map assignment requires a string key",context);}
     if(value.known==0||zt_compatible(ty,value)==0){errors=errors+zt_type_error(ty,value.ty,context);}
@@ -2515,7 +2611,7 @@ fn zt_script_map_assignment(node:*Node,a:Assign,env:ArrayList[ZTBind],decls:Arra
     }
     return zt_expr_known("void",0,errors);
 }
-fn zt_expr_body(body: ArrayList[*Node], env: *ArrayList[ZTBind], decls: ArrayList[*Node],
+fn zt_expr_body_in(scope_index: *DeclLookup, body: ArrayList[*Node], env: *ArrayList[ZTBind], decls: ArrayList[*Node],
                 fn_ret: []u8, context: []u8) i32 {
     let errors: i32 = 0;
     let i: i32 = 0;
@@ -2528,73 +2624,73 @@ fn zt_expr_body(body: ArrayList[*Node], env: *ArrayList[ZTBind], decls: ArrayLis
                         l.expr.*=mk_gcall(map_call.callee,map_call.args,types).*;
                     }}else=>{}}
                 }
-                let e: ZTExpr = zt_expr_type(l.expr, env.*, decls, context);
+                let e: ZTExpr = zt_expr_type_in(scope_index, l.expr, env.*, decls, context);
                 errors = errors + e.errors;
                 let ty: []u8 = l.dty;
-                if (l.has_init == 1) { errors = errors + zt_check_callback(ty, l.expr, e, decls, context); }
+                if (l.has_init == 1) { errors = errors + zt_check_callback_in(scope_index, ty, l.expr, e, decls, context); }
                 if (l.has_dty == 1 && zt_compatible(l.dty, e) == 0) {
                     errors = errors + zt_type_error(l.dty, e.ty, context);
                 }
                 if (l.has_dty == 0 && e.known == 1) { ty = e.ty; }
-                if (zt_is_repr_c_type(ty, decls) == 1) {
+                if (zt_is_repr_c_type_in(scope_index, ty, decls) == 1) {
                     errors = errors + zt_repr_c_by_value_error(context);
                 }
                 if (ty.len > 0) { push[ZTBind](env, ZTBind{ .name = l.name, .ty = ty }); }
             }
             .ret => |r| {
                 if (r.has_expr == 1) {
-                    let e: ZTExpr = zt_expr_type(r.expr, env.*, decls, context);
+                    let e: ZTExpr = zt_expr_type_in(scope_index, r.expr, env.*, decls, context);
                     errors = errors + e.errors;
-                    if (e.known == 1 && zt_is_repr_c_type(e.ty, decls) == 1) {
+                    if (e.known == 1 && zt_is_repr_c_type_in(scope_index, e.ty, decls) == 1) {
                         errors = errors + zt_repr_c_by_value_error(context);
                     }
-                    errors = errors + zt_check_callback(fn_ret, r.expr, e, decls, context);
+                    errors = errors + zt_check_callback_in(scope_index, fn_ret, r.expr, e, decls, context);
                     if (zt_compatible(fn_ret, e) == 0) { errors = errors + zt_type_error(fn_ret, e.ty, context); }
                 }
             }
             .assign => |a| {
-                let map_assignment:ZTExpr=zt_script_map_assignment(body.data[i],a,env.*,decls,context);
+                let map_assignment:ZTExpr=zt_script_map_assignment_in(scope_index, body.data[i],a,env.*,decls,context);
                 if(map_assignment.known==1){errors=errors+map_assignment.errors;}else{
-                let e: ZTExpr = zt_expr_type(a.expr, env.*, decls, context);
+                let e: ZTExpr = zt_expr_type_in(scope_index, a.expr, env.*, decls, context);
                 errors = errors + e.errors;
-                let target: ZTExpr = zt_expr_type(a.target, env.*, decls, context);
+                let target: ZTExpr = zt_expr_type_in(scope_index, a.target, env.*, decls, context);
                 errors = errors + target.errors;
-                if ((e.known == 1 && zt_is_repr_c_type(e.ty, decls) == 1) ||
-                    (target.known == 1 && zt_is_repr_c_type(target.ty, decls) == 1)) {
+                if ((e.known == 1 && zt_is_repr_c_type_in(scope_index, e.ty, decls) == 1) ||
+                    (target.known == 1 && zt_is_repr_c_type_in(scope_index, target.ty, decls) == 1)) {
                     errors = errors + zt_repr_c_by_value_error(context);
                 }
                 let name: []u8 = zt_direct_name(a.target);
                 let expected: []u8 = zt_env_get(env.*, name);
-                errors = errors + zt_check_callback(target.ty, a.expr, e, decls, context);
+                errors = errors + zt_check_callback_in(scope_index, target.ty, a.expr, e, decls, context);
                 if (expected.len > 0 && zt_compatible(expected, e) == 0) {
                     errors = errors + zt_type_error(expected, e.ty, context);
                 }
                 }
             }
             .if_ => |x| {
-                errors = errors + zt_expr_type(x.cond, env.*, decls, context).errors;
+                errors = errors + zt_expr_type_in(scope_index, x.cond, env.*, decls, context).errors;
                 let te: ArrayList[ZTBind] = zt_env_clone(env.*);
-                errors = errors + zt_expr_body(x.then_body, &te, decls, fn_ret, context);
+                errors = errors + zt_expr_body_in(scope_index, x.then_body, &te, decls, fn_ret, context);
                 free[ZTBind](&te);
                 if (x.has_els == 1) {
                     let ee: ArrayList[ZTBind] = zt_env_clone(env.*);
-                    errors = errors + zt_expr_body(x.els_body, &ee, decls, fn_ret, context);
+                    errors = errors + zt_expr_body_in(scope_index, x.els_body, &ee, decls, fn_ret, context);
                     free[ZTBind](&ee);
                 }
             }
             .while_ => |w| {
-                errors = errors + zt_expr_type(w.cond, env.*, decls, context).errors;
+                errors = errors + zt_expr_type_in(scope_index, w.cond, env.*, decls, context).errors;
                 let we: ArrayList[ZTBind] = zt_env_clone(env.*);
-                errors = errors + zt_expr_body(w.body, &we, decls, fn_ret, context);
+                errors = errors + zt_expr_body_in(scope_index, w.body, &we, decls, fn_ret, context);
                 free[ZTBind](&we);
             }
             .unsafe_ => |u| {
                 let ue: ArrayList[ZTBind] = zt_env_clone(env.*);
-                errors = errors + zt_expr_body(u.body, &ue, decls, fn_ret, context);
+                errors = errors + zt_expr_body_in(scope_index, u.body, &ue, decls, fn_ret, context);
                 free[ZTBind](&ue);
             }
-            .defer_ => |d| { errors = errors + zt_expr_type(d.expr, env.*, decls, context).errors; }
-            .estmt => |e| { errors = errors + zt_expr_type(e.expr, env.*, decls, context).errors; }
+            .defer_ => |d| { errors = errors + zt_expr_type_in(scope_index, d.expr, env.*, decls, context).errors; }
+            .estmt => |e| { errors = errors + zt_expr_type_in(scope_index, e.expr, env.*, decls, context).errors; }
             else => { }
         }
         i = i + 1;
@@ -2603,6 +2699,8 @@ fn zt_expr_body(body: ArrayList[*Node], env: *ArrayList[ZTBind], decls: ArrayLis
 }
 
 fn zt_check_expressions(decls: ArrayList[*Node]) i32 {
+    let table: DeclLookup = decl_lookup_make(decls);
+    let scope_index: *DeclLookup = &table;
     let errors: i32 = 0;
     let i: i32 = 0;
     while (i < len[*Node](decls)) {
@@ -2610,14 +2708,14 @@ fn zt_check_expressions(decls: ArrayList[*Node]) i32 {
             .fn_decl => |f| {
                 if (f.is_extern == 0 && zt_starts(f.name, "__iface_") == 0) {
                     let env: ArrayList[ZTBind] = make[ZTBind](len[Param](f.params) + 8);
-                    zt_seed_globals(&env, decls);
+                    zt_seed_globals(&env, scope_index.*.globals);
                     let pi: i32 = 0;
                     while (pi < len[Param](f.params)) {
                         let p: Param = get[Param](f.params, pi);
                         push[ZTBind](&env, ZTBind{ .name = p.name, .ty = p.pty });
                         pi = pi + 1;
                     }
-                    errors = errors + zt_expr_body(f.body, &env, decls, f.ret,
+                    errors = errors + zt_expr_body_in(scope_index, f.body, &env, decls, f.ret,
                                                    _zag_str_concat("function ", f.name));
                     free[ZTBind](&env);
                 }
@@ -2626,6 +2724,7 @@ fn zt_check_expressions(decls: ArrayList[*Node]) i32 {
         }
         i = i + 1;
     }
+    decl_lookup_free(&table);
     return errors;
 }
 
@@ -2734,17 +2833,17 @@ fn zt_machine_expr_type(n: *Node, env: ArrayList[ZTBind]) []u8 {
 // the normal contextual i64 spelling, but a typed value must already be i64 so
 // an i32/u64/bool binding cannot silently become the 64-bit memory payload.
 // Unknown generic/backend expressions stay deferred to their later checker.
-fn zt_machine_atomic_i64_value(n: *Node, env: ArrayList[ZTBind],
+fn zt_machine_atomic_i64_value_in(scope_index: *DeclLookup, n: *Node, env: ArrayList[ZTBind],
                                decls: ArrayList[*Node], context: []u8) i32 {
-    let value: ZTExpr = zt_expr_type(n, env, decls, context);
+    let value: ZTExpr = zt_expr_type_in(scope_index, n, env, decls, context);
     if (value.known == 0 || value.literal == 1) { return 1; }
     if (@strEq(value.ty, "i64")) { return 1; }
     return 0;
 }
 
-fn zt_machine_atomic_i32_value(n: *Node, env: ArrayList[ZTBind],
+fn zt_machine_atomic_i32_value_in(scope_index: *DeclLookup, n: *Node, env: ArrayList[ZTBind],
                                decls: ArrayList[*Node], context: []u8) i32 {
-    let value: ZTExpr = zt_expr_type(n, env, decls, context);
+    let value: ZTExpr = zt_expr_type_in(scope_index, n, env, decls, context);
     if (value.known == 0 || value.literal == 1) { return 1; }
     if (@strEq(value.ty, "i32")) { return 1; }
     return 0;
@@ -2755,8 +2854,8 @@ fn zt_machine_atomic_i32_value(n: *Node, env: ArrayList[ZTBind],
 // or `fn(i64) void` label. The scalar form is copied into the affine thread
 // handle before clone; pointers, aggregates, captures, returns, and ABI
 // adaptation remain rejected at this boundary.
-fn zt_thread_worker_ok(decls: ArrayList[*Node], name: []u8, with_i64: i32) i32 {
-    let i: i32 = 0;
+fn zt_thread_worker_ok_in(scope_index: *DeclLookup, decls: ArrayList[*Node], name: []u8, with_i64: i32) i32 {
+    let i: i32 = decl_lookup_first(scope_index, name);
     while (i < len[*Node](decls)) {
         switch (get[*Node](decls, i).*) {
             .fn_decl => |f| {
@@ -2771,7 +2870,7 @@ fn zt_thread_worker_ok(decls: ArrayList[*Node], name: []u8, with_i64: i32) i32 {
             }
             else => { }
         }
-        i = i + 1;
+        i = decl_lookup_next(scope_index, i);
     }
     return 0;
 }
@@ -2807,10 +2906,10 @@ fn zt_machine_atomic_cas_orders_ok(success: i32, failure: i32) i32 {
     return 0; // failure release/acq_rel
 }
 
-fn zt_machine_volatile_value(n: *Node, env: ArrayList[ZTBind],
+fn zt_machine_volatile_value_in(scope_index: *DeclLookup, n: *Node, env: ArrayList[ZTBind],
                              decls: ArrayList[*Node], context: []u8,
                              width: i32) i32 {
-    let value: ZTExpr = zt_expr_type(n, env, decls, context);
+    let value: ZTExpr = zt_expr_type_in(scope_index, n, env, decls, context);
     // Integer literals are contextually typed by the fixed-width intrinsic.
     if (value.known == 0 || value.literal == 1) { return 1; }
     if (width == 1) { return @strEq(value.ty, "u8"); }
@@ -2825,7 +2924,7 @@ fn zt_machine_error(rule: []u8, context: []u8) i32 {
     return 1;
 }
 
-fn zt_check_machine_expr(n: *Node, env: ArrayList[ZTBind], decls: ArrayList[*Node],
+fn zt_check_machine_expr_in(scope_index: *DeclLookup, n: *Node, env: ArrayList[ZTBind], decls: ArrayList[*Node],
                          unsafe_scope: i32, writing: i32, context: []u8) i32 {
     switch (n.*) {
         // A plain `fn(...) T` value cannot yet carry Unsafe or foreign-ABI
@@ -2838,21 +2937,21 @@ fn zt_check_machine_expr(n: *Node, env: ArrayList[ZTBind], decls: ArrayList[*Nod
                 return zt_machine_error("AtomicI64 storage is opaque; use its atomic receiver operations only", context);
             }
             if (zt_starts(zt_env_get(env, x.name), "fn(") == 1) { return 0; }
-            if (zt_fn_has_annot(decls, x.name, "@unsafe") == 1 ||
-                zt_fn_has_annot(decls, x.name, "@cabi") == 1) {
+            if (zt_fn_has_annot_in(scope_index, decls, x.name, "@unsafe") == 1 ||
+                zt_fn_has_annot_in(scope_index, decls, x.name, "@cabi") == 1) {
                 return zt_machine_error("unsafe or C-ABI function values are not implemented; call the function directly inside unsafe", context);
             }
             return 0;
         }
-        .bin => |b| { return zt_check_machine_expr(b.l, env, decls, unsafe_scope, 0, context) +
-                            zt_check_machine_expr(b.r, env, decls, unsafe_scope, 0, context); }
+        .bin => |b| { return zt_check_machine_expr_in(scope_index, b.l, env, decls, unsafe_scope, 0, context) +
+                            zt_check_machine_expr_in(scope_index, b.r, env, decls, unsafe_scope, 0, context); }
         .slit_ => |s| {
             let errors: i32 = 0;
             let fi: i32 = 0;
             while (fi < len[FieldInit](s.fields)) {
                 let value: *Node = get[FieldInit](s.fields, fi).val;
-                errors = errors + zt_check_machine_expr(value, env, decls, unsafe_scope, 0, context);
-                if (zt_is_atomic_i64(zt_expr_type(value, env, decls, context).ty) == 1) {
+                errors = errors + zt_check_machine_expr_in(scope_index, value, env, decls, unsafe_scope, 0, context);
+                if (zt_is_atomic_i64(zt_expr_type_in(scope_index, value, env, decls, context).ty) == 1) {
                     errors = errors + zt_machine_error("AtomicI64 storage cannot be embedded in an aggregate literal", context);
                 }
                 fi = fi + 1;
@@ -2860,7 +2959,7 @@ fn zt_check_machine_expr(n: *Node, env: ArrayList[ZTBind], decls: ArrayList[*Nod
             return errors;
         }
         .un => |u| {
-            let errors:i32=zt_check_machine_expr(u.e, env, decls, unsafe_scope, 0, context);
+            let errors:i32=zt_check_machine_expr_in(scope_index, u.e, env, decls, unsafe_scope, 0, context);
             if (zt_is_atomic_i64(zt_machine_expr_type(u.e, env)) == 1) {
                 return errors + zt_machine_error("AtomicI64 storage cannot be addressed, cast, or dereferenced", context);
             }
@@ -2875,7 +2974,7 @@ fn zt_check_machine_expr(n: *Node, env: ArrayList[ZTBind], decls: ArrayList[*Nod
             // Do not treat the callee of a direct call as a function value;
             // the lexical call-site rule below is its authority.
             if (direct.len == 0 && atomic_method==0) {
-                errors = zt_check_machine_expr(c.callee, env, decls, unsafe_scope, 0, context);
+                errors = zt_check_machine_expr_in(scope_index, c.callee, env, decls, unsafe_scope, 0, context);
             }
             if (atomic_method==1) {
                 if(unsafe_scope==0){errors=errors+zt_machine_error("AtomicI64 operations require unsafe",context);}
@@ -2883,7 +2982,7 @@ fn zt_check_machine_expr(n: *Node, env: ArrayList[ZTBind], decls: ArrayList[*Nod
                 let want:i32=2;if(@strEq(atomic_name,"load")){want=1;}if(@strEq(atomic_name,"compare_exchange")){want=4;}
                 if(len[*Node](c.args)!=want){errors=errors+zt_machine_error("AtomicI64 operation has the wrong argument count",context);}
                 let ai:i32=0;while(ai<len[*Node](c.args)){
-                    let a:ZTExpr=zt_expr_type(get[*Node](c.args,ai),env,decls,context);
+                    let a:ZTExpr=zt_expr_type_in(scope_index, get[*Node](c.args,ai),env,decls,context);
                     let is_order:i32=0;
                     if(@strEq(atomic_name,"load")&&ai==0){is_order=1;}
                     if(!@strEq(atomic_name,"load")&&!@strEq(atomic_name,"compare_exchange")&&ai==1){is_order=1;}
@@ -2892,9 +2991,9 @@ fn zt_check_machine_expr(n: *Node, env: ArrayList[ZTBind], decls: ArrayList[*Nod
                     ai=ai+1;
                 }
             }
-            if (direct.len > 0 && zt_fn_has_annot(decls, direct, "@unsafe") == 1 && unsafe_scope == 0) {
+            if (direct.len > 0 && zt_fn_has_annot_in(scope_index, decls, direct, "@unsafe") == 1 && unsafe_scope == 0) {
                 errors = errors + zt_machine_error("call to unsafe function requires unsafe", context);
-            } else if (direct.len > 0 && zt_fn_has_annot(decls, direct, "@cabi") == 1 && unsafe_scope == 0) {
+            } else if (direct.len > 0 && zt_fn_has_annot_in(scope_index, decls, direct, "@cabi") == 1 && unsafe_scope == 0) {
                 errors = errors + zt_machine_error("call to @cabi function requires unsafe", context);
             }
             // Fixed-buffer and arena construction are admitted only by the
@@ -2975,7 +3074,7 @@ fn zt_check_machine_expr(n: *Node, env: ArrayList[ZTBind], decls: ArrayList[*Nod
                     }
                     if ((@strEq(direct, "@volatileStore8") || @strEq(direct, "@volatileStore16") ||
                          @strEq(direct, "@volatileStore32")) &&
-                        zt_machine_volatile_value(get[*Node](c.args, 1), env, decls, context, byte_width) == 0) {
+                        zt_machine_volatile_value_in(scope_index, get[*Node](c.args, 1), env, decls, context, byte_width) == 0) {
                         if (byte_width == 1) {
                             errors = errors + zt_machine_error("volatile/MMIO byte store value must be u8", context);
                         } else if (byte_width == 2) {
@@ -3020,7 +3119,7 @@ fn zt_check_machine_expr(n: *Node, env: ArrayList[ZTBind], decls: ArrayList[*Nod
                         }
                     }
                     if (!@strEq(direct, "@atomicLoad64") &&
-                        zt_machine_atomic_i64_value(get[*Node](c.args, 1), env, decls, context) == 0) {
+                        zt_machine_atomic_i64_value_in(scope_index, get[*Node](c.args, 1), env, decls, context) == 0) {
                         if (@strEq(direct, "@atomicFetchAdd64") || @strEq(direct, "@atomicFetchSub64")) {
                             errors = errors + zt_machine_error("atomic fetch-add/sub value must be i64", context);
                         } else if (@strEq(direct, "@atomicFetchAnd64") || @strEq(direct, "@atomicFetchOr64") || @strEq(direct, "@atomicFetchXor64")) {
@@ -3042,7 +3141,7 @@ fn zt_check_machine_expr(n: *Node, env: ArrayList[ZTBind], decls: ArrayList[*Nod
                     if (zt_is_v2_futex_i32_ptr(pty) == 0) {
                         errors = errors + zt_machine_error("atomic wait/wake operation requires an explicitly aligned *const/*mut/*host i32", context);
                     }
-                    if (zt_machine_atomic_i32_value(get[*Node](c.args, 1), env, decls, context) == 0) {
+                    if (zt_machine_atomic_i32_value_in(scope_index, get[*Node](c.args, 1), env, decls, context) == 0) {
                         errors = errors + zt_machine_error("atomic wait/wake expected value/count must be i32", context);
                     }
                 }
@@ -3056,10 +3155,10 @@ fn zt_check_machine_expr(n: *Node, env: ArrayList[ZTBind], decls: ArrayList[*Nod
                 } else {
                     let worker: []u8 = zt_direct_name(get[*Node](c.args, 0));
                     let with_i64: i32 = (len[*Node](c.args) == 2) as i32;
-                    if (worker.len == 0 || zt_thread_worker_ok(decls, worker, with_i64) == 0) {
+                    if (worker.len == 0 || zt_thread_worker_ok_in(scope_index, decls, worker, with_i64) == 0) {
                         errors = errors + zt_machine_error("`async`/@threadSpawn requires a direct non-generic captureless fn() void or fn(i64) void worker", context);
                     }
-                    if (with_i64 == 1 && zt_machine_atomic_i64_value(get[*Node](c.args, 1), env, decls, context) == 0) {
+                    if (with_i64 == 1 && zt_machine_atomic_i64_value_in(scope_index, get[*Node](c.args, 1), env, decls, context) == 0) {
                         errors = errors + zt_machine_error("@threadSpawn worker argument must be i64", context);
                     }
                 }
@@ -3090,8 +3189,8 @@ fn zt_check_machine_expr(n: *Node, env: ArrayList[ZTBind], decls: ArrayList[*Nod
                     if (@strEq(pty, "*mut i64") == 0) {
                         errors = errors + zt_machine_error("@atomicCompareExchange64 requires an explicitly mutable, naturally aligned *mut i64", context);
                     }
-                    if (zt_machine_atomic_i64_value(get[*Node](c.args, 1), env, decls, context) == 0 ||
-                        zt_machine_atomic_i64_value(get[*Node](c.args, 2), env, decls, context) == 0) {
+                    if (zt_machine_atomic_i64_value_in(scope_index, get[*Node](c.args, 1), env, decls, context) == 0 ||
+                        zt_machine_atomic_i64_value_in(scope_index, get[*Node](c.args, 2), env, decls, context) == 0) {
                         errors = errors + zt_machine_error("atomic compare-exchange values must be i64", context);
                     }
                 }
@@ -3127,7 +3226,7 @@ fn zt_check_machine_expr(n: *Node, env: ArrayList[ZTBind], decls: ArrayList[*Nod
                             errors = errors + zt_machine_error("atomic store memory order cannot be acquire or acq_rel", context);
                         }
                     }
-                    if (loading == 0 && zt_machine_atomic_i64_value(get[*Node](c.args, 1), env, decls, context) == 0) {
+                    if (loading == 0 && zt_machine_atomic_i64_value_in(scope_index, get[*Node](c.args, 1), env, decls, context) == 0) {
                         errors = errors + zt_machine_error("atomic store memory-order value must be an i64", context);
                     }
                 }
@@ -3146,7 +3245,7 @@ fn zt_check_machine_expr(n: *Node, env: ArrayList[ZTBind], decls: ArrayList[*Nod
                     if (@strEq(pty, "*mut i64") == 0) {
                         errors = errors + zt_machine_error("atomic read-modify-write memory-order operation requires an explicitly mutable, naturally aligned *mut i64", context);
                     }
-                    if (zt_machine_atomic_i64_value(get[*Node](c.args, 1), env, decls, context) == 0) {
+                    if (zt_machine_atomic_i64_value_in(scope_index, get[*Node](c.args, 1), env, decls, context) == 0) {
                         errors = errors + zt_machine_error("atomic read-modify-write memory-order value must be i64", context);
                     }
                     if (zt_machine_atomic_order(get[*Node](c.args, 2)) < 0) {
@@ -3165,8 +3264,8 @@ fn zt_check_machine_expr(n: *Node, env: ArrayList[ZTBind], decls: ArrayList[*Nod
                     if (@strEq(pty, "*mut i64") == 0) {
                         errors = errors + zt_machine_error("atomic compare-exchange memory-order operation requires an explicitly mutable, naturally aligned *mut i64", context);
                     }
-                    if (zt_machine_atomic_i64_value(get[*Node](c.args, 1), env, decls, context) == 0 ||
-                        zt_machine_atomic_i64_value(get[*Node](c.args, 2), env, decls, context) == 0) {
+                    if (zt_machine_atomic_i64_value_in(scope_index, get[*Node](c.args, 1), env, decls, context) == 0 ||
+                        zt_machine_atomic_i64_value_in(scope_index, get[*Node](c.args, 2), env, decls, context) == 0) {
                         errors = errors + zt_machine_error("atomic compare-exchange memory-order values must be i64", context);
                     }
                     let success:i32 = zt_machine_atomic_order(get[*Node](c.args, 3));
@@ -3207,14 +3306,14 @@ fn zt_check_machine_expr(n: *Node, env: ArrayList[ZTBind], decls: ArrayList[*Nod
             }
             let i: i32 = 0;
             while (i < len[*Node](c.args)) {
-                errors = errors + zt_check_machine_expr(get[*Node](c.args, i), env, decls, unsafe_scope, 0, context);
+                errors = errors + zt_check_machine_expr_in(scope_index, get[*Node](c.args, i), env, decls, unsafe_scope, 0, context);
                 i = i + 1;
             }
             return errors;
         }
         .idx => |x| {
-            let errors: i32 = zt_check_machine_expr(x.base, env, decls, unsafe_scope, 0, context) +
-                              zt_check_machine_expr(x.idx, env, decls, unsafe_scope, 0, context);
+            let errors: i32 = zt_check_machine_expr_in(scope_index, x.base, env, decls, unsafe_scope, 0, context) +
+                              zt_check_machine_expr_in(scope_index, x.idx, env, decls, unsafe_scope, 0, context);
             let base_ty: []u8 = zt_machine_expr_type(x.base, env);
             if (zt_is_atomic_i64(base_ty)==1) { return errors+zt_machine_error("AtomicI64 storage cannot be indexed",context); }
             if (zt_is_nullable_v2_raw_pointer(base_ty) == 1) {
@@ -3229,7 +3328,7 @@ fn zt_check_machine_expr(n: *Node, env: ArrayList[ZTBind], decls: ArrayList[*Nod
             return errors;
         }
         .fld => |f| {
-            let errors: i32 = zt_check_machine_expr(f.base, env, decls, unsafe_scope, 0, context);
+            let errors: i32 = zt_check_machine_expr_in(scope_index, f.base, env, decls, unsafe_scope, 0, context);
             let ty: []u8 = zt_machine_expr_type(f.base, env);
             if (zt_is_atomic_i64(ty)==1) { return errors+zt_machine_error("AtomicI64 has no readable fields",context); }
             if (@strEq(ty,"Allocation")) { return errors+zt_machine_error("Allocation is opaque; use allocation access operations",context); }
@@ -3253,7 +3352,7 @@ fn zt_check_machine_expr(n: *Node, env: ArrayList[ZTBind], decls: ArrayList[*Nod
             return errors;
         }
         .cast_ => |c| {
-            let errors: i32 = zt_check_machine_expr(c.expr, env, decls, unsafe_scope, 0, context);
+            let errors: i32 = zt_check_machine_expr_in(scope_index, c.expr, env, decls, unsafe_scope, 0, context);
             if (zt_is_atomic_i64(zt_machine_expr_type(c.expr,env))==1) { return errors+zt_machine_error("AtomicI64 storage cannot be cast",context); }
             if (@strEq(zt_machine_expr_type(c.expr,env),"Allocation")) { return errors+zt_machine_error("Allocation storage cannot be cast",context); }
             if (zt_is_v2_raw_pointer(c.target) == 1 && unsafe_scope == 0) {
@@ -3266,9 +3365,9 @@ fn zt_check_machine_expr(n: *Node, env: ArrayList[ZTBind], decls: ArrayList[*Nod
             }
             return errors;
         }
-        .slice_ => |s| { return zt_check_machine_expr(s.base, env, decls, unsafe_scope, 0, context) +
-                                zt_check_machine_expr(s.lo, env, decls, unsafe_scope, 0, context) +
-                                zt_check_machine_expr(s.hi, env, decls, unsafe_scope, 0, context); }
+        .slice_ => |s| { return zt_check_machine_expr_in(scope_index, s.base, env, decls, unsafe_scope, 0, context) +
+                                zt_check_machine_expr_in(scope_index, s.lo, env, decls, unsafe_scope, 0, context) +
+                                zt_check_machine_expr_in(scope_index, s.hi, env, decls, unsafe_scope, 0, context); }
         else => { return 0; }
     }
 }
@@ -3284,29 +3383,32 @@ fn zt_check_machine_expr(n: *Node, env: ArrayList[ZTBind], decls: ArrayList[*Nod
 // must be a direct allocator mint or a transitively proven @alloc helper.  The
 // graph walk is bounded by the number of declarations, so recursive cycles do
 // not become accidental proof. Unknown and foreign calls remain fail-closed.
-fn zt_allocation_return_base(decls:ArrayList[*Node],name:[]u8)i32{let i:i32=0;while(i<decls.len){switch(decls.data[i].*){.fn_decl=>|f|{if(@strEq(f.name,name)&&f.is_extern==0&&zt_fn_has_annot(decls,name,"@alloc")==1&&(@strEq(f.ret,"Allocation")||@strEq(f.ret,"!Allocation"))){let pi:i32=0;while(pi<f.params.len){if(@strEq(f.params.data[pi].pty,"Allocation")){return 0;}pi=pi+1;}return 1;}}else=>{}}i=i+1;}return 0;}
+fn zt_allocation_return_base_in(scope_index: *DeclLookup, decls:ArrayList[*Node],name:[]u8)i32{let i: i32 = decl_lookup_first(scope_index, name);while(i<decls.len){switch(decls.data[i].*){.fn_decl=>|f|{if(@strEq(f.name,name)&&f.is_extern==0&&zt_fn_has_annot_in(scope_index, decls,name,"@alloc")==1&&(@strEq(f.ret,"Allocation")||@strEq(f.ret,"!Allocation"))){let pi:i32=0;while(pi<f.params.len){if(@strEq(f.params.data[pi].pty,"Allocation")){return 0;}pi=pi+1;}return 1;}}else=>{}}i = decl_lookup_next(scope_index, i);}return 0;}
 // A branch may transfer a tracked capability only when every arm terminates by
 // returning that same sole capability.  Keeping this proof deliberately exact
 // avoids treating arbitrary branch-local effects as a capability join.
 fn zt_allocation_exact_terminal_transfer(body:ArrayList[*Node],owner:[]u8)i32{let i:i32=0;while(i<body.len){switch(body.data[i].*){.ret=>|r|{return (r.has_expr==1&&@strEq(zt_expr_transparent_id(r.expr),owner)) as i32;}.if_=>|x|{return (x.has_els==1&&zt_allocation_exact_terminal_transfer(x.then_body,owner)==1&&zt_allocation_exact_terminal_transfer(x.els_body,owner)==1) as i32;}.switch_=>|x|{let ai:i32=0;while(ai<x.arms.len){if(zt_allocation_exact_terminal_transfer(x.arms.data[ai].body,owner)==0){return 0;}ai=ai+1;}return zt_allocation_exact_terminal_transfer(x.els_body,owner);}.unsafe_=>|u|{return zt_allocation_exact_terminal_transfer(u.body,owner);}else=>{return 0;}}i=i+1;}return 0;}
-fn zt_allocation_owner_transfer_contract(decls:ArrayList[*Node],name:[]u8)i32{
-    if(zt_fn_has_consumes_contract(decls,name)==0||zt_fn_has_annot(decls,name,"@returns_owner")==0){return 0;}
-    let i:i32=0;while(i<decls.len){switch(decls.data[i].*){.fn_decl=>|f|{if(@strEq(f.name,name)&&f.is_extern==0&&(@strEq(f.ret,"Allocation")||@strEq(f.ret,"!Allocation"))){
-        let owner:[]u8="";let count:i32=0;let pi:i32=0;while(pi<f.params.len){if(@strEq(f.params.data[pi].pty,"Allocation")&&zt_consumes_param(decls,name,pi)==1){owner=f.params.data[pi].name;count=count+1;}pi=pi+1;}
+fn zt_allocation_owner_transfer_contract_in(scope_index: *DeclLookup, decls:ArrayList[*Node],name:[]u8)i32{
+    if(zt_fn_has_consumes_contract_in(scope_index, decls,name)==0||zt_fn_has_annot_in(scope_index, decls,name,"@returns_owner")==0){return 0;}
+    let i: i32 = decl_lookup_first(scope_index, name);while(i<decls.len){switch(decls.data[i].*){.fn_decl=>|f|{if(@strEq(f.name,name)&&f.is_extern==0&&(@strEq(f.ret,"Allocation")||@strEq(f.ret,"!Allocation"))){
+        let owner:[]u8="";let count:i32=0;let pi:i32=0;while(pi<f.params.len){if(@strEq(f.params.data[pi].pty,"Allocation")&&zt_consumes_param_in(scope_index, decls,name,pi)==1){owner=f.params.data[pi].name;count=count+1;}pi=pi+1;}
         return (count==1&&zt_allocation_exact_terminal_transfer(f.body,owner)==1) as i32;
-    }}else=>{}}i=i+1;}return 0;
+    }}else=>{}}i = decl_lookup_next(scope_index, i);}return 0;
 }
-fn zt_allocation_owner_transfer_expr(n:*Node,decls:ArrayList[*Node])i32{switch(n.*){
-    .un=>|u|{if(@strEq(u.op,"try")){return zt_allocation_owner_transfer_expr(u.e,decls);}}
-    .cast_=>|c|{return zt_allocation_owner_transfer_expr(c.expr,decls);}
-    .call=>|c|{return zt_allocation_owner_transfer_contract(decls,zt_direct_name(c.callee));}
+fn zt_allocation_owner_transfer_expr_in(scope_index: *DeclLookup, n:*Node,decls:ArrayList[*Node])i32{switch(n.*){
+    .un=>|u|{if(@strEq(u.op,"try")){return zt_allocation_owner_transfer_expr_in(scope_index, u.e,decls);}}
+    .cast_=>|c|{return zt_allocation_owner_transfer_expr_in(scope_index, c.expr,decls);}
+    .call=>|c|{return zt_allocation_owner_transfer_contract_in(scope_index, decls,zt_direct_name(c.callee));}
     else=>{}
 }return 0;}
-fn zt_allocation_proven_return_body(body:ArrayList[*Node],decls:ArrayList[*Node],depth:i32)i32{let seen:i32=0;let live:ArrayList[[]u8]=make[[]u8](4);let i:i32=0;while(i<body.len){switch(body.data[i].*){.let_=>|l|{if(l.has_init==1&&(zt_allocation_mint_expr(l.expr,decls)==1||zt_allocation_proven_helper_expr(l.expr,decls,depth)==1)){if(zt_in_names(live,l.name)==1){free[[]u8](&live);return 0;}push[[]u8](&live,l.name);}}.assign=>|a|{if(zt_allocation_mint_expr(a.expr,decls)==1||zt_allocation_proven_helper_expr(a.expr,decls,depth)==1){free[[]u8](&live);return 0;}}.estmt=>|e|{let released:[]u8=zt_allocator_deallocate_owner(e.expr);if(released.len>0){zt_names_remove(&live,released);}}.defer_=>|d|{let released:[]u8=zt_allocator_deallocate_owner(d.expr);if(released.len>0){zt_names_remove(&live,released);}}.ret=>|r|{if(r.has_expr==0){free[[]u8](&live);return 0;}if(zt_allocation_mint_expr(r.expr,decls)==1||zt_allocation_proven_helper_expr(r.expr,decls,depth)==1){if(live.len>0){free[[]u8](&live);return 0;}}else{let local:[]u8=zt_expr_transparent_id(r.expr);if(zt_in_names(live,local)==0){free[[]u8](&live);return 0;}zt_names_remove(&live,local);if(live.len>0){free[[]u8](&live);return 0;}}seen=1;}.if_=>|x|{if(x.has_els==0){free[[]u8](&live);return 0;}if(live.len==1&&zt_allocation_exact_terminal_transfer(x.then_body,live.data[0])==1&&zt_allocation_exact_terminal_transfer(x.els_body,live.data[0])==1){live.len=0;seen=1;}else if(live.len==0&&zt_allocation_proven_return_body(x.then_body,decls,depth)==1&&zt_allocation_proven_return_body(x.els_body,decls,depth)==1){seen=1;}else{free[[]u8](&live);return 0;}}.switch_=>|x|{if(live.len>0){free[[]u8](&live);return 0;}let ai:i32=0;while(ai<x.arms.len){if(zt_allocation_proven_return_body(x.arms.data[ai].body,decls,depth)==0){free[[]u8](&live);return 0;}ai=ai+1;}if(zt_allocation_proven_return_body(x.els_body,decls,depth)==0){free[[]u8](&live);return 0;}seen=1;}.unsafe_=>|u|{if(live.len>0||zt_allocation_proven_return_body(u.body,decls,depth)==0){free[[]u8](&live);return 0;}seen=1;}else=>{}}i=i+1;}let out:i32=(seen==1&&live.len==0) as i32;free[[]u8](&live);return out;}
-fn zt_allocation_proven_helper(decls:ArrayList[*Node],name:[]u8,depth:i32)i32{if(depth>=64||zt_allocation_return_base(decls,name)==0){return 0;}let i:i32=0;while(i<decls.len){switch(decls.data[i].*){.fn_decl=>|f|{if(@strEq(f.name,name)){return zt_allocation_proven_return_body(f.body,decls,depth+1);}}else=>{}}i=i+1;}return 0;}
-fn zt_allocation_proven_helper_expr(n:*Node,decls:ArrayList[*Node],depth:i32)i32{switch(n.*){.un=>|u|{if(@strEq(u.op,"try")){return zt_allocation_proven_helper_expr(u.e,decls,depth);}}.cast_=>|c|{return zt_allocation_proven_helper_expr(c.expr,decls,depth);}.call=>|c|{return zt_allocation_proven_helper(decls,zt_direct_name(c.callee),depth);}else=>{}}return 0;}
-fn zt_allocation_return_contract(decls:ArrayList[*Node],name:[]u8)i32{return zt_allocation_proven_helper(decls,name,0);}
-fn zt_allocation_helper_expr(n:*Node,decls:ArrayList[*Node])i32{switch(n.*){.un=>|u|{if(@strEq(u.op,"try")){return zt_allocation_helper_expr(u.e,decls);}}.cast_=>|c|{return zt_allocation_helper_expr(c.expr,decls);}.call=>|c|{return zt_allocation_return_contract(decls,zt_direct_name(c.callee));}else=>{}}return 0;}
+fn zt_allocation_proven_return_body_in(scope_index: *DeclLookup, body:ArrayList[*Node],decls:ArrayList[*Node],depth:i32)i32{let seen:i32=0;let live:ArrayList[[]u8]=make[[]u8](4);let i:i32=0;while(i<body.len){switch(body.data[i].*){.let_=>|l|{if(l.has_init==1&&(zt_allocation_mint_expr(l.expr,decls)==1||zt_allocation_proven_helper_expr_in(scope_index, l.expr,decls,depth)==1)){if(zt_in_names(live,l.name)==1){free[[]u8](&live);return 0;}push[[]u8](&live,l.name);}}.assign=>|a|{if(zt_allocation_mint_expr(a.expr,decls)==1||zt_allocation_proven_helper_expr_in(scope_index, a.expr,decls,depth)==1){free[[]u8](&live);return 0;}}.estmt=>|e|{let released:[]u8=zt_allocator_deallocate_owner(e.expr);if(released.len>0){zt_names_remove(&live,released);}}.defer_=>|d|{let released:[]u8=zt_allocator_deallocate_owner(d.expr);if(released.len>0){zt_names_remove(&live,released);}}.ret=>|r|{if(r.has_expr==0){free[[]u8](&live);return 0;}if(zt_allocation_mint_expr(r.expr,decls)==1||zt_allocation_proven_helper_expr_in(scope_index, r.expr,decls,depth)==1){if(live.len>0){free[[]u8](&live);return 0;}}else{let local:[]u8=zt_expr_transparent_id(r.expr);if(zt_in_names(live,local)==0){free[[]u8](&live);return 0;}zt_names_remove(&live,local);if(live.len>0){free[[]u8](&live);return 0;}}seen=1;}.if_=>|x|{if(x.has_els==0){free[[]u8](&live);return 0;}if(live.len==1&&zt_allocation_exact_terminal_transfer(x.then_body,live.data[0])==1&&zt_allocation_exact_terminal_transfer(x.els_body,live.data[0])==1){live.len=0;seen=1;}else if(live.len==0&&zt_allocation_proven_return_body_in(scope_index, x.then_body,decls,depth)==1&&zt_allocation_proven_return_body_in(scope_index, x.els_body,decls,depth)==1){seen=1;}else{free[[]u8](&live);return 0;}}.switch_=>|x|{if(live.len>0){free[[]u8](&live);return 0;}let ai:i32=0;while(ai<x.arms.len){if(zt_allocation_proven_return_body_in(scope_index, x.arms.data[ai].body,decls,depth)==0){free[[]u8](&live);return 0;}ai=ai+1;}if(zt_allocation_proven_return_body_in(scope_index, x.els_body,decls,depth)==0){free[[]u8](&live);return 0;}seen=1;}.unsafe_=>|u|{if(live.len>0||zt_allocation_proven_return_body_in(scope_index, u.body,decls,depth)==0){free[[]u8](&live);return 0;}seen=1;}else=>{}}i=i+1;}let out:i32=(seen==1&&live.len==0) as i32;free[[]u8](&live);return out;}
+fn zt_allocation_proven_helper_in(scope_index: *DeclLookup, decls:ArrayList[*Node],name:[]u8,depth:i32)i32{if(depth>=64||zt_allocation_return_base_in(scope_index, decls,name)==0){return 0;}let i: i32 = decl_lookup_first(scope_index, name);while(i<decls.len){switch(decls.data[i].*){.fn_decl=>|f|{if(@strEq(f.name,name)){return zt_allocation_proven_return_body_in(scope_index, f.body,decls,depth+1);}}else=>{}}i = decl_lookup_next(scope_index, i);}return 0;}
+fn zt_allocation_proven_helper_expr_in(scope_index: *DeclLookup, n:*Node,decls:ArrayList[*Node],depth:i32)i32{switch(n.*){.un=>|u|{if(@strEq(u.op,"try")){return zt_allocation_proven_helper_expr_in(scope_index, u.e,decls,depth);}}.cast_=>|c|{return zt_allocation_proven_helper_expr_in(scope_index, c.expr,decls,depth);}.call=>|c|{return zt_allocation_proven_helper_in(scope_index, decls,zt_direct_name(c.callee),depth);}else=>{}}return 0;}
+fn zt_allocation_return_contract_in(scope_index: *DeclLookup, decls:ArrayList[*Node],name:[]u8)i32{return zt_allocation_proven_helper_in(scope_index, decls,name,0);}
+fn zt_allocation_helper_expr(n:*Node,decls:ArrayList[*Node])i32{
+    return zt_allocation_helper_expr_in(null as *DeclLookup, n, decls);
+}
+fn zt_allocation_helper_expr_in(scope_index: *DeclLookup, n:*Node,decls:ArrayList[*Node])i32{switch(n.*){.un=>|u|{if(@strEq(u.op,"try")){return zt_allocation_helper_expr_in(scope_index, u.e,decls);}}.cast_=>|c|{return zt_allocation_helper_expr_in(scope_index, c.expr,decls);}.call=>|c|{return zt_allocation_return_contract_in(scope_index, decls,zt_direct_name(c.callee));}else=>{}}return 0;}
 fn zt_allocation_mint_expr(n:*Node,decls:ArrayList[*Node])i32{switch(n.*){
     .un=>|u|{if(@strEq(u.op,"try")){return zt_allocation_mint_expr(u.e,decls);}}
     .cast_=>|c|{return zt_allocation_mint_expr(c.expr,decls);}
@@ -3319,25 +3421,25 @@ fn zt_allocation_mint_expr(n:*Node,decls:ArrayList[*Node])i32{switch(n.*){
 }return 0;}
 fn zt_allocation_literal_expr(n:*Node)i32{return 0;}
 
-fn zt_check_machine_body(body: ArrayList[*Node], env: *ArrayList[ZTBind], decls: ArrayList[*Node],
+fn zt_check_machine_body_in(scope_index: *DeclLookup, body: ArrayList[*Node], env: *ArrayList[ZTBind], decls: ArrayList[*Node],
                          unsafe_scope: i32, context: []u8) i32 {
     let errors: i32 = 0;
     let i: i32 = 0;
     while (i < len[*Node](body)) {
         switch (get[*Node](body, i).*) {
             .let_ => |l| {
-                if(l.has_init==1){let init:ZTExpr=zt_expr_type(l.expr,env.*,decls,context);if(init.known==1&&@strEq(init.ty,"Allocation")&&zt_allocation_mint_expr(l.expr,decls)==0&&zt_allocation_helper_expr(l.expr,decls)==0&&zt_allocation_owner_transfer_expr(l.expr,decls)==0&&zt_allocation_literal_expr(l.expr)==0){errors=errors+zt_machine_error("Allocation is affine; copy and uncontracted transfer are not allowed",context);}}
+                if(l.has_init==1){let init:ZTExpr=zt_expr_type_in(scope_index, l.expr,env.*,decls,context);if(init.known==1&&@strEq(init.ty,"Allocation")&&zt_allocation_mint_expr(l.expr,decls)==0&&zt_allocation_helper_expr_in(scope_index, l.expr,decls)==0&&zt_allocation_owner_transfer_expr_in(scope_index, l.expr,decls)==0&&zt_allocation_literal_expr(l.expr)==0){errors=errors+zt_machine_error("Allocation is affine; copy and uncontracted transfer are not allowed",context);}}
                 if (l.has_dty==1 && zt_atomic_i64_forbidden_type(l.dty)==1 && zt_is_atomic_i64(l.dty)==0) {
                     errors=errors+zt_machine_error("AtomicI64 storage cannot be wrapped or addressed",context);
                 }
                 if (l.has_dty==1 && zt_is_atomic_i64(l.dty)==1) {
                     if(l.has_init==0){errors=errors+zt_machine_error("AtomicI64 local requires @atomicI64 initializer",context);} else {switch(l.expr.*){.call=>|c|{if(!@strEq(zt_direct_name(c.callee),"@atomicI64")||len[*Node](c.args)!=1){errors=errors+zt_machine_error("AtomicI64 local requires @atomicI64(i64)",context);}}else=>{errors=errors+zt_machine_error("AtomicI64 local requires @atomicI64(i64)",context);}}}
-                    if (l.has_init==1) { switch(l.expr.*){.call=>|c|{if(len[*Node](c.args)==1){let init:ZTExpr=zt_expr_type(get[*Node](c.args,0),env.*,decls,context);if(init.known==1&&!@strEq(init.ty,"i64")&&init.literal==0){errors=errors+zt_machine_error("AtomicI64 initializer must be i64",context);}}}else=>{}} }
+                    if (l.has_init==1) { switch(l.expr.*){.call=>|c|{if(len[*Node](c.args)==1){let init:ZTExpr=zt_expr_type_in(scope_index, get[*Node](c.args,0),env.*,decls,context);if(init.known==1&&!@strEq(init.ty,"i64")&&init.literal==0){errors=errors+zt_machine_error("AtomicI64 initializer must be i64",context);}}}else=>{}} }
                 }
-                if (l.has_dty==0 && l.has_init==1 && zt_is_atomic_i64(zt_expr_type(l.expr,env.*,decls,context).ty)==1) {
+                if (l.has_dty==0 && l.has_init==1 && zt_is_atomic_i64(zt_expr_type_in(scope_index, l.expr,env.*,decls,context).ty)==1) {
                     errors=errors+zt_machine_error("AtomicI64 local requires an explicit AtomicI64 declaration",context);
                 }
-                if (l.has_init == 1) { errors = errors + zt_check_machine_expr(l.expr, env.*, decls, unsafe_scope, 0, context); }
+                if (l.has_init == 1) { errors = errors + zt_check_machine_expr_in(scope_index, l.expr, env.*, decls, unsafe_scope, 0, context); }
                 if (l.has_dty == 1) {
                     push[ZTBind](env, ZTBind{ .name = l.name, .ty = l.dty });
                 } else if (l.has_init == 1) {
@@ -3345,40 +3447,40 @@ fn zt_check_machine_body(body: ArrayList[*Node], env: *ArrayList[ZTBind], decls:
                     // ownership passes, so inferred locals must enter this
                     // environment too. Async/await exposes an inferred affine
                     // *opaque task handle through ordinary `let` syntax.
-                    let inferred: ZTExpr = zt_expr_type(l.expr, env.*, decls, context);
+                    let inferred: ZTExpr = zt_expr_type_in(scope_index, l.expr, env.*, decls, context);
                     if (inferred.known == 1 && inferred.ty.len > 0) {
                         push[ZTBind](env, ZTBind{ .name = l.name, .ty = inferred.ty });
                     }
                 }
             }
-            .ret => |r| { if (r.has_expr == 1) { errors = errors + zt_check_machine_expr(r.expr, env.*, decls, unsafe_scope, 0, context); } }
-            .assign => |a| { let assigned:ZTExpr=zt_expr_type(a.expr,env.*,decls,context);if(assigned.known==1&&@strEq(assigned.ty,"Allocation")&&zt_allocation_mint_expr(a.expr,decls)==0&&zt_allocation_helper_expr(a.expr,decls)==0&&zt_allocation_owner_transfer_expr(a.expr,decls)==0&&zt_allocation_literal_expr(a.expr)==0){errors=errors+zt_machine_error("Allocation is affine; copy and uncontracted transfer are not allowed",context);}errors = errors + zt_check_machine_expr(a.target, env.*, decls, unsafe_scope, 1, context) +
-                                                    zt_check_machine_expr(a.expr, env.*, decls, unsafe_scope, 0, context); }
-            .estmt => |e| { errors = errors + zt_check_machine_expr(e.expr, env.*, decls, unsafe_scope, 0, context); }
+            .ret => |r| { if (r.has_expr == 1) { errors = errors + zt_check_machine_expr_in(scope_index, r.expr, env.*, decls, unsafe_scope, 0, context); } }
+            .assign => |a| { let assigned:ZTExpr=zt_expr_type_in(scope_index, a.expr,env.*,decls,context);if(assigned.known==1&&@strEq(assigned.ty,"Allocation")&&zt_allocation_mint_expr(a.expr,decls)==0&&zt_allocation_helper_expr_in(scope_index, a.expr,decls)==0&&zt_allocation_owner_transfer_expr_in(scope_index, a.expr,decls)==0&&zt_allocation_literal_expr(a.expr)==0){errors=errors+zt_machine_error("Allocation is affine; copy and uncontracted transfer are not allowed",context);}errors = errors + zt_check_machine_expr_in(scope_index, a.target, env.*, decls, unsafe_scope, 1, context) +
+                                                    zt_check_machine_expr_in(scope_index, a.expr, env.*, decls, unsafe_scope, 0, context); }
+            .estmt => |e| { errors = errors + zt_check_machine_expr_in(scope_index, e.expr, env.*, decls, unsafe_scope, 0, context); }
             .if_ => |x| {
-                errors = errors + zt_check_machine_expr(x.cond, env.*, decls, unsafe_scope, 0, context);
+                errors = errors + zt_check_machine_expr_in(scope_index, x.cond, env.*, decls, unsafe_scope, 0, context);
                 let te: ArrayList[ZTBind] = zt_env_clone(env.*);
-                errors = errors + zt_check_machine_body(x.then_body, &te, decls, unsafe_scope, context);
+                errors = errors + zt_check_machine_body_in(scope_index, x.then_body, &te, decls, unsafe_scope, context);
                 free[ZTBind](&te);
                 if (x.has_els == 1) {
                     let ee: ArrayList[ZTBind] = zt_env_clone(env.*);
-                    errors = errors + zt_check_machine_body(x.els_body, &ee, decls, unsafe_scope, context);
+                    errors = errors + zt_check_machine_body_in(scope_index, x.els_body, &ee, decls, unsafe_scope, context);
                     free[ZTBind](&ee);
                 }
             }
             .while_ => |w| {
-                errors = errors + zt_check_machine_expr(w.cond, env.*, decls, unsafe_scope, 0, context);
+                errors = errors + zt_check_machine_expr_in(scope_index, w.cond, env.*, decls, unsafe_scope, 0, context);
                 let we: ArrayList[ZTBind] = zt_env_clone(env.*);
-                errors = errors + zt_check_machine_body(w.body, &we, decls, unsafe_scope, context);
+                errors = errors + zt_check_machine_body_in(scope_index, w.body, &we, decls, unsafe_scope, context);
                 free[ZTBind](&we);
             }
             .unsafe_ => |u| {
                 let ue: ArrayList[ZTBind] = zt_env_clone(env.*);
-                errors = errors + zt_check_machine_body(u.body, &ue, decls, 1, context);
+                errors = errors + zt_check_machine_body_in(scope_index, u.body, &ue, decls, 1, context);
                 free[ZTBind](&ue);
             }
-            .defer_ => |d| { errors = errors + zt_check_machine_expr(d.expr, env.*, decls, unsafe_scope, 0, context); }
-            .estmt => |e| { errors = errors + zt_check_machine_expr(e.expr, env.*, decls, unsafe_scope, 0, context); }
+            .defer_ => |d| { errors = errors + zt_check_machine_expr_in(scope_index, d.expr, env.*, decls, unsafe_scope, 0, context); }
+            .estmt => |e| { errors = errors + zt_check_machine_expr_in(scope_index, e.expr, env.*, decls, unsafe_scope, 0, context); }
             else => { }
         }
         i = i + 1;
@@ -3387,21 +3489,23 @@ fn zt_check_machine_body(body: ArrayList[*Node], env: *ArrayList[ZTBind], decls:
 }
 
 fn zt_check_machine_control(decls: ArrayList[*Node]) i32 {
+    let table: DeclLookup = decl_lookup_make(decls);
+    let scope_index: *DeclLookup = &table;
     let errors: i32 = 0;
     let i: i32 = 0;
     while (i < len[*Node](decls)) {
         switch (get[*Node](decls, i).*) {
             .fn_decl => |f| {
                 let env: ArrayList[ZTBind] = make[ZTBind](len[Param](f.params) + 8);
-                zt_seed_globals(&env, decls);
+                zt_seed_globals(&env, scope_index.*.globals);
                 let pi: i32 = 0;
                 while (pi < len[Param](f.params)) {
                     let p: Param = get[Param](f.params, pi);
                     push[ZTBind](&env, ZTBind{ .name = p.name, .ty = p.pty });
                     pi = pi + 1;
                 }
-                let fn_unsafe: i32 = zt_fn_has_annot(decls, f.name, "@unsafe");
-                errors = errors + zt_check_machine_body(f.body, &env, decls, fn_unsafe,
+                let fn_unsafe: i32 = zt_fn_has_annot_in(scope_index, decls, f.name, "@unsafe");
+                errors = errors + zt_check_machine_body_in(scope_index, f.body, &env, decls, fn_unsafe,
                     _zag_str_concat("function ", f.name));
                 free[ZTBind](&env);
             }
@@ -3409,6 +3513,7 @@ fn zt_check_machine_control(decls: ArrayList[*Node]) i32 {
         }
         i = i + 1;
     }
+    decl_lookup_free(&table);
     return errors;
 }
 
@@ -3731,7 +3836,69 @@ fn zt_fn_return_info(f:FnDecl,decls:ArrayList[*Node],sums:ArrayList[ZTOwnSummary
     free[[]u8](&must);free[[]u8](&may);free[ZTOwnAlias](&aliases);
     return info;
 }
-fn zt_build_owner_summaries(decls:ArrayList[*Node])ArrayList[ZTOwnSummary]{let sums:ArrayList[ZTOwnSummary]=make[ZTOwnSummary](decls.len+1);let i:i32=0;while(i<decls.len){switch(decls.data[i].*){.fn_decl=>|f|{if(f.is_extern==0){push[ZTOwnSummary](&sums,ZTOwnSummary{.name=f.name,.returns_owned=0,.return_param=-1});}}else=>{}}i=i+1;}let pass:i32=0;while(pass<=sums.len){i=0;while(i<decls.len){switch(decls.data[i].*){.fn_decl=>|f|{if(f.is_extern==0){let info:ZTOwnReturnInfo=zt_fn_return_info(f,decls,sums);let explicit:[]u8=zt_fn_acquires_release(f);let explicit_owned:i32=(explicit.len>0&&!@strEq(explicit,"@conflict")&&zt_resource_capability_type(f.ret,decls)==1) as i32;let si:i32=0;while(si<sums.len){if(@strEq(sums.data[si].name,f.name)){if((info.owned==1&&info.plain==0)||explicit_owned==1){sums.data[si].returns_owned=1;}if(zt_fn_has_annot(decls,f.name,"@returns_owner")==1&&info.owned==1&&info.plain==0&&info.return_conflict==0&&info.return_root.len>0){let pi:i32=0;while(pi<f.params.len){if(@strEq(f.params.data[pi].name,info.return_root)&&zt_consumes_param(decls,f.name,pi)==1){sums.data[si].return_param=pi;}pi=pi+1;}}}si=si+1;}}}else=>{}}i=i+1;}pass=pass+1;}return sums;}
+fn zt_build_owner_summaries(decls:ArrayList[*Node])ArrayList[ZTOwnSummary]{
+    let sums:ArrayList[ZTOwnSummary]=make[ZTOwnSummary](decls.len+1);
+    let i:i32=0;
+    while(i<decls.len){
+        switch(decls.data[i].*){
+            .fn_decl=>|f|{
+                if(f.is_extern==0){
+                    push[ZTOwnSummary](&sums,ZTOwnSummary{.name=f.name,.returns_owned=0,.return_param=-1});
+                }
+            }
+            else=>{}
+        }
+        i=i+1;
+    }
+    // Each pass reads the same declarations and updates only these two
+    // summary fields. Once a full pass changes neither, every remaining
+    // pass would repeat it. Keep the original order and upper bound.
+    let pass:i32=0;
+    while(pass<=sums.len){
+        let changed:i32=0;
+        i=0;
+        while(i<decls.len){
+            switch(decls.data[i].*){
+                .fn_decl=>|f|{
+                    if(f.is_extern==0){
+                        let info:ZTOwnReturnInfo=zt_fn_return_info(f,decls,sums);
+                        let explicit:[]u8=zt_fn_acquires_release(f);
+                        let explicit_owned:i32=(explicit.len>0&&!@strEq(explicit,"@conflict")&&zt_resource_capability_type(f.ret,decls)==1) as i32;
+                        let si:i32=0;
+                        while(si<sums.len){
+                            if(@strEq(sums.data[si].name,f.name)){
+                                if((info.owned==1&&info.plain==0)||explicit_owned==1){
+                                    if(sums.data[si].returns_owned!=1){
+                                        sums.data[si].returns_owned=1;
+                                        changed=1;
+                                    }
+                                }
+                                if(zt_fn_has_annot(decls,f.name,"@returns_owner")==1&&info.owned==1&&info.plain==0&&info.return_conflict==0&&info.return_root.len>0){
+                                    let pi:i32=0;
+                                    while(pi<f.params.len){
+                                        if(@strEq(f.params.data[pi].name,info.return_root)&&zt_consumes_param(decls,f.name,pi)==1){
+                                            if(sums.data[si].return_param!=pi){
+                                                sums.data[si].return_param=pi;
+                                                changed=1;
+                                            }
+                                        }
+                                        pi=pi+1;
+                                    }
+                                }
+                            }
+                            si=si+1;
+                        }
+                    }
+                }
+                else=>{}
+            }
+            i=i+1;
+        }
+        if(changed==0){return sums;}
+        pass=pass+1;
+    }
+    return sums;
+}
 fn zt_compiler_owned_mixed_return_exception(f:FnDecl)i32{
     // std:process uses one private selector to choose ScriptContext-owned
     // storage or ordinary native storage. The selector never exposes that
@@ -5606,7 +5773,7 @@ fn zt_param_projection(n:*Node,param:[]u8,param_ty:[]u8,decls:ArrayList[*Node])Z
         .id=>|x|{if(@strEq(x.name,param)){return ZTParamProjection{.matched=1,.ty=param_ty};}}
         .cast_=>|x|{let base:ZTParamProjection=zt_param_projection(x.expr,param,param_ty,decls);if(base.matched==1){return ZTParamProjection{.matched=1,.ty=x.target};}}
         .un=>|x|{let base:ZTParamProjection=zt_param_projection(x.e,param,param_ty,decls);if(base.matched==1){if(@strEq(x.op,"*")&&base.ty.len>1&&base.ty[0]=='*'){return ZTParamProjection{.matched=1,.ty=base.ty[1..]};}if(@strEq(x.op,"&")){return ZTParamProjection{.matched=1,.ty="*opaque"};}return base;}}
-        .fld=>|x|{let base:ZTParamProjection=zt_param_projection(x.base,param,param_ty,decls);if(base.matched==1){if(@strEq(x.fname,"*")&&base.ty.len>1&&base.ty[0]=='*'){return ZTParamProjection{.matched=1,.ty=base.ty[1..]};}if(@strEq(x.fname,"len")&&zt_starts(base.ty,"[]")==1){return ZTParamProjection{.matched=1,.ty="i32"};}return ZTParamProjection{.matched=1,.ty=zt_aggregate_field_type(base.ty,x.fname,decls)};}}
+        .fld=>|x|{let base:ZTParamProjection=zt_param_projection(x.base,param,param_ty,decls);if(base.matched==1){if(@strEq(x.fname,"*")&&base.ty.len>1&&base.ty[0]=='*'){return ZTParamProjection{.matched=1,.ty=base.ty[1..]};}if(@strEq(x.fname,"len")&&(zt_starts(base.ty,"[]")==1||zt_starts(base.ty,"*[]")==1)){return ZTParamProjection{.matched=1,.ty="i64"};}return ZTParamProjection{.matched=1,.ty=zt_aggregate_field_type(base.ty,x.fname,decls)};}}
         .idx=>|x|{let base:ZTParamProjection=zt_param_projection(x.base,param,param_ty,decls);if(base.matched==1){if(base.ty.len>2&&zt_starts(base.ty,"[]")==1){return ZTParamProjection{.matched=1,.ty=base.ty[2..]};}if(base.ty.len>1&&base.ty[0]=='*'){return ZTParamProjection{.matched=1,.ty=base.ty[1..]};}return ZTParamProjection{.matched=1,.ty=""};}}
         .slice_=>|x|{let base:ZTParamProjection=zt_param_projection(x.base,param,param_ty,decls);if(base.matched==1){return base;}}
         else=>{}
@@ -5981,8 +6148,93 @@ fn zt_check_borrow_body(body:ArrayList[*Node],parent_env:ArrayList[ZTBind],alias
         else=>{}
     }i=i+1;}zt_borrow_end_scope_locals(env,parent_env.len,aliases,borrows,initial_aliases,initial_borrows);free[ZTBind](&env);free[ZTOwnAlias](&initial_aliases);free[ZTBorrowAlias](&initial_borrows);return errors;
 }
+// Find callees which can introduce a loan into a body with no borrowed
+// parameters. Their contracts are collected once so the cheap body scan
+// does not search the declaration table at every call.
+fn zt_retained_callees(decls: ArrayList[*Node]) ArrayList[[]u8] {
+    let names: ArrayList[[]u8] = make[[]u8](16);
+    let i: i32 = 0;
+    while (i < decls.len) {
+        switch (decls.data[i].*) {
+            .fn_decl => |f| {
+                if (f.params.len > 0 && zt_fn_first_retained_param(decls, f.name) >= 0 &&
+                    zt_in_names(names, f.name) == 0) {
+                    push[[]u8](&names, f.name);
+                }
+            }
+            else => {}
+        }
+        i = i + 1;
+    }
+    return names;
+}
+
+fn zt_nodes_call_retained(nodes: ArrayList[*Node], names: ArrayList[[]u8], decls: ArrayList[*Node]) bool {
+    let i: i32 = 0;
+    while (i < nodes.len) {
+        if (zt_node_calls_retained(nodes.data[i], names, decls)) { return true; }
+        i = i + 1;
+    }
+    return false;
+}
+
+fn zt_node_calls_retained(node: *Node, names: ArrayList[[]u8], decls: ArrayList[*Node]) bool {
+    switch (node.*) {
+        .call => |c| {
+            let callee: []u8 = zt_direct_name(c.callee);
+            return zt_in_names(names, callee) == 1 ||
+                (zt_starts(callee, "fn(") == 1 && zt_fn_first_retained_param(decls, callee) >= 0) ||
+                zt_node_calls_retained(c.callee, names, decls) || zt_nodes_call_retained(c.args, names, decls);
+        }
+        .let_ => |l| { return l.has_init == 1 && zt_node_calls_retained(l.expr, names, decls); }
+        .ret => |r| { return r.has_expr == 1 && zt_node_calls_retained(r.expr, names, decls); }
+        .assign => |a| { return zt_node_calls_retained(a.target, names, decls) || zt_node_calls_retained(a.expr, names, decls); }
+        .estmt => |e| { return zt_node_calls_retained(e.expr, names, decls); }
+        .defer_ => |d| { return zt_node_calls_retained(d.expr, names, decls); }
+        .unsafe_ => |u| { return zt_nodes_call_retained(u.body, names, decls); }
+        .if_ => |x| {
+            return zt_node_calls_retained(x.cond, names, decls) || zt_nodes_call_retained(x.then_body, names, decls) ||
+                zt_nodes_call_retained(x.els_body, names, decls);
+        }
+        .while_ => |x| { return zt_node_calls_retained(x.cond, names, decls) || zt_nodes_call_retained(x.body, names, decls); }
+        .switch_ => |s| {
+            if (zt_node_calls_retained(s.subject, names, decls) || zt_nodes_call_retained(s.els_body, names, decls)) {
+                return true;
+            }
+            let i: i32 = 0;
+            while (i < s.arms.len) {
+                if (zt_nodes_call_retained(s.arms.data[i].body, names, decls)) { return true; }
+                i = i + 1;
+            }
+        }
+        .bin => |x| { return zt_node_calls_retained(x.l, names, decls) || zt_node_calls_retained(x.r, names, decls); }
+        .un => |x| { return zt_node_calls_retained(x.e, names, decls); }
+        .idx => |x| { return zt_node_calls_retained(x.base, names, decls) || zt_node_calls_retained(x.idx, names, decls); }
+        .fld => |x| { return zt_node_calls_retained(x.base, names, decls); }
+        .cast_ => |x| { return zt_node_calls_retained(x.expr, names, decls); }
+        .slice_ => |x| {
+            return zt_node_calls_retained(x.base, names, decls) || zt_node_calls_retained(x.lo, names, decls) ||
+                zt_node_calls_retained(x.hi, names, decls);
+        }
+        .slit_ => |x| {
+            let i: i32 = 0;
+            while (i < x.fields.len) {
+                if (zt_node_calls_retained(x.fields.data[i].val, names, decls)) { return true; }
+                i = i + 1;
+            }
+        }
+        else => {}
+    }
+    return false;
+}
+
 fn zt_check_v2_borrow_contracts(decls:ArrayList[*Node],file:[]u8)i32{
     let v2:i32=@strEq(v2_project_edition(file),"2027") as i32;
+    let retained: ArrayList[[]u8] = make[[]u8](1);
+    if (v2 == 1) {
+        free[[]u8](&retained);
+        retained = zt_retained_callees(decls);
+    }
     let errors:i32=0;let i:i32=0;
     while(i<decls.len){switch(decls.data[i].*){
         .fn_decl=>|f|{
@@ -6037,21 +6289,19 @@ fn zt_check_v2_borrow_contracts(decls:ArrayList[*Node],file:[]u8)i32{
                 if(v2==1&&@strEq(zt_fn_param_contract(decls,f.name,ci),"@conflict")){errors=errors+zt_machine_error("conflicting parameter lifetime contracts across declarations",context);}
                 ci=ci+1;
             }
-            let return_mode:i32=mode;if(zt_fn_has_retained_param(decls,f.name)==1){return_mode=1;}
-            // The borrow body walk is only authoritative for functions whose
-            // signature can carry a lifetime/resource relation.  Running the
-            // full recursive provenance pass over every ordinary function in
-            // a large module graph was both redundant and a self-hosting
-            // compile-time cliff; the separate resource/typed passes still
-            // validate ordinary functions and all explicit/resource-bearing
-            // signatures remain covered here.
+            let return_mode:i32=mode;if(zt_in_names(retained,f.name)==1){return_mode=1;}
+            // A caller without lifetime-bearing parameters can still retain a
+            // loan from a call in its body. Keep the expensive flow walk for
+            // established signature cases and callers that can introduce one.
             let needs_body:i32=((mode>0||explicit==1||return_mode!=0) as i32);
             if(needs_body==0&&v2==1){let ri:i32=0;while(ri<f.params.len){if(zt_resource_type(f.params.data[ri].pty,decls)==1){needs_body=1;}ri=ri+1;}}
+            if (needs_body == 0 && v2 == 1 && zt_nodes_call_retained(f.body, retained, decls)) { needs_body = 1; }
             if(v2==1&&needs_body==1){errors=errors+zt_check_borrow_body(f.body,env,&aliases,&borrows,decls,return_mode,context);}
             free[ZTBind](&env);free[ZTOwnAlias](&aliases);free[ZTBorrowAlias](&borrows);
         }
         else=>{}
     }i=i+1;}
+    free[[]u8](&retained);
     return errors;
 }
 
@@ -6071,6 +6321,7 @@ fn zt_check_v2_closure_lifetimes(decls:ArrayList[*Node],file:[]u8)i32{
 }
 
 fn typed_check_program(decls0: ArrayList[*Node], file: []u8) i32 {
+    let phase_stamp: i64 = archimedes_start_clock();
     let decls: ArrayList[[]u8] = zt_decl_names(decls0);
     let errors: i32 = 0;
     let i: i32 = 0;
@@ -6176,6 +6427,7 @@ fn typed_check_program(decls0: ArrayList[*Node], file: []u8) i32 {
         }
         i = i + 1;
     }
+    phase_stamp = archimedes_phase(phase_stamp, "types.declarations");
     errors = errors + zt_check_globals(decls0, file);
     errors = errors + zt_check_v2_cabi_declarations(decls0, file);
     errors = errors + zt_check_v2_cabi_exports(decls0, file);
@@ -6183,18 +6435,23 @@ fn typed_check_program(decls0: ArrayList[*Node], file: []u8) i32 {
     errors = errors + zt_check_v2_driver_handles(decls0, file);
     errors = errors + zt_check_driver_profiles(decls0, file);
     errors = errors + zt_check_driver_linux_api_annotations(decls0, file);
+    phase_stamp = archimedes_phase(phase_stamp, "types.globals");
     errors = errors + zt_check_expressions(decls0);
+    phase_stamp = archimedes_phase(phase_stamp, "types.expressions");
     errors = errors + zt_check_machine_control(decls0);
+    phase_stamp = archimedes_phase(phase_stamp, "types.machine");
     errors = errors + zt_check_v2_direct_frees(decls0, file);
     errors = errors + zt_check_v2_retained_regions(decls0, file);
     errors = errors + zt_check_v2_stack_address_escapes(decls0, file);
     errors = errors + zt_check_v2_aggregate_provenance(decls0, file);
     errors = errors + zt_check_v2_resources(decls0, file);
+    phase_stamp = archimedes_phase(phase_stamp, "types.ownership");
     errors = errors + zt_check_v2_borrow_contracts(decls0, file);
     errors = errors + zt_check_v2_closure_lifetimes(decls0, file);
+    phase_stamp = archimedes_phase(phase_stamp, "types.contracts");
     free[[]u8](&decls);
     if (errors > 0) {
-        _zag_eprintln(_zag_str_concat(_zag_str_concat("znc: typed declaration check FAILED for ", file),
+        _zag_eprintln(_zag_str_concat(_zag_str_concat("archimedes: typed declaration check FAILED for ", file),
                                      _zag_str_concat(" (errors=", _zag_str_concat(_zag_i64_to_str(errors as i64), ")"))));
     }
     return errors;

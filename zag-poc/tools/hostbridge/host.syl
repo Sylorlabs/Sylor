@@ -1,0 +1,64 @@
+// Host access is intentionally small. No guest pathname or open flags ever
+// reach Darwin. Use the same no-follow descriptor policy as foreground_cache.
+@import("../../selfhost/native/macho_arm64.syl")
+
+fn hb_note(label: []u8, v: i64) void {
+    _zag_eprintln(_zag_str_concat(label, _zag_i64_to_str(v)));
+}
+
+fn hb_stop(msg: []u8) void {
+    _zag_eprintln(_zag_str_concat("hostbridge: ", msg));
+    _zag_exit(125);
+}
+
+fn hb_read_local(path: []u8, limit: i32) []u8 {
+    let c: []u8 = _zag_str_concat(path, "\x00");
+    let fd: i64 = _zag_raw_syscall(2, _zag_slice_ptr(c) as i64, 657408, 0, 0, 0, 0);
+    if (fd < 0) { hb_stop(_zag_str_concat("cannot open local regular file ", path)); }
+    let stat: *u8 = _zag_malloc(144) as *u8;
+    if (_zag_raw_syscall(5, fd, stat as i64, 0, 0, 0, 0) != 0 ||
+        (stat[5] & 240) != 128) { hb_stop("regular file required"); }
+    let n: i64 = (stat as *i64)[12];
+    if (n < 1 || n > limit) { hb_stop("input size outside allowed range"); }
+    let buf: *u8 = _zag_malloc((n as i32) + 1) as *u8;
+    let pos: i64 = 0;
+    while (pos < n) {
+        let got: i64 = _zag_raw_syscall(0, fd, (buf as i64) + pos, n - pos, 0, 0, 0);
+        if (got <= 0) { hb_stop("short local input"); }
+        pos = pos + got;
+    }
+    if (_zag_raw_syscall(5, fd, stat as i64, 0, 0, 0, 0) != 0 ||
+        (stat as *i64)[12] != n) { hb_stop("local input size changed"); }
+    let close_status: i64 = _zag_raw_syscall(3, fd, 0, 0, 0, 0, 0);
+    _zag_free(stat as *i8);
+    return buf[0..(n as i32)];
+}
+
+fn hb_output(bytes: []u8) void {
+    // Never replace an existing name. Guest execute permission is virtual.
+    let name: []u8 = "result.elf\x00";
+    let fd: i64 = _zag_raw_syscall(2, _zag_slice_ptr(name) as i64, 655553, 384, 0, 0, 0);
+    if (fd < 0) { hb_stop("result.elf must be a new file"); }
+    let pos: i64 = 0;
+    while (pos < bytes.len) {
+        let n: i64 = _zag_raw_syscall(1, fd, (_zag_slice_ptr(bytes) as i64) + pos,
+            (bytes.len as i64) - pos, 0, 0, 0);
+        if (n <= 0) { hb_stop("short output write"); }
+        pos = pos + n;
+    }
+    if (_zag_raw_syscall(3, fd, 0, 0, 0, 0, 0) != 0) { hb_stop("output close failed"); }
+}
+
+fn hb_authenticate(image: []u8) void {
+    let pin: []u8 = "498abcb5ab346f8cb246222a1ca63699d035a4277dedfba4782e1373137e58ef";
+    if (image.len != 8337204) { hb_stop("unexpected znc size"); }
+    let digest: ArrayList[u8] = macho_sha256(image);
+    let hex: []u8 = "0123456789abcdef";
+    let i: i32 = 0;
+    while (i < 32) {
+        let v: i32 = get[u8](digest, i) as i32;
+        if (pin[2*i] != hex[v / 16] || pin[2*i+1] != hex[v & 15]) { hb_stop("znc SHA-256 mismatch"); }
+        i = i + 1;
+    }
+    free[u8](&digest);
+}

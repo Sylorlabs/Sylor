@@ -156,14 +156,14 @@ EOF
 (
     cd "$work/cache"
     compile_native main.syl -o cold --cache-report --no-zagd >cold.log
-    grep -q 'znc cache: MISS stored machine code and data' cold.log
+    grep -q 'archimedes cache: MISS stored machine code and data' cold.log
     expect_exit 42 ./cold
     compile_native main.syl -o warm --cache-report --no-zagd >warm.log
-    grep -q 'znc cache: HIT revalidated machine code and data; codegen skipped' warm.log
+    grep -q 'archimedes cache: HIT revalidated machine code and data; codegen skipped' warm.log
     expect_exit 42 ./warm
     printf '+' >assets/value.bin
     compile_native main.syl -o changed --cache-report --no-zagd >changed.log
-    grep -q 'znc cache: MISS stored machine code and data' changed.log
+    grep -q 'archimedes cache: MISS stored machine code and data' changed.log
     expect_exit 43 ./changed
 )
 

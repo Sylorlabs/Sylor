@@ -1,0 +1,27 @@
+// Distinct names and masks, repeated actual, signed initial values, and a
+// three-argument leaf whose comparisons include a short-circuit condition.
+fn weight(code: i32, left: i64, right: i64) i64 {
+    if (code != 6 && code >= 4) { return left * 7; }
+    if (code == 1) { return -right; }
+    if (code <= 2) { return right + left; }
+    return right - 113;
+}
+
+fn main() i32 {
+    if (_zag_argc() != 3) { return 1; }
+    let n: i32 = _zag_str_to_i64(_zag_arg(1)) as i32;
+    let end: i32 = _zag_str_to_i64(_zag_arg(2)) as i32;
+    let sum: i64 = -983;
+    let last: i32 = 2147483647;
+    while (n < end) {
+        let category: i32 = (n ^ 17) & 7;
+        let amount: i64 = ((n + 29) * 5) as i64;
+        sum = sum - weight(category,amount,amount);
+        if (category == 6) { last = last + n; }
+        n = n + 1;
+    }
+    let value: []u8 = _zag_i64_to_str(sum + (n as i64) + (last as i64));
+    _zag_println(value);
+    _zag_str_free(value);
+    return 0;
+}

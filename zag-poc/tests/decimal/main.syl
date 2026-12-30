@@ -1,0 +1,180 @@
+@import("std:decimal") as decimal
+
+extern fn _zag_allocator_live_bytes() i64;
+
+fn check(ok: bool, name: @borrows []u8) i32 {
+    if (ok) { return 0; }
+    _zag_eprintln(name);
+    return 1;
+}
+
+fn text_is(value: @borrows *decimal.Decimal, expected: @borrows []u8) bool {
+    let size: i32 = decimal.decimal_format_size(value);
+    if (size != expected.len || size < 1) { return false; }
+    unsafe {
+        let buffer: *u8 = _zag_malloc(size + 1) as *u8;
+        buffer[size] = 127;
+        let written: i32 = decimal.decimal_format(value, buffer[0..size]);
+        let ok: bool = written == size && buffer[size] == 127 &&
+            @strEq(buffer[0..size], expected);
+        _zag_free(buffer as *i8);
+        return ok;
+    }
+}
+
+fn parses(source: @borrows []u8, expected: @borrows []u8) bool {
+    let value: decimal.Decimal = decimal.decimal_parse(source, decimal.decimal_max_digits());
+    let ok: bool = value.status == decimal.decimal_ok() && text_is(&value, expected);
+    decimal.decimal_free(&value);
+    return ok;
+}
+
+fn rejects(source: @borrows []u8, limit: i32, status: i32) bool {
+    let value: decimal.Decimal = decimal.decimal_parse(source, limit);
+    let ok: bool = value.status == status && decimal.decimal_format_size(&value) == 0 - status;
+    decimal.decimal_free(&value);
+    return ok;
+}
+
+fn both(left: @borrows []u8, right: @borrows []u8,
+    sum: @borrows []u8, difference: @borrows []u8) bool {
+    let limit: i32 = decimal.decimal_max_digits();
+    let a: decimal.Decimal = decimal.decimal_parse(left, limit);
+    let b: decimal.Decimal = decimal.decimal_parse(right, limit);
+    let added: decimal.Decimal = decimal.decimal_add(&a, &b, limit);
+    let subtracted: decimal.Decimal = decimal.decimal_sub(&a, &b, limit);
+    let ok: bool = text_is(&added, sum) && text_is(&subtracted, difference);
+    decimal.decimal_free(&subtracted);
+    decimal.decimal_free(&added);
+    decimal.decimal_free(&b);
+    decimal.decimal_free(&a);
+    return ok;
+}
+
+fn ordered(left: @borrows []u8, right: @borrows []u8, expected: i32) bool {
+    let a: decimal.Decimal = decimal.decimal_parse(left, decimal.decimal_max_digits());
+    let b: decimal.Decimal = decimal.decimal_parse(right, decimal.decimal_max_digits());
+    let order: i32 = 99;
+    let status: i32 = decimal.decimal_compare(&a, &b, &order);
+    let ok: bool = status == decimal.decimal_ok() && order == expected;
+    decimal.decimal_free(&b);
+    decimal.decimal_free(&a);
+    return ok;
+}
+
+fn threshold() bool {
+    let cap: i32 = 32;
+    let before: decimal.Decimal = decimal.decimal_parse("0.59", cap);
+    let rise: decimal.Decimal = decimal.decimal_parse("0.06", cap);
+    let fall: decimal.Decimal = decimal.decimal_parse("0.05", cap);
+    let threshold: decimal.Decimal = decimal.decimal_parse("0.60", cap);
+    let lifted: decimal.Decimal = decimal.decimal_add(&before, &rise, cap);
+    let after: decimal.Decimal = decimal.decimal_sub(&lifted, &fall, cap);
+    let before_order: i32 = 99;
+    let after_order: i32 = 99;
+    let first: i32 = decimal.decimal_compare(&before, &threshold, &before_order);
+    let last: i32 = decimal.decimal_compare(&after, &threshold, &after_order);
+    let ok: bool = first == 0 && last == 0 && before_order < 0 && after_order == 0 &&
+        text_is(&lifted, "0.65") && text_is(&after, "0.6");
+    decimal.decimal_free(&after);
+    decimal.decimal_free(&lifted);
+    decimal.decimal_free(&threshold);
+    decimal.decimal_free(&fall);
+    decimal.decimal_free(&rise);
+    decimal.decimal_free(&before);
+    return ok;
+}
+
+fn failure_paths() bool {
+    let value: decimal.Decimal = decimal.decimal_parse("9.99", 3);
+    let bad: decimal.Decimal = decimal.decimal_parse("9.9.9", 3);
+    let overflow: decimal.Decimal = decimal.decimal_add(&value, &value, 3);
+    let wide: decimal.Decimal = decimal.decimal_parse("1000", 4);
+    let tiny: decimal.Decimal = decimal.decimal_parse(".001", 3);
+    let misaligned: decimal.Decimal = decimal.decimal_sub(&wide, &tiny, 4);
+    let propagated: decimal.Decimal = decimal.decimal_add(&value, &bad, 10);
+    let order: i32 = 99;
+    let comparison: i32 = decimal.decimal_compare(&bad, &value, &order);
+    let ok: bool = false;
+    unsafe {
+        let output: *u8 = _zag_malloc(3) as *u8;
+        output[0] = 'a';
+        output[1] = 'b';
+        output[2] = 'c';
+        let short_result: i32 = decimal.decimal_format(&value, output[0..3]);
+        let bad_result: i32 = decimal.decimal_format(&bad, output[0..3]);
+        ok = comparison == decimal.decimal_invalid() && order == 99 &&
+            overflow.status == decimal.decimal_limit() && misaligned.status == decimal.decimal_limit() &&
+            propagated.status == decimal.decimal_invalid() &&
+            short_result == 0 - decimal.decimal_buffer_small() &&
+            bad_result == 0 - decimal.decimal_invalid() &&
+            @strEq(output[0..3], "abc");
+        _zag_free(output as *i8);
+    }
+    decimal.decimal_free(&propagated);
+    decimal.decimal_free(&misaligned);
+    decimal.decimal_free(&tiny);
+    decimal.decimal_free(&wide);
+    decimal.decimal_free(&overflow);
+    decimal.decimal_free(&bad);
+    decimal.decimal_free(&value);
+    return ok;
+}
+
+fn wide_carry(nines: @borrows []u8, power_of_ten: @borrows []u8,
+    full_nines: @borrows []u8) bool {
+    let limit: i32 = decimal.decimal_max_digits();
+    let a: decimal.Decimal = decimal.decimal_parse(nines, limit);
+    let b: decimal.Decimal = decimal.decimal_parse("1", limit);
+    let full: decimal.Decimal = decimal.decimal_parse(full_nines, limit);
+    let sum: decimal.Decimal = decimal.decimal_add(&a, &b, limit);
+    let recovered: decimal.Decimal = decimal.decimal_sub(&sum, &b, limit);
+    let too_big: decimal.Decimal = decimal.decimal_add(&full, &b, limit);
+    let ok: bool = text_is(&sum, power_of_ten) && text_is(&recovered, nines) &&
+        too_big.status == decimal.decimal_limit();
+    decimal.decimal_free(&too_big);
+    decimal.decimal_free(&recovered);
+    decimal.decimal_free(&sum);
+    decimal.decimal_free(&full);
+    decimal.decimal_free(&b);
+    decimal.decimal_free(&a);
+    return ok;
+}
+
+fn main() i32 {
+    if (_zag_argc() != 7) { return 1; }
+    let baseline: i64 = _zag_allocator_live_bytes();
+    let errors: i32 = 0;
+    errors = errors + check(parses("+00012.34000", "12.34"), "canonical positive");
+    errors = errors + check(parses("-000.0012300", "-0.00123"), "canonical negative and scale");
+    errors = errors + check(parses("-0.0000", "0"), "canonical signed zero");
+    errors = errors + check(parses(".125", "0.125") && parses("42.", "42"), "point syntax");
+    errors = errors + check(parses("0001200", "1200"), "integer trailing zeros");
+    errors = errors + check(both("1000", ".0001", "1000.0001", "999.9999"), "mixed scale and borrow");
+    errors = errors + check(both("-2.3", "1.2", "-1.1", "-3.5"), "negative larger magnitude");
+    errors = errors + check(both("1.2", "-2.3", "-1.1", "3.5"), "reverse larger magnitude");
+    errors = errors + check(both("-2.3", "-1.2", "-3.5", "-1.1"), "two negatives");
+    errors = errors + check(both("0", "12.3", "12.3", "-12.3"), "zero left operand");
+    errors = errors + check(both("1.200", "1.2", "2.4", "0"), "equal values and cancellation");
+    errors = errors + check(both("0.01", "0.09", "0.1", "-0.08"), "fractional normalization");
+    errors = errors + check(both("9999999999999999999999999999999999999999", "1",
+        "10000000000000000000000000000000000000000",
+        "9999999999999999999999999999999999999998"), "wider than a machine word");
+    errors = errors + check(ordered("-0.1", "-0.11", 1) && ordered("-0.123", "-0.1229", 0 - 1) &&
+        ordered("-1234.5", "0", 0 - 1) && ordered("1.200", "+01.2", 0), "signed comparisons");
+    errors = errors + check(threshold(), "exact 0.59 + 0.06 - 0.05 threshold");
+    errors = errors + check(rejects("", 8, 1) && rejects("+", 8, 1) &&
+        rejects(".", 8, 1) && rejects("1.2.3", 8, 1) && rejects("1e2", 8, 1) &&
+        rejects(" 1", 8, 1) && rejects("--1", 8, 1), "invalid decimal text");
+    errors = errors + check(rejects("1234", 3, 2) && rejects("0", 0, 2) &&
+        rejects("0", decimal.decimal_max_digits() + 1, 2), "explicit digit limits");
+    errors = errors + check(failure_paths(), "cap, diagnostic propagation, and untouched output");
+    errors = errors + check(@strEq(decimal.decimal_status_message(decimal.decimal_limit()),
+        "decimal digit limit exceeded"), "digit-cap diagnostic");
+    errors = errors + check(wide_carry(_zag_arg(1), _zag_arg(2), _zag_arg(3)), "hard-cap carry and borrow");
+    errors = errors + check(both("1", _zag_arg(4), _zag_arg(5), _zag_arg(6)), "near-hard-cap scale alignment");
+    errors = errors + check(_zag_allocator_live_bytes() == baseline, "all decimal storage released");
+    if (errors != 0) { return 1; }
+    _zag_println("exact decimal tests passed");
+    return 0;
+}

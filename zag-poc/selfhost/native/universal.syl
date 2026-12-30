@@ -1,0 +1,446 @@
+// Native CLI adapter for canonical Sylor source packages. Staging is private;
+// a package can never supply a destination, absolute path, or compiler flag.
+@import("universal_graph.syl")
+@import("foreground_cache.syl")
+@import("../host_cwd.syl")
+@import("../v2_edition.syl")
+
+struct UniversalCli { input: []u8, output: []u8, target: []u8, error: []u8 }
+struct UniversalStage { root: []u8, dirs: ArrayList[[]u8], files: ArrayList[[]u8] }
+
+fn universal_prepare_active() i32 { return @strEq(_zag_arg(1), "prepare") as i32; }
+
+fn universal_args(prepare: i32) UniversalCli {
+    let cli: UniversalCli = UniversalCli{.input="", .output="", .target="", .error=""};
+    if (_zag_argc() < 3 || _zag_arg(2).len == 0 || _zag_arg(2)[0] == '-') {
+        cli.error = "expected an input path followed by -o and an output path";
+        return cli;
+    }
+    cli.input = _zag_arg(2);
+    let i: i32 = 3;
+    while (i < _zag_argc()) {
+        let flag: []u8 = _zag_arg(i);
+        if (@strEq(flag, "-o") && cli.output.len == 0 && i + 1 < _zag_argc()) {
+            cli.output = _zag_arg(i + 1);
+            if (cli.output.len == 0 || cli.output[0] == '-') {
+                cli.error = "expected an output path after -o";
+                return cli;
+            }
+            i = i + 2;
+            continue;
+        }
+        if (prepare == 1 && cli.target.len == 0) {
+            if (@strEq(flag, "--target") && i + 1 < _zag_argc()) {
+                cli.target = _zag_arg(i + 1);
+                i = i + 2;
+            } else if (v2_starts_with(flag, "--target=") == 1) {
+                cli.target = flag[9..];
+                i = i + 1;
+            }
+            if (cli.target.len > 0) { continue; }
+        }
+        cli.error = "unsupported or repeated package command option";
+        return cli;
+    }
+    if (cli.output.len == 0) { cli.error = "package commands require -o followed by an output path"; }
+    return cli;
+}
+
+fn universal_host_macos() i32 {
+    return _zag_file_exists("/System/Library/CoreServices/SystemVersion.plist");
+}
+
+// The descriptor is checked against the host file ABI, never the requested
+// compiler target. Both reads and allocated byte buffers have fixed bounds.
+fn universal_read(path: []u8, bound: i32) ForegroundBoundedRead {
+    let result: ForegroundBoundedRead = ForegroundBoundedRead{.bytes=make[u8](1), .ok=0};
+    let cpath: ArrayList[u8] = fc_cstring(path);
+    let fd: i64 = _zag_raw_syscall(2, _zag_slice_ptr(cpath.data[0..cpath.len]) as i64,
+        657408, 0, 0, 0, 0); // O_CLOEXEC|O_NOFOLLOW|O_NONBLOCK
+    free[u8](&cpath);
+    if (fd < 0) { return result; }
+    let stat: ArrayList[u8] = make[u8](144);
+    stat.len = 144;
+    let raw: *i8 = _zag_slice_ptr(stat.data[0..stat.len]);
+    let stat_ok: i64 = _zag_raw_syscall(5, fd, raw as i64, 0, 0, 0, 0);
+    let size_offset: i32 = 48;
+    let mode: i64 = fc_u32_at(stat.data[0..stat.len], 24);
+    if (universal_host_macos() == 1) {
+        size_offset = 96;
+        mode = fc_u16_at(stat.data[0..stat.len], 4);
+    }
+    let size: i64 = fc_nonnegative_i64_at(stat.data[0..stat.len], size_offset);
+    if (stat_ok == 0 && (mode & 61440) == 32768 && size >= 0 && size <= bound as i64) {
+        free[u8](&result.bytes);
+        result.bytes = make[u8]((size as i32) + 1);
+        result.bytes.len = size as i32;
+        let offset: i32 = 0;
+        while (offset < result.bytes.len) {
+            let rc: i64 = _zag_raw_syscall(0, fd,
+                _zag_slice_ptr(result.bytes.data[offset..result.bytes.len]) as i64,
+                result.bytes.len - offset, 0, 0, 0);
+            if (rc == -4) { continue; }
+            if (rc <= 0) { break; }
+            offset = offset + (rc as i32);
+        }
+        let after: i64 = _zag_raw_syscall(5, fd, raw as i64, 0, 0, 0, 0);
+        let after_size: i64 = fc_nonnegative_i64_at(stat.data[0..stat.len], size_offset);
+        result.ok = (offset == result.bytes.len && after == 0 && after_size == size) as i32;
+    }
+    free[u8](&stat);
+    let _closed: i64 = _zag_raw_syscall(3, fd, 0, 0, 0, 0, 0);
+    return result;
+}
+
+fn universal_write_new(path: []u8, bytes: []u8, mode: i64) i32 {
+    let cpath: ArrayList[u8] = fc_cstring(path);
+    let fd: i64 = _zag_raw_syscall(2, _zag_slice_ptr(cpath.data[0..cpath.len]) as i64,
+        655553, mode, 0, 0, 0); // O_CLOEXEC|O_NOFOLLOW|O_CREAT|O_EXCL|O_WRONLY
+    free[u8](&cpath);
+    if (fd < 0) { return 0; }
+    let offset: i32 = 0;
+    while (offset < bytes.len) {
+        let rc: i64 = _zag_raw_syscall(1, fd, _zag_slice_ptr(bytes[offset..]) as i64,
+            bytes.len - offset, 0, 0, 0);
+        if (rc == -4) { continue; }
+        if (rc <= 0) { break; }
+        offset = offset + (rc as i32);
+    }
+    let complete: i32 = (offset == bytes.len && _zag_raw_syscall(74, fd, 0, 0, 0, 0, 0) == 0) as i32;
+    let closed: i64 = _zag_raw_syscall(3, fd, 0, 0, 0, 0, 0);
+    if (complete == 0 || closed != 0) { let _removed: i32 = fc_unlink(path); return 0; }
+    return 1;
+}
+
+fn universal_mkdir(path: []u8) i32 {
+    let cpath: ArrayList[u8] = fc_cstring(path);
+    let rc: i64 = _zag_raw_syscall(83, _zag_slice_ptr(cpath.data[0..cpath.len]) as i64, 448, 0, 0, 0, 0);
+    free[u8](&cpath);
+    return (rc == 0) as i32;
+}
+
+fn universal_rmdir(path: []u8) i32 {
+    let cpath: ArrayList[u8] = fc_cstring(path);
+    let rc: i64 = _zag_raw_syscall(84, _zag_slice_ptr(cpath.data[0..cpath.len]) as i64, 0, 0, 0, 0, 0);
+    free[u8](&cpath);
+    return (rc == 0) as i32;
+}
+
+fn universal_root(path: []u8) []u8 {
+    let dir: []u8 = v2_dir_of(path);
+    while (dir.len > 0) {
+        let manifest: []u8 = package_import_join(dir, "sylor.mod");
+        let found: i32 = _zag_file_exists(manifest);
+        _zag_str_free(manifest);
+        if (found == 1) { return dir; }
+        let parent: []u8 = v2_dir_of(dir);
+        if (@strEq(parent, dir)) { break; }
+        dir = parent;
+    }
+    return "";
+}
+
+fn universal_manifest_only_metadata(root: []u8) i32 {
+    let path: []u8 = package_import_join(root, "sylor.mod");
+    let read: ForegroundBoundedRead = universal_read(path, 65536);
+    _zag_str_free(path);
+    let source: []u8 = read.bytes.data[0..read.bytes.len];
+    let valid: i32 = read.ok;
+    let position: i32 = 0;
+    while (valid == 1 && position < source.len) {
+        let end: i32 = v2_manifest_entry_end(source, position);
+        let entry: []u8 = package_import_trim(source[position..end]);
+        while (end < source.len && source[end] != '\n') { end = end + 1; }
+        position = end + 1;
+        if (entry.len == 0 || @strEq(entry, "[package]")) { continue; }
+        let equals: i32 = 0;
+        while (equals < entry.len && entry[equals] != '=') { equals = equals + 1; }
+        let key: []u8 = package_import_trim(entry[0..equals]);
+        let raw: []u8 = "";
+        if (equals < entry.len) { raw = package_import_trim(entry[equals + 1..]); }
+        if ((!@strEq(key, "name") && !@strEq(key, "version") && !@strEq(key, "edition")) ||
+            package_manifest_string(raw) == 0 || raw.len == 2) { valid = 0; }
+    }
+    if (valid == 1) {
+        let edition: V2ProjectEdition = v2_manifest_edition(source);
+        valid = (edition.error.len == 0 && @strEq(edition.value, "2027")) as i32;
+    }
+    free[u8](&read.bytes);
+    let planner: []u8 = package_import_join(root, ".zagd.conf");
+    if (_zag_file_exists(planner) != 0) { valid = 0; }
+    _zag_str_free(planner);
+    return valid;
+}
+
+fn universal_read_project_file(root: []u8, path: []u8, bound: i32) ForegroundBoundedRead {
+    // Reject directory symlinks as well as the leaf symlink checked by open.
+    let i: i32 = 0;
+    while (i < path.len) {
+        if (path[i] == '/') {
+            let parent: []u8 = package_import_join(root, path[0..i]);
+            let real: i32 = fc_real_dir(parent);
+            _zag_str_free(parent);
+            if (real == 0) { return ForegroundBoundedRead{.bytes=make[u8](1), .ok=0}; }
+        }
+        i = i + 1;
+    }
+    let absolute: []u8 = package_import_join(root, path);
+    let read: ForegroundBoundedRead = universal_read(absolute, bound);
+    _zag_str_free(absolute);
+    return read;
+}
+
+fn universal_pack_source(package: *UniversalPackage, root: []u8, path: []u8, remaining: i32) i32 {
+    if (universal_source_index(package.*.files, path) >= 0) { return 1; }
+    if (package.*.files.len + package.*.resources.len >= universal_max_files() || remaining <= 0) { return 0; }
+    let bound: i32 = universal_max_source();
+    if (remaining < bound) { bound = remaining; }
+    let read: ForegroundBoundedRead = universal_read_project_file(root, path, bound);
+    if (read.ok == 0) { free[u8](&read.bytes); return 0; }
+    push[UniversalSource](&package.*.files, UniversalSource{
+        .path=_zag_str_concat("", path), .source=read.bytes.data[0..read.bytes.len]});
+    return 1;
+}
+
+fn universal_pack_resource(package: *UniversalPackage, root: []u8, path: []u8,
+        remaining: *i32) bool {
+    if (universal_resource_index(package.*.resources, path) >= 0) { return true; }
+    if (package.*.files.len + package.*.resources.len >= universal_max_files() || remaining.* < 0) {
+        return false;
+    }
+    let bound: i32 = universal_max_resource();
+    if (remaining.* < bound) { bound = remaining.*; }
+    let read: ForegroundBoundedRead = universal_read_project_file(root, path, bound);
+    if (read.ok == 0) { free[u8](&read.bytes); return false; }
+    push[UniversalResource](&package.*.resources, UniversalResource{
+        .path=_zag_str_concat("", path), .data=read.bytes.data[0..read.bytes.len]});
+    remaining.* = remaining.* - read.bytes.len;
+    return true;
+}
+
+fn universal_free_packed_sources(package: *UniversalPackage) void {
+    let i: i32 = 0;
+    while (i < package.*.files.len) {
+        _zag_str_free(package.*.files.data[i].path);
+        _zag_free(_zag_slice_ptr(package.*.files.data[i].source));
+        i = i + 1;
+    }
+    i = 0;
+    while (i < package.*.resources.len) {
+        _zag_str_free(package.*.resources.data[i].path);
+        _zag_free(_zag_slice_ptr(package.*.resources.data[i].data));
+        i = i + 1;
+    }
+    free[UniversalSource](&package.*.files);
+    free[UniversalResource](&package.*.resources);
+}
+
+fn universal_pack(cli: UniversalCli) i32 {
+    let cwd: []u8 = smp_cwd();
+    let source: []u8 = source_closure_path(cwd, cli.input);
+    _zag_str_free(cwd);
+    let root: []u8 = universal_root(source);
+    if (root.len == 0 || v2_starts_with(source, root) == 0 || source.len <= root.len + 1 ||
+        source[root.len] != '/' || fc_real_dir(root) == 0 || universal_manifest_only_metadata(root) == 0) {
+        universal_report("pack needs an edition-2027 project with only package metadata and local imports", cli.input);
+        _zag_str_free(source);
+        return 1;
+    }
+    let package: UniversalPackage = universal_package_empty();
+    package.entry = source[root.len + 1..];
+    if ((universal_source_path(package.entry) == 0 && !universal_script_path(package.entry)) ||
+        universal_pack_source(&package, root, package.entry, universal_max_package()) == 0) {
+        universal_report("source is missing, unsafe, or outside the package limit", package.entry);
+        _zag_str_free(source);
+        universal_free_packed_sources(&package);
+        return 1;
+    }
+    let budget: i32 = universal_max_package() - package.files.data[0].source.len;
+    let ok: i32 = 1;
+    let i: i32 = 0;
+    while (i < package.files.len && ok == 1) {
+        let file: UniversalSource = package.files.data[i];
+        let syntax: UniversalSyntax = universal_scan(file);
+        if (syntax.error.len > 0) { universal_report(syntax.error, file.path); ok = 0; }
+        let j: i32 = 0;
+        while (j < syntax.imports.len && ok == 1) {
+            let wanted: []u8 = syntax.imports.data[j].path;
+            let count: i32 = package.files.len;
+            if (universal_pack_source(&package, root, wanted, budget) == 0) {
+                universal_report("import is missing, unsafe, or outside the package limit", wanted);
+                ok = 0;
+            } else if (package.files.len > count) {
+                budget = budget - package.files.data[count].source.len;
+            }
+            j = j + 1;
+        }
+        j = 0;
+        while (j < syntax.resources.len && ok == 1) {
+            let wanted: []u8 = syntax.resources.data[j].path;
+            if (!universal_pack_resource(&package, root, wanted, &budget)) {
+                universal_report("resource is missing, unsafe, or outside the package limit", wanted);
+                ok = 0;
+            }
+            j = j + 1;
+        }
+        universal_release_syntax(&syntax);
+        i = i + 1;
+    }
+    if (ok == 1) { ok = universal_validate_graph(package); }
+    if (ok == 1) {
+        universal_sort_sources(&package.files);
+        universal_sort_resources(&package.resources);
+        let encoded: ArrayList[u8] = make[u8](256);
+        if (universal_encode(package, &encoded) == 0) {
+            universal_report("package exceeds the total size limit", cli.input);
+            ok = 0;
+        } else if (universal_write_new(cli.output, encoded.data[0..encoded.len], 384) == 0) {
+            universal_report("cannot create package output", cli.output);
+            ok = 0;
+        }
+        free[u8](&encoded);
+    }
+    universal_free_packed_sources(&package);
+    _zag_str_free(source);
+    return 1 - ok;
+}
+
+fn universal_stage_begin() UniversalStage {
+    let suffix: []u8 = _zag_i64_to_str(_zag_clock_monotonic_ms());
+    let pid: []u8 = _zag_i64_to_str(_zag_raw_syscall(39, 0, 0, 0, 0, 0, 0));
+    let base: []u8 = _zag_str_concat("/tmp/.sylor-prepare-", pid);
+    let prefix: []u8 = _zag_str_concat(base, "-");
+    let root: []u8 = _zag_str_concat(prefix, suffix);
+    _zag_str_free(suffix); _zag_str_free(pid); _zag_str_free(base); _zag_str_free(prefix);
+    if (universal_mkdir(root) == 0) { _zag_str_free(root); root = ""; }
+    return UniversalStage{.root=root, .dirs=make[[]u8](8), .files=make[[]u8](8)};
+}
+
+fn universal_stage_add(stage: *UniversalStage, relative: []u8, data: []u8) i32 {
+    let i: i32 = 0;
+    while (i < relative.len) {
+        if (relative[i] == '/') {
+            let dir: []u8 = package_import_join(stage.*.root, relative[0..i]);
+            if (seen_has(stage.*.dirs, dir)) { _zag_str_free(dir); }
+            else {
+                if (universal_mkdir(dir) == 0) { _zag_str_free(dir); return 0; }
+                push[[]u8](&stage.*.dirs, dir);
+            }
+        }
+        i = i + 1;
+    }
+    let file: []u8 = package_import_join(stage.*.root, relative);
+    if (universal_write_new(file, data, 384) == 0) { _zag_str_free(file); return 0; }
+    push[[]u8](&stage.*.files, file);
+    return 1;
+}
+
+fn universal_stage_end(stage: *UniversalStage) void {
+    let i: i32 = stage.*.files.len - 1;
+    while (i >= 0) {
+        let file: []u8 = stage.*.files.data[i];
+        let _removed: i32 = fc_unlink(file);
+        _zag_str_free(file);
+        i = i - 1;
+    }
+    i = stage.*.dirs.len - 1;
+    while (i >= 0) {
+        let dir: []u8 = stage.*.dirs.data[i];
+        let _removed: i32 = universal_rmdir(dir);
+        _zag_str_free(dir);
+        i = i - 1;
+    }
+    if (stage.*.root.len > 0) {
+        let _removed: i32 = universal_rmdir(stage.*.root);
+        _zag_str_free(stage.*.root);
+    }
+    free[[]u8](&stage.*.files);
+    free[[]u8](&stage.*.dirs);
+}
+
+fn universal_prepare(cli: UniversalCli) i32 {
+    let target: []u8 = cli.target;
+    if (target.len == 0) {
+        target = "linux-x86_64";
+        if (universal_host_macos() == 1) { target = "macos-arm64"; }
+    }
+    if (!@strEq(target, "macos-arm64") && !@strEq(target, "linux-x86_64") &&
+        !@strEq(target, "x86_64-linux")) {
+        universal_report("prepare supports macos-arm64 and linux-x86_64", target);
+        return 1;
+    }
+    let read: ForegroundBoundedRead = universal_read(cli.input, universal_max_package());
+    if (read.ok == 0) {
+        universal_report("cannot read a bounded regular package file", cli.input);
+        free[u8](&read.bytes);
+        return 1;
+    }
+    let package: UniversalPackage = universal_decode(read.bytes.data[0..read.bytes.len]);
+    if (package.error.len > 0) { universal_report(package.error, cli.input); }
+    let ok: i32 = (package.error.len == 0 && universal_validate_graph(package) == 1) as i32;
+    if (ok == 0) {
+        free[UniversalSource](&package.files);
+        free[UniversalResource](&package.resources);
+        free[u8](&read.bytes);
+        return 1;
+    }
+
+    let stage: UniversalStage = universal_stage_begin();
+    if (stage.root.len == 0) {
+        universal_report("cannot create private prepare directory", "");
+        universal_stage_end(&stage);
+        free[UniversalSource](&package.files); free[u8](&read.bytes);
+        return 1;
+    }
+    ok = universal_stage_add(&stage, "sylor.mod", "name = \"portable\"\nversion = \"0\"\nedition = \"2027\"\n");
+    let i: i32 = 0;
+    while (i < package.files.len && ok == 1) {
+        let f: UniversalSource = package.files.data[i];
+        ok = universal_stage_add(&stage, f.path, f.source);
+        i = i + 1;
+    }
+    i = 0;
+    while (i < package.resources.len && ok == 1) {
+        let f: UniversalResource = package.resources.data[i];
+        ok = universal_stage_add(&stage, f.path, f.data);
+        i = i + 1;
+    }
+    let input: []u8 = package_import_join(stage.root, package.entry);
+    let native: []u8 = package_import_join(stage.root, ".sylor-image");
+    if (ok == 1) {
+        let build: i32 = 0;
+        if (@strEq(target, "macos-arm64")) { build = build_macos_arm64_output(input, native); }
+        else { build = build_linux_x86_64(input, native); }
+        ok = (build == 0) as i32;
+        if (_zag_file_exists(native) == 1) { push[[]u8](&stage.files, _zag_str_concat("", native)); }
+        if (ok == 1) {
+            let image: ForegroundBoundedRead = universal_read(native, 67108864);
+            if (image.ok == 0 || universal_write_new(cli.output, image.bytes.data[0..image.bytes.len], 493) == 0) {
+                universal_report("cannot publish prepared executable", cli.output);
+                ok = 0;
+            }
+            free[u8](&image.bytes);
+        }
+    } else { universal_report("cannot stage the validated source package", cli.input); }
+    _zag_str_free(input); _zag_str_free(native);
+    universal_stage_end(&stage);
+    free[UniversalSource](&package.files);
+    free[UniversalResource](&package.resources);
+    free[u8](&read.bytes);
+    return 1 - ok;
+}
+
+fn universal_pack_command() i32 {
+    let cli: UniversalCli = universal_args(0);
+    if (cli.error.len > 0) { universal_report(cli.error, "usage: archimedes pack main.syl[s] -o app.sylor"); return 1; }
+    return universal_pack(cli);
+}
+
+fn universal_prepare_command() i32 {
+    let cli: UniversalCli = universal_args(1);
+    if (cli.error.len > 0) {
+        universal_report(cli.error, "usage: archimedes prepare app.sylor -o app [--target target]");
+        return 1;
+    }
+    return universal_prepare(cli);
+}

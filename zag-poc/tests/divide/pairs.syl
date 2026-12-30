@@ -1,0 +1,19 @@
+fn main() i32 {
+    let x: i64 = (_zag_argc() as i64) - 1235;
+    let y: i64 = x+4;
+    let z: i32 = _zag_argc()-300;
+    let units: i64 = x / 37;
+    let rest: i64 = x % 37;
+    let blocks: i32 = z / 9;
+    let tail: i32 = z % 9;
+    if (units != -33 || rest != -13 || blocks != -33 || tail != -2) { return 1; }
+    let q: i64 = x / 37;
+    let diff_source: i64 = y % 37;
+    let r: i64 = x / 37;
+    let diff_divisor: i64 = x % 31;
+    if (q != -33 || r != -33 || diff_source != -9 || diff_divisor != -25) { return 2; }
+    x = x / 37;
+    let overwritten: i64 = x % 37;
+    if (overwritten != -33) { return 3; }
+    return 0;
+}

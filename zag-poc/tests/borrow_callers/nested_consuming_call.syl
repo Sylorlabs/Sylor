@@ -1,0 +1,15 @@
+fn main() i32 {
+    unsafe {
+        let owner: *mut i32 = new(42) as *mut i32;
+        release(retained(owner) as *mut i32);
+    }
+    return 0;
+}
+
+fn retained(pointer: @retained_by_return *mut i32) *mut i32 {
+    return pointer;
+}
+
+fn release(pointer: @consumes *mut i32) void {
+    unsafe { delete(pointer); }
+}

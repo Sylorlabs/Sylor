@@ -1,0 +1,77 @@
+fn plus(a: i64, b: i64) i64 { return a + b; }
+fn calls(p: @borrows *i64, end: i32) i64 {
+    let i: i32 = 0;
+    let sum: i64 = 0;
+    unsafe { while (i < end) { sum = plus(sum, p[i]); i = i + 1; } }
+    return sum;
+}
+fn escaped(p: @borrows *i64, end: i32) i64 {
+    let i: i32 = 0;
+    let sum: i64 = 0;
+    let saved: *i64 = &sum;
+    unsafe { while (i < end) { sum = sum + p[i]; i = i + 1; } }
+    return saved.*;
+}
+fn offsets(p: @borrows *i64, end: i32) i64 {
+    let i: i32 = 0;
+    let sum: i64 = 0;
+    unsafe { while (i < end) { sum = sum + p[i + 1]; i = i + 1; } }
+    return sum;
+}
+fn odd_stride(p: @borrows *i64, end: i32) i64 {
+    let i: i32 = 0;
+    let sum: i64 = 0;
+    unsafe { while (i < end) { sum = sum + p[i]; i = i + 3; } }
+    return sum;
+}
+fn inclusive(p: @borrows *i64, end: i32) i64 {
+    let i: i32 = 0;
+    let sum: i64 = 0;
+    unsafe { while (i <= end) { sum = sum + p[i]; i = i + 1; } }
+    return sum;
+}
+fn mutable_bound(p: @borrows *i64, bound: i64) i64 {
+    let i: i64 = 0;
+    unsafe { while (i < bound) { bound = bound + p[i]; i = i + 1; } }
+    return bound;
+}
+fn intermediate(p: @borrows *i64, end: i32) i64 {
+    let i: i32 = 0;
+    let sum: i64 = 0;
+    let observed: i64 = 0;
+    unsafe {
+        while (i < end) {
+            sum = sum + p[i];
+            observed = observed + sum;
+            i = i + 1;
+        }
+    }
+    return observed;
+}
+fn floats(p: @borrows *f64, end: i32) f64 {
+    let i: i32 = 0;
+    let sum: f64 = 0.0;
+    unsafe { while (i < end) { sum = sum + p[i]; i = i + 1; } }
+    return sum;
+}
+fn main() i32 {
+    unsafe {
+        let p: *i64 = _zag_malloc(160) as *i64;
+        let i: i32 = 0;
+        while (i < 20) { p[i] = 0 - 1; i = i + 1; }
+        let status: i32 = 0;
+        if (calls(p, 18) != 0 - 18) { status = 1; }
+        if (escaped(p, 18) != 0 - 18) { status = 2; }
+        if (offsets(p, 18) != 0 - 18) { status = 3; }
+        if (odd_stride(p, 18) != 0 - 6) { status = 4; }
+        if (inclusive(p, 18) != 0 - 19) { status = 5; }
+        if (mutable_bound(p, 18) != 9) { status = 6; }
+        if (intermediate(p, 18) != 0 - 171) { status = 7; }
+        let q: *f64 = p as *f64;
+        q[0] = 1.25;
+        q[1] = 3.0;
+        if (floats(q, 2) != 4.25) { status = 8; }
+        _zag_free(q as *i8);
+        return status;
+    }
+}

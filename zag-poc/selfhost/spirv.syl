@@ -249,10 +249,10 @@ fn spv_push_string(out: *ArrayList[u8], s: []u8) void {
     // Pack bytes into u32 words
     let j: i32 = 0;
     while (j < len[u8](buf)) {
-        let w: i64 = (get[u8](&buf, j) as i64) |
-            ((get[u8](&buf, j + 1) as i64) * 256) |
-            ((get[u8](&buf, j + 2) as i64) * 65536) |
-            ((get[u8](&buf, j + 3) as i64) * 16777216);
+        let w: i64 = (get[u8](buf, j) as i64) |
+            ((get[u8](buf, j + 1) as i64) * 256) |
+            ((get[u8](buf, j + 2) as i64) * 65536) |
+            ((get[u8](buf, j + 3) as i64) * 16777216);
         spv_push_u32(out, w);
         j = j + 4;
     }

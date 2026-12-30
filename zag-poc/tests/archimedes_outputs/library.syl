@@ -1,0 +1,26 @@
+global let invocation_count: i32;
+
+// Keep this recurrence in sync with benchmarks/cases/loop_chain.syl.
+// The client supplies a bounded seed and trip count at runtime.
+fn archimedes_chain(seed: i32, iterations: i32) i32 {
+    let value: i32 = seed;
+    let i: i32 = 0;
+    while (i < iterations) {
+        value = value * 33 + 17;
+        value = value & 16777215;
+        i = i + 1;
+    }
+    return value;
+}
+
+// This function comes after the loop and accesses two distinct data labels.
+// Two calls per process exercise both the zero-initialized cell and the literal.
+fn record_invocation(value: i32) i32 {
+    let tag: []u8 = "ab";
+    invocation_count = invocation_count + 1;
+    return value + (tag[invocation_count & 1] as i32);
+}
+
+pub fn archimedes_run(seed: i32, iterations: i32) i32 @cabi_export {
+    return record_invocation(archimedes_chain(seed, iterations));
+}

@@ -1,0 +1,41 @@
+global let trace: i64;
+fn mark(v: i64) i64 {
+    trace = trace * 10 + v;
+    return v;
+}
+fn multiple(a: i64, b: i64, c: i64) i64 {
+    return (a + c) * (a - c);
+}
+fn blend(a: i32, b: i32, c: i32) i32 {
+    return ((a * b + c) ^ (a + b)) & 16777215;
+}
+fn widen(a: i64, b: i32, c: i32) i64 {
+    return a + (b * c + b);
+}
+fn accumulate(x: i32, factor: i32, delta: i32, n: i32) i32 {
+    let i: i32 = 0;
+    while (i < n) {
+        x = blend(x, factor, delta);
+        i = i + 1;
+    }
+    return x ^ i;
+}
+fn same(x: i32, delta: i32, n: i32) i32 {
+    while (n > 0) {
+        x = blend(x, x, delta);
+        n = n - 1;
+    }
+    return x;
+}
+fn main() i32 {
+    if (_zag_argc() != 5) { return 1; }
+    let seed: i64 = _zag_str_to_i64(_zag_arg(1));
+    let a: i32 = _zag_str_to_i64(_zag_arg(2)) as i32;
+    let b: i32 = _zag_str_to_i64(_zag_arg(3)) as i32;
+    let n: i32 = _zag_str_to_i64(_zag_arg(4)) as i32;
+    if (multiple(mark(1), mark(2), mark(3)) != -8 || trace != 123) { return 2; }
+    _zag_println(_zag_i64_to_str(widen(seed, a, b)));
+    _zag_println(_zag_i64_to_str(accumulate(seed as i32, a, b, n) as i64));
+    _zag_println(_zag_i64_to_str(same(seed as i32, b, n) as i64));
+    return 0;
+}

@@ -22,18 +22,18 @@ fn znc_build_evidence_preflight() i32 {
     let requested: i32 = znc_build_evidence_requested();
     if (requested == 0) {
         if (has_flag("--compiler-pin") == 1 || has_flag("--content-store") == 1) {
-            _zag_eprintln("znc: --compiler-pin and --content-store require --build-receipt");
+            _zag_eprintln("archimedes: --compiler-pin and --content-store require --build-receipt");
             return 1;
         }
         return 0;
     }
     if (!@strEq(_zag_arg(1), "build") && znc_source_path_command(_zag_arg(1)) == 0) {
-        _zag_eprintln("znc: build receipts are only valid for native build commands"); return 1;
+        _zag_eprintln("archimedes: build receipts are only valid for native build commands"); return 1;
     }
     let pin: []u8 = flag_value("--compiler-pin");
     if (ev_digest_ok(pin) == 0 || flag_value("--build-receipt").len == 0 ||
         flag_value("--content-store").len == 0) {
-        _zag_eprintln("znc: --build-receipt requires --compiler-pin <64 lowercase SHA256> and --content-store <existing directory>");
+        _zag_eprintln("archimedes: --build-receipt requires --compiler-pin <64 lowercase SHA256> and --content-store <existing directory>");
         return 1;
     }
     let i: i32 = 1;
@@ -44,12 +44,12 @@ fn znc_build_evidence_preflight() i32 {
             if (i + 1 >= _zag_argc() || _zag_arg(i + 1).len == 0) { return 1; }
             let value: []u8 = _zag_arg(i + 1);
             if (value[0] == '-') {
-                _zag_eprintln("znc: flag-shaped evidence option value refused; use ./ for such paths"); return 1;
+                _zag_eprintln("archimedes: flag-shaped evidence option value refused; use ./ for such paths"); return 1;
             }
             let j: i32 = i + 2;
             while (j < _zag_argc()) {
                 if (@strEq(_zag_arg(j), arg)) {
-                    _zag_eprintln("znc: duplicate evidence build option"); return 1;
+                    _zag_eprintln("archimedes: duplicate evidence build option"); return 1;
                 }
                 j = j + 1;
             }
@@ -60,7 +60,7 @@ fn znc_build_evidence_preflight() i32 {
             @strEq(arg, "--sanitize=memory") || @strEq(arg, src_arg())) {
             i = i + 1;
         } else {
-            _zag_eprintln(_zag_str_concat("znc: unsupported evidence build option: ", arg));
+            _zag_eprintln(_zag_str_concat("archimedes: unsupported evidence build option: ", arg));
             return 1;
         }
     }
@@ -75,16 +75,16 @@ fn znc_build_evidence_preflight() i32 {
         @strEq(artifact_path, input_path) || @strEq(artifact_path, provenance_path)) as i32;
     _zag_str_free(cwd); _zag_str_free(artifact_path); _zag_str_free(receipt_path);
     _zag_str_free(input_path); _zag_str_free(provenance_path);
-    if (conflict == 1) { _zag_eprintln("znc: artifact and evidence output paths conflict"); return 1; }
+    if (conflict == 1) { _zag_eprintln("archimedes: artifact and evidence output paths conflict"); return 1; }
     let target: []u8 = flag_value("--target");
     if (target.len > 0 && !@strEq(target, "macos-arm64") &&
         !@strEq(target, "arm64") && !@strEq(target, "x86-64")) {
-        _zag_eprintln("znc: evidence builds support macos-arm64, arm64 and x86-64 only"); return 1;
+        _zag_eprintln("archimedes: evidence builds support macos-arm64, arm64 and x86-64 only"); return 1;
     }
     let image: []u8 = znc_current_compiler_image();
     let ok: i32 = ev_matches(image, pin);
     package_import_free_read(image);
-    if (ok == 0) { _zag_eprintln("znc: compiler pin mismatch; evidence build refused"); return 1; }
+    if (ok == 0) { _zag_eprintln("archimedes: compiler pin mismatch; evidence build refused"); return 1; }
     return 0;
 }
 
@@ -95,7 +95,7 @@ fn znc_build_evidence_capture(path: []u8, unit: CompilationUnit,
     if (out.enabled == 0) { return out; }
     out.valid = 0;
     if (unit.profile == ModuleProfile.script) {
-        _zag_eprintln("znc: evidence builds currently require strict Sylor, not generated Script"); return out;
+        _zag_eprintln("archimedes: evidence builds currently require strict Sylor, not generated Script"); return out;
     }
     let cwd: []u8 = znc_cwd();
     let expected: []u8 = _zag_str_concat("sha256:", flag_value("--compiler-pin"));
@@ -106,7 +106,7 @@ fn znc_build_evidence_capture(path: []u8, unit: CompilationUnit,
     out.compiler = znc_current_compiler_image();
     out.pin = flag_value("--compiler-pin");
     if (ev_matches(out.compiler, out.pin) == 0) {
-        source_closure_release(&closure); _zag_eprintln("znc: compiler identity changed"); return out;
+        source_closure_release(&closure); _zag_eprintln("archimedes: compiler identity changed"); return out;
     }
     let fields: ArrayList[[]u8] = make[[]u8](16);
     ev_add(&fields, "zag-native-build-inputs-v1"); ev_add(&fields, target);
@@ -132,13 +132,13 @@ fn znc_build_evidence_publish(evidence: NativeBuildEvidence, artifact_path: []u8
     if (evidence.enabled == 0) { return 0; }
     if (evidence.valid != 1) { return 1; }
     if (artifact.len <= 0 || artifact.len > 67108864) {
-        _zag_eprintln("znc: invalid emitted artifact for receipt (64 MiB limit)"); return 1;
+        _zag_eprintln("archimedes: invalid emitted artifact for receipt (64 MiB limit)"); return 1;
     }
     // Consume only the final owned image from the artifact writer. O_EXCL
     // refuses existing inodes, including symlink and hard-link aliases, without
     // truncating a prior receipt, CAS object or concurrent build's executable.
     if (znc_write_new_staging_mode(artifact_path, artifact, 493) != 1) {
-        _zag_eprintln("znc: evidence publication failed; artifact output must be new"); return 1;
+        _zag_eprintln("archimedes: evidence publication failed; artifact output must be new"); return 1;
     }
     let inputs_sha: []u8 = ev_hash(evidence.inputs);
     let inputs: ArrayList[ArtifactInput] = make[ArtifactInput](1);
@@ -179,6 +179,6 @@ fn znc_build_evidence_publish(evidence: NativeBuildEvidence, artifact_path: []u8
     }
     _zag_str_free(receipt); _zag_str_free(provenance);
     _zag_str_free(evidence.inputs); package_import_free_read(evidence.compiler);
-    if (rc != 0) { _zag_eprintln("znc: evidence publication failed; build is not receipted (partial sidecars may remain)"); }
+    if (rc != 0) { _zag_eprintln("archimedes: evidence publication failed; build is not receipted (partial sidecars may remain)"); }
     return rc;
 }

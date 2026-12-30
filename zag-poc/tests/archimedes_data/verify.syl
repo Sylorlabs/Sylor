@@ -1,0 +1,112 @@
+// Inspect only the paired small images emitted by run_archimedes_zero_fill.sh.
+// The reader has no dependency on the writer or its offsets.
+struct Image {
+    text: i32, data: i32, bss: i32, uuid: i32, link: i32, start: i32,
+    signature: i32, segments: i32, split: bool
+}
+
+fn u32_at(s: @borrows []u8, p: i32) i32 {
+    return (s[p] as i32) + (s[p+1] as i32) * 256 +
+           (s[p+2] as i32) * 65536 + (s[p+3] as i32) * 16777216;
+}
+
+fn same(a: @borrows []u8, i: i32, b: @borrows []u8, j: i32, n: i32) bool {
+    if (n < 0 || i < 0 || j < 0 || i > a.len - n || j > b.len - n) { return false; }
+    let k: i32 = 0;
+    while (k < n) {
+        if (a[i+k] != b[j+k]) { return false; }
+        k = k + 1;
+    }
+    return true;
+}
+
+fn name_at(s: @borrows []u8, p: i32, label: @borrows []u8) bool {
+    return same(s, p, label, 0, label.len) && s[p+label.len] == 0;
+}
+
+fn parse(s: @borrows []u8) Image {
+    let image: Image = Image{};
+    if (s.len < 4096 || s[0] != 207 || s[1] != 250 || s[2] != 237 || s[3] != 254) { return Image{}; }
+    let count: i32 = u32_at(s,16);
+    let size: i32 = u32_at(s,20);
+    if (count < 1 || count > 20 || size < 8 || size > 4064) { return Image{}; }
+    let p: i32 = 32;
+    while (count > 0) {
+        if (p + 8 > 32 + size) { return Image{}; }
+        let n: i32 = u32_at(s,p+4);
+        let cmd: i32 = u32_at(s,p);
+        if (n < 8 || n > 32 + size - p) { return Image{}; }
+        if (cmd == 25) {
+            image.segments = image.segments + 1;
+            if (n < 72) { return Image{}; }
+            if (name_at(s,p+8,"__LINKEDIT")) { image.link = p; }
+            else if (!name_at(s,p+8,"__PAGEZERO")) {
+                if (n != 152 || u32_at(s,p+64) != 1) { return Image{}; }
+                if (name_at(s,p+8,"__TEXT") && name_at(s,p+72,"__text")) { image.text = p; }
+                else if (name_at(s,p+8,"__DATA") && name_at(s,p+72,"__data")) { image.data = p; }
+                else if (name_at(s,p+72,"__bss")) {
+                    image.split = name_at(s,p+8,"__ZEROFILL");
+                    if (!image.split && !name_at(s,p+8,"__DATA")) { return Image{}; }
+                    image.bss = p;
+                } else { return Image{}; }
+            }
+        }
+        if (cmd == 27 && n == 24) { image.uuid = p; }
+        if (cmd == 29 && n == 16) { image.signature = p; }
+        if (s[p] == 40 && s[p+3] == 128 && n == 24) { image.start = p; }
+        count = count - 1;
+        p = p + n;
+    }
+    if (p != 32 + size || image.text == 0 || image.link == 0 || image.uuid == 0 ||
+        image.start == 0 || image.signature == 0) { return Image{}; }
+    if (u32_at(s,image.signature+8) != u32_at(s,image.link+40) ||
+        u32_at(s,image.signature+12) != u32_at(s,image.link+48) ||
+        u32_at(s,image.signature+8) != s.len - u32_at(s,image.signature+12)) { return Image{}; }
+    return image;
+}
+
+fn compare(a: @borrows []u8, b: @borrows []u8, mixed: bool) i32 {
+    let x: Image = parse(a);
+    let y: Image = parse(b);
+    if (x.segments != 4 || x.data == 0 || x.bss != 0 || y.bss == 0 || mixed != y.split) { return 11; }
+    if (a.len - b.len < 65536 || !same(a,x.text,b,y.text,152)) { return 12; }
+    let off: i32 = u32_at(a,x.text+120);
+    let bytes: i32 = u32_at(a,x.text+112);
+    if (bytes < 4 || !same(a,off,b,off,bytes)) { return 13; }
+    if (!same(a,x.uuid,b,y.uuid,24) || !same(a,x.start,b,y.start,24)) { return 14; }
+    let base: i32 = u32_at(a,x.data+24);
+    let total: i32 = u32_at(a,x.data+112);
+    let origin: i32 = u32_at(a,x.data+120);
+    let omitted: i32 = u32_at(b,y.bss+112);
+    let vm: i32 = u32_at(b,y.bss+32);
+    if (omitted < 65536 || omitted > total || total > a.len - origin || origin < 0) { return 15; }
+    if (vm < omitted || vm - omitted >= 16384 || vm % 16384 != 0) { return 16; }
+    if (!same(a,x.data+24,b,y.bss+24,8) || !same(a,x.data+104,b,y.bss+104,8) ||
+        !same(a,x.link+24,b,y.link+24,8)) { return 17; }
+    if (u32_at(b,y.bss+48) != 0 || u32_at(b,y.bss+52) != 0 ||
+        u32_at(b,y.bss+120) != 0 || u32_at(b,y.bss+136) != 1 ||
+        u32_at(b,y.bss+56) != 3 || u32_at(b,y.bss+60) != 3) { return 18; }
+    let i: i32 = 0;
+    while (i < omitted) {
+        if (a[origin+i] != 0) { return 19; }
+        i = i + 1;
+    }
+    if (mixed) {
+        if (y.segments != 5 || y.data == 0 || omitted != vm || total == omitted) { return 20; }
+        if (u32_at(b,y.data+24) != base+omitted || u32_at(b,y.data+104) != base+omitted ||
+            u32_at(b,y.data+40) != origin || u32_at(b,y.data+120) != origin ||
+            u32_at(b,y.data+112) != total-omitted) { return 21; }
+        if (!same(a,origin+omitted,b,origin,total-omitted)) { return 22; }
+    } else if (y.segments != 4 || y.data != 0 || total != omitted) { return 23; }
+    return 0;
+}
+
+fn main() i32 {
+    if (_zag_argc() != 4) { return 2; }
+    let a: []u8 = _zag_read_file(_zag_arg(1));
+    let b: []u8 = _zag_read_file(_zag_arg(2));
+    let result: i32 = compare(a,b,@strEq(_zag_arg(3),"mixed"));
+    _zag_free(_zag_slice_ptr(b));
+    _zag_free(_zag_slice_ptr(a));
+    return result;
+}

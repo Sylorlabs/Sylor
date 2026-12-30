@@ -1,0 +1,28 @@
+// An i32 can originate in a full-width initializer or a wider assignment.
+// Apple Silicon uses the low signed word under both ownership profiles.
+// Check that bootstrap and application builds agree before optimizing.
+fn guard() i32 {
+    let i: i32 = 2147483650;
+    let v: i32 = 5;
+    while (i > 0) {
+        v = (v * 17 + 3) & 255;
+        i = i - 1;
+    }
+    return v;
+}
+fn intermediate() i64 {
+    let x: i32 = 0;
+    let n: i32 = 0;
+    let total: i64 = 0;
+    while (n < 83) {
+        x = 4294967295;
+        total = total + x;
+        n = n + 1;
+    }
+    return total;
+}
+fn main() i32 {
+    _zag_println(_zag_i64_to_str(guard() as i64));
+    _zag_println(_zag_i64_to_str(intermediate()));
+    return 0;
+}

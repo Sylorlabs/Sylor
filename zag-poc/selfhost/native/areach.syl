@@ -1,0 +1,134 @@
+// Closed Apple Silicon executables only. All bodies have already passed
+// lowering and all references to code still use symbolic label numbers.
+// Block zero contains entry and the runtime tail. Keep both unconditionally.
+// Preserve order, IDs, the data segment and frame layouts in retained code.
+@import("aisa.syl")
+@import("archimedes_options.syl")
+
+fn areach_edge(kind: i32) bool {
+    return kind == AK_CALL() || kind == AK_LEA_LBL() ||
+           (kind >= AK_JMP() && kind <= AK_JGE());
+}
+
+// Validate boundaries and assign every label a unique owner. If a future
+// instruction introduces another kind of label use, keep the whole image.
+fn areach_index(p: ArrayList[AInstr], end: i32, starts: *ArrayList[i32],
+                owner: *ArrayList[i32]) bool {
+    push[i32](starts, 0);
+    let b: i32 = 0;
+    let i: i32 = 0;
+    while (i < p.len) {
+        if (i == end) { b = 0; }
+        let kind: i32 = p.data[i].kind;
+        let label: i32 = p.data[i].lbl;
+        if (kind == AK_FN_LABEL()) {
+            if (i == 0 || i >= end) { return false; }
+            if (b == 0) {
+                if (p.data[i - 1].kind != AK_SYSCALL() || p.data[i - 1].imm != 93) { return false; }
+            } else if (p.data[i - 1].kind != AK_RET()) { return false; }
+            b = starts.*.len;
+            push[i32](starts, i);
+        }
+        if (kind == AK_FN_LABEL() || kind == AK_LABEL()) {
+            if (label < 0 || label >= owner.*.len || owner.*.data[label] > 0) { return false; }
+            owner.*.data[label] = b + 1;
+        } else if (label >= 0 || areach_edge(kind)) {
+            if (!areach_edge(kind) || label < 0 || label >= owner.*.len) { return false; }
+            if (owner.*.data[label] == 0) { owner.*.data[label] = 0 - 1; }
+        }
+        i = i + 1;
+    }
+    // A missing target inside dead code must not get hidden either.
+    i = 0;
+    while (i < owner.*.len) {
+        if (owner.*.data[i] < 0) { return false; }
+        i = i + 1;
+    }
+    if (starts.*.len < 2 || p.data[end - 1].kind != AK_RET()) { return false; }
+    push[i32](starts, end);
+    return true;
+}
+
+// Getting a code address is a real edge, including when a callback only
+// escapes through a record or an indirect call. Every successor is queued
+// once. Unreachable recursive components need no special handling.
+fn areach_scan(p: ArrayList[AInstr], first: i32, end: i32, owner: ArrayList[i32],
+               seen: *ArrayList[i32], pending: *ArrayList[i32]) bool {
+    let i: i32 = first;
+    while (i < end) {
+        if (areach_edge(p.data[i].kind)) {
+            let b: i32 = owner.data[p.data[i].lbl] - 1;
+            if (b < 0) { return false; }
+            if (seen.*.data[b] == 0) {
+                seen.*.data[b] = 1;
+                push[i32](pending, b);
+            }
+        }
+        i = i + 1;
+    }
+    return true;
+}
+
+fn areach_mark(p: ArrayList[AInstr], starts: ArrayList[i32], owner: ArrayList[i32],
+               seen: *ArrayList[i32], pending: *ArrayList[i32]) bool {
+    seen.*.data[0] = 1;
+    push[i32](pending, 0);
+    if (!areach_scan(p, starts.data[starts.len - 1], p.len, owner, seen, pending)) { return false; }
+    let i: i32 = 0;
+    while (i < pending.*.len) {
+        let b: i32 = pending.*.data[i];
+        if (!areach_scan(p, starts.data[b], starts.data[b + 1], owner, seen, pending)) { return false; }
+        i = i + 1;
+    }
+    return true;
+}
+
+fn areach_zero(n: i32) ArrayList[i32] {
+    let xs: ArrayList[i32] = make[i32](n);
+    xs.len = n;
+    let i: i32 = 0;
+    while (i < n) { xs.data[i] = 0; i = i + 1; }
+    return xs;
+}
+
+// Compact only after checking the graph. Return -1 for unsupported shapes.
+fn areach_prune(owned: *ArrayList[AInstr], end: i32, labels: i32) i32 {
+    if (end < 2 || end > owned.*.len || labels < 1) { return 0 - 1; }
+    let p: ArrayList[AInstr] = owned.*;
+    let owner: ArrayList[i32] = areach_zero(labels);
+    let starts: ArrayList[i32] = make[i32](16);
+    let removed: i32 = 0 - 1;
+    if (areach_index(p, end, &starts, &owner)) {
+        let seen: ArrayList[i32] = areach_zero(starts.len);
+        let pending: ArrayList[i32] = make[i32](starts.len);
+        if (areach_mark(p, starts, owner, &seen, &pending)) {
+            removed = starts.len - 1 - pending.len;
+            if (removed > 0) {
+                let b: i32 = 1;
+                let write: i32 = starts.data[1];
+                while (b < starts.len) {
+                    let read: i32 = starts.data[b];
+                    let last: i32 = p.len;
+                    if (b + 1 < starts.len) { last = starts.data[b + 1]; }
+                    if (b + 1 == starts.len || seen.data[b] != 0) {
+                        if (write == read) { write = last; }
+                        else {
+                            while (read < last) {
+                                p.data[write] = p.data[read];
+                                write = write + 1;
+                                read = read + 1;
+                            }
+                        }
+                    }
+                    b = b + 1;
+                }
+                owned.*.len = write;
+            }
+        }
+        free[i32](&pending);
+        free[i32](&seen);
+    }
+    free[i32](&starts);
+    free[i32](&owner);
+    return removed;
+}

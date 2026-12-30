@@ -119,6 +119,7 @@ fn sc_manifest_at(b: *SourceClosureBuilder, path: []u8) void {
     // manifest must fail rather than fall back to an unrelated ancestor.
     let graph: PackageManifestClosure = PackageManifestClosure{.root=_zag_str_concat("", path),
         .nodes=make[PackageClosureNode](8),.edges=make[PackageClosureEdge](8),
+        .error_path="",.issue=ManifestIssue.none,.error_line=0,
         .error=PackageImportError.none,.valid=0};
     let active: ArrayList[[]u8] = make[[]u8](8);
     package_manifest_closure_visit(&graph, graph.root, &active);

@@ -243,7 +243,7 @@ fn cg_arraylist_elem(ty: []u8) []u8 {
 // Return type of a generic call once targs are known (substitutes template ret).
 fn cg_ginfer_call_retty(c: Call, cn: []u8, decls: ArrayList[*Node]) []u8 {
     if (cn.len == 0 || len[[]u8](c.targs) == 0) { return ""; }
-    let gf: FnDecl = FnDecl{ .name = "", .tparams = make[[]u8](1), .params = make[Param](1), .ret = "", .annots = make[[]u8](1), .body = make[*Node](1), .is_extern = 0, .ret_eff = "", .caps = 0, .cap_names = "", .cap_types = "", .line = 0, .is_pub = 0, .origin = "" };
+    let gf: FnDecl = FnDecl{};
     if (cg_find_generic_fn(decls, cn, &gf) == 1) {
         return cg_subst_type(gf.ret, gf.tparams, c.targs);
     }
@@ -293,7 +293,7 @@ fn cg_ginfer_expr(n: *Node, lenv: ArrayList[Param], decls: ArrayList[*Node]) voi
                     // a user's concrete `fn set(self:*F,a,b,c)` would be hijacked and
                     // rewritten to a nonexistent `set_T` ("call to unknown function").
                     // Gate on genericity so user names are never stolen.
-                    let gfck: FnDecl = FnDecl{ .name = "", .tparams = make[[]u8](1), .params = make[Param](1), .ret = "", .annots = make[[]u8](1), .body = make[*Node](1), .is_extern = 0, .ret_eff = "", .caps = 0, .cap_names = "", .cap_types = "", .line = 0, .is_pub = 0, .origin = "" };
+                    let gfck: FnDecl = FnDecl{};
                     let is_gen: i32 = cg_find_generic_fn(decls, cn, &gfck);
                     // ── built-in generic inference ──────────────────────────
                     // push(&xs, val) → T = type of val (args[1])
@@ -334,8 +334,8 @@ fn cg_ginfer_expr(n: *Node, lenv: ArrayList[Param], decls: ArrayList[*Node]) voi
                     }
                     // user-defined generic fn inference
                     else {
-                    let gf: FnDecl = FnDecl{ .name = "", .tparams = make[[]u8](1), .params = make[Param](1), .ret = "", .annots = make[[]u8](1), .body = make[*Node](1), .is_extern = 0, .ret_eff = "", .caps = 0, .cap_names = "", .cap_types = "", .line = 0, .is_pub = 0, .origin = "" };
-                    if (cg_find_generic_fn(decls, cn, &gf) == 1) {
+                    let gf: FnDecl = gfck;
+                    if (is_gen == 1) {
                         let targs: ArrayList[[]u8] = make[[]u8](len[[]u8](gf.tparams) + 1);
                         let ok: i32 = 1;
                         let ti: i32 = 0;
@@ -390,7 +390,7 @@ fn cg_ginfer_expr_hint(n: *Node, lenv: ArrayList[Param], decls: ArrayList[*Node]
                     push[[]u8](&targs_h, ety_h);
                     n.* = Node{ .call = Call{ .callee = c.callee, .args = c.args, .targs = targs_h } };
                 } else {
-                let gf: FnDecl = FnDecl{ .name = "", .tparams = make[[]u8](1), .params = make[Param](1), .ret = "", .annots = make[[]u8](1), .body = make[*Node](1), .is_extern = 0, .ret_eff = "", .caps = 0, .cap_names = "", .cap_types = "", .line = 0, .is_pub = 0, .origin = "" };
+                let gf: FnDecl = FnDecl{};
                 if (cg_find_generic_fn(decls, cn, &gf) == 1) {
                     let targs: ArrayList[[]u8] = make[[]u8](len[[]u8](gf.tparams) + 1);
                     let ok: i32 = 1;
@@ -447,7 +447,20 @@ fn cg_ginfer_stmt(n: *Node, lenv: *ArrayList[Param], decls: ArrayList[*Node]) vo
 
 // Run type-arg inference on all non-generic fn bodies before monomorphization.
 fn cg_ginfer_pass(decls: ArrayList[*Node]) void {
+    // The inference walkers only look up generic function templates.
+    // Keep their declaration order, including duplicates, and visit every
+    // ordinary body as before. Hint-driven inference can still work with
+    // an empty template set.
+    let templates: ArrayList[*Node] = make[*Node](8);
     let i: i32 = 0;
+    while (i < decls.len) {
+        switch (decls.data[i].*) {
+            .fn_decl => |f| { if (f.tparams.len > 0) { push[*Node](&templates, decls.data[i]); } }
+            else => { }
+        }
+        i = i + 1;
+    }
+    i = 0;
     while (i < len[*Node](decls)) {
         switch (get[*Node](decls, i).*) {
             .fn_decl => |f| {
@@ -459,13 +472,15 @@ fn cg_ginfer_pass(decls: ArrayList[*Node]) void {
                         pi = pi + 1;
                     }
                     let bi: i32 = 0;
-                    while (bi < len[*Node](f.body)) { cg_ginfer_stmt(get[*Node](f.body, bi), &lenv, decls); bi = bi + 1; }
+                    while (bi < len[*Node](f.body)) { cg_ginfer_stmt(get[*Node](f.body, bi), &lenv, templates); bi = bi + 1; }
+                    free[Param](&lenv);
                 }
             }
             else => { }
         }
         i = i + 1;
     }
+    free[*Node](&templates);
 }
 
 // Register the generic STRUCT instance Base[targs] (and, transitively, any
@@ -705,4 +720,14 @@ fn cg_expand_generics(decls: ArrayList[*Node]) ArrayList[*Node] {
 fn cg_slit_sname(s: StructLit) []u8 {
     if (len[[]u8](s.targs) > 0) { return cg_mangle_generic_norm(s.sname, s.targs); }
     return s.sname;
+}
+
+// The type checker rejects duplicate names before this field walk.
+fn cg_lit_supplied(s: StructLit, name: []u8) bool {
+    let i: i32 = 0;
+    while (i < s.fields.len) {
+        if (@strEq(s.fields.data[i].name, name)) { return true; }
+        i = i + 1;
+    }
+    return false;
 }

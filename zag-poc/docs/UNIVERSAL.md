@@ -1,0 +1,96 @@
+# Sylor 2027 source packages
+
+Archimedes can pack a project-local Sylor program into a `.sylor` file
+and prepare that file for a supported native target. Preparation invokes
+Sylor's own compiler and publishes an executable for the caller to run.
+
+```sh
+archimedes pack src/main.syl -o app.sylor
+archimedes pack scripts/main.syls -o script.sylor
+archimedes prepare script.sylor -o script
+archimedes prepare script.sylor -o script-linux --target linux-x86_64
+```
+
+Preparation defaults to the host target. It emits signed Mach-O for
+`macos-arm64` and static ELF for `linux-x86_64`. The package carries its
+source and data, with project-relative paths. You can move or delete the
+original project before preparing it. Package bytes are deterministic
+across equivalent project locations. Script executables can include a
+private staging path in runtime diagnostics, so rebuilding a Script
+package can produce different executable bytes.
+
+## Closed project inputs
+
+The entry must belong to an edition-2027 project. The manifest may
+contain package name, version, and edition. The closure includes the
+entry and all reachable explicit local `.syl` imports, including
+qualified imports and parent-relative imports within the project.
+Only the entry can be a `.syls` file. A compact entry can use functions,
+bindings, conditions, ranges, and strict local modules. It uses the
+compiler-owned console and Script execution support. Automatic
+standard-library loads, filesystem and environment helpers, subprocess
+helpers, maps, and interpolated expressions are outside this Script
+profile. Some automatic loads are triggered by source text in the
+ordinary Script parser, even inside comments or string literals, so the
+packer rejects those spellings wherever they appear in a Script entry.
+
+An ordinary `.syl` module can embed a project resource with a
+source-relative literal on one line.
+
+```syl
+pub fn logo() []u8 {
+    return #embed("../assets/logo.bin");
+}
+```
+
+The `#embed` expression declares the resource. Packaging captures its
+exact bytes, including NULs and empty files, and stores shared references
+once. Preparation rejects missing and unreferenced resource records.
+Use a strict module for embeds consumed by a compact Script. Resource
+paths cannot be source files or project-control paths. Package aliases,
+explicit standard-library imports, linked libraries, foreign
+declarations, machine-control directives, and non-package project
+configuration are outside the package contract.
+
+Sources, resources, and directories use lowercase ASCII names within
+the project. The packer rejects symlinked files and project-local
+directories on capture, verifies that opened inputs are bounded regular
+files, and checks their size again after reading. Keep the project tree
+stable while packing.
+
+## Format and limits
+
+A strict source-only package still uses `SYLOR-SOURCE-1` followed by a
+newline. A package with a Script entry or embedded resources uses
+`SYLOR-SOURCE-2`. Both store the length-prefixed entry path and a counted,
+lexically ordered sequence of module path and source fields. Version 2
+adds a counted, lexically ordered sequence of resource path and content
+fields after the module sequence. Lengths and counts are little-endian
+unsigned 32-bit integers. The final 64 ASCII characters encode the SHA-256
+checksum of all preceding bytes. The checksum detects changes. Publisher
+authentication is outside both formats.
+
+The reader accepts at most 4 MiB total, 128 module and resource records
+combined, 256 KiB per record, 240 bytes per path, 32 levels of module
+nesting, and 256 import and embed references combined. The validator
+caps counted expanded source and counted embedded bytes at 8 MiB each.
+Repeated resource references share one record and count separately
+toward the expanded byte limit. The validator checks paths, lengths,
+ordering, collisions, reachability, cycles, and syntax before creating a
+mode-0700 staging directory. Preparation stages only that validated
+closure. The executable can be at most 64 MiB. Normal completion removes
+the staging files. An interrupted process can leave a private stage
+under `/tmp`. Both commands require an explicit, new output path and
+refuse an existing path or symlink.
+
+The test gate exercises version-1 compatibility, deterministic version-2
+packages, detached preparation, local binary resources, forged layouts,
+and the portable Script restrictions.
+
+```sh
+ZNC=/path/to/archimedes bash tests/run_archimedes_universal.sh
+```
+
+Review packages before preparing them and apply the same trust decisions
+to the executable as to one built from any other supplied source.
+The package format has no stable executable ABI across compiler versions.

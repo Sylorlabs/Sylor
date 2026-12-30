@@ -1,0 +1,142 @@
+@import("std:nearest") as near
+extern fn _zag_allocator_live_bytes() i64;
+extern fn _zag_allocator_allocation_count() i64;
+
+fn grid_edges(s: @borrows_mut *near.Scene) i32 {
+    if (near.nearest(s,1,2,3) != 0 || near.hit(s,0).valid || near.prepare(s) != near.invalid()) { return 1; }
+    if (near.add(s,5,10,0) != 0 || near.add(s,-4,8,0) != 1 || near.add(s,-4,8,0) != 2 ||
+        near.add(s,8,39,0) != 3 || near.add(s,11,0,0) != 4) { return 2; }
+    // x=9 is one unit from x=8 inside [0,9] and x=10 outside. The outside
+    // point has the earlier index. Pruning equality loses it.
+    if (near.nearest(s,9,0,1) != 1 || !s.*.used_grid || s.*.cells_visited != 2) { return 3; }
+    let top: i32 = 0;
+    if (s.*.id_first) { top = 1; }
+    if (near.hit(s,0).index != top) { return 4; }
+    if (near.nearest(s,9,0,8) != 5 || near.hit(s,5).valid || near.hit(s,-1).valid) { return 5; }
+    if (near.nearest(s,9,0,-1) != near.invalid() || near.hit(s,0).valid) { return 6; }
+    if (near.nearest(s,9,0,9) != near.invalid() || near.nearest(s,9,0,0) != 0) { return 7; }
+    if (near.move_to(s,0,-2147483648,2147483647) != 0 || near.hit(s,0).valid) { return 8; }
+    if (near.nearest(s,-2147483648,2147483647,1) != 1 || near.hit(s,0).index != 0) { return 9; }
+    if (near.add(s,5,2147483647,-2147483648) != 5 || near.hit(s,0).valid) { return 10; }
+    if (near.add(s,0,3,4) != near.full() || near.move_to(s,6,3,4) != near.invalid()) { return 11; }
+    if (near.nearest(s,2147483647,-2147483648,6) != 6) { return 12; }
+    let far: near.Hit = near.hit(s,5);
+    if (far.index != 0 || far.high != 7 || far.low != 4611686001247518722) { return 13; }
+    if (near.prepare(s) != 0 || near.hit(s,0).valid) { return 14; }
+    return 0;
+}
+
+fn auto_check(s: @borrows_mut *near.Scene, has_space: bool) i32 {
+    let i: i32 = 0;
+    while (i < 128) {
+        if (near.add(s, i as i64, i*10, i*7) != i) { return 20; }
+        i = i+1;
+    }
+    let allocations: i64 = _zag_allocator_allocation_count();
+    if (near.nearest(s,30,21,1) != 1 || s.*.used_grid || s.*.indexed) { return 21; }
+    if (near.nearest(s,30,21,1) != 1 || s.*.used_grid != has_space || s.*.indexed != has_space) { return 22; }
+    if (has_space && s.*.distance_tests >= s.*.count) { return 23; }
+    if (near.hit(s,0).index != 3 || near.move_to(s,3,90,63) != 0) { return 24; }
+    if (near.nearest(s,90,63,2) != 2 || near.hit(s,0).index != 3 || near.hit(s,1).index != 9) { return 25; }
+    if (near.reference(s,90,63,2) != 2 || s.*.used_grid || s.*.distance_tests != 128) { return 26; }
+    if (_zag_allocator_allocation_count() != allocations) { return 27; }
+    return 0;
+}
+
+fn auto_rebuild(s: @borrows_mut *near.Scene) i32 {
+    let n: i32 = 0;
+    while (n < 128) {
+        if (near.add(s,n as i64,0,0) != n) { return 40; }
+        n = n+1;
+    }
+    if (near.prepare(s) != 0 || s.*.cols != 1 || s.*.rows != 1) { return 41; }
+    if (near.nearest(s,3,4,1) != 1 || s.*.used_grid || near.hit(s,0).index != 0) { return 42; }
+    n = 0;
+    while (n < 128) {
+        if (near.move_to(s,n,n*10,n*10) != 0) { return 43; }
+        n = n+1;
+    }
+    // A stale single bucket stays correct. Refitting uses the active size,
+    // not the much larger reserved capacity.
+    if (near.nearest(s,500,500,1) != 1 || near.hit(s,0).index != 50) { return 44; }
+    if (near.prepare(s) != 0 || s.*.cols != 8 || s.*.rows != 8) { return 45; }
+    if (near.nearest(s,500,500,16) != 16 || s.*.used_grid) { return 46; }
+    if (near.nearest(s,500,500,15) != 15 || !s.*.used_grid) { return 47; }
+    if (near.nearest(s,500,500,0) != 0 || near.hit(s,0).valid || s.*.distance_tests != 0) { return 48; }
+    return 0;
+}
+
+fn main() i32 {
+    let before: i64 = _zag_allocator_live_bytes();
+    let opt: near.Options = near.options();
+    opt.strategy = near.Strategy.grid;
+    opt.cells_per_axis = 4;
+    opt.max_hits = 8;
+    let i: i32 = 0;
+    while (i < 2) {
+        opt.id_first = i == 1;
+        let s: near.Scene = near.configured(6,opt);
+        let rc: i32 = grid_edges(&s);
+        near.release(&s);
+        if (rc != 0) { return rc; }
+        i = i+1;
+    }
+    opt = near.options();
+    opt.max_hits = 4;
+    opt.memory_bytes = 3168;
+    let small: near.Scene = near.configured(128,opt);
+    let rc: i32 = auto_check(&small,false);
+    let bytes: i64 = small.reserved_bytes;
+    near.release(&small);
+    if (rc != 0 || bytes != 3168) { return 30; }
+    opt.memory_bytes = 5728;
+    let exact: near.Scene = near.configured(128,opt);
+    rc = auto_check(&exact,true);
+    bytes = exact.reserved_bytes;
+    near.release(&exact);
+    if (rc != 0 || bytes != 5728) { return 31; }
+    opt.memory_bytes = 5727;
+    opt.strategy = near.Strategy.grid;
+    let over: near.Scene = near.configured(128,opt);
+    let failure: i32 = near.nearest(&over,0,0,1);
+    bytes = over.reserved_bytes;
+    near.release(&over);
+    if (failure != near.over_budget() || bytes != 0) { return 32; }
+    opt.memory_bytes = 3167;
+    opt.strategy = near.Strategy.linear;
+    let no_space: near.Scene = near.configured(128,opt);
+    failure = no_space.status;
+    near.release(&no_space);
+    if (failure != near.over_budget()) { return 33; }
+    let bad: near.Scene = near.scene(-1);
+    failure = bad.status;
+    near.release(&bad);
+    if (failure != near.invalid()) { return 34; }
+    let empty: near.Scene = near.scene(0);
+    rc = near.nearest(&empty,1,0,1);
+    near.release(&empty);
+    if (rc != 0 || _zag_allocator_live_bytes() != before) { return 35; }
+    let too_many: near.Scene = near.scene(1048577);
+    failure = too_many.status;
+    near.release(&too_many);
+    if (failure != near.invalid()) { return 36; }
+    opt = near.options();
+    opt.max_hits = 65;
+    let too_wide: near.Scene = near.configured(128,opt);
+    failure = too_wide.status;
+    near.release(&too_wide);
+    if (failure != near.invalid()) { return 37; }
+    opt.max_hits = 64;
+    opt.cells_per_axis = 129;
+    let too_dense: near.Scene = near.configured(128,opt);
+    failure = too_dense.status;
+    near.release(&too_dense);
+    if (failure != near.invalid()) { return 38; }
+    let refit: near.Scene = near.scene(8192);
+    rc = auto_rebuild(&refit);
+    near.release(&refit);
+    if (rc != 0) { return rc; }
+    if (_zag_allocator_live_bytes() != before) { return 49; }
+    _zag_println("nearest edges, limits and lifetime passed");
+    return 0;
+}

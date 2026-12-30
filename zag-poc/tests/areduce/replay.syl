@@ -1,0 +1,103 @@
+// Verify the accumulator and final induction variable with signed data,
+// nonzero initial sums, odd starts, and both sides of every block boundary.
+fn sum64(values: @borrows *i64, i: i32, end: i32, result: i64) i64 {
+    unsafe {
+        while (i < end) {
+            result = result + values[i];
+            i = i + 1;
+        }
+    }
+    return result ^ (i as i64);
+}
+fn sum32(values: @borrows *i32, i: i32, end: i32, result: i32) i32 {
+    unsafe {
+        while (i < end) {
+            result = result + values[i];
+            i = i + 1;
+        }
+    }
+    return result ^ i;
+}
+fn wide(values: @borrows *i32, i: i32, end: i32, result: i64) i64 {
+    unsafe {
+        while (i < end) {
+            result = result + (values[i] as i64);
+            i = i + 1;
+        }
+    }
+    return result ^ (i as i64);
+}
+fn slice64(values: @borrows []i64, i: i64, result: i64) i64 {
+    while (i < values.len) {
+        result = result + values[i];
+        i = i + 1;
+    }
+    return result ^ i;
+}
+fn slice32(values: @borrows []i32, i: i64, result: i32) i32 {
+    while (i < values.len) {
+        result = result + values[i];
+        i = i + 1;
+    }
+    return result ^ (i as i32);
+}
+fn check(a: @borrows *i64, b: @borrows *i32, start: i32, end: i32, seed: i64) i32 {
+    let big: i64 = seed;
+    let small: i32 = seed as i32;
+    let full: i64 = seed;
+    let i: i32 = start;
+    unsafe {
+        // Three interleaved reference sums cannot match the single-sum rule.
+        while (i < end) {
+            big = big + a[i];
+            small = small + b[i];
+            full = full + (b[i] as i64);
+            i = i + 1;
+        }
+        if (sum64(a, start, end, seed) != (big ^ (i as i64))) { return 11; }
+        if (sum32(b, start, end, seed as i32) != (small ^ i)) { return 12; }
+        if (wide(b, start, end, seed) != (full ^ (i as i64))) { return 13; }
+        if (slice64(a[0..end], start as i64, seed) != (big ^ (i as i64))) { return 14; }
+        if (slice32(b[0..end], start as i64, seed as i32) != (small ^ i)) { return 15; }
+    }
+    return 0;
+}
+fn test(a: @borrows_mut *i64, b: @borrows_mut *i32, seed: i64) i32 {
+    unsafe {
+        let k: i32 = 0;
+        while (k < 280) {
+            a[k] = (k as i64) * 555555555555555551 + seed;
+            b[k] = (k & 1) * 19000123 + 2013242931;
+            if ((k & 7) == 3) { b[k] = (0 - 1920812) * k; }
+            k = k + 1;
+        }
+        let start: i32 = 0;
+        while (start < 8) {
+            let end: i32 = 0;
+            while (end < 266) {
+                let rc: i32 = check(a, b, start, end, seed);
+                if (rc != 0) { return rc; }
+                end = end + 1;
+            }
+            start = start + 1;
+        }
+        // Negative indices are valid relative to an interior raw pointer.
+        if (sum64(&a[7], 0 - 7, 32, seed) != (sum64(a, 0, 39, seed) ^ 39 ^ 32)) { return 16; }
+        if (sum32(&b[7], 0 - 7, 32, 411) != (sum32(b, 0, 39, 411) ^ 39 ^ 32)) { return 17; }
+        if (sum64(null as *i64, 0, 0, seed) != seed) { return 18; }
+        if (wide(null as *i32, 3, 1, seed) != (seed ^ 3)) { return 19; }
+    }
+    return 0;
+}
+fn main() i32 {
+    if (_zag_argc() != 2) { return 1; }
+    let seed: i64 = _zag_str_to_i64(_zag_arg(1));
+    unsafe {
+        let a: *i64 = _zag_malloc(280 * 8) as *i64;
+        let b: *i32 = _zag_malloc(280 * 4) as *i32;
+        let result: i32 = test(a, b, seed);
+        _zag_free(b as *i8);
+        _zag_free(a as *i8);
+        return result;
+    }
+}

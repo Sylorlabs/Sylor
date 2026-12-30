@@ -1,0 +1,57 @@
+// Encode a one-state affine loop in the high bits of a register.
+//
+// Source step for k retained bits, s > 0 and invariant c
+//     F(x) = ((1 + 2^s) x + c) mod 2^k
+// Store E(x) = (2^s x + c) * 2^(64-k-s) mod 2^64.
+// Then E(F(x)) = (1 + 2^s) E(x) mod 2^64.
+// The wide-register wrap both clips to k bits and carries the increment.
+// Subtracting the initial bias and shifting right by 64-k decodes the
+// result. Each original step still executes once, using one shifted ADD.
+// No observation is allowed between encoding and final decoding.
+@import("aisa.syl")
+
+// Success returns k. A zero result leaves the instruction list untouched.
+fn aloop_encode_bias(out: *ArrayList[AInstr], code: ArrayList[AInstr],
+                     bs: ArrayList[ALoopBinding], counter: i32, bound: i32, n: i32) i32 {
+    if (n < 3 || n > 4) { return 0; }
+    let step: AInstr = code.data[0];
+    if (step.kind != AK_ADD_SHIFTED() || step.imm <= 0 || step.imm > 63) { return 0; }
+    // Recheck the exact, fused machine sequence, including all writes,
+    // mask shape, invariant operands, and the final narrowing, if any.
+    if (aloop_math_check(code, bs, counter, bound, n) != 2) { return 0; }
+    let mask: ALoopBinding = bs.data[code.data[2].src];
+    if (mask.disp != 0 || mask.imm <= 0) { return 0; }
+    let k: i32 = 0;
+    let rest: i64 = mask.imm;
+    while (rest > 0) {
+        if ((rest & 1) != 1) { return 0; }
+        rest = rest / 2;
+        k = k + 1;
+    }
+    let s: i32 = step.imm as i32;
+    if (k + s > 64 || k > bs.data[step.dst].width) { return 0; }
+    let add: AInstr = code.data[1];
+    if (add.kind == AK_ADD_RR() || add.kind == AK_SUB_RR()) {
+        push[AInstr](out, ai_mov_rr(A_X12(), add.src));
+    } else { push[AInstr](out, ai_mov_imm(A_X12(), add.imm)); }
+    if (add.kind == AK_SUB_RR() || add.kind == AK_SUB_IMM()) {
+        push[AInstr](out, ai_neg(A_X12(), A_X12()));
+    }
+    if (k + s < 64) { push[AInstr](out, ai_lsl_imm(A_X12(), A_X12(), 64 - k - s)); }
+    push[AInstr](out, ai_lsl_imm(step.dst, step.dst, 64 - k));
+    push[AInstr](out, ai_add(step.dst, A_X12()));
+    if (archimedes_report_enabled() == 1) {
+        let msg: []u8 = _zag_str_concat("Archimedes recurrence=shift-bias steps=preserved bits=", _zag_i64_to_str(k));
+        msg = _zag_str_concat(msg, " shift=");
+        _zag_eprintln(_zag_str_concat(msg, _zag_i64_to_str(s)));
+    }
+    return k;
+}
+
+fn aloop_decode_bias(out: *ArrayList[AInstr], code: ArrayList[AInstr], n: i32, k: i32) void {
+    let state: i32 = code.data[0].dst;
+    push[AInstr](out, ai_sub(state, A_X12()));
+    push[AInstr](out, ai_mov_imm(A_X11(), (64 - k) as i64));
+    push[AInstr](out, ai_lshr(state, A_X11()));
+    if (n == 4) { push[AInstr](out, code.data[3]); }
+}

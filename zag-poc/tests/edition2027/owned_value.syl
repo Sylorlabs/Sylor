@@ -1,0 +1,8 @@
+fn main() i32 {
+    unsafe {
+        let p: *mut i32 = new(42) as *mut i32;
+        let value: i32 = p.*;
+        delete(p);
+        return value - 42;
+    }
+}

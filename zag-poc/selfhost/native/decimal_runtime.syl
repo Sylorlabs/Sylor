@@ -1,0 +1,187 @@
+// Private exact arithmetic for values that change across control flow.
+// All operands in a group share one proven decimal scale. Even words hold
+// twice a signed coefficient. Odd words own an aligned block plus one.
+// Blocks hold a reference count, sign, count and little-endian base-10 bytes.
+//
+// Every expression returns one owned value. Arithmetic consumes both inputs,
+// comparison consumes its inputs, and replacement consumes its new value.
+// Generated defers release the final contents of all local slots.
+fn __ad27_error() void {
+    _zag_eprintln("E2705: exact decimal exceeds 4096 digits or available storage");
+    _zag_exit(1);
+}
+
+fn __ad27_block(capacity: i64, sign: i64) *i64 {
+    if (capacity < 0 || capacity > 4097) { __ad27_error(); }
+    let p: *i64 = _zag_malloc(24 + capacity) as *i64;
+    if (p == null as *i64) { __ad27_error(); }
+    p[0] = 1;
+    p[1] = sign;
+    p[2] = 0;
+    return p;
+}
+
+fn __ad27_keep(x: i64) i64 {
+    if ((x & 1) != 0) {
+        let p: *i64 = (x - 1) as *i64;
+        p[0] = p[0] + 1;
+    }
+    return x;
+}
+
+fn __ad27_drop(x: i64) void {
+    if ((x & 1) != 0) {
+        let p: *i64 = (x - 1) as *i64;
+        let remaining: i64 = p[0] - 1;
+        if (remaining == 0) { _zag_free(p as *u8); }
+        else { p[0] = remaining; }
+    }
+}
+
+fn __ad27_replace(slot: *i64, value: i64) void {
+    let old: i64 = slot.*;
+    slot.* = value;
+    __ad27_drop(old);
+}
+
+fn __ad27_wide(x: i64) *i64 {
+    if ((x & 1) != 0) { return (x - 1) as *i64; }
+    let number: i64 = x / 2;
+    let sign: i64 = 1;
+    if (number < 0) { sign = 0 - 1; number = 0 - number; }
+    if (number == 0) { sign = 0; }
+    let p: *i64 = __ad27_block(19, sign);
+    let bytes: *u8 = ((p as i64) + 24) as *u8;
+    let i: i64 = 0;
+    while (number > 0) {
+        let q: i64 = number / 10;
+        bytes[i] = (number - q * 10) as u8;
+        number = q;
+        i = i + 1;
+    }
+    p[2] = i;
+    return p;
+}
+
+// Only generated, canonical, unsigned digit strings are passed here.
+fn __ad27_literal(text: []u8) i64 {
+    let n: i64 = text.len as i64;
+    if (n <= 0 || n > 4096) { __ad27_error(); }
+    let p: *i64 = __ad27_block(n, 1);
+    let bytes: *u8 = ((p as i64) + 24) as *u8;
+    let i: i64 = 0;
+    while (i < n) {
+        let digit: i64 = (text[(n - i - 1) as i32] as i64) - 48;
+        if (digit < 0 || digit > 9) { __ad27_error(); }
+        bytes[i] = digit as u8;
+        i = i + 1;
+    }
+    p[2] = n;
+    return (p as i64) + 1;
+}
+
+fn __ad27_magnitude(a: *i64, b: *i64) i64 {
+    if (a[2] < b[2]) { return 0 - 1; }
+    if (a[2] > b[2]) { return 1; }
+    let ad: *u8 = ((a as i64) + 24) as *u8;
+    let bd: *u8 = ((b as i64) + 24) as *u8;
+    let i: i64 = a[2];
+    while (i > 0) {
+        i = i - 1;
+        if (ad[i] < bd[i]) { return 0 - 1; }
+        if (ad[i] > bd[i]) { return 1; }
+    }
+    return 0;
+}
+
+fn __ad27_cmp(x: i64, y: i64) i64 {
+    if (((x | y) & 1) == 0) {
+        if (x < y) { return 0 - 1; }
+        if (x > y) { return 1; }
+        return 0;
+    }
+    let a: *i64 = __ad27_wide(x);
+    let b: *i64 = __ad27_wide(y);
+    let result: i64 = 0;
+    if (a[1] < b[1]) { result = 0 - 1; }
+    else if (a[1] > b[1]) { result = 1; }
+    else { result = a[1] * __ad27_magnitude(a, b); }
+    __ad27_drop((a as i64) + 1);
+    __ad27_drop((b as i64) + 1);
+    return result;
+}
+
+// Move back into a single register as soon as the signed result fits.
+// Test the next digit before forming 10 * magnitude + digit.
+fn __ad27_compact(p: *i64) i64 {
+    let bytes: *u8 = ((p as i64) + 24) as *u8;
+    let n: i64 = p[2];
+    while (n > 0 && bytes[n - 1] == 0) { n = n - 1; }
+    p[2] = n;
+    if (n > 4096) { __ad27_error(); }
+    if (n > 19) { return (p as i64) + 1; }
+    let end: i64 = 3;
+    if (p[1] < 0) { end = 4; }
+    let v: i64 = 0;
+    while (n > 0) {
+        n = n - 1;
+        let digit: i64 = bytes[n] as i64;
+        if (v > 461168601842738790 || (v == 461168601842738790 && digit > end)) {
+            return (p as i64) + 1;
+        }
+        v = v * 10 + digit;
+    }
+    let result: i64 = (v * p[1]) * 2;
+    _zag_free(p as *u8);
+    return result;
+}
+
+// a has the larger magnitude. For opposite signs exactly one borrow
+// propagates to the next digit and the final borrow is necessarily zero.
+fn __ad27_digits(a: *i64, b: *i64, sign: i64, add: bool) i64 {
+    let n: i64 = a[2];
+    let p: *i64 = __ad27_block(n + 1, sign);
+    let bytes: *u8 = ((p as i64) + 24) as *u8;
+    let ad: *u8 = ((a as i64) + 24) as *u8;
+    let bd: *u8 = ((b as i64) + 24) as *u8;
+    let carry: i64 = 0;
+    let i: i64 = 0;
+    while (i < n) {
+        let digit: i64 = (ad[i] as i64) + carry;
+        if (i < b[2]) {
+            if (add) { digit = digit + (bd[i] as i64); }
+            else { digit = digit - (bd[i] as i64); }
+        }
+        carry = 0;
+        if (digit >= 10) { digit = digit - 10; carry = 1; }
+        if (digit < 0) { digit = digit + 10; carry = 0 - 1; }
+        bytes[i] = digit as u8;
+        i = i + 1;
+    }
+    if (carry < 0) { __ad27_error(); }
+    if (carry > 0) { bytes[i] = 1; i = i + 1; }
+    p[2] = i;
+    return __ad27_compact(p);
+}
+
+fn __ad27_add(x: i64, y: i64, subtract: i64) i64 {
+    if (((x | y) & 1) == 0) {
+        // The sum and difference of two signed 63-bit numbers both fit i64.
+        let u: i64 = x / 2;
+        let v: i64 = y / 2;
+        if (subtract != 0) { v = 0 - v; }
+        let z: i64 = u + v;
+        if (z >= 0 - 4611686018427387904 && z < 4611686018427387904) { return z * 2; }
+    }
+    let a: *i64 = __ad27_wide(x);
+    let b: *i64 = __ad27_wide(y);
+    let left: i64 = a[1];
+    let right: i64 = b[1];
+    if (subtract != 0) { right = 0 - right; }
+    let out: i64 = 0;
+    if (__ad27_magnitude(a, b) >= 0) { out = __ad27_digits(a, b, left, left == right); }
+    else { out = __ad27_digits(b, a, right, left == right); }
+    __ad27_drop((a as i64) + 1);
+    __ad27_drop((b as i64) + 1);
+    return out;
+}

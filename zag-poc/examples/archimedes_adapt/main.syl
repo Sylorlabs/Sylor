@@ -1,0 +1,287 @@
+@import("std:archimedes") as arch
+@import("std:archimedes_history") as history
+@import("std:archimedes_adapt") as adapt
+@import("worker.syl") as worker
+
+struct Batch { seed: i64, count: i64, token: i64 }
+struct Measurement { valid: bool, micros: i64, value: i64 }
+enum Preparation { ready, unavailable, invalid_baseline }
+struct TrialSummary { valid: bool, fastest_baseline_us: i64, slowest_candidate_us: i64 }
+
+fn batch_for(token: i64) Batch {
+    return Batch{ .seed = (314159 * token + 271828) & 16777215, .count = 5000000, .token = token };
+}
+
+// For M=2^24, compose affine maps x -> a*x+b in Z/MZ. Squaring
+// each power and applying the set bits of count computes f^count(seed).
+// Operands are below M so every product and sum fits signed i64.
+fn proved_result(seed: i64, count: i64) i64 {
+    let a: i64 = 33;
+    let b: i64 = 17;
+    let n: i64 = count;
+    let answer: i64 = seed;
+    while (n > 0) {
+        if ((n & 1) != 0) { answer = (a * answer + b) & 16777215; }
+        b = (a * b + b) & 16777215;
+        a = (a * a) & 16777215;
+        n = n >> 1;
+    }
+    return answer;
+}
+
+fn check_witness() bool {
+    return proved_result(0, 0) == 0 && proved_result(0, 1) == 17 &&
+        proved_result(16777215, 1) == 16777200 &&
+        proved_result(0, 2) == 578 && proved_result(1234567, 50000000) == 14333703;
+}
+
+fn baseline(job: Batch) Measurement {
+    let start: i64 = _zag_clock_monotonic_ms();
+    let result: i64 = worker.recurrence(job.seed as i32, job.count as i32) as i64;
+    let end: i64 = _zag_clock_monotonic_ms();
+    let valid: bool = result == proved_result(job.seed, job.count);
+    if (start < 0 || end <= start + 1) { return Measurement{ .valid = valid, .micros = 1, .value = result }; }
+    return Measurement{ .valid = valid, .micros = (end - start - 1) * 1000, .value = result };
+}
+
+fn packet_word(buffer: @borrows *i8, start: i32) i64 {
+    if (((buffer[start + 7] as i64) & 128) != 0) { return -1; }
+    let value: i64 = 0;
+    let index: i32 = 7;
+    while (index >= 0) {
+        value = value * 256 + ((buffer[start + index] as i64) & 255);
+        index = index - 1;
+    }
+    return value;
+}
+
+fn candidate(path: @borrows []u8, job: Batch, buffer: @borrows_mut *i8, stale_response: bool) Measurement {
+    let token: i64 = job.token;
+    if (stale_response) { token = token + 1; }
+    let start: i64 = _zag_clock_monotonic_ms();
+    let process: adapt.AdaptProcess = adapt.adapt_worker(path, job.seed, job.count, token);
+    let status: adapt.AdaptState = adapt.adapt_wait(&process, buffer, 40);
+    let end: i64 = _zag_clock_monotonic_ms();
+    if (status != adapt.AdaptState.exited || process.exit_status != 0 || process.bytes != 40 ||
+        packet_word(buffer, 0) != 1535999281 || packet_word(buffer, 8) != job.seed ||
+        packet_word(buffer, 16) != job.count || packet_word(buffer, 24) != job.token ||
+        packet_word(buffer, 32) != proved_result(job.seed, job.count) ||
+        start < 0 || end < start) {
+        return Measurement{ .valid = false, .micros = 0, .value = 0 };
+    }
+    return Measurement{ .valid = true, .micros = (end - start + 1) * 1000, .value = packet_word(buffer, 32) };
+}
+
+fn current_scope() history.HistoryScope {
+    return history.HistoryScope{
+        .identity = history.HistoryIdentity{
+            .user = 1, .app = 7101, .device = 1, .workload = 1,
+            .baseline_revision = 1, .candidate_revision = 2,
+        },
+        .preferences = arch.archimedes_default_preferences(),
+        .host = arch.ArchimedesMemoryHost{
+            .shared = true, .available_system_bytes = 536870912, .available_graphics_bytes = 0,
+        },
+    };
+}
+
+fn evidence(micros: i64, bytes: i64) arch.ArchimedesEvidence {
+    // This service has one protected completion metric and no image/input
+    // path. The application maps batch completion onto the duration fields.
+    return arch.ArchimedesEvidence{
+        .comparable = true, .is_reference = false, .behavior_equivalent = true, .appearance_equivalent = true,
+        .performance = arch.ArchimedesPerformance{
+            .median_frame_us = micros, .p99_frame_us = micros, .input_latency_us = 0, .missed_frames_ppm = 0,
+        },
+        .memory = arch.ArchimedesFootprint{ .system_bytes = bytes, .graphics_bytes = 0 },
+        .energy_measured = false, .energy_microjoules = 0,
+    };
+}
+
+fn calibration(path: @borrows []u8, buffer: @borrows_mut *i8, scope: *history.HistoryScope,
+    controls: history.HistoryControls, learned: *history.ArchimedesHistory) TrialSummary {
+    let index: i64 = 0;
+    let summary: TrialSummary = TrialSummary{ .valid = false, .fastest_baseline_us = 1000000000, .slowest_candidate_us = 1 };
+    while (index < 7) {
+        let job: Batch = batch_for(index + 100);
+        let base: Measurement = Measurement{ .valid = false, .micros = 0, .value = 0 };
+        let optimized: Measurement = base;
+        if ((index & 1) == 0) {
+            base = baseline(job);
+            optimized = candidate(path, job, buffer, false);
+        } else {
+            optimized = candidate(path, job, buffer, false);
+            base = baseline(job);
+        }
+        if (!base.valid || !optimized.valid) { return summary; }
+        if (base.micros < summary.fastest_baseline_us) { summary.fastest_baseline_us = base.micros; }
+        if (optimized.micros > summary.slowest_candidate_us) { summary.slowest_candidate_us = optimized.micros; }
+        // Include all valid trials. The decision evaluates the fastest
+        // baseline against the slowest worker to guard the service tail.
+        if (!history.archimedes_history_observe(learned, scope, controls,
+            evidence(1, 33554432), evidence(1, 100663296), history.HistoryTrial{
+                .work_units = 1, .baseline_us = base.micros, .candidate_us = optimized.micros,
+                .startup_us = 0, .switch_us = 0,
+            })) { return summary; }
+        index = index + 1;
+    }
+    summary.valid = true;
+    return summary;
+}
+
+fn prepare(compiler: []u8, directory: []u8, buffer: @borrows_mut *i8, checked: bool) Preparation {
+    let process: adapt.AdaptProcess = adapt.adapt_compile(compiler, directory, checked);
+    if (process.state != adapt.AdaptState.running) { return Preparation.unavailable; }
+    _zag_println("background build started");
+    let _first: adapt.AdaptState = adapt.adapt_poll(&process, buffer, adapt.adapt_capture_capacity());
+    let token: i64 = 10;
+    while (process.state == adapt.AdaptState.running) {
+        if (!baseline(batch_for(token)).valid) {
+            adapt.adapt_cancel(&process);
+            return Preparation.invalid_baseline;
+        }
+        if (token == 10) { _zag_println("baseline served while build was pending"); }
+        let _state: adapt.AdaptState = adapt.adapt_poll(&process, buffer, adapt.adapt_capture_capacity());
+        token = token + 1;
+    }
+    if (process.state == adapt.AdaptState.exited && process.exit_status == 0 &&
+        adapt.adapt_report_promoted(buffer, process.bytes)) { return Preparation.ready; }
+    return Preparation.unavailable;
+}
+
+fn show_total(label: []u8, total: i64) void {
+    let number: []u8 = _zag_i64_to_str(total);
+    _zag_print(label);
+    _zag_println(number);
+    _zag_free(_zag_slice_ptr(number));
+}
+
+fn serve(path: @borrows []u8, buffer: @borrows_mut *i8, active: bool, exercise_rollback: bool,
+    maximum_us: i64, batches: i64) i32 {
+    let selected: bool = active;
+    let token: i64 = 1000;
+    let candidate_count: i64 = 0;
+    let digest: i64 = 0;
+    while (token < 1000 + batches) {
+        let job: Batch = batch_for(token);
+        let result: Measurement = Measurement{ .valid = false, .micros = 0, .value = 0 };
+        if (selected) {
+            result = candidate(path, job, buffer, exercise_rollback && token == 1002);
+            if (!result.valid || result.micros > maximum_us) {
+                selected = false;
+                _zag_println("rolled back at batch boundary");
+            } else {
+                candidate_count = candidate_count + 1;
+            }
+        }
+        if (!selected) { result = baseline(job); }
+        if (!result.valid) { return 1; }
+        digest = (digest * 257 + result.value) & 4294967295;
+        token = token + 1;
+    }
+    show_total("candidate batches committed=", candidate_count);
+    show_total("verified batch digest=", digest);
+    return 0;
+}
+
+fn discard_child(directory: []u8, suffix: []u8, folder: bool) bool {
+    let path: []u8 = _zag_str_concat(directory, suffix);
+    let removed: bool = adapt.adapt_discard(path, folder);
+    _zag_free(_zag_slice_ptr(path));
+    return removed;
+}
+
+fn clear_compiler_metadata(directory: []u8) bool {
+    // The pinned driver publishes this bounded semantic record even with both
+    // advisory caches disabled. Clean only the known files in the new project.
+    let record: bool = discard_child(directory, "/.zag-cache/zagd/semantic.record", false);
+    let pending: bool = discard_child(directory, "/.zag-cache/zagd/semantic.record.tmp", false);
+    let marker: bool = discard_child(directory, "/.zagd.semantic-ready", false);
+    let planner: bool = discard_child(directory, "/.zag-cache/zagd", true);
+    let cache: bool = discard_child(directory, "/.zag-cache", true);
+    return record && pending && marker && planner && cache;
+}
+
+fn run(compiler: []u8, directory: []u8, buffer: @borrows_mut *i8, checked: bool, exercise_rollback: bool) i32 {
+    let source_path: []u8 = _zag_str_concat(directory, "/worker.syl");
+    let manifest: []u8 = _zag_str_concat(directory, "/sylor.mod");
+    let image: []u8 = _zag_str_concat(directory, "/candidate");
+    let start: i64 = _zag_clock_monotonic_ms();
+    let active: bool = false;
+    let maximum_us: i64 = 0;
+    let remaining: i64 = 16;
+    let preparation: Preparation = Preparation.unavailable;
+    if (adapt.adapt_stage(source_path, #embed("worker.syl")) &&
+        adapt.adapt_stage(manifest, #embed("sylor.mod"))) {
+        preparation = prepare(compiler, directory, buffer, checked);
+    }
+    if (preparation == Preparation.ready && adapt.adapt_seal_native_image(image)) {
+        let prepared: i64 = _zag_clock_monotonic_ms();
+        let scope: history.HistoryScope = current_scope();
+        let controls: history.HistoryControls = history.archimedes_history_defaults();
+        let learned: history.ArchimedesHistory = history.archimedes_history_new(&scope);
+        let summary: TrialSummary = calibration(image, buffer, &scope, controls, &learned);
+        let calibrated: i64 = _zag_clock_monotonic_ms();
+        if (summary.valid && start >= 0 && prepared >= start && calibrated >= prepared) {
+            _zag_println("candidate identity, loop promotion and batch result verified");
+            maximum_us = summary.fastest_baseline_us;
+            let decision: history.HistoryDecision = history.archimedes_history_decide(&learned, &scope, controls,
+                evidence(summary.fastest_baseline_us, 33554432), evidence(summary.slowest_candidate_us, 100663296),
+                history.HistoryHorizon{
+                    .remaining_work_units = remaining, .remaining_session_us = 2500000,
+                    .startup_us = (prepared - start) * 1000, .switch_us = (calibrated - prepared) * 1000,
+                    .rollback_us = 0, .candidate_active = false, .safe_point = true,
+                    .activation_peak = arch.ArchimedesFootprint{ .system_bytes = 100663296, .graphics_bytes = 0 },
+                });
+            active = decision.action == history.HistoryAction.switch_now;
+        }
+    }
+    if (active) { _zag_println("switched at batch boundary"); }
+    else { _zag_println("baseline retained"); }
+    let status: i32 = 1;
+    if (preparation != Preparation.invalid_baseline) {
+        status = serve(image, buffer, active, exercise_rollback, maximum_us, remaining);
+    }
+    let cleaned_image: bool = adapt.adapt_discard(image, false);
+    let cleaned_source: bool = adapt.adapt_discard(source_path, false);
+    let cleaned_manifest: bool = adapt.adapt_discard(manifest, false);
+    let cleaned_metadata: bool = clear_compiler_metadata(directory);
+    let cleaned_dir: bool = adapt.adapt_discard(directory, true);
+    _zag_free(_zag_slice_ptr(image));
+    _zag_free(_zag_slice_ptr(manifest));
+    _zag_free(_zag_slice_ptr(source_path));
+    if (!cleaned_image || !cleaned_source || !cleaned_manifest || !cleaned_metadata || !cleaned_dir) {
+        _zag_eprintln("could not clear the private adaptation directory");
+        return 2;
+    }
+    return status;
+}
+
+fn main() i32 {
+    if (_zag_argc() != 4) {
+        _zag_eprintln("Usage: adapt-example off|auto|rollback|checked-auto|checked-rollback COMPILER NEW_PRIVATE_DIR");
+        return 2;
+    }
+    let mode: []u8 = _zag_arg(1);
+    let compiler: []u8 = _zag_arg(2);
+    let directory: []u8 = _zag_arg(3);
+    let off: bool = @strEq(mode, "off");
+    let checked: bool = @strEq(mode, "checked-auto") || @strEq(mode, "checked-rollback");
+    let exercise: bool = @strEq(mode, "rollback") || @strEq(mode, "checked-rollback");
+    if (!off && !checked && !exercise && !@strEq(mode, "auto")) { return 2; }
+    if (!check_witness() || !baseline(batch_for(1)).valid) { return 1; }
+    _zag_println("native baseline ready");
+
+    let capture: *i8 = _zag_malloc(adapt.adapt_capture_capacity());
+    if (capture == null as *i8) { return 2; }
+    let status: i32 = 0;
+    if (off || directory.len > 470 || !adapt.adapt_path_valid(compiler) || !_zag_file_exists(compiler) ||
+        !adapt.adapt_make_private(directory)) {
+        _zag_println("baseline retained");
+        status = serve("", capture, false, false, 0, 16);
+    } else {
+        status = run(compiler, directory, capture, checked, exercise);
+    }
+    _zag_free(capture);
+    return status;
+}

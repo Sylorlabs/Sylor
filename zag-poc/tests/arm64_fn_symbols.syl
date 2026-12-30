@@ -1,0 +1,42 @@
+// Directly check lookup order for the cases filtered out by source validation.
+@import("../selfhost/native/acodegen.syl")
+@import("../selfhost/native/ncodegen.syl")
+@import("../selfhost/native/aarch64.syl")
+@import("../selfhost/native/elf.syl")
+
+fn main() i32 {
+    let syms: AFnSymbols = ac_make_fn_symbols();
+    // These names collide at the initial 512-slot width.
+    ac_push_fn_symbol(&syms, AFnSym{.name="A", .lbl=7, .nparams=0, .ret="i64", .extern_index=-1});
+    ac_push_fn_symbol(&syms, AFnSym{.name="Jc", .lbl=8, .nparams=0, .ret="f64", .extern_index=0});
+    ac_push_fn_symbol(&syms, AFnSym{.name="A", .lbl=0, .nparams=0, .ret="void", .extern_index=1});
+    if (syms.index.len != 0 || ac_find_fn(&syms, "A") != 7 ||
+        ac_find_extern(&syms, "A") != -1 || ac_find_extern(&syms, "Jc") != 0) { return 1; }
+
+    let i: i32 = 0;
+    while (i < 600) {
+        let number: []u8 = _zag_i64_to_str(i as i64);
+        let name: []u8 = _zag_str_concat("padding", number);
+        _zag_str_free(number);
+        ac_push_fn_symbol(&syms, AFnSym{.name=name, .lbl=i+9, .nparams=0, .ret="i32", .extern_index=-1});
+        i = i + 1;
+        if (i == 253 && (syms.index.len != 512 || ac_find_fn(&syms, "A") != 7 ||
+            ac_find_fn(&syms, "Jc") != 8 || ac_find_extern(&syms, "A") != -1)) { return 2; }
+    }
+    ac_push_fn_symbol(&syms, AFnSym{.name="Jc", .lbl=0, .nparams=0, .ret="void", .extern_index=2});
+
+    if (syms.index.len < 1024 || syms.extern_count != 3) { return 2; }
+    if (ac_find_fn(&syms, "A") != 7 || ac_find_fn(&syms, "Jc") != 8 ||
+        ac_find_extern(&syms, "A") != -1 || ac_find_extern(&syms, "Jc") != 0) { return 3; }
+    if (!@strEq(ac_find_fn_ret(&syms, "A"), "i64") || !@strEq(ac_find_fn_ret(&syms, "Jc"), "f64")) { return 4; }
+    if (ac_find_fn(&syms, "padding599") != 608 || ac_find_fn(&syms, "padding600") != -1 ||
+        ac_find_extern(&syms, "missing") != -1 || ac_find_fn_ret(&syms, "missing").len != 0) { return 5; }
+
+    i = 3;
+    while (i < 603) {
+        _zag_str_free(syms.entries.data[i].name);
+        i = i + 1;
+    }
+    ac_release_fn_symbols(&syms);
+    return 0;
+}

@@ -1,0 +1,83 @@
+// Sylor 2027 scalar storage for AArch64. A frame slot can reserve a whole
+// word even when the addressable value in it is narrower. The pointer stride,
+// access width and @sizeOf for a scalar must agree. Aggregate ABI padding
+// is handled by ac_type_size and is independent of scalar array stride.
+@import("aisa.syl")
+
+fn ac_scalar_bytes(cg: *ACg, ty: []u8) i32 {
+    if (cg.*.compact_scalars == 0) { return 0; }
+    return ac_layout_scalar_size(cg_norm_type(ty));
+}
+
+// The expression stack transports a float as a double. A binary32 value has
+// an exact binary64 representation. Narrow at conversions and use single
+// precision operations in arithmetic, so intermediate results round as well.
+fn ac_round_f32(out: *ArrayList[AInstr], reg: i32) void {
+    push[AInstr](out, ai_fmov_dx(30, reg));
+    push[AInstr](out, ai_fcvt_sd(30, 30));
+    push[AInstr](out, ai_fcvt_ds(30, 30));
+    push[AInstr](out, ai_fmov_xd(reg, 30));
+}
+
+fn ac_pack_f32(out: *ArrayList[AInstr], reg: i32) void {
+    push[AInstr](out, ai_fmov_dx(30, reg));
+    push[AInstr](out, ai_fcvt_sd(30, 30));
+    push[AInstr](out, ai_fmov_ws(reg, 30));
+}
+
+fn ac_unpack_f32(out: *ArrayList[AInstr], reg: i32) void {
+    push[AInstr](out, ai_fmov_sw(30, reg));
+    push[AInstr](out, ai_fcvt_ds(30, 30));
+    push[AInstr](out, ai_fmov_xd(reg, 30));
+}
+
+fn ac_scalar_read(out: *ArrayList[AInstr], cg: *ACg, base: i32, off: i32,
+                  explicit_width: i32, ty: []u8) void {
+    let width: i32 = explicit_width;
+    if (width == 0) { width = ac_scalar_bytes(cg, ty); }
+    if (width == 0 || width == 8) {
+        push[AInstr](out, ai_load(A_X0(), base, off));
+        return;
+    }
+    ac_emit_load_layout(out, base, off, width, ty);
+    if (cg.*.compact_scalars == 1 && @strEq(cg_norm_type(ty), "f32")) {
+        ac_unpack_f32(out, A_X0());
+    }
+}
+
+// src is consumed by the store. The base must be distinct from src.
+fn ac_scalar_write(out: *ArrayList[AInstr], cg: *ACg, base: i32, off: i32,
+                   explicit_width: i32, ty: []u8, src: i32) void {
+    let width: i32 = explicit_width;
+    if (width == 0) { width = ac_scalar_bytes(cg, ty); }
+    if (cg.*.compact_scalars == 1 && width == 4 && @strEq(cg_norm_type(ty), "f32")) {
+        ac_pack_f32(out, src);
+    }
+    ac_emit_store_layout(out, base, off, width, src);
+}
+
+// Internal frame slots are full words. Keep i32 sign-extended in the spill
+// slot for register promotion. f32 stores its IEEE payload in the low word.
+fn ac_frame_store(out: *ArrayList[AInstr], cg: *ACg, disp: i32, ty: []u8, src: i32) void {
+    if (cg.*.compact_scalars == 1 && @strEq(cg_norm_type(ty), "f32")) {
+        ac_pack_f32(out, src);
+    }
+    push[AInstr](out, ai_store(A_X29(), disp, src));
+}
+
+fn ac_fp_arithmetic(out: *ArrayList[AInstr], op: []u8, single: i32, cg: *ACg) void {
+    let k: i32 = 0;
+    if (@strEq(op, "+")) { k = AK_FADD(); }
+    if (@strEq(op, "-")) { k = AK_FSUB(); }
+    if (@strEq(op, "*")) { k = AK_FMUL(); }
+    if (@strEq(op, "/")) { k = AK_FDIV(); }
+    if (k == 0) { ac_err(cg, "arm64: operator not supported on floats"); return; }
+    if (single == 1) {
+        push[AInstr](out, ai_fcvt_sd(0, 0));
+        push[AInstr](out, ai_fcvt_sd(1, 1));
+        push[AInstr](out, ai_f32_op(k, 0, 1));
+        push[AInstr](out, ai_fcvt_ds(0, 0));
+        return;
+    }
+    push[AInstr](out, ains6(k, 0, 1, 0, 0, 0 - 1));
+}
