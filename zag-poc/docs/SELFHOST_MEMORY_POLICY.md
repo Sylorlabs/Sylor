@@ -147,6 +147,44 @@ names are borrowed from the AST; the pass never frees that text.
 boundaries. The heavy regression harness remains the only evidence for actual
 RSS behavior; static guards cannot certify peak memory or absence of leaks.
 
+## Legacy strict parser preparation
+
+The compiler can use its lexer tokens directly as the source-span index for
+legacy strict input when the source is valid UTF-8, no lexical masking is
+needed, and every token fits on one physical line. The complete CST would
+retain those tokens in the same order and omit the EOF sentinel. This path
+avoids materializing CST lines, layout events, recovery and token records.
+Edition-2027 layout validation, Script, possible interpolations and
+multiline tokens still use the full CST. On the multiline fallback the
+already lexed token backing can be reused. Token spellings keep their
+original backing and lifetime.
+
+Node IDs use the same arithmetic and byte spans. The parser computes the
+module-path prefix once, then applies the span and node-kind suffix for
+each node. Lexer keyword buckets require an exact spelling match and retain
+the original token kinds and offsets.
+
+On Apple M5, [ten alternating pairs](../benchmarks/apple-silicon-2027/selfhost-parse.tsv)
+rebuilt identical input from `8633392` in one directory with an empty
+`PATH`. Each build used `selfhost/native/znc.syl --target macos-arm64`
+with `--no-zagd --no-analyze --no-foreground-cache --archimedes-report`.
+The previous and candidate compilers have SHA-256 prefixes `9480c0123eecb5a1`
+and `ea1719eb8912c3a9`. Output executable bytes matched within each pair.
+These medians describe compilation on one machine. The candidate took
+less wall time in all ten pairs.
+
+| Metric | Earlier | Candidate |
+| --- | ---: | ---: |
+| Parse phase | 659.5 ms | 425 ms |
+| Whole build | 4.98 s | 4.79 s |
+| Retired instructions | 99,569,445,497.5 | 94,741,641,175 |
+| Peak RSS | 420,364,288 bytes | 418,496,512 bytes |
+
+A small strict import graph and tiny 2027 applications, including a
+checked build, also produced matching images. Their wall times were
+indistinguishable at the timer's 0.01-second resolution. The preparation
+gate compares source spans, node IDs, diagnostics and semantic records.
+
 ## Repeated Mach-O emission
 
 The Apple Silicon writer now frees temporary signing, UUID, bind and final

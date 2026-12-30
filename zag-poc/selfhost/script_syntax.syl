@@ -177,6 +177,10 @@ fn zs_same_lexical_input(src:[]u8)bool{
 }
 
 fn zs_cst_for_parser(src:[]u8,reuse:*ArrayList[Token])ZsCst{
+    return zs_cst_for_parser_reused(src,reuse,false);
+}
+
+fn zs_cst_for_parser_reused(src:[]u8,reuse:*ArrayList[Token],have_raw:bool)ZsCst{
     let out:ZsCst=ZsCst{.source=src,.lines=make[ZsCstLine](16),
         .tokens=make[ZsCstToken](32),.layouts=make[ZsCstLayout](16),
         .recoveries=make[ZsCstRecovery](4),.valid=1};
@@ -191,7 +195,10 @@ fn zs_cst_for_parser(src:[]u8,reuse:*ArrayList[Token])ZsCst{
     let retained:bool=false;
     if(invalid_offset<0){
         if(reuse!=null as *ArrayList[Token]&&zs_same_lexical_input(src)){
-            shared=lex(src);
+            // The strict parser can supply the raw lexing it already did
+            // before discovering a multiline token needs CST filtering.
+            if(have_raw){shared=reuse.*;}
+            else{shared=lex(src);}
             reuse.*=shared;
             retained=true;
         }else{
@@ -663,8 +670,20 @@ fn zs_close_script_suite(out: *ArrayList[u8], blocks: *ArrayList[i32],
 fn script_syntax_normalize_with_context(src:[]u8, ctx: ZsScriptContext)ZsNormalized{
     return zs_normalize_for_parser(src,ctx,null as *ArrayList[Token]);
 }
+fn zs_identity_projection(src:[]u8)ArrayList[ZsOriginSegment]{
+    let origins:ArrayList[ZsOriginSegment]=make[ZsOriginSegment](1);
+    if(src.len>0){
+        push[ZsOriginSegment](&origins,ZsOriginSegment{.generated_start=0,.generated_end=src.len,
+            .source_start=0,.source_end=src.len,.origin_id=zs_origin_id(src,0,src.len,1),.exact=1});
+    }
+    return origins;
+}
 fn zs_normalize_for_parser(src:[]u8,ctx:ZsScriptContext,reuse:*ArrayList[Token])ZsNormalized{
-    let cst:ZsCst=zs_cst_for_parser(src,reuse);
+    return zs_normalize_for_parser_reused(src,ctx,reuse,false);
+}
+fn zs_normalize_for_parser_reused(src:[]u8,ctx:ZsScriptContext,reuse:*ArrayList[Token],
+                                 have_raw:bool)ZsNormalized{
+    let cst:ZsCst=zs_cst_for_parser_reused(src,reuse,have_raw);
     let scripted: i32 = zs_script_marker(src);
     let canonical: i32 = 0;
     if (scripted == 1) { canonical = zs_has_canonical_brace(src); }
@@ -672,11 +691,10 @@ fn zs_normalize_for_parser(src:[]u8,ctx:ZsScriptContext,reuse:*ArrayList[Token])
     if(scripted==1&&script_syntax_cst_valid(cst)==0){
         _zag_eprintln("Sylor Script: inconsistent indentation layout");_zag_exit(1);
     }
-    let origins:ArrayList[ZsOriginSegment]=make[ZsOriginSegment](16);
     if(scripted==0||canonical==1){
-        if(src.len>0){push[ZsOriginSegment](&origins,ZsOriginSegment{.generated_start=0,.generated_end=src.len,.source_start=0,.source_end=src.len,.origin_id=zs_origin_id(src,0,src.len,1),.exact=1});}
-        return ZsNormalized{.source=src,.cst=cst,.origins=origins};
+        return ZsNormalized{.source=src,.cst=cst,.origins=zs_identity_projection(src)};
     }
+    let origins:ArrayList[ZsOriginSegment]=make[ZsOriginSegment](16);
     let signatures:ZsiState=zs_infer_signatures(src,cst,ctx.edition2027);
     let out:ArrayList[u8]=make[u8](src.len+64);
     let blocks:ArrayList[i32]=make[i32](8);

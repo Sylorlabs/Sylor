@@ -740,9 +740,10 @@ fn fmt_scan_file(src: []u8) FmtFile {
     let p: Parser = Parser{
         .toks = toks.data[0..toks.len], .i = 0,
         .closures = make[*Node](2), .cctr = 0, .fn_eff = "", .consts = make[[]u8](4), .unsafe_next = 0,
-        .pipe_op = 1, .origin = "", .base_dir = "", .source = src, .resources = &resources, .origins = &origins,
+        .pipe_op = 1, .origin = "", .origin_seed = node_origin_module_seed(""),
+        .base_dir = "", .source = src, .resources = &resources, .origins = &origins,
         .origin_projection=origin_projection.data[0..origin_projection.len],.compact_source=src,
-        .compact_tokens=compact_cst.tokens.data[0..compact_cst.tokens.len]
+        .compact_tokens=compact_cst.tokens.data[0..compact_cst.tokens.len],.identity_tokens=false
     };
     let headers: ArrayList[[]u8] = make[[]u8](8);
     let decls: ArrayList[*Node] = make[*Node](16);

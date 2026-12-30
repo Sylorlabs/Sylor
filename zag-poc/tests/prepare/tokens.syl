@@ -34,9 +34,27 @@ fn projected(src:[]u8)i32{
         let valid:i32=parser_cst_overlaps(&p,item.byte_start,item.byte_end);
         if(interpolation_generated(item.node)==1){valid=0;}
         if(item.exact!=valid){return 3;}
+        let id:i64=1469598103934665603;
+        let j:i32=0;
+        while(j<item.module.len){
+            id=(id^(item.module[j] as i64))*1099511628211;
+            j=j+1;
+        }
+        id=(id^(item.byte_start as i64))*1099511628211;
+        id=(id^(item.byte_end as i64))*1099511628211;
+        id=(id^(node_code(item.node) as i64))*1099511628211;
+        if(id<0){id=0-id;}
+        if(item.stable_id!=id){return 4;}
         i=i+1;
     }
     return 0;
+}
+
+fn identity_admitted(src:[]u8,expected:bool)bool{
+    let raw:ArrayList[Token]=ArrayList[Token]{};
+    let admitted:bool=parser_identity_input(src,&raw);
+    free[Token](&raw);
+    return admitted==expected;
 }
 
 fn main()i32{
@@ -50,5 +68,10 @@ fn main()i32{
     if(retained_tokens("// f\"{x}\"\nfn a() i32 {return 2;}",false)!=0){return 7;}
     if(retained_tokens("/* marker */ fn go() bool {return 2 < 4;}",true)!=0){return 8;}
     if(projected("fn rhs(y:i32) i32 {if(y>2){return y+1;}else{return y*3;}}")!=0){return 9;}
+    let multiline:[]u8="fn text() []u8 {return \"first\nsecond\";}\nfn main() i32 {return 0;}";
+    if(!identity_admitted(text,true)||!identity_admitted(multiline,false)||
+        !identity_admitted("script;\nreturn 0",false)||
+        !identity_admitted("fn f() []u8 {return f\"{1}\";}",false)||
+        !identity_admitted("let\0x",false)||projected(multiline)!=0){return 10;}
     return 0;
 }
