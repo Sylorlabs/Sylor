@@ -6,7 +6,10 @@ pub enum AdmissionTime { baseline_trial, candidate_trial, startup, switch_cost }
 
 pub fn admission_us(measured: i64, kind: AdmissionTime) i64 {
     if (kind == AdmissionTime.baseline_trial) { return 600000; }
-    if (kind == AdmissionTime.candidate_trial) { return 5000; }
+    if (kind == AdmissionTime.candidate_trial) {
+        if (fixture.slow()) { return 1200000; }
+        return 5000;
+    }
     if (kind == AdmissionTime.startup) {
         _zag_println("test-only admission evidence applied");
         if (fixture.reject()) { return 2500000; }

@@ -130,3 +130,68 @@ Set `ARCHIMEDES_ADAPT_TEST_ROUNDS` to a value from 1 through 5.
 
 The normal example always uses measured timing. Fixture times establish
 policy behavior and provide no performance measurement.
+
+## Keep a local profile across launches
+
+Pass separate absolute paths for the history and player settings in an
+application-private directory. Supply positive opaque decimal IDs for the
+local user, app and device, and a positive deployment revision. Use at most
+18 digits per value. Allocate a separate record for each user, app, device
+and workload. For this example, ordinary and checked builds are distinct
+workloads. Bump the revision whenever either executable implementation, the
+trusted compiler, or the experiment changes. Reserve each record's
+`.pending` sibling and serialize runs or settings operations on each record.
+Use distinct paths for both records and their pending files. The example
+rejects identical record arguments and either exact pending sibling as
+the other argument.
+
+```sh
+./adapt-example auto "$compiler" "$private/run-1" "$private/history" "$private/settings" 11 22 33 41
+./adapt-example auto "$compiler" "$private/run-2" "$private/history" "$private/settings" 11 22 33 41
+./adapt-example settings-reference - - "$private/history" "$private/settings" 11 22 33 41
+./adapt-example auto "$compiler" "$private/run-3" "$private/history" "$private/settings" 11 22 33 41
+./adapt-example settings-inherit - - "$private/history" "$private/settings" 11 22 33 41
+./adapt-example reset - - "$private/history" "$private/settings" 11 22 33 41
+```
+
+The settings commands preserve other player overrides. Reference retains
+the native baseline. Reset clears history and its pending file. The settings
+record stays in place. `off` serves the baseline without opening either
+record. A run without profile arguments uses the existing in-memory example.
+The profile runs without a UI or network connection.
+
+An exact history scope match can shorten a successful admission to two
+verified live comparisons in opposite execution orders. The fastest current
+baseline must still bound the slowest current worker, and the current
+preparation and qualification cost still has to pay back over the remaining
+batches. If the abbreviated verdict is inconclusive or unfavorable, finish
+the seven comparisons before deciding. Any invalid result ends qualification.
+Each committed candidate batch still passes the same oracle and completion
+watchdog. Savings estimates from stale records are excluded. History is saved
+after the service batches complete. If the worker rolls back during service,
+the app discards that run's observations and retires the saved record only
+if it loaded successfully for this exact scope. Stale and pending records
+stay in place. The next launch must complete seven comparisons for the affected
+scope. A filesystem failure while retiring the record is reported. Setup and
+collection of a fresh native worker still happen on every launch.
+
+The example queries installed physical RAM on Apple Silicon and derives a
+conservative application policy allowance of one sixteenth, bounded at
+512 MiB. This is an estimate based on installed capacity. It does not measure
+free memory or install a system-wide cap or floor. The preflight adds 32 MiB
+of headroom to sampled host RSS and budgets the full compiler or worker RSS
+cap for each phase. Check the effective player cap and protection gate before
+starting preparation, before qualification and before each candidate service
+batch. The supervisor samples child RSS and retains the limits documented
+above. This profile cannot confirm OS caps or reservations. Requests for those
+guarantees, inaccessible device measurements and restrictive settings keep
+service on the already-running baseline. That baseline provides validated
+results and may itself exceed a requested memory policy.
+
+The adaptation gate also verifies profile reuse, the saved reference override,
+opts out with an existing record, rejects live slowdown despite favorable
+saved observations, excludes a stale deployment revision and verifies reset.
+It also checks seven fresh comparisons after both cold and warm rollbacks,
+preserves stale records and pending files on rollback, and rejects argument
+collisions without altering existing data. Its profile fixture supplies
+deterministic timing to real native workers.

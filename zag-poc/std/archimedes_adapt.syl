@@ -33,6 +33,9 @@ struct AdaptTaskInfo {
     syscalls: i64, switches_and_threads: i64, runnable_and_priority: i64,
 }
 
+pub fn adapt_compile_memory_cap() i64 { return 268435456; }
+pub fn adapt_worker_memory_cap() i64 { return 67108864; }
+
 pub fn adapt_capture_capacity() i32 { return 8192; }
 
 pub fn adapt_path_valid(path: @borrows []u8) bool {
@@ -168,7 +171,7 @@ fn adapt_compile_in(block: @borrows_mut *i8, compiler: @borrows []u8, directory:
     entries[args.entries] = 0;
     entries[19] = 0; // Empty environment.
     let end: i32 = adapt_make_arg(block, args.cursor, directory);
-    return adapt_spawn(block, end - directory.len - 1, 3000, 268435456);
+    return adapt_spawn(block, end - directory.len - 1, 3000, adapt_compile_memory_cap());
 }
 
 pub fn adapt_compile(compiler: @borrows []u8, directory: @borrows []u8, checked: bool) AdaptProcess {
@@ -189,7 +192,7 @@ fn adapt_worker_in(block: @borrows_mut *i8, path: @borrows []u8, seed: i64, coun
     let entries: *i64 = block as *i64;
     entries[args.entries] = 0;
     entries[19] = 0;
-    return adapt_spawn(block, 0, 500, 67108864);
+    return adapt_spawn(block, 0, 500, adapt_worker_memory_cap());
 }
 
 pub fn adapt_worker(path: @borrows []u8, seed: i64, count: i64, token: i64) AdaptProcess {
@@ -453,4 +456,10 @@ pub fn adapt_seal_native_image(path: @borrows []u8) bool {
     _zag_free(scratch);
     _zag_free(c_path);
     return checked;
+}
+
+pub fn adapt_current_rss() i64 {
+    let pid: i64 = _zag_darwin_syscall(20, 0, 0, 0, 0, 0, 0);
+    if (pid <= 0) { return -1; }
+    return adapt_sample_memory(pid);
 }

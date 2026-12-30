@@ -3,12 +3,14 @@
 @import("std:archimedes_adapt") as adapt
 @import("worker.syl") as worker
 @import("timing.syl") as timing
+@import("profile.syl") as profile
 
 struct Batch { seed: i64, count: i64, token: i64 }
 enum WorkerFault { none, timeout, supervisor_io, unavailable, invalid_response, stale_response }
 struct Measurement { valid: bool, micros: i64, value: i64, fault: WorkerFault }
 enum Preparation { ready, unavailable, invalid_baseline }
 struct TrialSummary { valid: bool, fastest_baseline_us: i64, slowest_candidate_us: i64 }
+struct ServiceResult { status: i32, rolled_back: bool }
 
 fn batch_for(token: i64) Batch {
     return Batch{ .seed = (314159 * token + 271828) & 16777215, .count = 5000000, .token = token };
@@ -101,17 +103,11 @@ fn show_worker_fault(fault: WorkerFault) void {
     }
 }
 
-fn current_scope() history.HistoryScope {
-    return history.HistoryScope{
-        .identity = history.HistoryIdentity{
-            .user = 1, .app = 7101, .device = 1, .workload = 1,
-            .baseline_revision = 1, .candidate_revision = 2,
-        },
-        .preferences = arch.archimedes_default_preferences(),
-        .host = arch.ArchimedesMemoryHost{
-            .shared = true, .available_system_bytes = 536870912, .available_graphics_bytes = 0,
-        },
-    };
+fn parent_envelope(selected: *profile.Profile) i64 {
+    if (!selected.enabled) { return 33554432; }
+    let resident: i64 = adapt.adapt_current_rss();
+    if (resident < 0 || resident > 536870912) { return -1; }
+    return resident + 33554432;
 }
 
 fn evidence(micros: i64, bytes: i64) arch.ArchimedesEvidence {
@@ -128,10 +124,12 @@ fn evidence(micros: i64, bytes: i64) arch.ArchimedesEvidence {
 }
 
 fn calibration(path: @borrows []u8, buffer: @borrows_mut *i8, scope: *history.HistoryScope,
-    controls: history.HistoryControls, learned: *history.ArchimedesHistory) TrialSummary {
-    let index: i64 = 0;
-    let summary: TrialSummary = TrialSummary{ .valid = false, .fastest_baseline_us = 1000000000, .slowest_candidate_us = 1 };
-    while (index < 7) {
+    controls: history.HistoryControls, learned: *history.ArchimedesHistory,
+    prior: TrialSummary, first: i64, end: i64, parent_bytes: i64) TrialSummary {
+    let index: i64 = first;
+    let summary: TrialSummary = prior;
+    summary.valid = false;
+    while (index < end) {
         let job: Batch = batch_for(index + 100);
         let base: Measurement = worker_failed(WorkerFault.none);
         let optimized: Measurement = base;
@@ -155,7 +153,7 @@ fn calibration(path: @borrows []u8, buffer: @borrows_mut *i8, scope: *history.Hi
         // Include all valid trials. The decision evaluates the fastest
         // baseline against the slowest worker to guard the service tail.
         if (!history.archimedes_history_observe(learned, scope, controls,
-            evidence(1, 33554432), evidence(1, 100663296), history.HistoryTrial{
+            evidence(1, parent_bytes), evidence(1, parent_bytes + adapt.adapt_worker_memory_cap()), history.HistoryTrial{
                 .work_units = 1, .baseline_us = baseline_us, .candidate_us = candidate_us,
                 .startup_us = 0, .switch_us = 0,
             })) { return summary; }
@@ -201,7 +199,7 @@ fn show_total(label: []u8, total: i64) void {
 }
 
 fn serve(path: @borrows []u8, buffer: @borrows_mut *i8, active: bool, exercise_rollback: bool,
-    maximum_us: i64, batches: i64) i32 {
+    maximum_us: i64, batches: i64, preferences: *profile.Profile) ServiceResult {
     let selected: bool = active;
     let token: i64 = 1000;
     let candidate_count: i64 = 0;
@@ -209,6 +207,15 @@ fn serve(path: @borrows []u8, buffer: @borrows_mut *i8, active: bool, exercise_r
     while (token < 1000 + batches) {
         let job: Batch = batch_for(token);
         let result: Measurement = worker_failed(WorkerFault.none);
+        if (selected) {
+            let parent_bytes: i64 = parent_envelope(preferences);
+            if (parent_bytes < 0 || !profile.profile_budget(preferences, parent_bytes + adapt.adapt_worker_memory_cap())) {
+                selected = false;
+                _zag_println("rolled back at batch boundary");
+                _zag_println("worker result=memory-budget");
+                show_total("rollback batch token=", token);
+            }
+        }
         if (selected) {
             result = candidate(path, job, buffer, exercise_rollback && token == 1002);
             if (!result.valid || timing.batch_us(result.micros, token, maximum_us) > maximum_us) {
@@ -221,13 +228,13 @@ fn serve(path: @borrows []u8, buffer: @borrows_mut *i8, active: bool, exercise_r
             }
         }
         if (!selected) { result = baseline(job); }
-        if (!result.valid) { return 1; }
+        if (!result.valid) { return ServiceResult{ .status = 1, .rolled_back = active && !selected }; }
         digest = (digest * 257 + result.value) & 4294967295;
         token = token + 1;
     }
     show_total("candidate batches committed=", candidate_count);
     show_total("verified batch digest=", digest);
-    return 0;
+    return ServiceResult{ .status = 0, .rolled_back = active && !selected };
 }
 
 fn discard_child(directory: []u8, suffix: []u8, folder: bool) bool {
@@ -248,48 +255,96 @@ fn clear_compiler_metadata(directory: []u8) bool {
     return record && pending && marker && planner && cache;
 }
 
-fn run(compiler: []u8, directory: []u8, buffer: @borrows_mut *i8, checked: bool, exercise_rollback: bool) i32 {
+fn admission(learned: *history.ArchimedesHistory, scope: *history.HistoryScope,
+    controls: history.HistoryControls, summary: TrialSummary, start: i64, prepared: i64,
+    remaining: i64, parent_bytes: i64) bool {
+    let calibrated: i64 = _zag_clock_monotonic_ms();
+    if (!summary.valid || start < 0 || prepared < start || calibrated < prepared) { return false; }
+    let worker_bytes: i64 = parent_bytes + adapt.adapt_worker_memory_cap();
+    let decision: history.HistoryDecision = history.archimedes_history_decide(learned, scope, controls,
+        evidence(summary.fastest_baseline_us, parent_bytes), evidence(summary.slowest_candidate_us, worker_bytes),
+        history.HistoryHorizon{
+            .remaining_work_units = remaining, .remaining_session_us = 2500000,
+            .startup_us = timing.admission_us((prepared - start) * 1000, timing.AdmissionTime.startup),
+            .switch_us = timing.admission_us((calibrated - prepared) * 1000, timing.AdmissionTime.switch_cost),
+            .rollback_us = 0, .candidate_active = false, .safe_point = true,
+            .activation_peak = arch.ArchimedesFootprint{ .system_bytes = worker_bytes, .graphics_bytes = 0 },
+        });
+    return decision.action == history.HistoryAction.switch_now;
+}
+
+fn run(compiler: []u8, directory: []u8, buffer: @borrows_mut *i8, checked: bool, exercise_rollback: bool,
+    preferences: *profile.Profile, start: i64) i32 {
     let source_path: []u8 = _zag_str_concat(directory, "/worker.syl");
     let manifest: []u8 = _zag_str_concat(directory, "/sylor.mod");
     let image: []u8 = _zag_str_concat(directory, "/candidate");
-    let start: i64 = _zag_clock_monotonic_ms();
     let active: bool = false;
     let maximum_us: i64 = 0;
     let remaining: i64 = 16;
     let preparation: Preparation = Preparation.unavailable;
+    let scope: history.HistoryScope = preferences.scope;
+    let controls: history.HistoryControls = history.archimedes_history_defaults();
+    controls.persist = preferences.enabled;
+    let learned: history.ArchimedesHistory = history.archimedes_history_new(&scope);
+    let loaded: history.HistoryFile = history.HistoryFile.disabled;
+    let save_samples: bool = false;
     if (adapt.adapt_stage(source_path, #embed("worker.syl")) &&
         adapt.adapt_stage(manifest, #embed("sylor.mod"))) {
         preparation = prepare(compiler, directory, buffer, checked);
     }
     if (preparation == Preparation.ready && adapt.adapt_seal_native_image(image)) {
         let prepared: i64 = _zag_clock_monotonic_ms();
-        let scope: history.HistoryScope = current_scope();
-        let controls: history.HistoryControls = history.archimedes_history_defaults();
-        let learned: history.ArchimedesHistory = history.archimedes_history_new(&scope);
-        let summary: TrialSummary = calibration(image, buffer, &scope, controls, &learned);
-        let calibrated: i64 = _zag_clock_monotonic_ms();
-        if (summary.valid && start >= 0 && prepared >= start && calibrated >= prepared) {
-            _zag_println("candidate identity, loop promotion and batch result verified");
-            maximum_us = summary.fastest_baseline_us;
-            let decision: history.HistoryDecision = history.archimedes_history_decide(&learned, &scope, controls,
-                evidence(summary.fastest_baseline_us, 33554432), evidence(summary.slowest_candidate_us, 100663296),
-                history.HistoryHorizon{
-                    .remaining_work_units = remaining, .remaining_session_us = 2500000,
-                    .startup_us = timing.admission_us((prepared - start) * 1000, timing.AdmissionTime.startup),
-                    .switch_us = timing.admission_us((calibrated - prepared) * 1000, timing.AdmissionTime.switch_cost),
-                    .rollback_us = 0, .candidate_active = false, .safe_point = true,
-                    .activation_peak = arch.ArchimedesFootprint{ .system_bytes = 100663296, .graphics_bytes = 0 },
-                });
-            active = decision.action == history.HistoryAction.switch_now;
+        if (controls.persist) {
+            loaded = history.archimedes_history_load(_zag_arg(4), controls, &scope, &learned);
+            if (loaded == history.HistoryFile.ok) { show_total("local history samples loaded=", learned.count as i64); }
+            else if (loaded == history.HistoryFile.stale) { _zag_println("local history scope changed"); }
+            else if (loaded == history.HistoryFile.absent) { _zag_println("local history absent"); }
+            else { _zag_println("local history unavailable"); }
+        }
+        let summary: TrialSummary = TrialSummary{
+            .valid = true, .fastest_baseline_us = 1000000000, .slowest_candidate_us = 1,
+        };
+        let parent_bytes: i64 = parent_envelope(preferences);
+        let first: i64 = 0;
+        if (parent_bytes >= 0 && profile.profile_budget(preferences, parent_bytes + adapt.adapt_worker_memory_cap())) {
+            if (loaded == history.HistoryFile.ok && learned.count >= 5) {
+                summary = calibration(image, buffer, &scope, controls, &learned, summary, 0, 2, parent_bytes);
+                first = 2;
+                active = summary.slowest_candidate_us <= summary.fastest_baseline_us &&
+                    admission(&learned, &scope, controls, summary, start, prepared, remaining, parent_bytes);
+                if (active) { _zag_println("local history reused with two fresh comparisons"); }
+            }
+            if (summary.valid && !active) {
+                summary = calibration(image, buffer, &scope, controls, &learned, summary, first, 7, parent_bytes);
+                if (summary.valid && controls.persist) { _zag_println("seven fresh comparisons completed"); }
+                active = admission(&learned, &scope, controls, summary, start, prepared, remaining, parent_bytes);
+            }
+            if (summary.valid) {
+                _zag_println("candidate identity, loop promotion and batch result verified");
+                maximum_us = summary.fastest_baseline_us;
+                save_samples = controls.persist && (loaded == history.HistoryFile.ok ||
+                    loaded == history.HistoryFile.absent || loaded == history.HistoryFile.stale);
+            }
         }
     } else if (preparation == Preparation.ready) {
         _zag_println("candidate executable did not pass sealing");
     }
     if (active) { _zag_println("switched at batch boundary"); }
     else { _zag_println("baseline retained"); }
-    let status: i32 = 1;
+    let service: ServiceResult = ServiceResult{ .status = 1, .rolled_back = false };
     if (preparation != Preparation.invalid_baseline) {
-        status = serve(image, buffer, active, exercise_rollback, maximum_us, remaining);
+        service = serve(image, buffer, active, exercise_rollback, maximum_us, remaining, preferences);
+    }
+    if (service.rolled_back && loaded == history.HistoryFile.ok) {
+        // Loading verified the exact scope. The app owner serializes record
+        // operations. Retire this record only, leaving any pending file alone.
+        if (adapt.adapt_discard(_zag_arg(4), false)) { _zag_println("local history invalidated after rollback"); }
+        else { _zag_eprintln("could not invalidate local history after rollback"); }
+    }
+    if (!service.rolled_back && service.status == 0 && save_samples) {
+        if (history.archimedes_history_save(_zag_arg(4), controls, &scope, &learned) == history.HistoryFile.ok) {
+            show_total("local history samples saved=", learned.count as i64);
+        } else { _zag_println("local history save failed"); }
     }
     let cleaned_image: bool = adapt.adapt_discard(image, false);
     let cleaned_source: bool = adapt.adapt_discard(source_path, false);
@@ -303,12 +358,13 @@ fn run(compiler: []u8, directory: []u8, buffer: @borrows_mut *i8, checked: bool,
         _zag_eprintln("could not clear the private adaptation directory");
         return 2;
     }
-    return status;
+    return service.status;
 }
 
 fn main() i32 {
-    if (_zag_argc() != 4) {
-        _zag_eprintln("Usage: adapt-example off|auto|rollback|checked-auto|checked-rollback COMPILER NEW_PRIVATE_DIR");
+    let argc: i32 = _zag_argc();
+    if (argc != 4 && argc != 10) {
+        _zag_eprintln("Usage: adapt-example MODE COMPILER NEW_PRIVATE_DIR [HISTORY SETTINGS USER APP DEVICE REVISION]");
         return 2;
     }
     let mode: []u8 = _zag_arg(1);
@@ -317,19 +373,47 @@ fn main() i32 {
     let off: bool = @strEq(mode, "off");
     let checked: bool = @strEq(mode, "checked-auto") || @strEq(mode, "checked-rollback");
     let exercise: bool = @strEq(mode, "rollback") || @strEq(mode, "checked-rollback");
-    if (!off && !checked && !exercise && !@strEq(mode, "auto")) { return 2; }
+    let settings_edit: bool = @strEq(mode, "settings-reference") || @strEq(mode, "settings-inherit");
+    let reset: bool = @strEq(mode, "reset");
+    let runtime: bool = off || checked || exercise || @strEq(mode, "auto");
+    if (!runtime && (argc != 10 || (!settings_edit && !reset))) { return 2; }
+    let start: i64 = _zag_clock_monotonic_ms();
+    let preferences: profile.Profile = profile.legacy_profile();
+    if (argc == 10 && !off) {
+        let record: []u8 = _zag_arg(4);
+        let settings_path: []u8 = _zag_arg(5);
+        if (!profile.profile_valid(record, settings_path)) {
+            _zag_eprintln("invalid profile arguments or overlapping record paths");
+            return 2;
+        }
+        if (settings_edit) {
+            if (profile.edit_quality(settings_path, @strEq(mode, "settings-reference"))) { return 0; }
+            return 2;
+        }
+        preferences = profile.profile_open(settings_path, checked);
+        if (reset) {
+            if (profile.profile_reset(record, &preferences)) { return 0; }
+            return 2;
+        }
+    }
     if (!check_witness() || !baseline(batch_for(1)).valid) { return 1; }
     _zag_println("native baseline ready");
 
     let capture: *i8 = _zag_malloc(adapt.adapt_capture_capacity());
     if (capture == null as *i8) { return 2; }
+    let parent_bytes: i64 = parent_envelope(&preferences);
+    let permitted: bool = parent_bytes >= 0 &&
+        profile.profile_budget(&preferences, parent_bytes + adapt.adapt_compile_memory_cap()) &&
+        preferences.scope.preferences.profile != arch.ArchimedesProfile.reference;
     let status: i32 = 0;
-    if (off || directory.len > 470 || !adapt.adapt_path_valid(compiler) || !_zag_file_exists(compiler) ||
+    if (off || !permitted || directory.len > 470 || !adapt.adapt_path_valid(compiler) || !_zag_file_exists(compiler) ||
         !adapt.adapt_make_private(directory)) {
+        if (preferences.enabled && !permitted) { _zag_println("local settings retained the baseline"); }
         _zag_println("baseline retained");
-        status = serve("", capture, false, false, 0, 16);
+        let baseline_service: ServiceResult = serve("", capture, false, false, 0, 16, &preferences);
+        status = baseline_service.status;
     } else {
-        status = run(compiler, directory, capture, checked, exercise);
+        status = run(compiler, directory, capture, checked, exercise, &preferences, start);
     }
     _zag_free(capture);
     return status;

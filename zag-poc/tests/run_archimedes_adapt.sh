@@ -30,23 +30,26 @@ selected="$work/compiler plan/archimedes"
 ln -s "$compiler" "$selected"
 ln -s "$root/std" "$work/compiler plan/std"
 ln -s "$root/selfhost" "$work/compiler plan/selfhost"
-cp "$root/examples/archimedes_adapt/"{main.syl,worker.syl,timing.syl,sylor.mod} "$work/project/"
+cp "$root/examples/archimedes_adapt/"{main.syl,worker.syl,timing.syl,profile.syl,sylor.mod} "$work/project/"
 cp "$root/tests/archimedes_adapt/"{process_probe.syl,fault_worker.syl} "$work/project/"
 
 # These modules are compiled only into separate fixture executables.
-for profile in accepted rejected watchdog; do
+for profile in accepted rejected watchdog slow; do
     project="$work/fixture-$profile"
     mkdir "$project"
-    cp "$work/project/"{main.syl,worker.syl,sylor.mod} "$project/"
+    cp "$work/project/"{main.syl,worker.syl,profile.syl,sylor.mod} "$project/"
     cp "$root/tests/archimedes_adapt/evidence_fixture.syl" "$project/timing.syl"
     reject=false
     watchdog=false
+    slow=false
     if [ "$profile" = rejected ]; then reject=true; fi
     if [ "$profile" = watchdog ]; then watchdog=true; fi
+    if [ "$profile" = slow ]; then slow=true; fi
     printf 'pub fn reject() bool { return %s; }
 pub fn watchdog() bool { return %s; }
+pub fn slow() bool { return %s; }
 ' \
-        "$reject" "$watchdog" >"$project/fixture_case.syl"
+        "$reject" "$watchdog" "$slow" >"$project/fixture_case.syl"
 done
 
 flags=(--target macos-arm64 --archimedes=off --no-zagd --no-foreground-cache --no-analyze)
@@ -74,7 +77,8 @@ fail_run() {
 
 run_app() {
     local app=$1 variant=$2 tool=$3 directory=$4
-    if ! zag_run_bounded 30 /usr/bin/env -i "$app" "$variant" "$tool" "$directory" >"$log" 2>&1; then
+    shift 4
+    if ! zag_run_bounded 30 /usr/bin/env -i "$app" "$variant" "$tool" "$directory" "$@" >"$log" 2>&1; then
         fail_run "executable did not finish successfully"
     fi
     grep -Fxq 'native baseline ready' "$log" || fail_run "baseline not verified"
@@ -146,6 +150,111 @@ run_fixture() {
     fail_run "fixture missed $scenario after three attempts"
 }
 
+run_profile_trial() {
+    local scenario=$1 app=$2 variant=$3 revision=$4 witness=$5
+    local attempt directory="$dest/profile-$scenario"
+    for attempt in 1 2 3; do
+        log="$dest/profile-$scenario-$attempt.log"
+        run_app "$app" "$variant" "$selected" "$directory" "$record" "$settings" 31 42 53 "$revision"
+        test ! -e "$directory"
+        if grep -Fxq "$witness" "$log"; then return 0; fi
+        if ! grep -Eq '^(background build timed out|background supervisor I/O failure|worker result=(timeout|supervisor-io))$' "$log"; then
+            fail_run "profile trial $scenario missed its expected witness"
+        fi
+    done
+    fail_run "profile trial $scenario hit supervision limits on three attempts"
+}
+
+check_profile_collision() {
+    local app=$1 command=$2 history=$3 preferences=$4 result=0
+    "$app" "$command" - - "$history" "$preferences" 31 42 53 71 >"$dest/collision.log" 2>&1 || result=$?
+    test "$result" = 2
+    grep -Fxq 'invalid profile arguments or overlapping record paths' "$dest/collision.log"
+}
+
+check_rollback_profiles() {
+    local app=$1 variant=$2
+    local record="$dest/rollback.record" settings="$dest/settings.record"
+    local rollback="${runtime_prefix}rollback"
+    run_profile_trial cold-rollback "$app" "$rollback" 71 'worker result=stale-response'
+    test "$committed" = 2 && test ! -e "$record"
+    grep -Fxq 'seven fresh comparisons completed' "$log"
+
+    run_profile_trial cold-requalify "$app" "$variant" 71 'local history samples saved=7'
+    grep -Fxq 'local history absent' "$log"
+    grep -Fxq 'seven fresh comparisons completed' "$log"
+
+    # Rollback on a mismatched revision must preserve the earlier scope.
+    cp "$record" "$dest/rollback.before"
+    run_profile_trial stale-scope-rollback "$app" "$rollback" 72 'worker result=stale-response'
+    grep -Fxq 'local history scope changed' "$log"
+    cmp "$record" "$dest/rollback.before"
+
+    printf 'unrelated pending bytes
+' >"$record.pending"
+    run_profile_trial warm-rollback "$app" "$rollback" 71 'local history invalidated after rollback'
+    grep -Fxq 'worker result=stale-response' "$log"
+    grep -Fxq 'local history reused with two fresh comparisons' "$log"
+    test "$committed" = 2 && test ! -e "$record"
+    grep -Fxq 'unrelated pending bytes' "$record.pending"
+    rm "$record.pending"
+    run_profile_trial warm-requalify "$app" "$variant" 71 'local history samples saved=7'
+    grep -Fxq 'local history absent' "$log"
+    grep -Fxq 'seven fresh comparisons completed' "$log"
+}
+
+run_profile() {
+    local record="$dest/history.record" settings="$dest/settings.record"
+    local variant="${runtime_prefix}auto" app="$dest/fixture-accepted"
+    run_profile_trial train "$app" "$variant" 71 'local history samples saved=7'
+    grep -Fxq 'local history absent' "$log"
+    run_profile_trial reuse "$app" "$variant" 71 'local history reused with two fresh comparisons'
+    grep -Fxq 'local history samples loaded=7' "$log"
+
+    cp "$record" "$dest/profile.before"
+    run_profile_trial opt-out "$app" off 71 'baseline retained'
+    test "$committed" = 0
+    if grep -Eq '^local |^background build' "$log"; then fail_run "opt-out opened adaptation"; fi
+    cmp "$record" "$dest/profile.before"
+    test ! -e "$settings"
+
+    "$app" settings-reference - - "$record" "$settings" 31 42 53 71
+    run_profile_trial reference "$app" "$variant" 71 'local settings retained the baseline'
+    test "$committed" = 0
+    cmp "$record" "$dest/profile.before"
+    "$app" settings-inherit - - "$record" "$settings" 31 42 53 71
+
+    cp "$settings" "$dest/settings.before"
+    printf 'existing history pending bytes
+' >"$record.pending"
+    printf 'existing settings pending bytes
+' >"$settings.pending"
+    check_profile_collision "$app" reset "$record" "$record"
+    check_profile_collision "$app" reset "$settings.pending" "$settings"
+    check_profile_collision "$app" settings-reference "$record" "$record.pending"
+    cmp "$record" "$dest/profile.before"
+    cmp "$settings" "$dest/settings.before"
+    grep -Fxq 'existing history pending bytes' "$record.pending"
+    grep -Fxq 'existing settings pending bytes' "$settings.pending"
+    rm "$record.pending" "$settings.pending"
+
+    run_profile_trial slower "$dest/fixture-slow" "$variant" 71 'local history samples saved=7'
+    grep -Fxq 'local history samples loaded=7' "$log"
+    test "$committed" = 0
+    if grep -Fq 'local history reused' "$log"; then fail_run "history bypassed fresh regression"; fi
+
+    run_profile_trial revision "$app" "$variant" 72 'local history samples saved=7'
+    grep -Fxq 'local history scope changed' "$log"
+    if grep -Fq 'local history samples loaded=' "$log"; then fail_run "stale history was loaded"; fi
+    touch "$record.pending"
+    "$app" reset - - "$record" "$settings" 31 42 53 72
+    test ! -e "$record" && test ! -e "$record.pending" && test -e "$settings"
+    run_profile_trial reset "$app" "$variant" 72 'local history samples saved=7'
+    grep -Fxq 'local history absent' "$log"
+
+    check_rollback_profiles "$app" "$variant"
+}
+
 for mode in ordinary checked; do
     args=("${flags[@]}")
     runtime_prefix=
@@ -156,7 +265,7 @@ for mode in ordinary checked; do
     dest="$work/$mode"
     mkdir "$dest"
     for file in main process_probe fault_worker; do compile "$file.syl" "$dest/$file"; done
-    for profile in accepted rejected watchdog; do
+    for profile in accepted rejected watchdog slow; do
         compile "$work/fixture-$profile/main.syl" "$dest/fixture-$profile"
     done
     zag_run_bounded 30 /usr/bin/env -i "$dest/process_probe" "$dest/fault_worker"
@@ -194,5 +303,6 @@ for mode in ordinary checked; do
     for ((round=1; round<=rounds; round++)); do
         for scenario in reject switch stale watchdog; do run_fixture "$scenario" "$round"; done
     done
+    run_profile
     printf 'Archimedes adaptation %s gate passed (%s fixture rounds)\n' "$mode" "$rounds"
 done

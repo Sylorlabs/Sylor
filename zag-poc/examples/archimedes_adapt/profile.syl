@@ -1,0 +1,131 @@
+// Explicit local profile for the Apple Silicon CPU adaptation example.
+@import("std:archimedes") as arch
+@import("std:archimedes_adapt") as adapt
+@import("std:archimedes_history") as history
+@import("std:archimedes_settings") as settings
+
+extern fn _zag_darwin_syscall(num: i64, a1: i64, a2: i64, a3: i64, a4: i64, a5: i64, a6: i64) i64 @io;
+
+pub struct Profile {
+    enabled: bool,
+    scope: history.HistoryScope,
+    gate: settings.SettingsGate,
+}
+
+pub fn legacy_profile() Profile {
+    return Profile{
+        .enabled = false, .gate = settings.SettingsGate.available,
+        .scope = history.HistoryScope{
+            .identity = history.HistoryIdentity{
+                .user = 1, .app = 7101, .device = 1, .workload = 1,
+                .baseline_revision = 1, .candidate_revision = 2,
+            },
+            .preferences = arch.archimedes_default_preferences(),
+            .host = arch.ArchimedesMemoryHost{
+                .shared = true, .available_system_bytes = 536870912, .available_graphics_bytes = 0,
+            },
+        },
+    };
+}
+
+fn memory_host() arch.ArchimedesMemoryHost {
+    // Darwin __sysctl({CTL_HW, HW_MEMSIZE}) returns installed physical bytes.
+    let name: i64 = (24 as i64) * 4294967296 + 6;
+    let bytes: i64 = 0;
+    let length: i64 = 8;
+    let result: i64 = _zag_darwin_syscall(202, (&name) as i64, 2, (&bytes) as i64, (&length) as i64, 0, 0);
+    let allowance: i64 = 0;
+    if (result == 0 && length == 8 && bytes > 0) {
+        // Bound the app's estimated share of device capacity. This stable
+        // ceiling is neither free memory nor an OS reservation.
+        allowance = bytes / 16;
+        if (allowance > 536870912) { allowance = 536870912; }
+    }
+    return arch.ArchimedesMemoryHost{
+        .shared = true, .available_system_bytes = allowance, .available_graphics_bytes = 0,
+    };
+}
+
+fn opaque_id(value: @borrows []u8) i64 {
+    if (value.len < 1 || value.len > 18) { return 0; }
+    let n: i64 = 0;
+    let at: i32 = 0;
+    while (at < value.len) {
+        let digit: i64 = value[at] as i64 - 48;
+        if (digit < 0 || digit > 9) { return 0; }
+        n = n * 10 + digit;
+        at = at + 1;
+    }
+    return n;
+}
+
+fn pending_collision(path: @borrows []u8, record: @borrows []u8) bool {
+    if (path.len != record.len + 8) { return false; }
+    let sibling: []u8 = _zag_str_concat(record, ".pending");
+    let collision: bool = @strEq(path, sibling);
+    _zag_free(_zag_slice_ptr(sibling));
+    return collision;
+}
+
+pub fn profile_valid(record: @borrows []u8, preferences: @borrows []u8) bool {
+    return adapt.adapt_path_valid(record) && adapt.adapt_path_valid(preferences) &&
+        record.len <= 470 && preferences.len <= 470 && !@strEq(record, preferences) &&
+        !pending_collision(record, preferences) && !pending_collision(preferences, record) &&
+        opaque_id(_zag_arg(6)) > 0 && opaque_id(_zag_arg(7)) > 0 &&
+        opaque_id(_zag_arg(8)) > 0 && opaque_id(_zag_arg(9)) > 0;
+}
+
+fn settings_scope() settings.SettingsScope {
+    return settings.SettingsScope{
+        .user = opaque_id(_zag_arg(6)), .app = opaque_id(_zag_arg(7)), .device = opaque_id(_zag_arg(8)),
+    };
+}
+
+pub fn profile_open(path: @borrows []u8, checked: bool) Profile {
+    let identity: settings.SettingsScope = settings_scope();
+    let revision: i64 = opaque_id(_zag_arg(9));
+    let player: settings.SettingsPlayer = settings.archimedes_settings_player_defaults();
+    let defaults: settings.SettingsDefaults = settings.archimedes_settings_defaults();
+    let stored: settings.SettingsFile = settings.archimedes_settings_load(path, identity, &player);
+    let resolved: settings.SettingsStatus =
+        settings.archimedes_settings_resolve(&defaults, &player, settings.archimedes_settings_observed_host(memory_host()));
+    if (stored != settings.SettingsFile.ok && stored != settings.SettingsFile.absent) {
+        resolved.gate = settings.SettingsGate.invalid_settings;
+    }
+    let workload: i64 = 1;
+    if (checked) { workload = 2; }
+    return Profile{
+        .enabled = true, .gate = resolved.gate,
+        .scope = history.HistoryScope{
+            .identity = history.HistoryIdentity{
+                .user = identity.user, .app = identity.app, .device = identity.device, .workload = workload,
+                .baseline_revision = revision, .candidate_revision = revision,
+            },
+            .preferences = resolved.policy, .host = resolved.host.memory,
+        },
+    };
+}
+
+pub fn edit_quality(path: @borrows []u8, reference: bool) bool {
+    let identity: settings.SettingsScope = settings_scope();
+    let player: settings.SettingsPlayer = settings.archimedes_settings_player_defaults();
+    let result: settings.SettingsFile = settings.archimedes_settings_load(path, identity, &player);
+    if (result != settings.SettingsFile.ok && result != settings.SettingsFile.absent) { return false; }
+    player.quality_set = reference;
+    player.quality = settings.SettingsQuality.indistinguishable;
+    if (reference) { player.quality = settings.SettingsQuality.reference; }
+    return settings.archimedes_settings_save(path, identity, &player) == settings.SettingsFile.ok;
+}
+
+pub fn profile_reset(record: []u8, selected: *Profile) bool {
+    let learned: history.ArchimedesHistory = history.archimedes_history_new(&selected.scope);
+    return history.archimedes_history_reset(record, &selected.scope, &learned) == history.HistoryFile.ok;
+}
+
+pub fn profile_budget(selected: *Profile, bytes: i64) bool {
+    if (!selected.enabled) { return true; }
+    return bytes >= 0 && selected.gate == settings.SettingsGate.available &&
+        arch.archimedes_memory_fits(
+            arch.archimedes_memory_budget(selected.scope.host, selected.scope.preferences),
+            arch.ArchimedesFootprint{ .system_bytes = bytes, .graphics_bytes = 0 });
+}
