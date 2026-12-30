@@ -1,0 +1,26 @@
+{
+  "pin": "b287e04fe118595f577f877fae29f70bb87a8133",
+  "cpu": "AMD EPYC 9V74",
+  "gcc": "14.2.0",
+  "driver": "58829832fb31229d169c293f6c2f1d5581727a43e08bfd983d9de28d6eea0dba",
+  "providers": {
+    "expected_outputs_each": 852,
+    "sha256": "5f1ff5cd2ac743723f2d3f5494f0158fba584a20eeeaa33597844c3fd4e4af59",
+    "off_elf": "afa85b6323b44a03ca8dee7d1ed9e07784e408d09efee6287faade739f4ef122",
+    "on_elf": "814afaba999507940b179a0e8eacefe705365db3e2626d2ee4a96dd4e595f6ab",
+    "stock_raw": "768d7fc3da3e3f1e1e7077810b2a34a2e7d84afcc557c08e0dde2cce74b98ec3"
+  },
+  "bench": {
+    "stock_raw": "f8e16763cdfb628695da24089f28ed4c0369f796d8ff5562cb800dd9f9e99afc",
+    "off_elf": "542fe78628e7e8e537d8afba686b5b536a79ff1859d01c7eab0f6b25e90008cd",
+    "on_elf": "a47d530570a62deb408836b82be585e21c0c63cdee2a12425739c2c05bbd8cd9",
+    "c_text": "bec2fee7a3a268abffccbecf1c10f7b2443f4380f52a9c959b809f3e4498ca91",
+    "cpp_text": "3ff68f016f40b5318282aee2f19db5e47e5e14b5e64316cac4caabfbed6ce865"
+  },
+  "verify": {
+    "stock_raw": "e6c3a74928722eddc37ac2edbf254045368c3c45e493e97781ab4fb47cd5be06",
+    "off_elf": "3edf6ab980b46d4aaa3abfc7b21b0a9367b0d58950a2709adf67abc621e48586",
+    "on_elf": "baeca92a844f792a5fe03bb22377827fb6b99ae6c6de83896f2754c794c6fa7f"
+  },
+  "abstract_refusals": 13
+}

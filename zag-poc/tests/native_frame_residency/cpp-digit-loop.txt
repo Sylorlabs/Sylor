@@ -1,0 +1,11 @@
+    1170:	48 8d 34 b6          	lea    rsi,[rsi+rsi*4]
+    1174:	48 8d 74 71 d0       	lea    rsi,[rcx+rsi*2-0x30]
+    1179:	4c 39 ce             	cmp    rsi,r9
+    117c:	7f 22                	jg     11a0 <main+0x100>
+    117e:	48 ff c2             	inc    rdx
+    1181:	39 d7                	cmp    edi,edx
+    1183:	7e 5b                	jle    11e0 <main+0x140>
+    1185:	0f b6 0c 10          	movzx  ecx,BYTE PTR [rax+rdx*1]
+    1189:	44 8d 41 d0          	lea    r8d,[rcx-0x30]
+    118d:	41 80 f8 09          	cmp    r8b,0x9
+    1191:	76 dd                	jbe    1170 <main+0xd0>
