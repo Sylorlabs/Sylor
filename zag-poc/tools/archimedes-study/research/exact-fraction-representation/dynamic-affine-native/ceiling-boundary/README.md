@@ -1,0 +1,3 @@
+# Exact whole-number observation boundary
+
+The actual dynamic-affine experimental stage1 (SHA256 540ce69448e816c847382459207fc27ce24efabbfd5ed4c767a902415aa2ef83) compiled the marked function, reported denominator 1,000,000,000, and at runtime input 999,999,999 printed 999,999,999. Exact value is 999999998000000001/1000000000 = 999999998.000000001. Python Fraction and ceil independently agree; separately computing the same expression with Python binary64 gives 999999998.0 and ceil gives 999999998. This demonstrates a semantic difference, not a C/C++ speed comparison. The annotation is experimental exact arithmetic, not a claim about unmarked integer operations or arbitrary precision.
