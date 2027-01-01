@@ -1,0 +1,182 @@
+diff --git a/zag-poc/selfhost/native/wasm.syl b/zag-poc/selfhost/native/wasm.syl
+--- a/zag-poc/selfhost/native/wasm.syl
++++ b/zag-poc/selfhost/native/wasm.syl
+@@ -1072,6 +1072,147 @@
+     return count;
+ }
+ 
++// Research-only direct sqrt admission. Do not capture a user declaration or
++// binding with this spelling; keep the ordinary call path intact for it.
++fn w_sqrt_nonfn_name_bound(env: ArrayList[WBinding], dl: ArrayList[*Node], name: []u8) i32 {
++    let i: i32 = 0;
++    while (i < len[WBinding](env)) {
++        if (@strEq(get[WBinding](env, i).name, name)) { return 1; }
++        i = i + 1;
++    }
++    i = 0;
++    while (i < len[*Node](dl)) {
++        switch (get[*Node](dl, i).*) {
++            .let_ => |x| { if (@strEq(x.name, name)) { return 1; } }
++            .struct_ => |x| { if (@strEq(x.name, name)) { return 1; } }
++            .enum_ => |x| { if (@strEq(x.name, name)) { return 1; } }
++            .union_ => |x| { if (@strEq(x.name, name)) { return 1; } }
++            else => { }
++        }
++        i = i + 1;
++    }
++    return 0;
++}
++
++fn w_sqrt_name_unbound(env: ArrayList[WBinding], dl: ArrayList[*Node]) i32 {
++    if (w_sqrt_nonfn_name_bound(env, dl, "sqrt") == 1) { return 0; }
++    let i: i32 = 0;
++    while (i < len[*Node](dl)) {
++        switch (get[*Node](dl, i).*) {
++            .fn_decl => |f| { if (@strEq(f.name, "sqrt")) { return 0; } }
++            else => { }
++        }
++        i = i + 1;
++    }
++    return 1;
++}
++
++// Native-reserved names and Wasm interceptions are not ordinary proof
++// witnesses. Direct unshadowed sqrt is handled separately below.
++fn w_sqrt_reserved_ordinary_call(name: []u8) i32 {
++    if (name.len==0 || name[0]=='@' || name[0]=='_') { return 1; }
++    if (name.len>=5 && @strEq(name[0..5],"print")) { return 1; }
++    if (name.len>=6 && (@strEq(name[0..6],"zalloc") || @strEq(name[0..5],"zfree"))) { return 1; }
++    if (@strEq(name,"zfree") || @strEq(name,"new") || @strEq(name,"delete") ||
++        @strEq(name,"close") || @strEq(name,"true") || @strEq(name,"false") ||
++        @strEq(name,"popcount") || @strEq(name,"byte_swap64") ||
++        @strEq(name,"leading_zeros") || @strEq(name,"trailing_zeros") || @strEq(name,"andn") ||
++        @strEq(name,"sin") || @strEq(name,"sinf") || @strEq(name,"sinl") ||
++        @strEq(name,"cos") || @strEq(name,"cosf") || @strEq(name,"cosl") ||
++        @strEq(name,"sqrt") || @strEq(name,"sqrtf") || @strEq(name,"sqrtl")) { return 1; }
++    return 0;
++}
++
++// Wasm parameter flattening checks aggregate names before scalar spelling.
++fn w_sqrt_scalar_f64_available(dl: ArrayList[*Node]) i32 {
++    if (w_is_struct_name(dl,"f64")==1 || w_is_union_name(dl,"f64")==1 ||
++        w_is_enum_name(dl,"f64")==1) { return 0; }
++    return 1;
++}
++
++fn w_sqrt_call_shape(c: Call, env: ArrayList[WBinding], dl: ArrayList[*Node]) i32 {
++    if (c.targs.len!=0 || c.args.len!=1 || w_sqrt_name_unbound(env,dl)==0 ||
++        w_sqrt_scalar_f64_available(dl)==0) { return 0; }
++    switch(c.callee.*) {
++        .id => |d| { return (@strEq(d.name,"sqrt") && d.local_signature.len==0) as i32; }
++        else => {}
++    }
++    return 0;
++}
++
++// A narrow f64-only expression proof, not the general Wasm type guesser.
++// Needed for the two real optics inputs, including the declared fx_clamp
++// result. Unknowns, casts, f32/integer promotions and overdeep trees refuse.
++fn w_sqrt_operand_f64(n: *Node, env: ArrayList[WBinding], dl: ArrayList[*Node], loc: *WLocals, depth: i32) i32 {
++    if (depth > 64 || (depth==0 && w_sqrt_scalar_f64_available(dl)==0)) { return 0; }
++    switch (n.*) {
++        .ilit => |x| { return @strEq(w_ilit_type(x.text), "f64") as i32; }
++        .id => |x| {
++            // w_lower_expr handles these boolean spellings before local lookup.
++            if (@strEq(x.name,"true") || @strEq(x.name,"false") || x.local_signature.len!=0) { return 0; }
++            if (!@strEq(w_env_lookup(env,x.name),"f64")) { return 0; }
++            if (loc!=null as *WLocals &&
++                (wl_find(loc,x.name)<0 || !@strEq(wl_ty(loc.*,x.name),"f64"))) { return 0; }
++            return 1;
++        }
++        .un => |u| {
++            if (!@strEq(u.op, "-")) { return 0; }
++            return w_sqrt_operand_f64(u.e, env, dl, loc, depth + 1);
++        }
++        .bin => |b| {
++            if (!(@strEq(b.op, "+") || @strEq(b.op, "-") ||
++                  @strEq(b.op, "*") || @strEq(b.op, "/"))) { return 0; }
++            if (w_sqrt_operand_f64(b.l, env, dl, loc, depth + 1) == 0) { return 0; }
++            return w_sqrt_operand_f64(b.r, env, dl, loc, depth + 1);
++        }
++        .call => |c| {
++            if (c.targs.len != 0) { return 0; }
++            let cn: []u8 = "";
++            switch (c.callee.*) {
++                .id => |d| { if(d.local_signature.len!=0){return 0;} cn = d.name; }
++                else => { }
++            }
++            if (cn.len == 0 || w_sqrt_nonfn_name_bound(env, dl, cn) == 1) { return 0; }
++            if (@strEq(cn, "sqrt") && w_sqrt_name_unbound(env, dl) == 1) {
++                if (w_sqrt_call_shape(c,env,dl)==0) { return 0; }
++                return w_sqrt_operand_f64(get[*Node](c.args, 0), env, dl, loc, depth + 1);
++            }
++            if (w_sqrt_reserved_ordinary_call(cn)==1) { return 0; }
++            let hits: i32 = 0;
++            let i: i32 = 0;
++            while (i < len[*Node](dl)) {
++                switch (get[*Node](dl, i).*) {
++                    .fn_decl => |f| {
++                        if (@strEq(f.name, cn)) {
++                            hits = hits + 1;
++                            if (f.is_extern != 0 || f.tparams.len != 0 || f.caps != 0 ||
++                                f.params.len != c.args.len || !@strEq(f.ret, "f64")) { return 0; }
++                            let j: i32 = 0;
++                            while (j < f.params.len) {
++                                if (!@strEq(get[Param](f.params, j).pty, "f64") ||
++                                    w_sqrt_operand_f64(get[*Node](c.args, j), env, dl, loc, depth + 1) == 0) { return 0; }
++                                j = j + 1;
++                            }
++                        }
++                    }
++                    else => { }
++                }
++                i = i + 1;
++            }
++            return (hits == 1) as i32;
++        }
++        else => { }
++    }
++    return 0;
++}
++
++// Exact shared admission used by inference and lowering. Inference passes
++// no locals table; lowering additionally checks the actual slots.
++fn w_sqrt_admitted(c: Call, env: ArrayList[WBinding], dl: ArrayList[*Node], loc: *WLocals) i32 {
++    if(w_sqrt_call_shape(c,env,dl)==0){return 0;}
++    return w_sqrt_operand_f64(get[*Node](c.args,0),env,dl,loc,0);
++}
++
+ fn w_type_of(n: *Node, env: ArrayList[WBinding], dl: ArrayList[*Node]) []u8 {
+     switch (n.*) {
+         .ilit => |x| { return w_ilit_type(x.text); }
+@@ -1109,6 +1250,10 @@
+                 .id => |d| { cn = d.name; }
+                 else => { }
+             }
++            if (@strEq(cn, "sqrt") && w_sqrt_name_unbound(env, dl) == 1) {
++                if (w_sqrt_admitted(c,env,dl,null as *WLocals)==1) { return "f64"; }
++                return "";
++            }
+             if (@strEq(cn, "print_i32"))  { return "void"; }
+             if (@strEq(cn, "print_u64"))  { return "void"; }
+             if (@strEq(cn, "print_i64"))  { return "void"; }
+@@ -1635,6 +1780,19 @@
+                 .id => |d| { cn = d.name; }
+                 else => { }
+             }
++            if (@strEq(cn, "sqrt") && w_sqrt_name_unbound(env, m.*.decls) == 1) {
++                if (w_sqrt_admitted(c,env,m.*.decls,loc)==0) {
++                    wm_err(m, "sqrt requires one proven f64 expression in this Wasm research subset");
++                    wo_f64_const(buf, 0); return "f64";
++                }
++                let et: []u8 = w_lower_expr(buf, get[*Node](c.args, 0), env, loc, m);
++                if (!@strEq(et, "f64")) {
++                    wm_err(m, "sqrt operand lowering did not produce f64");
++                    return "f64";
++                }
++                wb_push(buf, 159); // WebAssembly f64.sqrt, one evaluated f64 operand.
++                return "f64";
++            }
+             if (@strEq(cn, "__catch") || @strEq(cn, "__catchc")) {
+                 wm_err(m, "Wasm error-union catch and cleanup are unsupported");
+                 return "";
