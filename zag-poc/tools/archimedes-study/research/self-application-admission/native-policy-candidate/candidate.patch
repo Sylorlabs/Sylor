@@ -1,0 +1,116 @@
+--- a/selfhost/native/build_evidence.syl
++++ b/selfhost/native/build_evidence.syl
+@@ -15,6 +15,31 @@
+ 
+ fn znc_build_evidence_requested() i32 { return has_flag("--build-receipt"); }
+ 
++fn znc_build_evidence_policy() i32 {
++    return (archimedes_selection() != 0 || archimedes_math_selection() != 0) as i32;
++}
++fn znc_build_evidence_policy_arg(arg: []u8) i32 {
++    return (@strEq(arg, "--archimedes=off") || @strEq(arg, "--archimedes=performance") ||
++        @strEq(arg, "--archimedes=balanced") || @strEq(arg, "--archimedes-math=off") ||
++        @strEq(arg, "--archimedes-math=on") || @strEq(arg, "--no-zagd-profile")) as i32;
++}
++fn znc_build_evidence_policy_target() []u8 {
++    let target: []u8 = flag_value("--target");
++    if (@strEq(target, "macos-arm64")) { return "macos-arm64"; }
++    if (@strEq(target, "arm64")) { return "linux-arm64"; }
++    if (@strEq(target, "x86-64")) { return "linux-x86_64"; }
++    return "";
++}
++fn znc_build_evidence_policy_once(flag: []u8) i32 {
++    let count: i32 = 0;
++    let i: i32 = 1;
++    while (i < _zag_argc()) {
++        if (@strEq(_zag_arg(i), flag)) { count = count + 1; }
++        i = i + 1;
++    }
++    return (count == 1) as i32;
++}
++
+ // Paired options are checked before any output or daemon activity. This is an
+ // intentionally closed option set until the other artifact writers carry their
+ // full link inputs; unsupported modes may not silently omit requested evidence.
+@@ -36,6 +61,20 @@
+         _zag_eprintln("archimedes: --build-receipt requires --compiler-pin <64 lowercase SHA256> and --content-store <existing directory>");
+         return 1;
+     }
++    let policy: i32 = znc_build_evidence_policy();
++    if (policy != 0) {
++        let selected: i32 = archimedes_selection();
++        let math: i32 = archimedes_math_selection();
++        let policy_target: []u8 = znc_build_evidence_policy_target();
++        if (selected < 0 || math < 0 || (selected == 1 && math == 2) ||
++            policy_target.len == 0 || (selected > 0 && !@strEq(policy_target, "macos-arm64")) ||
++            znc_build_evidence_policy_once("--no-zagd") != 1 ||
++            znc_build_evidence_policy_once("--no-foreground-cache") != 1 ||
++            znc_build_evidence_policy_once("--no-zagd-profile") != 1 || has_flag("--no-analyze") == 1) {
++            _zag_eprintln("archimedes: policy evidence requires supported explicit target, analyzer and all three daemon/cache/profile suppression flags exactly once");
++            return 1;
++        }
++    }
+     let i: i32 = 1;
+     while (i < _zag_argc()) {
+         let arg: []u8 = _zag_arg(i);
+@@ -57,7 +96,8 @@
+         } else if (@strEq(arg, "build") || @strEq(arg, "--no-zagd") ||
+             @strEq(arg, "--no-foreground-cache") || @strEq(arg, "--no-analyze") ||
+             @strEq(arg, "--safety=checked") ||
+-            @strEq(arg, "--sanitize=memory") || @strEq(arg, src_arg())) {
++            @strEq(arg, "--sanitize=memory") || @strEq(arg, src_arg()) ||
++            (policy != 0 && znc_build_evidence_policy_arg(arg) == 1)) {
+             i = i + 1;
+         } else {
+             _zag_eprintln(_zag_str_concat("archimedes: unsupported evidence build option: ", arg));
+@@ -94,6 +134,10 @@
+         .valid=1,.inputs="",.compiler="",.pin="",.target=target};
+     if (out.enabled == 0) { return out; }
+     out.valid = 0;
++    let policy: i32 = znc_build_evidence_policy();
++    if (policy != 0 && !@strEq(target, znc_build_evidence_policy_target())) {
++        _zag_eprintln("archimedes: policy evidence target changed"); return out;
++    }
+     if (unit.profile == ModuleProfile.script) {
+         _zag_eprintln("archimedes: evidence builds currently require strict Sylor, not generated Script"); return out;
+     }
+@@ -109,7 +153,9 @@
+         source_closure_release(&closure); _zag_eprintln("archimedes: compiler identity changed"); return out;
+     }
+     let fields: ArrayList[[]u8] = make[[]u8](16);
+-    ev_add(&fields, "zag-native-build-inputs-v1"); ev_add(&fields, target);
++    if (policy != 0) { ev_add(&fields, "zag-native-build-inputs-v2"); }
++    else { ev_add(&fields, "zag-native-build-inputs-v1"); }
++    ev_add(&fields, target);
+     ev_add(&fields, closure.text);
+     // Retain exact invocation and project planner configuration as evidence,
+     // including options rather than pretending a root source alone is a key.
+@@ -117,8 +163,27 @@
+     let config: []u8 = _zag_read_file(config_path);
+     ev_add(&fields, config_path);
+     if (config.len >= 0) { ev_add(&fields, "present"); ev_add(&fields, config); }
+-    else { ev_add(&fields, "absent"); ev_add(&fields, ""); }
++    else {
++        if (policy != 0) { ev_add(&fields, "not-read"); }
++        else { ev_add(&fields, "absent"); }
++        ev_add(&fields, "");
++    }
+     package_import_free_read(config); _zag_str_free(config_path);
++    if (policy != 0) {
++        ev_add(&fields, "archimedes-policy-v1");
++        ev_add_int(&fields, archimedes_selection());
++        ev_add_int(&fields, archimedes_level());
++        if (@strEq(target, "macos-arm64")) { ev_add(&fields, "macos-arm64"); }
++        else { ev_add(&fields, "no-explicit-mode"); }
++        ev_add_int(&fields, archimedes_math_selection());
++        ev_add_int(&fields, archimedes_math());
++        ev_add_int(&fields, archimedes_recurrence());
++        ev_add_int(&fields, archimedes_reachability());
++        ev_add_int(&fields, archimedes_library_loops());
++        ev_add_int(&fields, archimedes_data());
++        ev_add_int(&fields, (inferred_decimal_selection() != 2) as i32);
++        ev_add_int(&fields, inferred_decimal_digits());
++    }
+     let i: i32 = 1;
+     while (i < _zag_argc()) { ev_add(&fields, _zag_arg(i)); i = i + 1; }
+     out.inputs = ev_encode(fields); ev_fields_free(&fields);

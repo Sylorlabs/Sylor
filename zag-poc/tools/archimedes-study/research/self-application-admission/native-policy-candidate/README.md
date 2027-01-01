@@ -1,0 +1,21 @@
+# Concrete policy receipt candidate and native gate fixture
+
+Pinned input: Sylorlabs/Sylor a982701bc03c049727c0dae4e48c24d812dffb04, `zag-poc/selfhost/native/build_evidence.syl` Git blob bf7deae95a55a2d99568edb1961ef2a06939669a. Independent Astra reviewed the source and provided seven exact replacement anchors; all matched once. This directory contains a one-file **uncompiled research patch**, not a production source change or a native speed result.
+
+- Source original SHA-256 7e7de0abc9e47b394be05c7d75ba63c882ed84a6131c64dec0c9070845046f92; candidate SHA-256 1c157e7951e6c3f26919aa911f43c83aea67e5239a8fa8add3d0a7e1d6edaafc. Exact forward/reverse patch apply and byte comparison executed successfully in an isolated cloud scratch.
+- `candidate.patch` (apply from `zag-poc` after checking exact original) adds an inner `zag-native-build-inputs-v2` only for builds with an explicitly supplied existing mode or math selector. No selector retains v1 bytes and existing verifier behavior. The actual prior CLI validation, target dispatch, source closure, compiler pin, no-clobber artifact path, CAS, outer content build v2, and synthetic provenance classification remain in place. For the new inner policy path, require canonical explicit target, analyzer on, and all three no-daemon/cache/profile switches exactly once. `--no-zagd-profile` alone is still refused by the v1 build-evidence preflight. Use the actual resolved getter values and actual builder target; do not claim optimization execution because a selector is enabled. `not-read` explicitly means unreadable or absent, not evidence of independent absence. Preserve full exact argv and retained config bytes if read.
+- Existing validation limits remain: non-Mac explicit mode is still rejected; Linux math-only v2 can use canonical current route, but **x86 receipted ET_EXEC vs ordinary PIE is not an ordinary CLI comparison**. This patch does not alter image writers or promote any default or policy layer.
+- `verify_policy_wire.py` is an independent Python standard-library wire checker matched to the actual ZAGEV1 positional framing, SHA pins, exact outer record and current one-input synthetic custody record. It verifies every v2 inner field against the independently predeclared expected fixture, even if a modified envelope has internally valid rehashed outer records. It does not authenticate the actor, actual executed process, or source custody; caller must separately establish those facts and absence of config. Existing v1 verifier is untouched.
+- `run_native_policy_gate.py` is the planned real macOS ARM64-only integration test using an explicitly supplied source-built compiler. It checks three explicit off/performance/balanced math-off builds, ordinary vs receipted Mach-O bytes within each mode and exact runtime exit 42, independent closure/source/compiler integrity, no config, exact v2 inner/outer/CAS/provenance, and eleven early no-artifact/no-receipt/no-CAS refusal controls. It intentionally rejects non-Darwin/ARM64 before inspecting compiler input; no Linux cross-target substitute. It does not record elapsed times. After this gate, run the unmodified existing v1 native evidence suite and the real buffer-reduction holdout before any selfhost campaign.
+
+## Actual executed verification
+
+- Independent source anchor review; exact local patch forward/reverse replay with byte equality: PASS.
+- Python wire self-test: **25/25 synthetic checks PASS**, including rehashed coherent policy/closure substitution, old schema, other target, changed selectors, config uncertainty, malformed wire, outer/inner/compiler/artifact/store/provenance/pin mismatch.
+- Python AST syntax for both scripts: PASS. Native runner's Linux refusal: PASS.
+- No native Sylor compilation, ordinary-vs-receipted Mach-O parity, actual native runtime result, full bootstrap or timing was run. A genuine future native pass requires a current independently rebuilt compiler on stable Mac; do not read this as validated native source.
+
+Hashes:
+- candidate.patch f16066f8ae0eee60761cc0f5e2ab7331a2eaa72caf9653ba173a87acc7684863
+- verify_policy_wire.py 0665e5c342da30520da1c0bcc8b89f61f2fe9f804aea02f0dfa72a0abb0186df
+- run_native_policy_gate.py 258ff285b2429f447f606fa774cb2dc15a4cd2c79483efdaf18effe243afc035
