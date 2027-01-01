@@ -1,0 +1,9 @@
+Pinned source commit 768af7d24da6fb2282701101172373f09bc0f145.
+Combined runtime.patch applied to fresh git archive; original checkout unmodified.
+Current recovered baseline compiler SHA-256 93e912c887bd84fd8fe145a1c97e689443864c79fac2968d5a078b043d9595c6.
+Stage1 built with baseline on CPU2, timeout 240s, target linux-x86_64, --no-analyze --no-zagd --no-foreground-cache.
+Stage1 compiler SHA-256 540ce69448e816c847382459207fc27ce24efabbfd5ed4c767a902415aa2ef83.
+One stage1 build, no retries, no selfhost fixpoint or ARM proof.
+Native ordinary marked functions with 3 distinct runtime unit systems reported denominators 48000,210,240.
+223 dynamic executions with independent Fraction oracle, 892 exact/legacy outputs, full i32 extremes, unchanged ordinary ELF exact SHA match, 11 no-artifact refusals, all gates exit 0.
+No timings, no default changes, no dynamic arbitrary precision, aliases, general rational print, FFI/storage or alternate architecture claims. Compiler variant research-only.
