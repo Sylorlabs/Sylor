@@ -1,0 +1,70 @@
+// Original branch/update order remains significant. Both observers consume
+// the exact final result, never a prematurely rounded binary accumulator.
+fn raw(x: f64) i64 {
+    unsafe { return ((&x) as *i64).*; }
+}
+fn meter(stop: i32) void {
+    let amount = 0.15;
+    let i: i32 = 0;
+    while (i < stop && i < 1000000) {
+        if ((i % 2) == 0) { amount = amount + 0.00032; }
+        else { amount = amount + 0.00031; }
+        i = i + 1;
+    }
+    _zag_println(amount);
+    let single: f32 = amount;
+    _zag_println(_zag_i64_to_str(raw(single as f64)));
+}
+fn ledger(stop: i32) void {
+    let balance = 50000000000000000.25;
+    let i: i32 = 0;
+    while (i < stop && i < 1000000) {
+        if ((i % 2) == 0) { balance = balance + 0.50; }
+        else { balance = balance - 0.25; }
+        i = i + 1;
+    }
+    _zag_println(balance);
+    let binary: f64 = balance;
+    _zag_println(_zag_i64_to_str(raw(binary)));
+}
+fn midpoint(stop: i32) void {
+    let value = 18014399583223808.0;
+    let i: i32 = 0;
+    while (i < stop && i < 3) {
+        value = value + 1.0;
+        i = i + 1;
+    }
+    let single: f32 = value;
+    let negative: f32 = -value;
+    _zag_println(_zag_i64_to_str(raw(single as f64)));
+    _zag_println(_zag_i64_to_str(raw(negative as f64)));
+}
+fn underflow(stop: i32) void {
+    let value = -2e-47;
+    let i: i32 = 0;
+    while (i < stop && i < 3) {
+        value = value - 1e-47;
+        i = i + 1;
+    }
+    let single: f32 = value;
+    _zag_println(_zag_i64_to_str(raw(single as f64)));
+}
+fn overflow(stop: i32) void {
+    let value = 922337203685477580.6;
+    let i: i32 = 0;
+    while (i < stop && i < 3) {
+        value = value + 0.1;
+        i = i + 1;
+    }
+    _zag_println(value);
+}
+fn main() i32 {
+    if (_zag_argc() != 2) { return 2; }
+    let stop: i32 = _zag_str_to_i64(_zag_arg(1)) as i32;
+    meter(stop);
+    ledger(stop);
+    midpoint(stop);
+    underflow(stop);
+    overflow(stop);
+    return 0;
+}

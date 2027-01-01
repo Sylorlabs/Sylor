@@ -1,0 +1,29 @@
+fn raw(x: f64) i64 {
+    unsafe { return ((&x) as *i64).*; }
+}
+fn meter(stop: i32) bool {
+    let amount = 0.15;
+    let i: i32 = 0;
+    while (i < stop && i < 1000000) {
+        if ((i % 2) == 0) { amount = amount + 0.00032; }
+        else { amount = amount + 0.00031; }
+        i = i + 1;
+    }
+    let single: f32 = amount;
+    return amount == 0.15095 && raw(single as f64) == 4594606567189381120;
+}
+fn ledger(stop: i32) bool {
+    let balance = 50000000000000000.25;
+    let i: i32 = 0;
+    while (i < stop && i < 1000000) {
+        if ((i % 2) == 0) { balance = balance + 0.50; }
+        else { balance = balance - 0.25; }
+        i = i + 1;
+    }
+    let binary: f64 = balance;
+    return balance == 50000000000000001.0 && raw(binary) == 4856626798678024192;
+}
+fn main() i32 {
+    if (!meter(3) || !ledger(3)) { return 3; }
+    return 0;
+}

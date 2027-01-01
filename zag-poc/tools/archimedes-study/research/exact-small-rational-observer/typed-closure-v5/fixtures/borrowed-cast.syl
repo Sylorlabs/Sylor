@@ -1,0 +1,19 @@
+fn meter(n: i32) void {
+    let value = 50000000000000000.25;
+    let i: i32 = 0;
+    while (i < n && i < 1000000) {
+        if ((i % 2) == 0) { value = value + 0.50; }
+        else { value = value - 0.25; }
+        i = i + 1;
+    }
+    _zag_println(value);
+}
+fn main() i32 {
+    let first: []u8 = _zag_arg(1);
+    let p: i64 = first as i64;
+    meter(3);
+    let second: []u8 = _zag_arg(1);
+    let q: i64 = second as i64;
+    _zag_println(_zag_i64_to_str(q-p));
+    return 0;
+}

@@ -1,0 +1,19 @@
+fn meter(stop: i32) void {
+    let value = 50000000000000000.25;
+    let i: i32 = 0;
+    while (i < stop && i < 1000000) {
+        if ((i % 2) == 0) { value = value + 0.5; }
+        else { value = value - 0.25; }
+        i = i + 1;
+    }
+    _zag_println(value);
+}
+fn main() i32 {
+    let base: i32 = 2;
+    let callback: fn(i32) i32 = fn[base](n: i32) i32 { return n + base; };
+    let result: i32 = callback(3);
+    close(callback);
+    if (result != 5) { return 3; }
+    meter(3);
+    return 0;
+}

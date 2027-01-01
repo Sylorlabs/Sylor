@@ -1,0 +1,13 @@
+// COMPILE ONLY: a native reserved dispatch can invalidate the scalar body contract. NEVER execute this image.
+fn meter(stop: i32) void {
+    let value = 50000000000000000.25;
+    let i: i32 = 0;
+    while (i < stop && i < 1000000) {
+        if ((i % 2) == 0) { value = value + 0.5; }
+        else { value = value - 0.25; }
+        i = i + 1;
+    }
+    _zag_println(value);
+}
+fn zalloc(n: i32) i32 { return n; }
+fn main() i32 { meter(3); let value: i32 = zalloc(7); return value; }

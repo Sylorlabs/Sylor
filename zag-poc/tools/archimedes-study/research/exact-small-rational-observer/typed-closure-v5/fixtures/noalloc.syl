@@ -1,0 +1,9 @@
+// Formerly rejected because the exact IEEE result required an owned bridge.
+// Proving arithmetic bounded does not permit the allocation.
+fn observe(stop: i32) f32 @noalloc {
+    let value = 18014399583223808.0;
+    let i: i32 = 0;
+    while (i < stop && i < 3) { value = value + 1.0; i = i + 1; }
+    return value;
+}
+fn main() i32 { if (observe(0) == 0.0) { return 1; } return 0; }

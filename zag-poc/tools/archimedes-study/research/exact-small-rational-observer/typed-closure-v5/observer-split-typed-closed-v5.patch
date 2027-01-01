@@ -1,0 +1,552 @@
+diff --git a/zag-poc/selfhost/native/adecimal_flow.syl b/zag-poc/selfhost/native/adecimal_flow.syl
+--- a/zag-poc/selfhost/native/adecimal_flow.syl
++++ b/zag-poc/selfhost/native/adecimal_flow.syl
+@@ -6,6 +6,7 @@
+ // their original semantics. No source node is edited during eligibility tests.
+ @import("adecimal_bounds.syl")
+ @import("adecimal_script.syl")
++@import("../native_call_reserved.syl")
+ 
+ struct ADSeries {
+     loop: *Node, target: i32, step: *Node, count: i64, op: []u8, runtime_count: *Node,
+@@ -29,6 +30,13 @@
+     proof: *ADProof,
+     fixed: bool,
+     prints: bool,
++    // Keep the existing full-width arithmetic certificate independent of
++    // representability at an observer. Admission may change allocation
++    // frequency, so only an explicitly enabled closed pooled executable
++    // can use the additional facts.
++    observer_split: bool,
++    digit_binary: bool,
++    full_print: bool,
+     decls: ArrayList[*Node],
+     ret: []u8,
+     binary: bool,
+@@ -308,12 +316,13 @@
+         if (single) { limit = 16777216; places = 7; }
+         let v: ADSpan = ad27_span(p.*.proof,n,false);
+         if (v.lo < 0 - limit || v.hi > limit || p.*.scale > places) {
+-            p.*.proof.*.ok = false;
++            if (p.*.observer_split) { p.*.digit_binary = true; }
++            else { p.*.proof.*.ok = false; }
+         }
+     }
+     let value: *Node = ad27_value(p,n);
+     if (!p.*.emit) { return n; }
+-    if (p.*.fixed) {
++    if (p.*.fixed && !p.*.digit_binary) {
+         let denominator: i64 = 1;
+         let i: i32 = 0;
+         while (i < p.*.scale) { denominator = denominator * 10; i = i + 1; }
+@@ -324,7 +333,12 @@
+     p.*.binary = true;
+     let mode: []u8 = "0";
+     if (single) { mode = "1"; }
+-    let result: *Node = ad27_call("__ad27_binary",value,
++    let owned: *Node = value;
++    // Convert the full-range untagged coefficient only at the explicit
++    // observer. Scale zero imports its integer coefficient, not its value
++    // at the decimal group's scale. The bridge consumes the owned word.
++    if (p.*.fixed) { owned = ad27_two("__ad27_integer",value,mk_int("0")); }
++    let result: *Node = ad27_call("__ad27_binary",owned,
+         mk_int(_zag_i64_to_str(p.*.scale as i64)),mk_int(mode),3);
+     if (single) { return mk_cast(result,ty); }
+     return result;
+@@ -707,13 +721,17 @@
+                 if (p.*.proof != null as *ADProof) {
+                     let printed: ADSpan = ad27_span(p.*.proof,arg,false);
+                     if (printed.lo < 0 - 4611686018427387904 || printed.hi > 4611686018427387903) {
+-                        p.*.proof.*.ok = false;
++                        if (p.*.observer_split) { p.*.full_print = true; }
++                        else { p.*.proof.*.ok = false; }
+                     }
+                     p.*.prints = true;
+                 }
+                 let value: *Node = ad27_value(p, arg);
+                 if (p.*.emit) {
+-                    if (p.*.fixed) { value = mk_bin("*",value,mk_int("2")); }
++                    if (p.*.fixed) {
++                        if (p.*.full_print) { value = ad27_two("__ad27_integer",value,mk_int("0")); }
++                        else { value = mk_bin("*",value,mk_int("2")); }
++                    }
+                     return mk_estmt(ad27_two("__ad27_print", value, mk_int(_zag_i64_to_str(p.*.scale as i64))));
+                 }
+                 return n;
+@@ -878,6 +896,8 @@
+     check.proof = &q;
+     let unchanged: ArrayList[*Node] = ad27_block(&check,body,true);
+     p.*.prints = check.prints;
++    p.*.digit_binary = check.digit_binary;
++    p.*.full_print = check.full_print;
+     p.*.facts = check.facts;
+     p.*.types = check.types;
+     p.*.series = check.series;
+@@ -1012,12 +1032,13 @@
+ 
+ fn ad27_function(n: *Node, f: FnDecl, err: *i32, runtime: *ADRuntime, decls: ArrayList[*Node],
+                  recipe_roots: ArrayList[*Node], widens: ArrayList[[]u8], limit: i32,
+-                 series: bool, wide_series: bool) *Node {
++                 series: bool, wide_series: bool, observer_split: bool) *Node {
+     if (f.body.len == 0 || f.tparams.len != 0) { return n; }
+     let p: ADPlan = ADPlan{.vars=make[ExactDecimalBinding](2),.locals=make[*Node](2),.recipe_roots=recipe_roots,
+         .required=make[i32](2),.facts=make[ExactDecimalBinding](8),.types=make[ADTypeBinding](8),
+         .shadows=false,.scale=0,.limit=limit,.valid=true,.emit=false,.barrier=false,.dynamic=false,
+         .oversized=false,.changed=true,.proof=null as *ADProof,.fixed=false,.prints=false,
++        .observer_split=(observer_split && limit >= 19),.digit_binary=false,.full_print=false,
+         .decls=decls,.ret=f.ret,.binary=false,.recipe_escape=false,.whole_inputs=false,
+         .series_enabled=series,.series=ArrayList[ADSeries]{.data=null as *ADSeries,.len=0,.cap=0},
+         .guarded_series=false,.wide_series=wide_series};
+@@ -1063,7 +1084,7 @@
+     let result: *Node = n;
+     if (p.valid && p.dynamic) {
+         p.fixed = ad27_bounded(&p,f.body);
+-        if ((!p.fixed || p.prints) &&
++        if ((!p.fixed || p.prints || p.digit_binary) &&
+             (cg_fn_has_annot(f, "@noalloc") == 1 || cg_fn_has_annot(f, "@realtime") == 1)) {
+             _zag_eprintln("E2705: dynamic exact decimal may allocate here. Specify a bounded representation.");
+             err.* = err.* + 1;
+@@ -1077,7 +1098,7 @@
+                 err.* = err.* + 1;
+             } else {
+                 result = new(Node{.fn_decl = lowered});
+-                if (!p.fixed || p.prints) { runtime.*.words = true; }
++                if (!p.fixed || p.prints || p.digit_binary) { runtime.*.words = true; }
+                 if (p.binary) { runtime.*.binary = true; }
+                 if (p.guarded_series) {
+                     runtime.*.guarded_series = true;
+@@ -1086,6 +1107,9 @@
+                 if (archimedes_report_enabled() == 1) {
+                     _zag_eprintln(_zag_str_concat("Archimedes exact_decimal_flow=", f.name));
+                     if (p.fixed) { _zag_eprintln(_zag_str_concat("Archimedes exact_decimal_i64=", f.name)); }
++                    if (p.fixed && (p.full_print || p.digit_binary)) {
++                        _zag_eprintln(_zag_str_concat("Archimedes exact_decimal_observer_split=",f.name));
++                    }
+                     if (p.fixed && p.series.len > 0) {
+                         _zag_eprintln(_zag_str_concat("Archimedes exact_decimal_series=",f.name));
+                     }
+@@ -1193,6 +1217,347 @@
+         script_parser_body_has_call(decls,"_zag_darwin_fork") == 0;
+ }
+ 
++// Additional effect admission specifically for the observer split. The
++// old series gate checks direct effect names but cannot establish that a
++// callback or indirect callee has no forbidden effect. Start with an
++// intentionally small closed scalar program subset. No pointer/aggregate
++// operations or addresses (except the exact local IEEE bit projection),
++// callable values, closures, callback arguments, dynamic callee expressions,
++// raw system interfaces, or unexplored runtime calls can enter this subset.
++// A numeric value is never a pointer or a string descriptor. Inferred
++// numeric locals are admitted only when their initializer is proved numeric.
++// Strings exist only inside explicitly typed value-runtime call positions.
++fn ad27_observer_numeric_type(ty: []u8) bool {
++    return @strEq(ty,"bool") || @strEq(ty,"i8") || @strEq(ty,"u8") ||
++        @strEq(ty,"i16") || @strEq(ty,"u16") || @strEq(ty,"i32") ||
++        @strEq(ty,"u32") || @strEq(ty,"i64") || @strEq(ty,"u64") ||
++        @strEq(ty,"f32") || @strEq(ty,"f64");
++}
++
++// Number of function declarations with this spelling. A direct internal
++// call must bind exactly one body. Value references to any known function
++// (including an unused extern, callback, or builtin) are refused.
++fn ad27_observer_name_count(decls: ArrayList[*Node], name: []u8, internal: bool) i32 {
++    let count: i32 = 0;
++    let i: i32 = 0;
++    while (i < decls.len) {
++        switch (decls.data[i].*) {
++            .fn_decl => |f| {
++                if (@strEq(f.name,name) && (!internal || f.is_extern == 0)) {
++                    count = count + 1;
++                }
++            }
++            else => {}
++        }
++        i = i + 1;
++    }
++    return count;
++}
++
++fn ad27_observer_plain_name(decls: ArrayList[*Node], name: []u8) bool {
++    return name.len > 0 && name[0] != '@' && cg_starts_with(name,"_zag_") == 0 &&
++        cg_is_clos_name(name) == 0 && ad27_observer_name_count(decls,name,false) == 0;
++}
++
++// Admit just a same-size, by-value bit projection of a scalar float to
++// integer, with no pointer value escaping and no foreign allocation state.
++// The parser represents postfix .* as a field with spelling "*".
++fn ad27_observer_bit_projection(n: *Node, param: []u8, target: []u8) bool {
++    switch (n.*) {
++        .fld => |f| {
++            if (!@strEq(f.fname,"*")) { return false; }
++            switch (f.base.*) {
++                .cast_ => |c| {
++                    if (!@strEq(c.target,target)) { return false; }
++                    switch (c.expr.*) {
++                        .un => |u| {
++                            if (!@strEq(u.op,"&")) { return false; }
++                            switch (u.e.*) {
++                                .id => |id| { return id.local_signature.len == 0 && @strEq(id.name,param); }
++                                else => {}
++                            }
++                        }
++                        else => {}
++                    }
++                }
++                else => {}
++            }
++        }
++        else => {}
++    }
++    return false;
++}
++
++fn ad27_observer_bits_fn(f: FnDecl) bool {
++    if (f.body.len != 1 || f.params.len != 1) { return false; }
++    let param: Param = f.params.data[0];
++    let target: []u8 = "";
++    if (@strEq(param.pty,"f64") && @strEq(f.ret,"i64")) { target = "*i64"; }
++    if (@strEq(param.pty,"f32") && @strEq(f.ret,"i32")) { target = "*i32"; }
++    if (target.len == 0) { return false; }
++    switch (f.body.data[0].*) {
++        .unsafe_ => |u| {
++            if (u.body.len != 1) { return false; }
++            switch (u.body.data[0].*) {
++                .ret => |r| { return r.has_expr == 1 && ad27_observer_bit_projection(r.expr,param.name,target); }
++                else => {}
++            }
++        }
++        else => {}
++    }
++    return false;
++}
++
++// Expression result classes: 0 refused/unknown, 1 numeric, 2 string,
++// 3 void. Only numeric values may be bound, used as an operator/cast
++// operand, or assigned. Strings may be passed in explicit runtime
++// string positions; they may never become an ordinary value binding.
++struct ADObserverGate {
++    decls: ArrayList[*Node],
++    names: ArrayList[[]u8],
++    result: i32,
++}
++
++fn ad27_observer_bound(g: *ADObserverGate, name: []u8) bool {
++    let i: i32 = g.*.names.len;
++    while (i > 0) {
++        i = i - 1;
++        if (@strEq(g.*.names.data[i],name)) { return true; }
++    }
++    return false;
++}
++
++fn ad27_observer_bind(g: *ADObserverGate, name: []u8) bool {
++    if (!ad27_observer_plain_name(g.*.decls,name)) { return false; }
++    push[[]u8](&g.*.names,name);
++    return true;
++}
++
++fn ad27_observer_result_type(ty: []u8) i32 {
++    if (ad27_observer_numeric_type(ty)) { return 1; }
++    if (@strEq(ty,"void")) { return 3; }
++    return 0;
++}
++
++fn ad27_observer_numeric_args(g: *ADObserverGate, args: ArrayList[*Node]) bool {
++    let i: i32 = 0;
++    while (i < args.len) {
++        if (ad27_observer_expr(g,args.data[i]) != 1) { return false; }
++        i = i + 1;
++    }
++    return true;
++}
++
++fn ad27_observer_call(g: *ADObserverGate, name: []u8, args: ArrayList[*Node]) i32 {
++    // These value-runtime functions are the only external calls accepted.
++    // Validate actual argument/result classes, not merely names. In
++    // particular neither raw string address comparison nor cast is admitted.
++    if (@strEq(name,"_zag_argc")) {
++        if (args.len == 0) { return 1; } return 0;
++    }
++    if (@strEq(name,"_zag_arg") || @strEq(name,"_zag_i64_to_str") || @strEq(name,"_zag_u64_to_str")) {
++        if (args.len == 1 && ad27_observer_expr(g,args.data[0]) == 1) { return 2; } return 0;
++    }
++    if (@strEq(name,"_zag_str_to_i64")) {
++        if (args.len == 1 && ad27_observer_expr(g,args.data[0]) == 2) { return 1; } return 0;
++    }
++    if (@strEq(name,"_zag_strcmp") || @strEq(name,"@strEq")) {
++        if (args.len == 2 && ad27_observer_expr(g,args.data[0]) == 2 &&
++            ad27_observer_expr(g,args.data[1]) == 2) { return 1; } return 0;
++    }
++    // Only println has the native numeric overload. Both print and
++    // eprintln take a real slice descriptor. A numeric eprintln must not
++    // witness an observer certificate even if earlier typing lets it pass.
++    if (@strEq(name,"_zag_println")) {
++        if (args.len == 1) {
++            let value: i32 = ad27_observer_expr(g,args.data[0]);
++            if (value == 1 || value == 2) { return 3; }
++        }
++        return 0;
++    }
++    if (@strEq(name,"_zag_print") || @strEq(name,"_zag_eprintln")) {
++        if (args.len == 1 && ad27_observer_expr(g,args.data[0]) == 2) { return 3; }
++        return 0;
++    }
++    // A user declaration with a reserved spelling is not necessarily the
++    // code native lowering executes. Whitelist exact runtime interfaces above,
++    // then refuse every reserved dispatch name before ordinary binding.
++    if (native_call_reserved(name)) { return 0; }
++    if (ad27_observer_name_count(g.*.decls,name,false) != 1 ||
++        ad27_observer_name_count(g.*.decls,name,true) != 1 ||
++        ad27_observer_bound(g,name)) { return 0; }
++    let i: i32 = 0;
++    while (i < g.*.decls.len) {
++        switch (g.*.decls.data[i].*) {
++            .fn_decl => |f| {
++                if (@strEq(f.name,name)) {
++                    if (f.params.len != args.len || !ad27_observer_numeric_args(g,args)) { return 0; }
++                    return ad27_observer_result_type(f.ret);
++                }
++            }
++            else => {}
++        }
++        i = i + 1;
++    }
++    return 0;
++}
++
++fn ad27_observer_expr(g: *ADObserverGate, n: *Node) i32 {
++    switch (n.*) {
++        .id => |id| {
++            if (id.local_signature.len != 0) { return 0; }
++            if (@strEq(id.name,"true") || @strEq(id.name,"false") ||
++                ad27_observer_bound(g,id.name)) { return 1; }
++        }
++        .ilit => |_x| { return 1; }
++        .slit => |_x| { return 2; }
++        .un => |u| {
++            if ((@strEq(u.op,"-") || @strEq(u.op,"+") ||
++                @strEq(u.op,"!") || @strEq(u.op,"~")) &&
++                ad27_observer_expr(g,u.e) == 1) { return 1; }
++        }
++        .bin => |b| {
++            let scalar: bool = @strEq(b.op,"+") || @strEq(b.op,"-") || @strEq(b.op,"*") ||
++                @strEq(b.op,"/") || @strEq(b.op,"%") || @strEq(b.op,"==") || @strEq(b.op,"!=") ||
++                @strEq(b.op,"<") || @strEq(b.op,"<=") || @strEq(b.op,">") || @strEq(b.op,">=") ||
++                @strEq(b.op,"&&") || @strEq(b.op,"||") || @strEq(b.op,"&") || @strEq(b.op,"|") ||
++                @strEq(b.op,"^") || @strEq(b.op,"<<") || @strEq(b.op,">>");
++            if (scalar && ad27_observer_expr(g,b.l) == 1 &&
++                ad27_observer_expr(g,b.r) == 1) { return 1; }
++        }
++        .cast_ => |c| {
++            if (ad27_observer_numeric_type(c.target) &&
++                ad27_observer_expr(g,c.expr) == 1) { return 1; }
++        }
++        .call => |c| {
++            if (c.targs.len != 0) { return 0; }
++            switch (c.callee.*) {
++                .id => |id| {
++                    if (id.local_signature.len != 0 || cg_is_clos_name(id.name) == 1) { return 0; }
++                    return ad27_observer_call(g,id.name,c.args);
++                }
++                else => {}
++            }
++        }
++        else => {}
++    }
++    return 0;
++}
++
++fn ad27_observer_block(g: *ADObserverGate, body: ArrayList[*Node]) bool {
++    let base: i32 = g.*.names.len;
++    let i: i32 = 0;
++    let ok: bool = true;
++    while (i < body.len && ok) {
++        ok = ad27_observer_stmt(g,body.data[i]);
++        i = i + 1;
++    }
++    g.*.names.len = base;
++    return ok;
++}
++
++fn ad27_observer_stmt(g: *ADObserverGate, n: *Node) bool {
++    switch (n.*) {
++        .let_ => |l| {
++            if (l.dty.len != 0 && !ad27_observer_numeric_type(l.dty)) { return false; }
++            if (l.has_init != 0 && ad27_observer_expr(g,l.expr) != 1) { return false; }
++            if (l.has_init == 0 && l.dty.len == 0) { return false; }
++            return ad27_observer_bind(g,l.name);
++        }
++        .assign => |a| {
++            switch (a.target.*) {
++                .id => |id| {
++                    return id.local_signature.len == 0 && ad27_observer_bound(g,id.name) &&
++                        ad27_observer_expr(g,a.expr) == 1;
++                }
++                else => {}
++            }
++        }
++        .ret => |r| {
++            if (r.has_expr == 0) { return g.*.result == 3; }
++            return g.*.result == 1 && ad27_observer_expr(g,r.expr) == 1;
++        }
++        .estmt => |e| {
++            let value: i32 = ad27_observer_expr(g,e.expr);
++            return value == 1 || value == 3;
++        }
++        .defer_ => |d| {
++            let value: i32 = ad27_observer_expr(g,d.expr);
++            return value == 1 || value == 3;
++        }
++        .if_ => |b| {
++            return b.has_cap == 0 && ad27_observer_expr(g,b.cond) == 1 &&
++                ad27_observer_block(g,b.then_body) && ad27_observer_block(g,b.els_body);
++        }
++        .while_ => |w| {
++            return w.has_cap == 0 && ad27_observer_expr(g,w.cond) == 1 &&
++                ad27_observer_block(g,w.body);
++        }
++        .break_ => |_x| { return true; }
++        .continue_ => |_x| { return true; }
++        else => {}
++    }
++    return false;
++}
++
++fn ad27_observer_check_program(g: *ADObserverGate) bool {
++    let i: i32 = 0;
++    // Only declared numeric globals. All bindings are collected before
++    // checking initializers/functions, without assuming source ordering.
++    while (i < g.*.decls.len) {
++        switch (g.*.decls.data[i].*) {
++            .let_ => |l| {
++                if (!ad27_observer_numeric_type(l.dty) || !ad27_observer_bind(g,l.name)) { return false; }
++            }
++            else => {}
++        }
++        i = i + 1;
++    }
++    let globals: i32 = g.*.names.len;
++    i = 0;
++    while (i < g.*.decls.len) {
++        switch (g.*.decls.data[i].*) {
++            .fn_decl => |f| {
++                // The old wide-series program gate already rejects foreign
++                // declarations. A non-whitelisted extern call is refused.
++                if (f.is_extern == 0) {
++                    let result: i32 = ad27_observer_result_type(f.ret);
++                    if (f.caps != 0 || f.tparams.len != 0 || f.ret_eff.len != 0 ||
++                        native_call_reserved(f.name) || cg_is_clos_name(f.name) == 1 ||
++                        result == 0) { return false; }
++                    g.*.result = result;
++                    let j: i32 = 0;
++                    while (j < f.params.len) {
++                        let param: Param = f.params.data[j];
++                        if (!ad27_observer_numeric_type(param.pty) ||
++                            !ad27_observer_bind(g,param.name)) { return false; }
++                        j = j + 1;
++                    }
++                    if (!ad27_observer_bits_fn(f) && !ad27_observer_block(g,f.body)) { return false; }
++                    g.*.names.len = globals;
++                }
++            }
++            .let_ => |l| {
++                if (l.has_init != 0 && ad27_observer_expr(g,l.expr) != 1) { return false; }
++            }
++            // Inert type declarations; no aggregate expression is admitted.
++            .struct_ => |_x| {}
++            .enum_ => |_x| {}
++            .union_ => |_x| {}
++            else => { return false; }
++        }
++        i = i + 1;
++    }
++    return true;
++}
++
++fn ad27_observer_closed_program(decls: ArrayList[*Node]) bool {
++    let g: ADObserverGate = ADObserverGate{.decls=decls,.names=make[[]u8](8),.result=0};
++    let ok: bool = ad27_observer_check_program(&g);
++    free[[]u8](&g.names);
++    return ok;
++}
++
+ // Preserve the original label numbering, including all object exports.
+ // Only machine lowering sees the replacement function bodies.
+ fn ad27_program(decls: ArrayList[*Node], err: *i32, limit: i32, pooled_executable: bool) ArrayList[*Node] {
+@@ -1202,6 +1567,7 @@
+     let runtime: ADRuntime = ADRuntime{.words=false,.binary=false,.guarded_series=false,.wide_series=false};
+     let series: bool = archimedes_math() == 1;
+     let wide_series: bool = series && pooled_executable && ad27_wide_series_program(decls);
++    let observer_split: bool = wide_series && ad27_observer_closed_program(decls);
+     let recipes: ArrayList[FnDecl] = make[FnDecl](2);
+     let widens: ArrayList[[]u8] = make[[]u8](1);
+     let i: i32 = 0;
+@@ -1230,7 +1596,7 @@
+                 if (err.* == errors) {
+                     switch (changed.*) {
+                         .fn_decl => |prepared| {
+-                            changed = ad27_function(changed,prepared,err,&runtime,decls,roots,widens,limit,series,wide_series);
++                            changed = ad27_function(changed,prepared,err,&runtime,decls,roots,widens,limit,series,wide_series,observer_split);
+                         }
+                         else => {}
+                     }
+diff --git a/zag-poc/selfhost/typed.syl b/zag-poc/selfhost/typed.syl
+--- a/zag-poc/selfhost/typed.syl
++++ b/zag-poc/selfhost/typed.syl
+@@ -13,6 +13,7 @@
+ @import("owner_cleanup.syl")
+ @import("node_origin_index.syl")
+ @import("native/archimedes_options.syl")
++@import("native_call_reserved.syl")
+ 
+ fn zt_starts(s: []u8, prefix: []u8) i32 {
+     if (s.len < prefix.len) { return 0; }
+@@ -6584,15 +6585,7 @@
+ // The native dispatchers intercept reserved operations ahead of ordinary
+ // declarations. A body with one of those spellings cannot witness a call.
+ fn zt_leaf_reserved(name: []u8) bool {
+-    return name.len == 0 || name[0] == '@' || name[0] == '_' ||
+-        zt_starts(name,"fn(") == 1 || zt_starts(name,"print") == 1 ||
+-        @strEq(name,"new") || @strEq(name,"delete") || @strEq(name,"close") ||
+-        zt_starts(name,"zalloc") == 1 || zt_starts(name,"zfree") == 1 ||
+-        @strEq(name,"popcount") || @strEq(name,"byte_swap64") ||
+-        @strEq(name,"leading_zeros") || @strEq(name,"trailing_zeros") || @strEq(name,"andn") ||
+-        @strEq(name,"sin") || @strEq(name,"sinf") || @strEq(name,"sinl") ||
+-        @strEq(name,"cos") || @strEq(name,"cosf") || @strEq(name,"cosl") ||
+-        @strEq(name,"sqrt") || @strEq(name,"sqrtf") || @strEq(name,"sqrtl");
++    return native_call_reserved(name);
+ }
+ 
+ fn zt_leaf_symbol_unique(scope_index: *DeclLookup, decls: ArrayList[*Node], name: []u8) bool {
+diff --git a/zag-poc/selfhost/native_call_reserved.syl b/zag-poc/selfhost/native_call_reserved.syl
+new file mode 100644
+--- /dev/null
++++ b/zag-poc/selfhost/native_call_reserved.syl
+@@ -0,0 +1,27 @@
++// Shared conservative name exclusion for native call proofs.
++// Native dispatchers may intercept these spellings before ordinary
++// declarations. This is an exclusion classifier, not a proof that other
++// names resolve; each consumer must also validate actual direct binding.
++// Kept dependency-free so focused native backends can use the same rule
++// without importing the complete type checker.
++fn native_call_reserved_starts(s: []u8, prefix: []u8) i32 {
++    if (s.len < prefix.len) { return 0; }
++    let i: i32 = 0;
++    while (i < prefix.len) {
++        if (s[i] != prefix[i]) { return 0; }
++        i = i + 1;
++    }
++    return 1;
++}
++
++fn native_call_reserved(name: []u8) bool {
++    return name.len == 0 || name[0] == '@' || name[0] == '_' ||
++        native_call_reserved_starts(name,"fn(") == 1 || native_call_reserved_starts(name,"print") == 1 ||
++        @strEq(name,"new") || @strEq(name,"delete") || @strEq(name,"close") ||
++        native_call_reserved_starts(name,"zalloc") == 1 || native_call_reserved_starts(name,"zfree") == 1 ||
++        @strEq(name,"popcount") || @strEq(name,"byte_swap64") ||
++        @strEq(name,"leading_zeros") || @strEq(name,"trailing_zeros") || @strEq(name,"andn") ||
++        @strEq(name,"sin") || @strEq(name,"sinf") || @strEq(name,"sinl") ||
++        @strEq(name,"cos") || @strEq(name,"cosf") || @strEq(name,"cosl") ||
++        @strEq(name,"sqrt") || @strEq(name,"sqrtf") || @strEq(name,"sqrtl");
++}

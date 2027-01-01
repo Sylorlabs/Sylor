@@ -1,0 +1,18 @@
+extern fn _zag_allocator_allocation_count() i64
+fn meter(stop: i32) void {
+    let value = 50000000000000000.25;
+    let i: i32 = 0;
+    while (i < stop && i < 1000000) {
+        if ((i % 2) == 0) { value = value + 0.5; }
+        else { value = value - 0.25; }
+        i = i + 1;
+    }
+    _zag_println(value);
+}
+fn main() i32 {
+    let callback: fn() i64 = _zag_allocator_allocation_count;
+    let before: i64 = callback();
+    meter(3);
+    _zag_println(_zag_i64_to_str(callback() - before));
+    return 0;
+}
