@@ -70,7 +70,7 @@ if [ "$bootstrap_output" = "$bootstrap_default_output" ] ||
 fi
 
 bootstrap_legacy_seed_compatible() {
-    zag_assert_native_executable "$1"
+    zag_assert_native_bootstrap_seed "$1"
 }
 
 if [ -n "${ZAG_BOOTSTRAP_SEED:-}" ]; then

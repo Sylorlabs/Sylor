@@ -364,3 +364,106 @@ zag_assert_native_executable() {
         *) return 1 ;;
     esac
 }
+
+# Bootstrap intake recognizes the existing canonical x86-64 static PIE
+# writer format in addition to the historical fixed executable. This checks
+# shape, not trust: callers still supply a trusted seed and verify its pin.
+# All current writer lengths/addresses fit in 32 bits. Reject a nonzero high
+# word before any shell arithmetic, so malformed u64 fields cannot wrap.
+zag_bootstrap_pie_word() {
+    local offset=$1 width=$2 value=0 i
+    if [ "$width" -eq 8 ]; then
+        for ((i=4; i<8; i++)); do
+            [ "${zag_pie_bytes[offset+i]}" -eq 0 ] || return 1
+        done
+        width=4
+    fi
+    for ((i=0; i<width; i++)); do
+        value=$((value | (zag_pie_bytes[offset+i] << (8*i))))
+    done
+    printf '%s\n' "$value"
+}
+
+zag_bootstrap_pie_eq() {
+    local actual
+    actual=$(zag_bootstrap_pie_word "$1" "$2") || return 1
+    [ "$actual" -eq "$3" ]
+}
+
+zag_assert_x86_static_pie_seed_layout() {
+    local image=$1 raw file_size code_size data_offset data_size
+    local IFS=$' \t\n'
+    local -a zag_pie_bytes=()
+    [ -f "$image" ] && [ -x "$image" ] || return 1
+    file_size=$(zag_file_size "$image") || return 1
+    [[ $file_size =~ ^[1-9][0-9]{0,8}$ ]] || return 1
+    raw=$(LC_ALL=C od -An -v -tu1 -N232 -- "$image") || return 1
+    read -r -a zag_pie_bytes <<< "${raw//$'\n'/ }" || return 1
+    [ "${#zag_pie_bytes[@]}" -eq 232 ] || return 1
+
+    # ELF64 little-endian System V, current version, x86-64 ET_DYN,
+    # exact 232-byte header region: ELF header plus three program headers.
+    # The compiler kit entry is the first instruction, never the headers.
+    zag_bootstrap_pie_eq 0 4 1179403647 &&
+    zag_bootstrap_pie_eq 4 4 65794 &&
+    zag_bootstrap_pie_eq 8 8 0 &&
+    zag_bootstrap_pie_eq 16 2 3 &&
+    zag_bootstrap_pie_eq 18 2 62 &&
+    zag_bootstrap_pie_eq 20 4 1 &&
+    zag_bootstrap_pie_eq 24 8 232 &&
+    zag_bootstrap_pie_eq 32 8 64 &&
+    zag_bootstrap_pie_eq 40 8 0 &&
+    zag_bootstrap_pie_eq 48 4 0 &&
+    zag_bootstrap_pie_eq 52 2 64 &&
+    zag_bootstrap_pie_eq 54 2 56 &&
+    zag_bootstrap_pie_eq 56 2 3 &&
+    zag_bootstrap_pie_eq 58 2 0 &&
+    zag_bootstrap_pie_eq 60 2 0 &&
+    zag_bootstrap_pie_eq 62 2 0 || return 1
+
+    # Only these three PT_LOAD records are allowed. No PT_INTERP, PT_DYNAMIC,
+    # relocation or section table, no writable code, no alternate mappings.
+    # Match build_elf_x86_image in selfhost/native/elf.syl.
+    zag_bootstrap_pie_eq 64 4 1 &&
+    zag_bootstrap_pie_eq 68 4 5 &&
+    zag_bootstrap_pie_eq 72 8 0 &&
+    zag_bootstrap_pie_eq 80 8 0 &&
+    zag_bootstrap_pie_eq 88 8 0 &&
+    zag_bootstrap_pie_eq 112 8 4096 &&
+    zag_bootstrap_pie_eq 120 4 1 &&
+    zag_bootstrap_pie_eq 124 4 4 &&
+    zag_bootstrap_pie_eq 136 8 62914560 &&
+    zag_bootstrap_pie_eq 144 8 62914560 &&
+    zag_bootstrap_pie_eq 168 8 4096 &&
+    zag_bootstrap_pie_eq 176 4 1 &&
+    zag_bootstrap_pie_eq 180 4 6 &&
+    zag_bootstrap_pie_eq 184 8 0 &&
+    zag_bootstrap_pie_eq 192 8 130023424 &&
+    zag_bootstrap_pie_eq 200 8 130023424 &&
+    zag_bootstrap_pie_eq 208 8 0 &&
+    zag_bootstrap_pie_eq 216 8 262144 &&
+    zag_bootstrap_pie_eq 224 8 4096 || return 1
+
+    code_size=$(zag_bootstrap_pie_word 96 8) || return 1
+    data_offset=$(zag_bootstrap_pie_word 128 8) || return 1
+    data_size=$(zag_bootstrap_pie_word 152 8) || return 1
+    zag_bootstrap_pie_eq 104 8 "$code_size" &&
+    zag_bootstrap_pie_eq 160 8 "$data_size" || return 1
+
+    # Entry is file-backed RX; segments cannot overlap in file or memory.
+    # Canonical page padding and exact final size exclude trailing bytes.
+    [ "$code_size" -gt 232 ] && [ "$code_size" -le 62914560 ] &&
+    [ "$data_size" -gt 0 ] && [ "$data_size" -le 67108864 ] &&
+    [ "$data_offset" -eq "$(((code_size + 4095) / 4096 * 4096))" ] &&
+    [ "$file_size" -eq "$((data_offset + data_size))" ]
+}
+
+zag_assert_native_bootstrap_seed() {
+    if zag_assert_native_executable "$1"; then return 0; fi
+    case "$(uname -s):$(uname -m)" in
+        Linux:x86_64|Linux:amd64)
+            zag_assert_x86_static_pie_seed_layout "$1"
+            ;;
+        *) return 1 ;;
+    esac
+}
