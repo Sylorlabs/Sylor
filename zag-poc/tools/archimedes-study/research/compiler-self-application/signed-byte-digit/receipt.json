@@ -1,0 +1,78 @@
+{
+  "sourceCommit": "72bfa2f7c3bdd6759f2072ab85bd284db43c3e21",
+  "scope": "Hosted BigInt mathematical model only; no source lowering, native artifact, timing or production change.",
+  "primaryModel": {
+    "uniqueSigned64Inputs": 100618,
+    "oneStepIdentities": 100618,
+    "byteExtractionChecks": 804944,
+    "widthPrefixChecks": 804944,
+    "reconstructChecks": 804944,
+    "wrongTruncRefused": true,
+    "wrongMaskRefused": true,
+    "nonPowerRefused": true
+  },
+  "independentReview": {
+    "status": "accepted mathematics only",
+    "signed16Values": 65536,
+    "kValues": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8
+    ],
+    "euclideanOracleChecks": 524288,
+    "negativeChecks": 262144,
+    "mismatches": 0,
+    "note": "Independent exhaustive review was performed separately; its source is not included in this checkpoint. The primary model file is exact reproducible code."
+  },
+  "sources": [
+    {
+      "path": "zag-poc/selfhost/native/x86.syl",
+      "blob": "9d27ff51de07d4fb4a2954dedb9578549b80e985",
+      "lines": "26–38",
+      "function": "emit_le",
+      "role": "signed i64 low byte mask and exact aligned quotient"
+    },
+    {
+      "path": "zag-poc/selfhost/native/elf.syl",
+      "blob": "833f8d8e6f100d6c12971b6e0daddd11fcc8aad0",
+      "lines": "62–71",
+      "function": "elf_emit_le",
+      "role": "same digit decomposition"
+    },
+    {
+      "path": "zag-poc/sylor.mod",
+      "blob": "5026b738631d6ee16ad58cbb0e1356841f0aebdb",
+      "lines": "1–3",
+      "role": "selfhost module edition2026; do not assume edition2027 unsigned semantics"
+    },
+    {
+      "path": "zag-poc/selfhost/native/ncodegen.syl",
+      "blob": "a176bb7e925302a13c2841138d3615a11028f22e",
+      "lines": "2740–2751,3158–3223,3232–3237",
+      "role": "ordinary typed unsigned gate is u64/usize and edition2027; signed strict division/remainder and shift paths"
+    },
+    {
+      "path": "zag-poc/selfhost/native/optimize.syl",
+      "blob": "abccfad448eb85d6c95a8ace4d7bec56bf0824c7",
+      "lines": "123,274,566,660",
+      "role": "divider instruction boundaries/clobbers treated opaquely"
+    }
+  ],
+  "falsifiers": {
+    "rawSignedTruncation": "-1 / 256 = 0, arithmetic shift -1 >> 8 = -1",
+    "wrongMask": "129 - (129 & 127) = 128, not divisible by 256",
+    "nonpower": "(510 - (510 % 255)) / 255 = 2 versus 510 >> 8 = 1"
+  },
+  "remaining": [
+    "Native edition2026/2027 language and shift semantics",
+    "Actual same-source disassembly; whether original path already removes DIV",
+    "Typed resolved operand/version/range and primitive operator proofs",
+    "Byte writer effects and all prefix widths; normal compiler output golden relocation/ELF controls",
+    "Protected default performance; no comparison or claim here"
+  ]
+}
