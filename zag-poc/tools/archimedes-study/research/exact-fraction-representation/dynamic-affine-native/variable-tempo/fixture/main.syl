@@ -1,0 +1,277 @@
+@import("../std/rt.syl")
+
+fn frame_0_0(d:i32)i64 @exact_rational_runtime {
+    let numerator=d*3675.0+0.0;
+    let position=numerator/164.0;
+    let whole:i64=position;return whole;
+}
+fn frame_0_1(d:i32)i64 @exact_rational_runtime {
+    let numerator=d*11025.0+7467600.0;
+    let position=numerator/508.0;
+    let whole:i64=position;return whole;
+}
+fn frame_0_2(d:i32)i64 @exact_rational_runtime {
+    let numerator=d*147.0+205800.0;
+    let position=numerator/8.0;
+    let whole:i64=position;return whole;
+}
+fn frame_2_0(d:i32)i64 @exact_rational_runtime {
+    let numerator=d*125.0+0.0;
+    let position=numerator/328.0;
+    let whole:i64=position;return whole;
+}
+fn frame_2_1(d:i32)i64 @exact_rational_runtime {
+    let numerator=d*5.0+64000.0;
+    let position=numerator/16.0;
+    let whole:i64=position;return whole;
+}
+fn frame_2_2(d:i32)i64 @exact_rational_runtime {
+    let numerator=d*25.0+386080.0;
+    let position=numerator/64.0;
+    let whole:i64=position;return whole;
+}
+fn frame_2_3(d:i32)i64 @exact_rational_runtime {
+    let numerator=d*750.0+17099915.0;
+    let position=numerator/2032.0;
+    let whole:i64=position;return whole;
+}
+fn marker_frame(scene:i32,seg:i32,d:i32)i64 {
+    if(scene==0 && seg==0){return frame_0_0(d);}
+    if(scene==0 && seg==1){return frame_0_1(d);}
+    if(scene==0 && seg==2){return frame_0_2(d);}
+    if(scene==2 && seg==0){return frame_2_0(d);}
+    if(scene==2 && seg==1){return frame_2_1(d);}
+    if(scene==2 && seg==2){return frame_2_2(d);}
+    if(scene==2 && seg==3){return frame_2_3(d);}
+    return 0-1;
+}
+fn has_marker(scene:i32)bool {
+    return scene==0 || scene==2;
+}
+fn fact(scene:i32,seg:i32,field:i32)i64 {
+    if(scene==0 && seg==0){
+        if(field==0){return 0;}
+        if(field==1){return 656;}
+        if(field==2){return 164;}
+        if(field==3){return 0;}
+        if(field==4){return 0;}
+        if(field==5){return 22;}
+        if(field==6){return 67;}
+        if(field==7){return 123;}
+        if(field==8){return 1;}
+        if(field==9){return 44100;}
+        if(field==10){return 960;}
+        if(field==11){return 1500;}
+    }
+    if(scene==0 && seg==1){
+        if(field==0){return 656;}
+        if(field==1){return 1164;}
+        if(field==2){return 508;}
+        if(field==3){return 14700;}
+        if(field==4){return 0;}
+        if(field==5){return 21;}
+        if(field==6){return 357;}
+        if(field==7){return 127;}
+        if(field==8){return 1;}
+        if(field==9){return 44100;}
+        if(field==10){return 960;}
+        if(field==11){return 1500;}
+    }
+    if(scene==0 && seg==2){
+        if(field==0){return 1164;}
+        if(field==1){return 1501;}
+        if(field==2){return 8;}
+        if(field==3){return 25725;}
+        if(field==4){return 0;}
+        if(field==5){return 18;}
+        if(field==6){return 3;}
+        if(field==7){return 150;}
+        if(field==8){return 1;}
+        if(field==9){return 44100;}
+        if(field==10){return 960;}
+        if(field==11){return 1500;}
+    }
+    if(scene==1 && seg==0){
+        if(field==0){return 0;}
+        if(field==1){return 655;}
+        if(field==2){return 164;}
+        if(field==3){return 0;}
+        if(field==4){return 0;}
+        if(field==5){return 22;}
+        if(field==6){return 67;}
+        if(field==7){return 123;}
+        if(field==8){return 1;}
+        if(field==9){return 44100;}
+        if(field==10){return 960;}
+        if(field==11){return 1500;}
+    }
+    if(scene==1 && seg==1){
+        if(field==0){return 655;}
+        if(field==1){return 1164;}
+        if(field==2){return 49036;}
+        if(field==3){return 14677;}
+        if(field==4){return 29003;}
+        if(field==5){return 18;}
+        if(field==6){return 21402;}
+        if(field==7){return 299;}
+        if(field==8){return 2;}
+        if(field==9){return 44100;}
+        if(field==10){return 960;}
+        if(field==11){return 1500;}
+    }
+    if(scene==1 && seg==2){
+        if(field==0){return 1164;}
+        if(field==1){return 1501;}
+        if(field==2){return 98072;}
+        if(field==3){return 24061;}
+        if(field==4){return 73258;}
+        if(field==5){return 18;}
+        if(field==6){return 36777;}
+        if(field==7){return 150;}
+        if(field==8){return 1;}
+        if(field==9){return 44100;}
+        if(field==10){return 960;}
+        if(field==11){return 1500;}
+    }
+    if(scene==2 && seg==0){
+        if(field==0){return 0;}
+        if(field==1){return 10496;}
+        if(field==2){return 328;}
+        if(field==3){return 0;}
+        if(field==4){return 0;}
+        if(field==5){return 0;}
+        if(field==6){return 125;}
+        if(field==7){return 123;}
+        if(field==8){return 1;}
+        if(field==9){return 48000;}
+        if(field==10){return 61440;}
+        if(field==11){return 27800;}
+    }
+    if(scene==2 && seg==1){
+        if(field==0){return 10496;}
+        if(field==1){return 17000;}
+        if(field==2){return 16;}
+        if(field==3){return 4000;}
+        if(field==4){return 0;}
+        if(field==5){return 0;}
+        if(field==6){return 5;}
+        if(field==7){return 150;}
+        if(field==8){return 1;}
+        if(field==9){return 48000;}
+        if(field==10){return 61440;}
+        if(field==11){return 27800;}
+    }
+    if(scene==2 && seg==2){
+        if(field==0){return 17000;}
+        if(field==1){return 23100;}
+        if(field==2){return 64;}
+        if(field==3){return 6032;}
+        if(field==4){return 32;}
+        if(field==5){return 0;}
+        if(field==6){return 25;}
+        if(field==7){return 120;}
+        if(field==8){return 1;}
+        if(field==9){return 48000;}
+        if(field==10){return 61440;}
+        if(field==11){return 27800;}
+    }
+    if(scene==2 && seg==3){
+        if(field==0){return 23100;}
+        if(field==1){return 27801;}
+        if(field==2){return 2032;}
+        if(field==3){return 8415;}
+        if(field==4){return 635;}
+        if(field==5){return 0;}
+        if(field==6){return 750;}
+        if(field==7){return 127;}
+        if(field==8){return 1;}
+        if(field==9){return 48000;}
+        if(field==10){return 61440;}
+        if(field==11){return 27800;}
+    }
+    return 0-1;
+}
+fn secs(scene:i32,seg:i32,d:i64)f64 {
+    let ppq:f64=fact(scene,seg,10) as f64;
+    let bn:f64=fact(scene,seg,7) as f64;
+    let bd:f64=fact(scene,seg,8) as f64;
+    let bpm:f64=bn/bd;
+    let beats:f64=(d as f64)/ppq;
+    let seconds:f64=beats*60.0;
+    return seconds/bpm;
+}
+fn play(scene:i32)i32 {
+    let seg:i32=0;
+    let horizon:i32=fact(scene,seg,11) as i32;
+    let tick:i32=0;
+    let clock_tick:i64=0;
+    let start:i64=fact(scene,seg,0);
+    let next:i64=fact(scene,seg,1);
+    let den:i64=fact(scene,seg,2);
+    let q0:i64=fact(scene,seg,3);let r0:i64=fact(scene,seg,4);
+    let qstep:i64=fact(scene,seg,5);let rstep:i64=fact(scene,seg,6);
+    let q:i64=q0;let r:i64=r0;
+    let prefix_sec:f64=0.0;
+    while(tick<=horizon){
+        let at:i64=tick as i64;
+        while(at>=next){
+            let old_elapsed:f64=secs(scene,seg,next-start);
+            prefix_sec=prefix_sec+old_elapsed;
+            seg=seg+1;
+            start=fact(scene,seg,0);next=fact(scene,seg,1);den=fact(scene,seg,2);
+            q0=fact(scene,seg,3);r0=fact(scene,seg,4);
+            qstep=fact(scene,seg,5);rstep=fact(scene,seg,6);
+            q=q0;r=r0;clock_tick=start;
+        }
+        let gap:i64=at-clock_tick;
+        let residual:i64=r+gap*rstep;
+        q=q+gap*qstep;
+        if(gap==1 && rstep!=0){
+            if(residual>=den){q=q+1;residual=residual-den;}
+        }else{
+            if(gap>1 && rstep!=0){q=q+residual/den;residual=residual%den;}
+        }
+        r=residual;clock_tick=at;
+        let local:i64=at-start;
+        let direct_fraction:i64=r0+local*rstep;
+        let direct_q:i64=q0+local*qstep+direct_fraction/den;
+        let direct_r:i64=direct_fraction%den;
+        if(q!=direct_q || r!=direct_r){return 4;}
+        let c:i64=q;
+        if(r>0){c=c+1;}
+        let direct_c:i64=direct_q;
+        if(direct_r>0){direct_c=direct_c+1;}
+        let marked:i64=marker_frame(scene,seg,local as i32);
+        if(has_marker(scene) && marked!=c){return 5;}
+        let elapsed:f64=prefix_sec+secs(scene,seg,local);
+        let rate:f64=fact(scene,seg,9) as f64;
+        let estimate:f64=elapsed*rate;
+        let approx_q:i64=estimate as i64;
+        let approx_c:i64=approx_q;
+        if(estimate>(approx_q as f64)){approx_c=approx_c+1;}
+        let copies:i32=1;
+        if(tick%11==0){copies=2;}
+        let copy_num:i32=0;
+        while(copy_num<copies){
+            let event_id:i64=at;
+            if(copy_num==1){event_id=(horizon as i64)+1+(tick as i64)/11;}
+            print_i64(scene as i64);print_i64(event_id);print_i64(at);
+            print_i64(q);print_i64(c);print_i64(c/127);print_i64(c%127);
+            print_i64(direct_q);print_i64(direct_c);print_i64(marked);
+            print_i64(approx_q);print_i64(approx_c);
+            copy_num=copy_num+1;
+        }
+        tick=tick+1;
+    }
+    return 0;
+}
+fn main()i32 {
+    if(_zag_argc()!=2){return 1;}
+    let x:i64=_zag_str_to_i64(_zag_arg(1));
+    if(x>=0 && x<=2){return play(x as i32);}
+    if(x!=0-1){return 2;}
+    let scene:i32=0;
+    while(scene<3){if(play(scene)!=0){return 3;}scene=scene+1;}
+    return 0;
+}
+

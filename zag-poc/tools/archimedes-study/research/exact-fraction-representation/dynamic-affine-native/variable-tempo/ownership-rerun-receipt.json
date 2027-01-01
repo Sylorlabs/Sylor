@@ -1,0 +1,24 @@
+{
+  "scope": "changed lightweight source-only ownership model verification; no native build/timing",
+  "unchanged_exact_event_cases": true,
+  "unchanged_adversarial_cases": true,
+  "unchanged_prior_refusal_results": true,
+  "unchanged_checked_pair_model": true,
+  "unchanged_static_sylor_expected_fields": true,
+  "added_refusals": {
+    "bool_tick": "event tick out of range",
+    "bool_rate": "invalid rate/PPQ/horizon/origin",
+    "bool_tempo_boundary": "invalid tempo time/order/domain",
+    "mutable_graph": "tempo changes must be an immutable tuple",
+    "mutable_change_entry": "each change requires an exact (tick,Fraction) tuple",
+    "float_bpm": "each change requires an exact (tick,Fraction) tuple",
+    "malformed_raw_tuple": "invalid rate/PPQ/horizon/origin",
+    "unbound_plan_constructor": "old three-argument constructor unavailable",
+    "plan_assignment_segs": "owned plan cannot be reassigned",
+    "plan_assignment__authority": "owned plan cannot be reassigned",
+    "plan_deletion": "owned plan cannot be deleted and rebound",
+    "detached_fraction_edit": "prior snapshot immutable; explicit new map rejected by old cursor"
+  },
+  "before_results_sha256": "2c98c84bcf29ec8b961ae44aeae1eb3e5d043fae56742aa8e87a938a195eb5e6",
+  "after_results_sha256": "67fa637f3930d4747845edac2582e1e8a94304a78c704679f3c913f63564ffb7"
+}

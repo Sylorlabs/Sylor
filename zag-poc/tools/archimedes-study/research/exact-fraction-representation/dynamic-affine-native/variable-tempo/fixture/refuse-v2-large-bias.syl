@@ -1,0 +1,6 @@
+fn frame(d:i32)i64 @exact_rational_runtime {
+    let numerator=d*1802073.0+2359783650.0;
+    let position=numerator/98072.0;
+    let whole:i64=position;return whole;
+}
+fn main()i32 {return frame(0) as i32;}

@@ -1,0 +1,436 @@
+{
+  "scope": "source-only independent exact model; no native/time",
+  "cases": {
+    "coarse-A": {
+      "events": 1638,
+      "integral": 53,
+      "block_boundary": 28,
+      "frame_collisions": 137,
+      "approx_floor_wrong": 36,
+      "approx_ceil_wrong": 0,
+      "maximum_ceil_error": 0,
+      "max_D": 508,
+      "max_scaled_end": 13068300,
+      "sha256": "01e63c0fa9e2a0cff9f14ac5cf77233b18520293427015a2a031aff048779aff",
+      "first_approx_disagreement": [
+        {
+          "tick": 492,
+          "position": "11025",
+          "exact_floor": 11025,
+          "exact_ceil": 11025,
+          "approx_floor": 11024,
+          "approx_ceil": 11025
+        },
+        {
+          "tick": 1164,
+          "position": "25725",
+          "exact_floor": 25725,
+          "exact_ceil": 25725,
+          "approx_floor": 25724,
+          "approx_ceil": 25725
+        },
+        {
+          "tick": 1172,
+          "position": "25872",
+          "exact_floor": 25872,
+          "exact_ceil": 25872,
+          "approx_floor": 25871,
+          "approx_ceil": 25872
+        },
+        {
+          "tick": 1188,
+          "position": "26166",
+          "exact_floor": 26166,
+          "exact_ceil": 26166,
+          "approx_floor": 26165,
+          "approx_ceil": 26166
+        },
+        {
+          "tick": 1188,
+          "position": "26166",
+          "exact_floor": 26166,
+          "exact_ceil": 26166,
+          "approx_floor": 26165,
+          "approx_ceil": 26166
+        },
+        {
+          "tick": 1196,
+          "position": "26313",
+          "exact_floor": 26313,
+          "exact_ceil": 26313,
+          "approx_floor": 26312,
+          "approx_ceil": 26313
+        }
+      ],
+      "basis_admitted": 3,
+      "basis_refused": 0,
+      "refusal_reasons": [],
+      "oracle": {
+        "scan_segments": 2928,
+        "fraction_accumulations": 2928
+      },
+      "direct_prefix": {
+        "advances": 2,
+        "phase_resets": 0,
+        "duplicates_reused": 137,
+        "divrem_requests": 1495,
+        "single_tick_carries": 3,
+        "integer_step_no_div": 3,
+        "exact_big_fallback": 0
+      },
+      "phase_cursor": {
+        "advances": 2,
+        "phase_resets": 3,
+        "duplicates_reused": 137,
+        "divrem_requests": 0,
+        "single_tick_carries": 1498,
+        "integer_step_no_div": 3,
+        "exact_big_fallback": 0
+      }
+    },
+    "coarse-B-edited": {
+      "events": 1638,
+      "integral": 5,
+      "block_boundary": 31,
+      "frame_collisions": 137,
+      "approx_floor_wrong": 1,
+      "approx_ceil_wrong": 0,
+      "maximum_ceil_error": 0,
+      "max_D": 98072,
+      "max_scaled_end": 2965280178,
+      "sha256": "32ceb981637d3fb84f0c50fff2960c566ba581ce4a428892b1e56e8b0ce9d93f",
+      "first_approx_disagreement": [
+        {
+          "tick": 492,
+          "position": "11025",
+          "exact_floor": 11025,
+          "exact_ceil": 11025,
+          "approx_floor": 11024,
+          "approx_ceil": 11025
+        }
+      ],
+      "basis_admitted": 3,
+      "basis_refused": 0,
+      "refusal_reasons": [],
+      "oracle": {
+        "scan_segments": 2929,
+        "fraction_accumulations": 2929
+      },
+      "direct_prefix": {
+        "advances": 2,
+        "phase_resets": 0,
+        "duplicates_reused": 137,
+        "divrem_requests": 1495,
+        "single_tick_carries": 3,
+        "integer_step_no_div": 3,
+        "exact_big_fallback": 0
+      },
+      "phase_cursor": {
+        "advances": 2,
+        "phase_resets": 3,
+        "duplicates_reused": 137,
+        "divrem_requests": 0,
+        "single_tick_carries": 1498,
+        "integer_step_no_div": 3,
+        "exact_big_fallback": 0
+      }
+    },
+    "dense-A": {
+      "events": 30329,
+      "integral": 583,
+      "block_boundary": 234,
+      "frame_collisions": 20177,
+      "approx_floor_wrong": 118,
+      "approx_ceil_wrong": 4,
+      "maximum_ceil_error": 1,
+      "max_D": 2032,
+      "max_scaled_end": 20624915,
+      "sha256": "9e4cc1d243a93a6c93a8d09863f43fbd645b3f56269449fd0e7e6a425c75a08d",
+      "first_approx_disagreement": [
+        {
+          "tick": 984,
+          "position": "375",
+          "exact_floor": 375,
+          "exact_ceil": 375,
+          "approx_floor": 374,
+          "approx_ceil": 375
+        },
+        {
+          "tick": 1968,
+          "position": "750",
+          "exact_floor": 750,
+          "exact_ceil": 750,
+          "approx_floor": 749,
+          "approx_ceil": 750
+        },
+        {
+          "tick": 3936,
+          "position": "1500",
+          "exact_floor": 1500,
+          "exact_ceil": 1500,
+          "approx_floor": 1499,
+          "approx_ceil": 1500
+        },
+        {
+          "tick": 7872,
+          "position": "3000",
+          "exact_floor": 3000,
+          "exact_ceil": 3000,
+          "approx_floor": 2999,
+          "approx_ceil": 3000
+        },
+        {
+          "tick": 10544,
+          "position": "4015",
+          "exact_floor": 4015,
+          "exact_ceil": 4015,
+          "approx_floor": 4014,
+          "approx_ceil": 4015
+        },
+        {
+          "tick": 10560,
+          "position": "4020",
+          "exact_floor": 4020,
+          "exact_ceil": 4020,
+          "approx_floor": 4019,
+          "approx_ceil": 4020
+        }
+      ],
+      "basis_admitted": 4,
+      "basis_refused": 0,
+      "refusal_reasons": [],
+      "oracle": {
+        "scan_segments": 66119,
+        "fraction_accumulations": 66119
+      },
+      "direct_prefix": {
+        "advances": 3,
+        "phase_resets": 0,
+        "duplicates_reused": 2528,
+        "divrem_requests": 27793,
+        "single_tick_carries": 4,
+        "integer_step_no_div": 4,
+        "exact_big_fallback": 0
+      },
+      "phase_cursor": {
+        "advances": 3,
+        "phase_resets": 4,
+        "duplicates_reused": 2528,
+        "divrem_requests": 0,
+        "single_tick_carries": 27797,
+        "integer_step_no_div": 4,
+        "exact_big_fallback": 0
+      }
+    },
+    "root-64": {
+      "events": 37439,
+      "integral": 1,
+      "block_boundary": 279,
+      "frame_collisions": 15,
+      "approx_floor_wrong": 0,
+      "approx_ceil_wrong": 0,
+      "maximum_ceil_error": 0,
+      "max_D": 84721446381,
+      "max_scaled_end": 881634484843399720,
+      "sha256": "46140fb5cfd89d5348ed34309dafa0128bdd66749aa6769a20d4d198f4fe9737",
+      "first_approx_disagreement": [],
+      "basis_admitted": 64,
+      "basis_refused": 0,
+      "refusal_reasons": [],
+      "oracle": {
+        "scan_segments": 1220107,
+        "fraction_accumulations": 1220107
+      },
+      "direct_prefix": {
+        "advances": 63,
+        "phase_resets": 0,
+        "duplicates_reused": 15,
+        "divrem_requests": 28350,
+        "single_tick_carries": 47,
+        "integer_step_no_div": 9027,
+        "exact_big_fallback": 0
+      },
+      "phase_cursor": {
+        "advances": 63,
+        "phase_resets": 64,
+        "duplicates_reused": 15,
+        "divrem_requests": 28346,
+        "single_tick_carries": 51,
+        "integer_step_no_div": 9027,
+        "exact_big_fallback": 0
+      }
+    },
+    "large-basis": {
+      "events": 48,
+      "integral": 2,
+      "block_boundary": 2,
+      "frame_collisions": 33,
+      "approx_floor_wrong": 0,
+      "approx_ceil_wrong": 0,
+      "maximum_ceil_error": 0,
+      "max_D": 97728428966475514440913,
+      "max_scaled_end": 1946745411790914353067798000,
+      "sha256": "56baea4489a0d5bb5969d6cd57d5a57e50b77ccb79da371f33c11a588ed0ce65",
+      "first_approx_disagreement": [],
+      "basis_admitted": 8,
+      "basis_refused": 3,
+      "refusal_reasons": [
+        "scaled-prefix/horizon-overflow",
+        "basis-overflow",
+        "basis-overflow"
+      ],
+      "oracle": {
+        "scan_segments": 313,
+        "fraction_accumulations": 313
+      },
+      "direct_prefix": {
+        "advances": 10,
+        "phase_resets": 0,
+        "duplicates_reused": 33,
+        "divrem_requests": 0,
+        "single_tick_carries": 0,
+        "integer_step_no_div": 8,
+        "exact_big_fallback": 7
+      },
+      "phase_cursor": {
+        "advances": 10,
+        "phase_resets": 8,
+        "duplicates_reused": 33,
+        "divrem_requests": 0,
+        "single_tick_carries": 0,
+        "integer_step_no_div": 8,
+        "exact_big_fallback": 7
+      }
+    },
+    "scaled-prefix-overflow": {
+      "events": 8,
+      "integral": 1,
+      "block_boundary": 1,
+      "frame_collisions": 0,
+      "approx_floor_wrong": 3,
+      "approx_ceil_wrong": 3,
+      "maximum_ceil_error": 16,
+      "max_D": 127,
+      "max_scaled_end": 27670116110564325000,
+      "sha256": "c789f9ccedc7ed2ff3605e321d52895b98928f0853bd24a136c871ed9b52adaa",
+      "first_approx_disagreement": [
+        {
+          "tick": 4611686018427387,
+          "position": "13835058055282161000/127",
+          "exact_floor": 108937465002221740,
+          "exact_ceil": 108937465002221741,
+          "approx_floor": 108937465002221744,
+          "approx_ceil": 108937465002221744
+        },
+        {
+          "tick": 9223372036854774,
+          "position": "27670116110564322000/127",
+          "exact_floor": 217874930004443480,
+          "exact_ceil": 217874930004443481,
+          "approx_floor": 217874930004443488,
+          "approx_ceil": 217874930004443488
+        },
+        {
+          "tick": 9223372036854775,
+          "position": "27670116110564325000/127",
+          "exact_floor": 217874930004443503,
+          "exact_ceil": 217874930004443504,
+          "approx_floor": 217874930004443520,
+          "approx_ceil": 217874930004443520
+        }
+      ],
+      "basis_admitted": 0,
+      "basis_refused": 1,
+      "refusal_reasons": [
+        "scaled-prefix/horizon-overflow"
+      ],
+      "oracle": {
+        "scan_segments": 8,
+        "fraction_accumulations": 8
+      },
+      "direct_prefix": {
+        "advances": 0,
+        "phase_resets": 0,
+        "duplicates_reused": 0,
+        "divrem_requests": 0,
+        "single_tick_carries": 0,
+        "integer_step_no_div": 0,
+        "exact_big_fallback": 8
+      },
+      "phase_cursor": {
+        "advances": 0,
+        "phase_resets": 0,
+        "duplicates_reused": 0,
+        "divrem_requests": 0,
+        "single_tick_carries": 0,
+        "integer_step_no_div": 0,
+        "exact_big_fallback": 8
+      }
+    }
+  },
+  "adversarial_integral_boundaries": {
+    "cases": 151200,
+    "approx_floor_wrong": 9466,
+    "approx_ceil_wrong": 11200,
+    "first_floor": {
+      "rate": 44100,
+      "a": "123",
+      "b": "127",
+      "ticksA": 656,
+      "ticksB": 508,
+      "exact": 25725,
+      "approx": "25724.999999999996",
+      "floor": 25724,
+      "ceil": 25725
+    },
+    "first_ceil": {
+      "rate": 44100,
+      "a": "123",
+      "b": "127",
+      "ticksA": 820,
+      "ticksB": 508,
+      "exact": 29400,
+      "approx": "29400.000000000004",
+      "floor": 29400,
+      "ceil": 29401
+    }
+  },
+  "refusals": {
+    "rejected": {
+      "negative_tick": "event tick out of range",
+      "reverse_tick": "stream must be chronologically ordered",
+      "beyond_horizon": "event tick out of range",
+      "changed_map": "stale/different tempo snapshot",
+      "same_version_different_content": "stale/different tempo snapshot",
+      "zero_bpm": "invalid tempo time/order/domain",
+      "unsorted": "invalid tempo time/order/domain",
+      "duplicate_boundary": "invalid tempo time/order/domain",
+      "invalid_ppq": "invalid rate/PPQ/horizon/origin",
+      "bool_tick": "event tick out of range",
+      "bool_rate": "invalid rate/PPQ/horizon/origin",
+      "bool_tempo_boundary": "invalid tempo time/order/domain",
+      "mutable_graph": "tempo changes must be an immutable tuple",
+      "mutable_change_entry": "each change requires an exact (tick,Fraction) tuple",
+      "float_bpm": "each change requires an exact (tick,Fraction) tuple",
+      "malformed_raw_tuple": "invalid rate/PPQ/horizon/origin",
+      "whole_overflow": "whole frame exceeds signed i64; never wrap",
+      "unbound_plan_constructor": "old three-argument constructor unavailable",
+      "plan_assignment_segs": "owned plan cannot be reassigned",
+      "plan_assignment__authority": "owned plan cannot be reassigned",
+      "plan_deletion": "owned plan cannot be deleted and rebound",
+      "detached_fraction_edit": "prior snapshot immutable; explicit new map rejected by old cursor",
+      "overflow_no_partial_cursor_advance": "verified successful query stays valid after later overflow"
+    },
+    "edited_map_refresh": {
+      "tick": 1000,
+      "old": [
+        22165,
+        22166
+      ],
+      "new": [
+        21038,
+        21039
+      ]
+    }
+  }
+}

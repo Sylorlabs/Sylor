@@ -1,0 +1,45 @@
+{
+  "scope": "source-only exact checked pair model",
+  "holdout": {
+    "total": 12005,
+    "matched_quotient_residue": 11379,
+    "correct_quotient_overflows": 626,
+    "raw_numerator_overflow_cases": 12005,
+    "doubling_cases": 11377,
+    "max_pair_comp": 125,
+    "operations": {
+      "pair_comp": 485569,
+      "one_step": 3,
+      "integer_step": 0,
+      "direct_divrem": 0,
+      "doubling": 11377
+    },
+    "ceil_past_max_refusal_required": true
+  },
+  "affected_map_cases": {
+    "large-basis": {
+      "matched": 36,
+      "old_scaled_bound_refusal_now_pair": 4,
+      "refused_basis": 12,
+      "operations": {
+        "pair_comp": 0,
+        "one_step": 0,
+        "integer_step": 0,
+        "direct_divrem": 0,
+        "doubling": 0
+      }
+    },
+    "scaled-prefix-overflow": {
+      "matched": 8,
+      "old_scaled_bound_refusal_now_pair": 8,
+      "refused_basis": 0,
+      "operations": {
+        "pair_comp": 1,
+        "one_step": 1,
+        "integer_step": 0,
+        "direct_divrem": 6,
+        "doubling": 0
+      }
+    }
+  }
+}
