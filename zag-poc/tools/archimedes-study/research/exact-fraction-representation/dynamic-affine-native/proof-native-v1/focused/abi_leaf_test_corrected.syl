@@ -1,0 +1,102 @@
+// Actual compiler-generated proof leaf; no handwritten replacement kernel.
+// Copy into patched zag-poc root, compile as edition2026 and run with an
+// isolated output path. Then execute only the generated ABI test ELF.
+@import("selfhost/native/ncodegen.syl")
+@import("selfhost/native/x86.syl")
+@import("selfhost/native/elf.syl")
+@import("selfhost/native/optimize.syl")
+@import("selfhost/native/regalloc.syl")
+@import("selfhost/native/peephole.syl")
+
+fn call_check(out:*ArrayList[Instr],lbl:i32,bad:i32,reverse:bool)void{
+    push[Instr](out,i_mov_rr(R_R12(),R_RSP()));
+    push[Instr](out,i_mov_imm(R_RBP(),333));
+    push[Instr](out,i_mov_imm(R_RBX(),444));
+    push[Instr](out,i_mov_imm(13,555));
+    push[Instr](out,i_mov_imm(14,666));
+    push[Instr](out,i_mov_imm(15,777));
+    // Arbitrary noncanonical upper dwords, all signed i32 inputs legal.
+    // Opposite numerator signs have nonzero signed remainder.
+    if(!reverse){
+        push[Instr](out,i_mov_imm(R_RAX(),0x76543210ffffffff));push[Instr](out,i_push(R_RAX())); // h:-1
+        push[Instr](out,i_mov_imm(R_RAX(),0x7fffffff7fffffff));push[Instr](out,i_push(R_RAX())); // g:MAX
+        push[Instr](out,i_mov_imm(R_RDI(),0x1234567880000000));
+        push[Instr](out,i_mov_imm(R_RSI(),0x2468ace07fffffff));
+        push[Instr](out,i_mov_imm(R_RDX(),0x7ffffffeffffffff));
+        push[Instr](out,i_mov_imm(R_RCX(),0x1234567800000000));
+        push[Instr](out,i_mov_imm(R_R8(),0x0234567800000001));
+        push[Instr](out,i_mov_imm(R_R9(),0x1111111180000000));
+    }else{
+        push[Instr](out,i_mov_imm(R_RAX(),0x7654321000000001));push[Instr](out,i_push(R_RAX())); // h:1
+        push[Instr](out,i_mov_imm(R_RAX(),0x7fffffff80000000));push[Instr](out,i_push(R_RAX())); // g:MIN
+        push[Instr](out,i_mov_imm(R_RDI(),0x123456787fffffff));
+        push[Instr](out,i_mov_imm(R_RSI(),0x2468ace080000000));
+        push[Instr](out,i_mov_imm(R_RDX(),0x7ffffffe00000001));
+        push[Instr](out,i_mov_imm(R_RCX(),0x1234567800000000));
+        push[Instr](out,i_mov_imm(R_R8(),0x02345678ffffffff));
+        push[Instr](out,i_mov_imm(R_R9(),0x111111117fffffff));
+    }
+    push[Instr](out,i_call(lbl));
+    push[Instr](out,i_add_imm(R_RSP(),16));
+    push[Instr](out,i_cmp(R_RSP(),R_R12()));push[Instr](out,i_jne(bad));
+    push[Instr](out,i_cmp_imm(R_RBP(),333));push[Instr](out,i_jne(bad));
+    push[Instr](out,i_cmp_imm(R_RBX(),444));push[Instr](out,i_jne(bad));
+    push[Instr](out,i_cmp_imm(13,555));push[Instr](out,i_jne(bad));
+    push[Instr](out,i_cmp_imm(14,666));push[Instr](out,i_jne(bad));
+    push[Instr](out,i_cmp_imm(15,777));push[Instr](out,i_jne(bad));
+    // Independent integer-rational oracle:
+    // +4294967293/17 -> ceil 252645135
+    // -4294967309/17 -> ceil -252645135.
+    let expect:i64=252645135;if(reverse){expect=0-expect;}
+    push[Instr](out,i_cmp_imm(R_RAX(),expect));push[Instr](out,i_jne(bad));
+}
+fn finish(out:*ArrayList[Instr],status:i64)void{
+    push[Instr](out,i_mov_imm(R_RDI(),status));
+    push[Instr](out,i_mov_imm(R_RAX(),60));push[Instr](out,i_syscall());
+}
+fn main()i32{
+    if(_zag_argc()!=2){return 1;}
+    let src:[]u8="fn affine(a:i32,b:i32,c:i32,d:i32,e:i32,f:i32,g:i32,h:i32) i64 @exact_rational_runtime { let value=(a+b*2.0-c*3.0+d*4.0-e*5.0+f*6.0+g*7.0-h*8.0)/17.0; let whole:i64=value; return whole; } fn main() i32 { return 0; }";
+    let decls:ArrayList[*Node]=parse_program_dir(src,"");
+    let err:i32=0;let data:ArrayList[u8]=make[u8](8);
+    let ir:ArrayList[Instr]=lower_program_mode_cpu(decls,&err,&data,0,0,0,0,0,0,1,0);
+    if(err!=0){return 2;}
+    let promoted:ArrayList[Instr]=regalloc(ir);
+    let pp:ArrayList[Instr]=peephole(promoted);
+    let optimized:ArrayList[Instr]=optimize(pp);
+    let start:i32=0-1;let i:i32=0;
+    while(i+1<optimized.len){
+        if(optimized.data[i].kind==K_LABEL() && optimized.data[i+1].kind==K_SEXT32()){
+            if(start>=0){return 3;}start=i;
+        }
+        i=i+1;
+    }
+    if(start<0){return 4;}
+    let stop:i32=start+1;let loads:i32=0;let exts:i32=0;let divides:i32=0;
+    while(stop<optimized.len && optimized.data[stop].kind!=K_RET()){
+        let ins:Instr=optimized.data[stop];
+        if(ins.kind==K_PUSH() || ins.kind==K_POP() || ins.kind==K_CALL() ||
+            ins.kind==K_STORE() || ins.kind==K_LABEL() || ins.dst==R_RBP() ||
+            ins.src==R_RBP()){return 5;}
+        if(ins.kind==K_SEXT32()){exts=exts+1;}
+        if(ins.kind==K_IDIV()){divides=divides+1;}
+        if(ins.kind==K_LOAD()){
+            if(ins.src!=R_RSP() || ins.disp!=8+8*loads){return 6;}
+            loads=loads+1;
+        }
+        stop=stop+1;
+    }
+    if(stop>=optimized.len || exts!=8 || divides!=1 || loads!=2){return 7;}
+    let lbl:i32=optimized.data[start].lbl;
+    let bad:i32=lbl+200;
+    let wrapper:ArrayList[Instr]=make[Instr](96);
+    call_check(&wrapper,lbl,bad,false);call_check(&wrapper,lbl,bad,true);
+    finish(&wrapper,0);push[Instr](&wrapper,i_label(bad));finish(&wrapper,1);
+    i=start;while(i<=stop){push[Instr](&wrapper,optimized.data[i]);i=i+1;}
+    let bytes:ArrayList[u8]=encode(wrapper);
+    let empty:ArrayList[u8]=make[u8](1);
+    let status:i32=write_elf_exec_data(_zag_arg(1),bytes,0,empty);
+    if(status!=0){return 8;}
+    _zag_println("actual proof leaf with 8 inputs and two ABI stack loads generated");
+    return 0;
+}

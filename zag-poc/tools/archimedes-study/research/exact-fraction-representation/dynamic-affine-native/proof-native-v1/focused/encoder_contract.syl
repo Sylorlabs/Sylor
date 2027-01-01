@@ -1,0 +1,50 @@
+// Copy into the patched zag-poc project root, edition2026, compile only
+// after approval, then run the resulting standalone test.
+@import("selfhost/native/x86.syl")
+@import("selfhost/native/optimize.syl")
+@import("selfhost/native/regalloc.syl")
+@import("selfhost/native/vregalloc.syl")
+fn main() i32 {
+    let b:ArrayList[u8]=make[u8](4);
+    let labels:ArrayList[i32]=make[i32](1);
+    let d:i32=0;
+    while(d<16){
+      let s:i32=0;
+      while(s<16){
+        b.len=0;
+        let i:Instr=i_sext32(d,s);
+        let prefix:i32=0x48+4*((d>=8) as i32)+((s>=8) as i32);
+        let modrm:i32=0xc0+8*(d%8)+(s%8);
+        if(encode_one(&b,i,labels,0)!=0 || b.len!=3 ||
+           b.data[0]!=prefix as u8 || b.data[1]!=0x63 || b.data[2]!=modrm as u8){return 1;}
+        if(opt_reads_reg(i,s)!=1 || opt_reg_written(i,d)!=1 ||
+            opt_writes_flags(i.kind)!=0 || opt_reads_flags(i.kind)!=0 ||
+            vra_is_known_scalar(i.kind)!=1){return 2;}
+        if(d==s){if(opt_writes_reg(i,d)!=0){return 3;}}
+        else{if(opt_writes_reg(i,d)!=1){return 4;}}
+        if((ra_writes_rbp(i)!=0)!=(d==R_RBP())){return 5;}
+        s=s+1;
+      }
+      d=d+1;
+    }
+    let prog:ArrayList[Instr]=make[Instr](8);
+    push[Instr](&prog,i_mov_imm(R_R8(),2147483648));
+    push[Instr](&prog,i_cmp(R_RDI(),R_RSI()));
+    push[Instr](&prog,i_sext32(R_R9(),R_R8()));
+    push[Instr](&prog,i_setcc(R_RAX(),CC_G()));
+    push[Instr](&prog,i_add(R_RAX(),R_R9()));
+    push[Instr](&prog,i_ret());
+    let optim:ArrayList[Instr]=optimize(prog);
+    let seen:i32=0;let j:i32=0;
+    while(j<optim.len){
+      let x:Instr=optim.data[j];
+      if(x.kind==K_MOV_IMM() && x.dst==R_R8() && x.imm==2147483648){seen=seen|1;}
+      if(x.kind==K_CMP_RR() && x.dst==R_RDI() && x.src==R_RSI()){seen=seen|2;}
+      if(x.kind==K_SEXT32() && x.dst==R_R9() && x.src==R_R8()){seen=seen|4;}
+      if(x.kind==K_SETCC() && x.dst==R_RAX() && x.imm==CC_G() as i64){seen=seen|8;}
+      j=j+1;
+    }
+    if(seen!=15){return 6;}
+    free[Instr](&optim);free[Instr](&prog);free[i32](&labels);free[u8](&b);
+    _zag_println("actual encoder and register/flag contracts passed");return 0;
+}

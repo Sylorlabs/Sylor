@@ -1,0 +1,38 @@
+// V1 negative witness. Exit0 means the source identity gap was reproduced,
+// NOT that the source proof is sound. No user source is modified by this test.
+@import("selfhost/parse.syl")
+@import("selfhost/native/xrational.syl")
+fn main()i32{
+    let decls:ArrayList[*Node]=parse_program_dir("fn affine(a:i32) i64 @exact_rational_runtime { let x=a/3.0; let y:i64=x; return y; }","");
+    let plans:ArrayList[XRLNativePlan]=ArrayList[XRLNativePlan]{.data=null as *XRLNativePlan,.len=0,.cap=0};
+    let err:i32=0;decls=xr_program(decls,true,&err,&plans);
+    if(err!=0 || plans.len!=1){return 1;}
+    let p:XRLNativePlan=plans.data[0];
+    switch(p.lowered.*){
+        .fn_decl=>|f|{
+            if(!xrl_native_shape(p,p.lowered,f)){return 2;}
+            switch(p.source.*){
+                .fn_decl=>|origin|{
+                    switch(origin.body.data[0].*){
+                        .let_=>|l|{
+                            let prior:Node=l.expr.*;
+                            let changed:*Node=mk_bin("/",mk_ident("a"),mk_int("7.0"));
+                            l.expr.*=changed.*;
+                            let admitted:bool=xrl_native_shape(p,p.lowered,f);
+                            l.expr.*=prior;
+                            if(admitted){
+                                _zag_println("V1 GAP REPRODUCED: source a/3 -> a/7 mutated in place; stale source proof still admitted");
+                                return 0;
+                            }
+                            _zag_println("V1 did not reproduce the proposed source mutation gap");return 3;
+                        }
+                        else=>{}
+                    }
+                }
+                else=>{}
+            }
+        }
+        else=>{}
+    }
+    return 4;
+}

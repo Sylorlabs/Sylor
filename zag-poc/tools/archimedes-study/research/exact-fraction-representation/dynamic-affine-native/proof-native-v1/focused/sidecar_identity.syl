@@ -1,0 +1,45 @@
+// Copy into patched zag-poc root and compile as ordinary edition2026.
+@import("selfhost/parse.syl")
+@import("selfhost/native/xrational.syl")
+fn main() i32 {
+    let decls:ArrayList[*Node]=parse_program_dir("fn affine(a:i32,b:i32) i64 @exact_rational_runtime { let x=a/7.0-b/7.0; let y:i64=x; return y; }","");
+    let plans:ArrayList[XRLNativePlan]=ArrayList[XRLNativePlan]{.data=null as *XRLNativePlan,.len=0,.cap=0};
+    let err:i32=0;
+    decls=xr_program(decls,true,&err,&plans);
+    if(err!=0 || plans.len!=1){return 1;}
+    let p:XRLNativePlan=plans.data[0];
+    let node:*Node=p.lowered;
+    switch(node.*){
+        .fn_decl=>|f|{
+            if(!xrl_native_shape(p,node,f)){return 2;}
+            // A cloned declaration is not the same lowered node.
+            let clone:*Node=new(Node{.fn_decl=f});
+            if(xrl_native_shape(p,clone,f)){return 3;}
+            let used:XRLNativePlan=p;used.consumed=true;
+            if(xrl_native_shape(used,node,f)){return 4;}
+            let forged:XRLNativePlan=p;forged.value.denom=0;
+            if(xrl_native_shape(forged,node,f)){return 5;}
+            forged=p;forged.value.bias=123;
+            if(xrl_native_shape(forged,node,f)){return 6;}
+            // Same declaration and body backing pointer, but an element
+            // replaced after the proof. The structural validator must refuse.
+            let saved:*Node=f.body.data[0];
+            f.body.data[0]=mk_let("__xrl_numerator","i64",1,1,xrl_literal_i64(123));
+            if(xrl_native_shape(p,node,f)){return 7;}
+            f.body.data[0]=saved;
+            let old_ty:[]u8=f.params.data[0].pty;
+            f.params.data[0].pty="i64";
+            if(xrl_native_shape(p,node,f)){return 8;}
+            f.params.data[0].pty=old_ty;
+            if(!xrl_native_shape(p,node,f)){return 9;}
+        }
+        else=>{return 10;}
+    }
+    free[XRLNativePlan](&plans);
+    let bad:ArrayList[*Node]=parse_program_dir("fn nonlinear(a:i32,b:i32) i64 @exact_rational_runtime { let x=a*b; let y:i64=x; return y; }","");
+    let refused:ArrayList[XRLNativePlan]=ArrayList[XRLNativePlan]{.data=null as *XRLNativePlan,.len=0,.cap=0};
+    err=0;bad=xr_program(bad,true,&err,&refused);
+    if(err==0 || refused.len!=0){return 11;}
+    _zag_println("sidecar identity, mutation, reuse and refusal controls passed");
+    return 0;
+}

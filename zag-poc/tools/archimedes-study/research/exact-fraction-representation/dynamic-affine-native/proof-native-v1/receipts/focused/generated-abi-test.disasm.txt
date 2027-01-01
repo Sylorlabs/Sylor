@@ -1,0 +1,168 @@
+
+<isolated-research-root>/native-focused/generated-abi-test:     file format binary
+
+
+Disassembly of section .data:
+
+0000000000000078 <.data+0x78>:
+      78:	01 00                	add    DWORD PTR [rax],eax
+      7a:	00 00                	add    BYTE PTR [rax],al
+      7c:	04 00                	add    al,0x0
+      7e:	00 00                	add    BYTE PTR [rax],al
+      80:	00 10                	add    BYTE PTR [rax],dl
+	...
+      8a:	00 04 00             	add    BYTE PTR [rax+rax*1],al
+      8d:	00 00                	add    BYTE PTR [rax],al
+      8f:	00 00                	add    BYTE PTR [rax],al
+      91:	00 00                	add    BYTE PTR [rax],al
+      93:	04 00                	add    al,0x0
+	...
+      a9:	10 00                	adc    BYTE PTR [rax],al
+      ab:	00 00                	add    BYTE PTR [rax],al
+      ad:	00 00                	add    BYTE PTR [rax],al
+      af:	00 01                	add    BYTE PTR [rcx],al
+      b1:	00 00                	add    BYTE PTR [rax],al
+      b3:	00 06                	add    BYTE PTR [rsi],al
+	...
+      c1:	00 00                	add    BYTE PTR [rax],al
+      c3:	08 00                	or     BYTE PTR [rax],al
+      c5:	00 00                	add    BYTE PTR [rax],al
+      c7:	00 00                	add    BYTE PTR [rax],al
+      c9:	00 00                	add    BYTE PTR [rax],al
+      cb:	08 00                	or     BYTE PTR [rax],al
+	...
+      d9:	00 04 00             	add    BYTE PTR [rax+rax*1],al
+      dc:	00 00                	add    BYTE PTR [rax],al
+      de:	00 00                	add    BYTE PTR [rax],al
+      e0:	00 10                	add    BYTE PTR [rax],dl
+      e2:	00 00                	add    BYTE PTR [rax],al
+      e4:	00 00                	add    BYTE PTR [rax],al
+      e6:	00 00                	add    BYTE PTR [rax],al
+      e8:	49 89 e4             	mov    r12,rsp
+      eb:	48 c7 c5 4d 01 00 00 	mov    rbp,0x14d
+      f2:	48 c7 c3 bc 01 00 00 	mov    rbx,0x1bc
+      f9:	49 c7 c5 2b 02 00 00 	mov    r13,0x22b
+     100:	49 c7 c6 9a 02 00 00 	mov    r14,0x29a
+     107:	49 c7 c7 09 03 00 00 	mov    r15,0x309
+     10e:	48 b8 ff ff ff ff 10 	movabs rax,0x76543210ffffffff
+     115:	32 54 76
+     118:	50                   	push   rax
+     119:	48 b8 ff ff ff 7f ff 	movabs rax,0x7fffffff7fffffff
+     120:	ff ff 7f
+     123:	50                   	push   rax
+     124:	48 bf 00 00 00 80 78 	movabs rdi,0x1234567880000000
+     12b:	56 34 12
+     12e:	48 be ff ff ff 7f e0 	movabs rsi,0x2468ace07fffffff
+     135:	ac 68 24
+     138:	48 ba ff ff ff ff fe 	movabs rdx,0x7ffffffeffffffff
+     13f:	ff ff 7f
+     142:	48 b9 00 00 00 00 78 	movabs rcx,0x1234567800000000
+     149:	56 34 12
+     14c:	49 b8 01 00 00 00 78 	movabs r8,0x234567800000001
+     153:	56 34 02
+     156:	49 b9 00 00 00 80 11 	movabs r9,0x1111111180000000
+     15d:	11 11 11
+     160:	e8 59 01 00 00       	call   0x2be
+     165:	48 81 c4 10 00 00 00 	add    rsp,0x10
+     16c:	4c 39 e4             	cmp    rsp,r12
+     16f:	0f 85 39 01 00 00    	jne    0x2ae
+     175:	48 81 fd 4d 01 00 00 	cmp    rbp,0x14d
+     17c:	0f 85 2c 01 00 00    	jne    0x2ae
+     182:	48 81 fb bc 01 00 00 	cmp    rbx,0x1bc
+     189:	0f 85 1f 01 00 00    	jne    0x2ae
+     18f:	49 81 fd 2b 02 00 00 	cmp    r13,0x22b
+     196:	0f 85 12 01 00 00    	jne    0x2ae
+     19c:	49 81 fe 9a 02 00 00 	cmp    r14,0x29a
+     1a3:	0f 85 05 01 00 00    	jne    0x2ae
+     1a9:	49 81 ff 09 03 00 00 	cmp    r15,0x309
+     1b0:	0f 85 f8 00 00 00    	jne    0x2ae
+     1b6:	48 81 f8 0f 0f 0f 0f 	cmp    rax,0xf0f0f0f
+     1bd:	0f 85 eb 00 00 00    	jne    0x2ae
+     1c3:	49 89 e4             	mov    r12,rsp
+     1c6:	48 c7 c5 4d 01 00 00 	mov    rbp,0x14d
+     1cd:	48 c7 c3 bc 01 00 00 	mov    rbx,0x1bc
+     1d4:	49 c7 c5 2b 02 00 00 	mov    r13,0x22b
+     1db:	49 c7 c6 9a 02 00 00 	mov    r14,0x29a
+     1e2:	49 c7 c7 09 03 00 00 	mov    r15,0x309
+     1e9:	48 b8 01 00 00 00 10 	movabs rax,0x7654321000000001
+     1f0:	32 54 76
+     1f3:	50                   	push   rax
+     1f4:	48 b8 00 00 00 80 ff 	movabs rax,0x7fffffff80000000
+     1fb:	ff ff 7f
+     1fe:	50                   	push   rax
+     1ff:	48 bf ff ff ff 7f 78 	movabs rdi,0x123456787fffffff
+     206:	56 34 12
+     209:	48 be 00 00 00 80 e0 	movabs rsi,0x2468ace080000000
+     210:	ac 68 24
+     213:	48 ba 01 00 00 00 fe 	movabs rdx,0x7ffffffe00000001
+     21a:	ff ff 7f
+     21d:	48 b9 00 00 00 00 78 	movabs rcx,0x1234567800000000
+     224:	56 34 12
+     227:	49 b8 ff ff ff ff 78 	movabs r8,0x2345678ffffffff
+     22e:	56 34 02
+     231:	49 b9 ff ff ff 7f 11 	movabs r9,0x111111117fffffff
+     238:	11 11 11
+     23b:	e8 7e 00 00 00       	call   0x2be
+     240:	48 81 c4 10 00 00 00 	add    rsp,0x10
+     247:	4c 39 e4             	cmp    rsp,r12
+     24a:	0f 85 5e 00 00 00    	jne    0x2ae
+     250:	48 81 fd 4d 01 00 00 	cmp    rbp,0x14d
+     257:	0f 85 51 00 00 00    	jne    0x2ae
+     25d:	48 81 fb bc 01 00 00 	cmp    rbx,0x1bc
+     264:	0f 85 44 00 00 00    	jne    0x2ae
+     26a:	49 81 fd 2b 02 00 00 	cmp    r13,0x22b
+     271:	0f 85 37 00 00 00    	jne    0x2ae
+     277:	49 81 fe 9a 02 00 00 	cmp    r14,0x29a
+     27e:	0f 85 2a 00 00 00    	jne    0x2ae
+     284:	49 81 ff 09 03 00 00 	cmp    r15,0x309
+     28b:	0f 85 1d 00 00 00    	jne    0x2ae
+     291:	48 81 f8 f1 f0 f0 f0 	cmp    rax,0xfffffffff0f0f0f1
+     298:	0f 85 10 00 00 00    	jne    0x2ae
+     29e:	48 c7 c7 00 00 00 00 	mov    rdi,0x0
+     2a5:	48 c7 c0 3c 00 00 00 	mov    rax,0x3c
+     2ac:	0f 05                	syscall
+     2ae:	48 c7 c7 01 00 00 00 	mov    rdi,0x1
+     2b5:	48 c7 c0 3c 00 00 00 	mov    rax,0x3c
+     2bc:	0f 05                	syscall
+     2be:	48 63 c7             	movsxd rax,edi
+     2c1:	4c 63 d6             	movsxd r10,esi
+     2c4:	49 c7 c3 02 00 00 00 	mov    r11,0x2
+     2cb:	4d 0f af d3          	imul   r10,r11
+     2cf:	4c 01 d0             	add    rax,r10
+     2d2:	4c 63 d2             	movsxd r10,edx
+     2d5:	49 c7 c3 fd ff ff ff 	mov    r11,0xfffffffffffffffd
+     2dc:	4d 0f af d3          	imul   r10,r11
+     2e0:	4c 01 d0             	add    rax,r10
+     2e3:	4c 63 d1             	movsxd r10,ecx
+     2e6:	49 c7 c3 04 00 00 00 	mov    r11,0x4
+     2ed:	4d 0f af d3          	imul   r10,r11
+     2f1:	4c 01 d0             	add    rax,r10
+     2f4:	4d 63 d0             	movsxd r10,r8d
+     2f7:	49 c7 c3 fb ff ff ff 	mov    r11,0xfffffffffffffffb
+     2fe:	4d 0f af d3          	imul   r10,r11
+     302:	4c 01 d0             	add    rax,r10
+     305:	4d 63 d1             	movsxd r10,r9d
+     308:	49 c7 c3 06 00 00 00 	mov    r11,0x6
+     30f:	4d 0f af d3          	imul   r10,r11
+     313:	4c 01 d0             	add    rax,r10
+     316:	4c 8b 94 24 08 00 00 	mov    r10,QWORD PTR [rsp+0x8]
+     31d:	00
+     31e:	4d 63 d2             	movsxd r10,r10d
+     321:	49 c7 c3 07 00 00 00 	mov    r11,0x7
+     328:	4d 0f af d3          	imul   r10,r11
+     32c:	4c 01 d0             	add    rax,r10
+     32f:	4c 8b 94 24 10 00 00 	mov    r10,QWORD PTR [rsp+0x10]
+     336:	00
+     337:	4d 63 d2             	movsxd r10,r10d
+     33a:	49 c7 c3 f8 ff ff ff 	mov    r11,0xfffffffffffffff8
+     341:	4d 0f af d3          	imul   r10,r11
+     345:	4c 01 d0             	add    rax,r10
+     348:	49 c7 c3 11 00 00 00 	mov    r11,0x11
+     34f:	48 99                	cqo
+     351:	49 f7 fb             	idiv   r11
+     354:	48 81 fa 00 00 00 00 	cmp    rdx,0x0
+     35b:	41 0f 9f c2          	setg   r10b
+     35f:	4d 0f b6 d2          	movzx  r10,r10b
+     363:	4c 01 d0             	add    rax,r10
+     366:	c3                   	ret
+	...

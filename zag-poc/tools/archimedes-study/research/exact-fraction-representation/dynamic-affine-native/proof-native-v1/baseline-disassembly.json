@@ -1,0 +1,498 @@
+{
+  "status": "observed archived baseline disassembly only, not candidate machine code",
+  "syl_source_image_sha256": "dab01f162a9a5ef80759a74b49a8ebdd70641f9dfe891fdb8f2eb5f779afb46d",
+  "syl_disasm_sha256": "44892a1fdd90582b586197a1605755dee1b523d4ca241059d89970c7d23b2814",
+  "cpp_image_sha256": "fdf7d7b83c0b8c5c008bb6f36b3d7d6ccaa71a983ec33ab70a1b996093d39c9c",
+  "cpp_disasm_sha256": "d799725d951e9e2015cd6e90888453ac1f7c13adac1d3dcb814d882bf0c085a1",
+  "syl_range": [
+    "0x401659",
+    "0x401826"
+  ],
+  "syl_decoded_instructions": 103,
+  "syl_rbp_memory_refs": 9,
+  "syl_push": 10,
+  "syl_pop": 7,
+  "syl_idiv": 1,
+  "syl_sign_mask_count": 6,
+  "syl_kernel": [
+    [
+      "401659",
+      "push   rbp"
+    ],
+    [
+      "40165a",
+      "mov    rbp,rsp"
+    ],
+    [
+      "40165d",
+      "sub    rsp,0x38"
+    ],
+    [
+      "401664",
+      "push   rbx"
+    ],
+    [
+      "401665",
+      "push   r13"
+    ],
+    [
+      "401667",
+      "push   r14"
+    ],
+    [
+      "401669",
+      "mov    rbx,rdi"
+    ],
+    [
+      "40166c",
+      "mov    r13,rsi"
+    ],
+    [
+      "40166f",
+      "mov    r14,rdx"
+    ],
+    [
+      "401672",
+      "mov    rax,rbx"
+    ],
+    [
+      "401675",
+      "movabs rcx,0xffffffff"
+    ],
+    [
+      "40167f",
+      "and    rax,rcx"
+    ],
+    [
+      "401682",
+      "movabs rcx,0x80000000"
+    ],
+    [
+      "40168c",
+      "xor    rax,rcx"
+    ],
+    [
+      "40168f",
+      "sub    rax,rcx"
+    ],
+    [
+      "401692",
+      "movabs rcx,0xffffffff"
+    ],
+    [
+      "40169c",
+      "and    rax,rcx"
+    ],
+    [
+      "40169f",
+      "movabs rcx,0x80000000"
+    ],
+    [
+      "4016a9",
+      "xor    rax,rcx"
+    ],
+    [
+      "4016ac",
+      "sub    rax,rcx"
+    ],
+    [
+      "4016af",
+      "mov    rcx,rax"
+    ],
+    [
+      "4016b2",
+      "mov    rax,0x7d0"
+    ],
+    [
+      "4016b9",
+      "imul   rax,rcx"
+    ],
+    [
+      "4016bd",
+      "mov    rcx,rax"
+    ],
+    [
+      "4016c0",
+      "mov    rax,0x0"
+    ],
+    [
+      "4016c7",
+      "add    rax,rcx"
+    ],
+    [
+      "4016ca",
+      "push   rax"
+    ],
+    [
+      "4016cb",
+      "mov    rax,r13"
+    ],
+    [
+      "4016ce",
+      "movabs rcx,0xffffffff"
+    ],
+    [
+      "4016d8",
+      "and    rax,rcx"
+    ],
+    [
+      "4016db",
+      "movabs rcx,0x80000000"
+    ],
+    [
+      "4016e5",
+      "xor    rax,rcx"
+    ],
+    [
+      "4016e8",
+      "sub    rax,rcx"
+    ],
+    [
+      "4016eb",
+      "movabs rcx,0xffffffff"
+    ],
+    [
+      "4016f5",
+      "and    rax,rcx"
+    ],
+    [
+      "4016f8",
+      "movabs rcx,0x80000000"
+    ],
+    [
+      "401702",
+      "xor    rax,rcx"
+    ],
+    [
+      "401705",
+      "sub    rax,rcx"
+    ],
+    [
+      "401708",
+      "mov    rcx,rax"
+    ],
+    [
+      "40170b",
+      "mov    rax,0x640"
+    ],
+    [
+      "401712",
+      "imul   rax,rcx"
+    ],
+    [
+      "401716",
+      "mov    rcx,rax"
+    ],
+    [
+      "401719",
+      "pop    rax"
+    ],
+    [
+      "40171a",
+      "add    rax,rcx"
+    ],
+    [
+      "40171d",
+      "push   rax"
+    ],
+    [
+      "40171e",
+      "mov    rax,r14"
+    ],
+    [
+      "401721",
+      "movabs rcx,0xffffffff"
+    ],
+    [
+      "40172b",
+      "and    rax,rcx"
+    ],
+    [
+      "40172e",
+      "movabs rcx,0x80000000"
+    ],
+    [
+      "401738",
+      "xor    rax,rcx"
+    ],
+    [
+      "40173b",
+      "sub    rax,rcx"
+    ],
+    [
+      "40173e",
+      "movabs rcx,0xffffffff"
+    ],
+    [
+      "401748",
+      "and    rax,rcx"
+    ],
+    [
+      "40174b",
+      "movabs rcx,0x80000000"
+    ],
+    [
+      "401755",
+      "xor    rax,rcx"
+    ],
+    [
+      "401758",
+      "sub    rax,rcx"
+    ],
+    [
+      "40175b",
+      "mov    rcx,rax"
+    ],
+    [
+      "40175e",
+      "pop    rax"
+    ],
+    [
+      "40175f",
+      "add    rax,rcx"
+    ],
+    [
+      "401762",
+      "mov    QWORD PTR [rbp-0x20],rax"
+    ],
+    [
+      "401769",
+      "push   rax"
+    ],
+    [
+      "40176a",
+      "mov    rcx,0xbb80"
+    ],
+    [
+      "401771",
+      "pop    rax"
+    ],
+    [
+      "401772",
+      "cmp    rcx,0x0"
+    ],
+    [
+      "401779",
+      "jne    0x401784"
+    ],
+    [
+      "40177f",
+      "call   0x402e1c"
+    ],
+    [
+      "401784",
+      "cmp    rcx,0xffffffffffffffff"
+    ],
+    [
+      "40178b",
+      "jne    0x401799"
+    ],
+    [
+      "401791",
+      "neg    rax"
+    ],
+    [
+      "401794",
+      "jmp    0x40179e"
+    ],
+    [
+      "401799",
+      "cqo"
+    ],
+    [
+      "40179b",
+      "idiv   rcx"
+    ],
+    [
+      "40179e",
+      "mov    QWORD PTR [rbp-0x28],rax"
+    ],
+    [
+      "4017a5",
+      "mov    rax,QWORD PTR [rbp-0x20]"
+    ],
+    [
+      "4017ac",
+      "push   rax"
+    ],
+    [
+      "4017ad",
+      "mov    rax,QWORD PTR [rbp-0x28]"
+    ],
+    [
+      "4017b4",
+      "push   rax"
+    ],
+    [
+      "4017b5",
+      "mov    rcx,0xbb80"
+    ],
+    [
+      "4017bc",
+      "pop    rax"
+    ],
+    [
+      "4017bd",
+      "imul   rax,rcx"
+    ],
+    [
+      "4017c1",
+      "mov    rcx,rax"
+    ],
+    [
+      "4017c4",
+      "pop    rax"
+    ],
+    [
+      "4017c5",
+      "cmp    rax,rcx"
+    ],
+    [
+      "4017c8",
+      "rex setg al"
+    ],
+    [
+      "4017cc",
+      "movzx  rax,al"
+    ],
+    [
+      "4017d0",
+      "cmp    rax,0x0"
+    ],
+    [
+      "4017d7",
+      "je     0x4017fa"
+    ],
+    [
+      "4017dd",
+      "mov    rax,QWORD PTR [rbp-0x28]"
+    ],
+    [
+      "4017e4",
+      "push   rax"
+    ],
+    [
+      "4017e5",
+      "mov    rcx,0x1"
+    ],
+    [
+      "4017ec",
+      "pop    rax"
+    ],
+    [
+      "4017ed",
+      "add    rax,rcx"
+    ],
+    [
+      "4017f0",
+      "jmp    0x40180d"
+    ],
+    [
+      "4017f5",
+      "jmp    0x4017fa"
+    ],
+    [
+      "4017fa",
+      "mov    rax,QWORD PTR [rbp-0x28]"
+    ],
+    [
+      "401801",
+      "jmp    0x40180d"
+    ],
+    [
+      "401806",
+      "mov    rax,0x0"
+    ],
+    [
+      "40180d",
+      "mov    rbx,QWORD PTR [rbp-0x40]"
+    ],
+    [
+      "401814",
+      "mov    r13,QWORD PTR [rbp-0x48]"
+    ],
+    [
+      "40181b",
+      "mov    r14,QWORD PTR [rbp-0x50]"
+    ],
+    [
+      "401822",
+      "mov    rsp,rbp"
+    ],
+    [
+      "401825",
+      "pop    rbp"
+    ],
+    [
+      "401826",
+      "ret"
+    ]
+  ],
+  "cpp_arithmetic_range": [
+    "0x1236",
+    "0x126d"
+  ],
+  "cpp_arithmetic": [
+    [
+      "1236",
+      "movsxd rcx,DWORD PTR [rsi]"
+    ],
+    [
+      "1239",
+      "movsxd rax,DWORD PTR [rsi+0x4]"
+    ],
+    [
+      "123d",
+      "imul   rcx,rcx,0x7d0"
+    ],
+    [
+      "1244",
+      "imul   rax,rax,0x640"
+    ],
+    [
+      "124b",
+      "add    rcx,rax"
+    ],
+    [
+      "124e",
+      "movsxd rax,DWORD PTR [rsi+0x8]"
+    ],
+    [
+      "1252",
+      "add    rcx,rax"
+    ],
+    [
+      "1255",
+      "mov    rax,rcx"
+    ],
+    [
+      "1258",
+      "cqo"
+    ],
+    [
+      "125a",
+      "idiv   r8"
+    ],
+    [
+      "125d",
+      "imul   rdx,rax,0xbb80"
+    ],
+    [
+      "1264",
+      "cmp    rcx,rdx"
+    ],
+    [
+      "1267",
+      "setg   dl"
+    ],
+    [
+      "126a",
+      "movzx  edx,dl"
+    ],
+    [
+      "126d",
+      "add    rdx,rax"
+    ]
+  ],
+  "cpp_remultiply": true
+}

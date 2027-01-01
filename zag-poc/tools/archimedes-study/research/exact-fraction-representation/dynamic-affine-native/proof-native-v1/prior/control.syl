@@ -1,0 +1,8 @@
+fn legacy(x:i32) i32 { return x/3; }
+fn main() i32 {
+    print_i32(legacy(-10));
+    print_i32(legacy(10));
+    let exact=0.1+0.2; _zag_println(exact);
+    let f:f32=1.0/3.0; _zag_println(f);
+    return 0;
+}

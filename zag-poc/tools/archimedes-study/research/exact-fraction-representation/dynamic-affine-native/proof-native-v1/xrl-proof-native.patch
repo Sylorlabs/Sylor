@@ -1,0 +1,480 @@
+diff --git a/zag-poc/selfhost/native/xrational.syl b/zag-poc/selfhost/native/xrational.syl
+--- a/zag-poc/selfhost/native/xrational.syl
++++ b/zag-poc/selfhost/native/xrational.syl
+@@ -174,14 +174,14 @@
+ fn xr_marked(f:FnDecl)bool{
+     let i:i32=0;while(i<f.annots.len){if(@strEq(f.annots.data[i],"@exact_rational")){return true;}i=i+1;}return false;
+ }
+-fn xr_program(decls:ArrayList[*Node],enabled:bool,err:*i32)ArrayList[*Node]{
++fn xr_program(decls:ArrayList[*Node],enabled:bool,err:*i32,plans:*ArrayList[XRLNativePlan])ArrayList[*Node]{
+     let i:i32=0;
+     while(i<decls.len){
+         switch(decls.data[i].*){
+             .fn_decl=>|f|{
+                 if(xr_marked(f) || xrl_marked(f)){
+                     if(!enabled){_zag_eprintln("experimental exact rational requires ordinary edition-2027 x86-64 exact executable");err.*=err.*+1;}
+-                    else if(xrl_marked(f)){decls.data[i]=xrl_function(decls.data[i],f,err);}
++                    else if(xrl_marked(f)){decls.data[i]=xrl_function(decls.data[i],f,err,plans);}
+                     else{decls.data[i]=xr_function(decls.data[i],f,err);}
+                 }
+             }
+@@ -200,6 +200,14 @@
+     bias:i64, denom:i64, ok:bool
+ }
+ struct XRLBinding {name:[]u8, value:XRL}
++// Owning list belongs to this compiler lowering invocation; all AST and
++// parameter pointers borrow live nodes. The source node is the admitted
++// pre-rewrite declaration, lowered is precisely the generated fallback.
++struct XRLNativePlan {
++    source:*Node, lowered:*Node, params:ArrayList[Param],
++    original_body:ArrayList[*Node], fallback_body:ArrayList[*Node],
++    value:XRL, consumed:bool,
++}
+ fn xrl_base(bias:i64,d:i64,ok:bool) XRL {
+     return XRL{.c0=0,.c1=0,.c2=0,.c3=0,.c4=0,.c5=0,.c6=0,.c7=0,.bias=bias,.denom=d,.ok=ok};
+ }
+@@ -315,7 +323,7 @@
+ }
+ // Strict admission: immutable i32 params, inferred affine local equations,
+ // final explicit i64 observation of a previously inferred local, then return.
+-fn xrl_function(node:*Node,f:FnDecl,err:*i32)*Node{
++fn xrl_function(node:*Node,f:FnDecl,err:*i32,plans:*ArrayList[XRLNativePlan])*Node{
+     let bindings:ArrayList[XRLBinding]=make[XRLBinding](8);
+     let ok:bool=f.params.len>0 && f.params.len<=8 && f.tparams.len==0 && f.caps==0 && f.is_extern==0 && f.annots.len==1 && @strEq(f.ret,"i64") && f.body.len>=3;
+     let i:i32=0;
+@@ -355,8 +363,191 @@
+     free[XRLBinding](&bindings);
+     if(!ok || !observed.ok){err.*=err.*+1;_zag_eprintln("experimental rational lattice refused: requires immutable i32 inputs, bounded affine exact locals, explicit i64 whole output");return node;}
+     _zag_eprintln(_zag_str_concat("Archimedes experimental_rational_lattice_denominator=",_zag_i64_to_str(observed.denom)));
+-    return xrl_emit(f,observed);
++    let lowered:*Node=xrl_emit(f,observed);
++    switch(lowered.*){.fn_decl=>|generated|{
++        if(plans.*.cap==0){plans.*=make[XRLNativePlan](1);}
++        push[XRLNativePlan](plans,XRLNativePlan{.source=node,.lowered=lowered,.params=f.params,
++            .original_body=f.body,.fallback_body=generated.body,.value=observed,.consumed=false});
++    }else=>{}}
++    return lowered;
+ }
+ fn xrl_marked(f:FnDecl)bool{
+     let i:i32=0;while(i<f.annots.len){if(@strEq(f.annots.data[i],"@exact_rational_runtime")){return true;}i=i+1;}return false;
+ }
++
++
++// Independent, overflow-safe check of the already produced affine proof.
++// It checks its representation bounds, not source algebra. Terms themselves,
++// all prefix sums, q*D, and q+1 fit signed i64 on every full signed i32 input.
++fn xrl_native_bounded(v:XRL,count:i32)bool{
++    if(!v.ok || count<=0 || count>8 || v.denom<=0 || v.denom>1000000000 ||
++        v.bias<0-1000000000 || v.bias>1000000000){return false;}
++    let sum:i64=0;let i:i32=0;
++    while(i<8){
++        let c:i64=xrl_get(v,i);
++        if(c<0-1000000000 || c>1000000000 || (i>=count && c!=0)){return false;}
++        let magnitude:i64=c;if(magnitude<0){magnitude=0-magnitude;}
++        if(magnitude>1000000000-sum){return false;}
++        sum=sum+magnitude;i=i+1;
++    }
++    // Worst case |arg|=2^31 (including INT32_MIN), not INT32_MAX.
++    let bound:i64=sum*2147483648+xr_abs(v.bias);
++    return bound<=2147483649000000000 && bound<9223372036854775807;
++}
++
++fn xrl_native_id(n:*Node,name:[]u8)bool{
++    if(n==null as *Node){return false;}
++    switch(n.*){.id=>|id|{return id.local_signature.len==0 && @strEq(id.name,name);}else=>{}}
++    return false;
++}
++fn xrl_native_digits(n:*Node,want:i64)bool{
++    if(n==null as *Node || want<0 || want>1000000000){return false;}
++    switch(n.*){
++        .ilit=>|x|{
++            if(x.text.len<=0 || x.text.len>10 || (x.text.len>1 && x.text[0]=='0')){return false;}
++            let value:i64=0;let i:i32=0;
++            while(i<x.text.len){
++                let c:u8=x.text[i];if(c<'0' || c>'9'){return false;}
++                value=value*10+(c as i64)-48;i=i+1;
++            }
++            return value==want;
++        }
++        else=>{}
++    }
++    return false;
++}
++fn xrl_native_literal(n:*Node,want:i64)bool{
++    if(n==null as *Node || want<0-1000000000 || want>1000000000){return false;}
++    switch(n.*){
++        .cast_=>|c|{
++            if(!@strEq(c.target,"i64")){return false;}
++            if(want>=0){return xrl_native_digits(c.expr,want);}
++            switch(c.expr.*){.un=>|u|{return @strEq(u.op,"-") && xrl_native_digits(u.e,0-want);}else=>{}}
++        }
++        else=>{}
++    }
++    return false;
++}
++fn xrl_native_param(n:*Node,name:[]u8)bool{
++    if(n==null as *Node){return false;}
++    switch(n.*){.cast_=>|c|{return @strEq(c.target,"i64") && xrl_native_id(c.expr,name);}else=>{}}
++    return false;
++}
++fn xrl_native_term(n:*Node,name:[]u8,c:i64)bool{
++    if(c==1){return xrl_native_param(n,name);}
++    switch(n.*){
++        .bin=>|b|{return @strEq(b.op,"*") && xrl_native_literal(b.l,c) && xrl_native_param(b.r,name);}
++        else=>{}
++    }
++    return false;
++}
++fn xrl_native_numerator(n:*Node,v:XRL,params:ArrayList[Param])bool{
++    let tail:*Node=n;let i:i32=params.len;
++    while(i>0){
++        i=i-1;let c:i64=xrl_get(v,i);
++        if(c!=0){
++            if(tail==null as *Node){return false;}
++            switch(tail.*){
++                .bin=>|b|{
++                    if(!@strEq(b.op,"+") || !xrl_native_term(b.r,params.data[i].name,c)){return false;}
++                    tail=b.l;
++                }
++                else=>{return false;}
++            }
++        }
++    }
++    return xrl_native_literal(tail,v.bias);
++}
++fn xrl_native_let(n:*Node,name:[]u8)*Node{
++    if(n==null as *Node){return null as *Node;}
++    switch(n.*){
++        .let_=>|l|{
++            if(l.has_dty==1 && l.has_init==1 && l.eff.len==0 && l.calign==0 &&
++                l.is_global==0 && l.range_arg==0 && l.compact_range==null as *CompactRange &&
++                @strEq(l.name,name) && @strEq(l.dty,"i64")){return l.expr;}
++        }
++        else=>{}
++    }
++    return null as *Node;
++}
++fn xrl_native_ret(n:*Node)*Node{
++    if(n==null as *Node){return null as *Node;}
++    switch(n.*){.ret=>|r|{if(r.has_expr==1){return r.expr;}}else=>{}}
++    return null as *Node;
++}
++fn xrl_native_binary_id_lit(n:*Node,op:[]u8,name:[]u8,value:i64)bool{
++    if(n==null as *Node){return false;}
++    switch(n.*){.bin=>|b|{return @strEq(b.op,op) && xrl_native_id(b.l,name) && xrl_native_literal(b.r,value);}else=>{}}
++    return false;
++}
++fn xrl_native_ceil_branch(n:*Node,denom:i64)bool{
++    if(n==null as *Node){return false;}
++    switch(n.*){
++        .if_=>|b|{
++            if(b.has_cap!=0 || b.has_els!=0 || b.then_body.len!=1 || b.els_body.len!=0){return false;}
++            if(!xrl_native_binary_id_lit(xrl_native_ret(b.then_body.data[0]),"+","__xrl_quotient",1)){return false;}
++            switch(b.cond.*){
++                .bin=>|c|{return @strEq(c.op,">") && xrl_native_id(c.l,"__xrl_numerator") &&
++                    xrl_native_binary_id_lit(c.r,"*","__xrl_quotient",denom);}
++                else=>{}
++            }
++        }
++        else=>{}
++    }
++    return false;
++}
++fn xrl_native_starts(s:[]u8,p:[]u8)bool{
++    if(s.len<p.len){return false;}let i:i32=0;
++    while(i<p.len){if(s[i]!=p[i]){return false;}i=i+1;}return true;
++}
++// Conservative reserved dispatcher exclusion, local to this research lane.
++// It intentionally does not alter the separate ongoing semantic-gate work.
++fn xrl_native_name(name:[]u8)bool{
++    if(name.len==0 || name[0]=='@' || name[0]=='_' || @strEq(name,"main") ||
++        xrl_native_starts(name,"print") || xrl_native_starts(name,"zalloc") ||
++        xrl_native_starts(name,"zfree") || xrl_native_starts(name,"fn(")){return false;}
++    return !@strEq(name,"new") && !@strEq(name,"delete") && !@strEq(name,"close") &&
++        !@strEq(name,"popcount") && !@strEq(name,"byte_swap64") &&
++        !@strEq(name,"leading_zeros") && !@strEq(name,"trailing_zeros") && !@strEq(name,"andn") &&
++        !@strEq(name,"sin") && !@strEq(name,"sinf") && !@strEq(name,"sinl") &&
++        !@strEq(name,"cos") && !@strEq(name,"cosf") && !@strEq(name,"cosl") &&
++        !@strEq(name,"sqrt") && !@strEq(name,"sqrtf") && !@strEq(name,"sqrtl");
++}
++// Sidecar identity is a compiler-owned pointer, never a source spelling or
++// annotation alone. Also validate the bounded ordinary AST fallback shape
++// against the plan in case a pass mutates the same declaration in place.
++// This is a constant-size consumption check (<=8 terms), not re-proving source.
++fn xrl_native_shape(p:XRLNativePlan,node:*Node,f:FnDecl)bool{
++    if(p.consumed || p.lowered!=node || p.source==null as *Node || p.source==node ||
++        p.params.data!=f.params.data || p.params.len!=f.params.len ||
++        p.fallback_body.data!=f.body.data || p.fallback_body.len!=f.body.len ||
++        f.is_extern!=0 || f.is_pub!=0 || f.tparams.len!=0 || f.caps!=0 ||
++        f.cap_names.len!=0 || f.cap_types.len!=0 || f.ret_eff.len!=0 ||
++        f.annots.len!=1 || !xrl_marked(f) || !@strEq(f.ret,"i64") ||
++        !xrl_native_name(f.name) || !xrl_native_bounded(p.value,f.params.len)){return false;}
++    switch(p.source.*){
++        .fn_decl=>|old|{
++            if(!@strEq(old.name,f.name) || old.params.data!=p.params.data ||
++                old.params.len!=p.params.len || old.body.data!=p.original_body.data ||
++                old.body.len!=p.original_body.len || !@strEq(old.ret,f.ret) ||
++                old.annots.len!=1 || !xrl_marked(old)){return false;}
++        }
++        else=>{return false;}
++    }
++    let i:i32=0;
++    while(i<f.params.len){
++        let a:Param=f.params.data[i];
++        if(!@strEq(a.pty,"i32") || !xrl_source_name(a.name) ||
++            a.eff.len!=0 || a.contract.len!=0 || a.calign!=0){return false;}
++        let j:i32=0;while(j<i){if(@strEq(f.params.data[j].name,a.name)){return false;}j=j+1;}
++        i=i+1;
++    }
++    if(p.value.denom==1){
++        return f.body.len==2 && xrl_native_numerator(xrl_native_let(f.body.data[0],"__xrl_numerator"),p.value,f.params) &&
++            xrl_native_id(xrl_native_ret(f.body.data[1]),"__xrl_numerator");
++    }
++    return f.body.len==4 && xrl_native_numerator(xrl_native_let(f.body.data[0],"__xrl_numerator"),p.value,f.params) &&
++        xrl_native_binary_id_lit(xrl_native_let(f.body.data[1],"__xrl_quotient"),"/","__xrl_numerator",p.value.denom) &&
++        xrl_native_ceil_branch(f.body.data[2],p.value.denom) &&
++        xrl_native_id(xrl_native_ret(f.body.data[3]),"__xrl_quotient");
++}
+diff --git a/zag-poc/selfhost/native/ncodegen.syl b/zag-poc/selfhost/native/ncodegen.syl
+--- a/zag-poc/selfhost/native/ncodegen.syl
++++ b/zag-poc/selfhost/native/ncodegen.syl
+@@ -8107,6 +8107,92 @@
+     return 0;
+ }
+ 
++// Consume exactly one admitted proof-owned affine region. No frame,
++// callee-saved registers, calls, or live state across the region. Read low32
++// ABI inputs once (even if upper bits are unspecified) and reuse the signed
++// remainder produced by the same physical quotient instruction.
++fn cg_xrl_native_try(out:*ArrayList[Instr],node:*Node,f:FnDecl,lbl:i32,syms:ArrayList[FnSym],cg:*Cg,
++        plans:*ArrayList[XRLNativePlan])bool{
++    if(plans.*.len==0 || lbl<0 || cg.*.v2_edition!=1 || cg.*.dynamic_mode!=0 ||
++        cg.*.object_mode!=0 || cg.*.static_pie || cg.*.safety_checked!=0 || cg.*.sanitize_memory!=0){return false;}
++    let slot:i32=0-1;let i:i32=0;
++    while(i<plans.*.len){
++        if(plans.*.data[i].lowered==node){
++            if(slot>=0){return false;}
++            slot=i;
++        }
++        i=i+1;
++    }
++    if(slot<0){return false;}
++    let plan:XRLNativePlan=plans.*.data[slot];
++    if(!xrl_native_shape(plan,node,f)){return false;}
++    // FnSym construction deduplicates names; one symbol row alone cannot
++    // prove one declaration. Refuse duplicates/forward declarations.
++    let count:i32=0;i=0;
++    while(i<cg.*.decls.len){
++        switch(cg.*.decls.data[i].*){
++            .fn_decl=>|d|{if(@strEq(d.name,f.name)){count=count+1;}}
++            else=>{}
++        }
++        i=i+1;
++    }
++    if(count!=1 || cg_fn_name_count(cg,syms,f.name)!=1){return false;}
++    let row:i32=cg_find_fn_row(cg,syms,f.name,false);
++    if(row<0 || syms.data[row].lbl!=lbl || syms.data[row].nparams!=f.params.len ||
++        !@strEq(syms.data[row].ret,"i64")){return false;}
++    // The ownership boundary: validation succeeds, then consume once.
++    plans.*.data[slot].consumed=true;
++    let v:XRL=plan.value;
++    cg.*.cur_fn=f.name;cg.*.cur_fn_line=f.line;cg.*.cur_cap_names=f.cap_names;
++    push[Instr](out,i_label(lbl));
++    let have:bool=v.bias!=0;
++    if(have){push[Instr](out,i_mov_imm(R_RAX(),v.bias));}
++    i=0;
++    while(i<f.params.len){
++        let coeff:i64=xrl_get(v,i);
++        if(coeff!=0){
++            let term:i32=R_RAX();
++            if(have){term=R_R10();}
++            if(i<6){push[Instr](out,i_sext32(term,arg_reg(i)));}
++            else{
++                // SysV caller pushed stack args right-to-left. At entry
++                // rsp+8 is the seventh arg, before any prologue; rsp is
++                // never changed here. Read exactly one ABI-owned word.
++                push[Instr](out,i_load(term,R_RSP(),8+8*(i-6)));
++                push[Instr](out,i_sext32(term,term));
++            }
++            if(coeff==0-1){
++                if(have){push[Instr](out,i_sub(R_RAX(),term));}
++                else{push[Instr](out,i_neg(term));}
++            }else{
++                if(coeff!=1){
++                    push[Instr](out,i_mov_imm(R_R11(),coeff));
++                    push[Instr](out,i_imul(term,R_R11()));
++                }
++                if(have){push[Instr](out,i_add(R_RAX(),term));}
++            }
++            have=true;
++        }
++        i=i+1;
++    }
++    if(!have){push[Instr](out,i_mov_imm(R_RAX(),0));}
++    if(v.denom!=1){
++        // D>=2 and bounded N exclude zero and INT64_MIN/-1 traps. x86
++        // IDIV supplies both signed quotient and same-sign remainder.
++        // Ceil(N/D) = trunc(N/D) + (remainder>0). No q*D recomputation.
++        push[Instr](out,i_mov_imm(R_R11(),v.denom));
++        push[Instr](out,i_idiv(R_R11()));
++        push[Instr](out,i_cmp_imm(R_RDX(),0));
++        push[Instr](out,i_setcc(R_R10(),CC_G()));
++        push[Instr](out,i_add(R_RAX(),R_R10()));
++    }
++    push[Instr](out,i_ret());
++    if(archimedes_report_enabled()==1){
++        _zag_eprintln(_zag_str_concat("Archimedes experimental_rational_native_leaf=",f.name));
++    }
++    return true;
++}
++
+ // ── per-function lowering ────────────────────────────────────────────────────
+ fn cg_lower_fn(out: *ArrayList[Instr], f: FnDecl, lbl: i32, syms: ArrayList[FnSym], cg: *Cg) void {
+     cg.*.cur_fn = f.name;
+@@ -11355,7 +11441,8 @@
+     // the backend then only ever sees concrete, mangled names; the layout / fn /
+     // type-tracking machinery works unchanged.
+     let decls: ArrayList[*Node] = cg_expand_generics(decls0);
+-    decls = xr_program(decls,v2_edition==1 && inferred_decimal_selection()!=2 && object_mode==0 && dynamic_mode==0 && !static_pie && safety_checked==0 && sanitize_memory==0,&top_err);
++    let xrl_plans:ArrayList[XRLNativePlan]=ArrayList[XRLNativePlan]{.data=null as *XRLNativePlan,.len=0,.cap=0};
++    decls = xr_program(decls,v2_edition==1 && inferred_decimal_selection()!=2 && object_mode==0 && dynamic_mode==0 && !static_pie && safety_checked==0 && sanitize_memory==0,&top_err,&xrl_plans);
+     let decimal_digits: i32 = 0;
+     if (v2_edition == 1 && inferred_decimal_selection() != 2) {
+         decimal_digits = inferred_decimal_digits();
+@@ -11559,6 +11646,7 @@
+         push[Instr](&out, i_syscall());
+         cg_release_program_indexes(&syms,&rt_used,&dynamic_names,declarations,&cg.fn_index);
+         free[GlobalSym](&globals);
++        if(xrl_plans.cap!=0){free[XRLNativePlan](&xrl_plans);}
+         return out;
+     }
+     push[Instr](&out, i_mov_rr(15, R_RSP()));   // r15 = initial rsp (argc/argv base)
+@@ -11595,7 +11683,9 @@
+                         // interface pseudo-decl: metadata only, skip body emission.
+                     } else {
+                         let lbl: i32 = cg_find_fn(&cg, syms, f.name);
+-                        cg_lower_fn(&out, f, lbl, syms, &cg);
++                        if(!cg_xrl_native_try(&out,d2,f,lbl,syms,&cg,&xrl_plans)){
++                            cg_lower_fn(&out, f, lbl, syms, &cg);
++                        }
+                     }
+                 }
+             }
+@@ -11648,6 +11738,7 @@
+     errout.* = cg.err;
+     cg_release_program_indexes(&syms,&rt_used,&dynamic_names,declarations,&cg.fn_index);
+     free[GlobalSym](&globals);
++    if(xrl_plans.cap!=0){free[XRLNativePlan](&xrl_plans);}
+     return out;
+ }
+ 
+diff --git a/zag-poc/selfhost/native/isa.syl b/zag-poc/selfhost/native/isa.syl
+--- a/zag-poc/selfhost/native/isa.syl
++++ b/zag-poc/selfhost/native/isa.syl
+@@ -629,6 +629,8 @@
+ // Numeric user values retain the independent MOV_IMM representation.
+ fn K_IMAGE_ADDR() i32 { return 159; }
+ fn K_UDIV() i32 { return 160; } // zero rdx; div rcx: rax=quotient, rdx=remainder
++fn K_SEXT32() i32 { return 161; } // signed low32(src) -> dst64, no flags
++fn i_sext32(dst:i32,src:i32)Instr{return ins6(K_SEXT32(),dst,src,0,0,NOLBL());}
+ 
+ fn i_udiv_rcx() Instr { return ins6(K_UDIV(), 0, R_RCX(), 0, 0, NOLBL()); }
+ fn X86_IMAGE_DATA() i32 { return 1; }
+diff --git a/zag-poc/selfhost/native/x86.syl b/zag-poc/selfhost/native/x86.syl
+--- a/zag-poc/selfhost/native/x86.syl
++++ b/zag-poc/selfhost/native/x86.syl
+@@ -674,6 +674,11 @@
+         return 0;
+     }
+ 
++    // MOVSXD r64,r/m32: reg=dst, rm=src. Reads low32 only, writes all64,
++    // no flags. REX.R extends dst, REX.B extends src.
++    if (k == K_SEXT32()) {
++        rex(buf,1,ext(ins.dst),0,ext(ins.src));eb(buf,99);eb(buf,modrm_rr(ins.dst,ins.src));return 0;
++    }
+     // ── reg-reg ALU/mov: opcode /r with reg=src, rm=dst ─────────────────────
+     if (k == K_MOV_RR()) { rex(buf, 1, ext(ins.src), 0, ext(ins.dst)); eb(buf, 137); eb(buf, modrm_rr(ins.src, ins.dst)); return 0; }  // 0x89
+     if (k == K_ADD_RR()) { rex(buf, 1, ext(ins.src), 0, ext(ins.dst)); eb(buf, 1);   eb(buf, modrm_rr(ins.src, ins.dst)); return 0; }  // 0x01
+diff --git a/zag-poc/selfhost/native/optimize.syl b/zag-poc/selfhost/native/optimize.syl
+--- a/zag-poc/selfhost/native/optimize.syl
++++ b/zag-poc/selfhost/native/optimize.syl
+@@ -266,7 +266,7 @@
+ // (the safe default — we never keep a stale constant).
+ fn opt_invalidate(known: *ArrayList[i32], ins: Instr) void {
+     let k: i32 = ins.kind;
+-    if (k == K_LOAD())     { set[i32](known, ins.dst, 0); return; }
++    if (k == K_LOAD() || k == K_SEXT32()) { set[i32](known, ins.dst, 0); return; }
+     if (k == K_LEA() || k == K_IMAGE_ADDR()) { set[i32](known, ins.dst, 0); return; }
+     if (k == K_NEG())      { set[i32](known, ins.dst, 0); return; }
+     if (k == K_SETCC())    { set[i32](known, ins.dst, 0); return; }
+@@ -296,7 +296,7 @@
+     let k: i32 = ins.kind;
+     let d: i32 = ins.dst;
+     let s: i32 = ins.src;
+-    if (k == K_MOV_RR())  { if (s == r) { return 1; } return 0; }
++    if (k == K_MOV_RR() || k == K_SEXT32()) { if (s == r) { return 1; } return 0; }
+     if (k == K_ADD_RR() || k == K_SUB_RR() || k == K_IMUL_RR() ||
+         k == K_AND_RR() || k == K_OR_RR()  || k == K_XOR_RR() || k == K_CMP_RR()) {
+         if (d == r) { return 1; } if (s == r) { return 1; } return 0;
+@@ -333,6 +333,7 @@
+ fn opt_writes_reg(ins: Instr, r: i32) i32 {
+     let k: i32 = ins.kind;
+     let d: i32 = ins.dst;
++    if (k == K_SEXT32()) { return (d == r && ins.src != r) as i32; }
+     if (k == K_MOV_IMM() || k == K_MOV_RR() || k == K_POP() ||
+         k == K_LOAD()    || k == K_LEA()    || k == K_SETCC() ||
+         k == K_FMOVQ_XG()|| k == K_FTSD2SI()) {
+@@ -352,7 +353,7 @@
+         k == K_IMUL_RR() || k == K_AND_RR() || k == K_OR_RR()  || k == K_XOR_RR() ||
+         k == K_ADD_RI()  || k == K_SUB_RI() || k == K_POP()    || k == K_LOAD()   ||
+         k == K_LEA()     || k == K_NEG()    || k == K_SETCC()  || k == K_FMOVQ_XG()||
+-        k == K_FTSD2SI()) {
++        k == K_FTSD2SI() || k == K_SEXT32()) {
+         if (ins.dst == R) { return 1; } return 0;
+     }
+     if (k == K_IDIV() || k == K_UDIV()) { if (R == R_RAX()) { return 1; } if (R == R_RDX()) { return 1; } return 0; }
+@@ -652,7 +653,7 @@
+     if (k == K_CMP_RI())  { set[i32](live, d, 1); return; }
+     if (k == K_PUSH())    { set[i32](live, d, 1); return; }                     // reads d
+     if (k == K_POP())     { set[i32](live, d, 0); return; }                     // writes d
+-    if (k == K_LOAD())    { set[i32](live, d, 0); set[i32](live, s, 1); return; }
++    if (k == K_LOAD() || k == K_SEXT32()) { set[i32](live, d, 0); set[i32](live, s, 1); return; }
+     if (k == K_STORE())   { set[i32](live, d, 1); set[i32](live, s, 1); return; }
+     if (k == K_LEA())     { set[i32](live, d, 0); set[i32](live, s, 1); return; }
+     if (k == K_NEG())     { set[i32](live, d, 1); return; }                     // reads+writes d
+diff --git a/zag-poc/selfhost/native/regalloc.syl b/zag-poc/selfhost/native/regalloc.syl
+--- a/zag-poc/selfhost/native/regalloc.syl
++++ b/zag-poc/selfhost/native/regalloc.syl
+@@ -158,7 +158,7 @@
+     let k: i32 = ins.kind;
+     if (k == K_STORE()) { return 0; }
+     if (ins.dst != R_RBP()) { return 0; }
+-    if (k == K_MOV_RR())  { return 1; }
++    if (k == K_MOV_RR() || k == K_SEXT32()) { return 1; }
+     if (k == K_MOV_IMM()) { return 1; }
+     if (k == K_LOAD())    { return 1; }
+     if (k == K_LEA() || k == K_IMAGE_ADDR()) { return 1; }
+diff --git a/zag-poc/selfhost/native/vregalloc.syl b/zag-poc/selfhost/native/vregalloc.syl
+--- a/zag-poc/selfhost/native/vregalloc.syl
++++ b/zag-poc/selfhost/native/vregalloc.syl
+@@ -311,7 +311,7 @@
+ // reachable: adding a kind to isa.syl then requires one line here, which is the
+ // intended friction.
+ fn vra_is_known_scalar(k: i32) i32 {
+-    if (k == K_MOV_IMM() || k == K_MOV_RR() || k == K_ADD_RR() || k == K_SUB_RR()) { return 1; }
++    if (k == K_MOV_IMM() || k == K_MOV_RR() || k == K_SEXT32() || k == K_ADD_RR() || k == K_SUB_RR()) { return 1; }
+     if (k == K_IMUL_RR() || k == K_CMP_RR() || k == K_PUSH() || k == K_POP()) { return 1; }
+     if (k == K_ADD_RI() || k == K_SUB_RI() || k == K_CMP_RI() || k == K_SETCC()) { return 1; }
+     if (k == K_NEG() || k == K_AND_RR() || k == K_OR_RR() || k == K_XOR_RR()) { return 1; }
+diff --git a/zag-poc/selfhost/native/znc.syl b/zag-poc/selfhost/native/znc.syl
+--- a/zag-poc/selfhost/native/znc.syl
++++ b/zag-poc/selfhost/native/znc.syl
+@@ -5026,7 +5026,7 @@
+     if(kind==98){return "store32";}if(kind==99){return "paddd";}
+     if(kind==100){return "call_ext";}if(kind==101){return "psubd";}
+     if(kind==102){return "pand";}if(kind==103){return "por";}
+-    if(kind==104){return "pxor";}return "unknown";
++    if(kind==104){return "pxor";}if(kind==K_SEXT32()){return "movsxd";}return "unknown";
+ }
+ 
+ // Names for the width-parameteric vector kinds. Without these the view reports

@@ -1,0 +1,83 @@
+{
+  "status": "actual emitted native settle kernel same coefficient vector as prior bulk, not a full bulk timing",
+  "runtime_sha256": "2616619570cd89dea483cb5d954b9dd9a23528d2cb55b14f78c5b2b8a471034c",
+  "disasm_sha256": "780ae6409c30a684bc17521334f64e71ce408d2c71101f7f5d0a7f6176f7e374",
+  "range": [
+    "0x400103",
+    "0x400146"
+  ],
+  "decoded_instructions": 17,
+  "movsxd": 3,
+  "idiv": 1,
+  "rbp_stack_calls": 0,
+  "records": [
+    [
+      "400103",
+      "movsxd rax,edi"
+    ],
+    [
+      "400106",
+      "mov    r11,0x7d0"
+    ],
+    [
+      "40010d",
+      "imul   rax,r11"
+    ],
+    [
+      "400111",
+      "movsxd r10,esi"
+    ],
+    [
+      "400114",
+      "mov    r11,0x640"
+    ],
+    [
+      "40011b",
+      "imul   r10,r11"
+    ],
+    [
+      "40011f",
+      "add    rax,r10"
+    ],
+    [
+      "400122",
+      "movsxd r10,edx"
+    ],
+    [
+      "400125",
+      "add    rax,r10"
+    ],
+    [
+      "400128",
+      "mov    r11,0xbb80"
+    ],
+    [
+      "40012f",
+      "cqo"
+    ],
+    [
+      "400131",
+      "idiv   r11"
+    ],
+    [
+      "400134",
+      "cmp    rdx,0x0"
+    ],
+    [
+      "40013b",
+      "setg   r10b"
+    ],
+    [
+      "40013f",
+      "movzx  r10,r10b"
+    ],
+    [
+      "400143",
+      "add    rax,r10"
+    ],
+    [
+      "400146",
+      "ret"
+    ]
+  ]
+}

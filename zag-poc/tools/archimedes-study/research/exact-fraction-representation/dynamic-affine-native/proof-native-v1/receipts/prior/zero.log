@@ -1,0 +1,7 @@
+warning[A0109]: division/modulo by zero — runtime trap
+  --> zero.syl:1
+   = note: in function `calc`: this will panic at runtime if executed
+   = hint: guard the divisor: `if (d != 0) { ... }`
+archimedes: analyzer found 1 issue(s) (warnings above; use --analyze-strict to fail the build, --no-analyze to silence)
+experimental rational lattice refused: requires immutable i32 inputs, bounded affine exact locals, explicit i64 whole output
+archimedes: build aborted — unsupported constructs (see messages above)
