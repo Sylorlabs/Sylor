@@ -1,0 +1,142 @@
+0000000000001100 <cmp_cf_raw>:
+    1100:	49 89 f9             	mov    %rdi,%r9
+    1103:	48 89 f7             	mov    %rsi,%rdi
+    1106:	48 89 d6             	mov    %rdx,%rsi
+    1109:	4d 85 c9             	test   %r9,%r9
+    110c:	0f 85 ee 00 00 00    	jne    1200 <cmp_cf_raw+0x100>
+    1112:	48 85 d2             	test   %rdx,%rdx
+    1115:	0f 84 05 01 00 00    	je     1220 <cmp_cf_raw+0x120>
+    111b:	41 ba 01 00 00 00    	mov    $0x1,%r10d
+    1121:	b8 ff ff ff ff       	mov    $0xffffffff,%eax
+    1126:	45 31 c0             	xor    %r8d,%r8d
+    1129:	48 89 f2             	mov    %rsi,%rdx
+    112c:	48 31 ca             	xor    %rcx,%rdx
+    112f:	41 0f 48 c2          	cmovs  %r10d,%eax
+    1133:	48 c1 fa 3f          	sar    $0x3f,%rdx
+    1137:	83 ca 01             	or     $0x1,%edx
+    113a:	48 85 ff             	test   %rdi,%rdi
+    113d:	0f 84 1d 01 00 00    	je     1260 <cmp_cf_raw+0x160>
+    1143:	48 85 c9             	test   %rcx,%rcx
+    1146:	0f 84 14 01 00 00    	je     1260 <cmp_cf_raw+0x160>
+    114c:	44 39 c2             	cmp    %r8d,%edx
+    114f:	0f 85 3b 01 00 00    	jne    1290 <cmp_cf_raw+0x190>
+    1155:	49 89 fb             	mov    %rdi,%r11
+    1158:	49 89 ca             	mov    %rcx,%r10
+    115b:	49 f7 db             	neg    %r11
+    115e:	4c 0f 48 df          	cmovs  %rdi,%r11
+    1162:	49 f7 da             	neg    %r10
+    1165:	4c 89 cf             	mov    %r9,%rdi
+    1168:	4c 0f 48 d1          	cmovs  %rcx,%r10
+    116c:	48 f7 df             	neg    %rdi
+    116f:	49 0f 48 f9          	cmovs  %r9,%rdi
+    1173:	31 d2                	xor    %edx,%edx
+    1175:	48 89 f8             	mov    %rdi,%rax
+    1178:	49 f7 f3             	div    %r11
+    117b:	48 89 d1             	mov    %rdx,%rcx
+    117e:	48 89 f2             	mov    %rsi,%rdx
+    1181:	48 89 c7             	mov    %rax,%rdi
+    1184:	48 89 f0             	mov    %rsi,%rax
+    1187:	48 f7 da             	neg    %rdx
+    118a:	48 0f 49 c2          	cmovns %rdx,%rax
+    118e:	31 d2                	xor    %edx,%edx
+    1190:	49 f7 f2             	div    %r10
+    1193:	48 89 d6             	mov    %rdx,%rsi
+    1196:	48 39 c7             	cmp    %rax,%rdi
+    1199:	74 0b                	je     11a6 <cmp_cf_raw+0xa6>
+    119b:	eb 3f                	jmp    11dc <cmp_cf_raw+0xdc>
+    119d:	0f 1f 00             	nopl   (%rax)
+    11a0:	48 89 d6             	mov    %rdx,%rsi
+    11a3:	4c 89 c9             	mov    %r9,%rcx
+    11a6:	48 85 c9             	test   %rcx,%rcx
+    11a9:	0f 84 11 01 00 00    	je     12c0 <cmp_cf_raw+0x1c0>
+    11af:	48 85 f6             	test   %rsi,%rsi
+    11b2:	0f 84 08 01 00 00    	je     12c0 <cmp_cf_raw+0x1c0>
+    11b8:	4c 89 d8             	mov    %r11,%rax
+    11bb:	31 d2                	xor    %edx,%edx
+    11bd:	41 f7 d8             	neg    %r8d
+    11c0:	49 89 cb             	mov    %rcx,%r11
+    11c3:	48 f7 f1             	div    %rcx
+    11c6:	49 89 d1             	mov    %rdx,%r9
+    11c9:	48 89 c7             	mov    %rax,%rdi
+    11cc:	31 d2                	xor    %edx,%edx
+    11ce:	4c 89 d0             	mov    %r10,%rax
+    11d1:	48 f7 f6             	div    %rsi
+    11d4:	49 89 f2             	mov    %rsi,%r10
+    11d7:	48 39 c7             	cmp    %rax,%rdi
+    11da:	74 c4                	je     11a0 <cmp_cf_raw+0xa0>
+    11dc:	31 d2                	xor    %edx,%edx
+    11de:	48 39 f8             	cmp    %rdi,%rax
+    11e1:	0f 92 c2             	setb   %dl
+    11e4:	48 39 c7             	cmp    %rax,%rdi
+    11e7:	89 d0                	mov    %edx,%eax
+    11e9:	83 d8 00             	sbb    $0x0,%eax
+    11ec:	41 0f af c0          	imul   %r8d,%eax
+    11f0:	c3                   	ret
+    11f1:	66 66 2e 0f 1f 84 00 	data16 cs nopw 0x0(%rax,%rax,1)
+    11f8:	00 00 00 00 
+    11fc:	0f 1f 40 00          	nopl   0x0(%rax)
+    1200:	4c 89 c8             	mov    %r9,%rax
+    1203:	48 31 f8             	xor    %rdi,%rax
+    1206:	78 38                	js     1240 <cmp_cf_raw+0x140>
+    1208:	48 85 d2             	test   %rdx,%rdx
+    120b:	74 63                	je     1270 <cmp_cf_raw+0x170>
+    120d:	41 ba 01 00 00 00    	mov    $0x1,%r10d
+    1213:	31 c0                	xor    %eax,%eax
+    1215:	41 b8 01 00 00 00    	mov    $0x1,%r8d
+    121b:	e9 09 ff ff ff       	jmp    1129 <cmp_cf_raw+0x29>
+    1220:	48 85 c9             	test   %rcx,%rcx
+    1223:	0f 94 c0             	sete   %al
+    1226:	48 85 ff             	test   %rdi,%rdi
+    1229:	0f 94 c2             	sete   %dl
+    122c:	09 d0                	or     %edx,%eax
+    122e:	0f b6 c0             	movzbl %al,%eax
+    1231:	01 c0                	add    %eax,%eax
+    1233:	c3                   	ret
+    1234:	66 66 2e 0f 1f 84 00 	data16 cs nopw 0x0(%rax,%rax,1)
+    123b:	00 00 00 00 
+    123f:	90                   	nop
+    1240:	48 85 d2             	test   %rdx,%rdx
+    1243:	75 5b                	jne    12a0 <cmp_cf_raw+0x1a0>
+    1245:	48 85 c9             	test   %rcx,%rcx
+    1248:	74 16                	je     1260 <cmp_cf_raw+0x160>
+    124a:	48 85 ff             	test   %rdi,%rdi
+    124d:	74 11                	je     1260 <cmp_cf_raw+0x160>
+    124f:	b8 ff ff ff ff       	mov    $0xffffffff,%eax
+    1254:	c3                   	ret
+    1255:	66 66 2e 0f 1f 84 00 	data16 cs nopw 0x0(%rax,%rax,1)
+    125c:	00 00 00 00 
+    1260:	b8 02 00 00 00       	mov    $0x2,%eax
+    1265:	c3                   	ret
+    1266:	66 2e 0f 1f 84 00 00 	cs nopw 0x0(%rax,%rax,1)
+    126d:	00 00 00 
+    1270:	48 85 c9             	test   %rcx,%rcx
+    1273:	0f 94 c0             	sete   %al
+    1276:	48 85 ff             	test   %rdi,%rdi
+    1279:	0f 94 c2             	sete   %dl
+    127c:	09 d0                	or     %edx,%eax
+    127e:	0f b6 c0             	movzbl %al,%eax
+    1281:	ff c0                	inc    %eax
+    1283:	c3                   	ret
+    1284:	66 66 2e 0f 1f 84 00 	data16 cs nopw 0x0(%rax,%rax,1)
+    128b:	00 00 00 00 
+    128f:	90                   	nop
+    1290:	c3                   	ret
+    1291:	66 66 2e 0f 1f 84 00 	data16 cs nopw 0x0(%rax,%rax,1)
+    1298:	00 00 00 00 
+    129c:	0f 1f 40 00          	nopl   0x0(%rax)
+    12a0:	45 31 d2             	xor    %r10d,%r10d
+    12a3:	b8 ff ff ff ff       	mov    $0xffffffff,%eax
+    12a8:	41 b8 ff ff ff ff    	mov    $0xffffffff,%r8d
+    12ae:	e9 76 fe ff ff       	jmp    1129 <cmp_cf_raw+0x29>
+    12b3:	66 66 2e 0f 1f 84 00 	data16 cs nopw 0x0(%rax,%rax,1)
+    12ba:	00 00 00 00 
+    12be:	66 90                	xchg   %ax,%ax
+    12c0:	31 c0                	xor    %eax,%eax
+    12c2:	48 39 ce             	cmp    %rcx,%rsi
+    12c5:	0f 92 c0             	setb   %al
+    12c8:	48 39 f1             	cmp    %rsi,%rcx
+    12cb:	83 d8 00             	sbb    $0x0,%eax
+    12ce:	41 0f af c0          	imul   %r8d,%eax
+    12d2:	c3                   	ret
+
+Disassembly of section .fini:

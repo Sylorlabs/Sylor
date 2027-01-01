@@ -1,0 +1,208 @@
+0000000000001730 <cmp_limb>:
+    1730:	49 89 f3             	mov    %rsi,%r11
+    1733:	49 89 f8             	mov    %rdi,%r8
+    1736:	48 89 d6             	mov    %rdx,%rsi
+    1739:	49 89 c9             	mov    %rcx,%r9
+    173c:	48 85 ff             	test   %rdi,%rdi
+    173f:	0f 85 4b 01 00 00    	jne    1890 <cmp_limb+0x160>
+    1745:	48 85 d2             	test   %rdx,%rdx
+    1748:	0f 84 62 01 00 00    	je     18b0 <cmp_limb+0x180>
+    174e:	bf 01 00 00 00       	mov    $0x1,%edi
+    1753:	b8 ff ff ff ff       	mov    $0xffffffff,%eax
+    1758:	31 c9                	xor    %ecx,%ecx
+    175a:	48 89 f2             	mov    %rsi,%rdx
+    175d:	4c 31 ca             	xor    %r9,%rdx
+    1760:	0f 48 c7             	cmovs  %edi,%eax
+    1763:	48 c1 fa 3f          	sar    $0x3f,%rdx
+    1767:	83 ca 01             	or     $0x1,%edx
+    176a:	4d 85 db             	test   %r11,%r11
+    176d:	0f 84 7d 01 00 00    	je     18f0 <cmp_limb+0x1c0>
+    1773:	4d 85 c9             	test   %r9,%r9
+    1776:	0f 84 74 01 00 00    	je     18f0 <cmp_limb+0x1c0>
+    177c:	39 ca                	cmp    %ecx,%edx
+    177e:	0f 85 9c 01 00 00    	jne    1920 <cmp_limb+0x1f0>
+    1784:	4c 89 c0             	mov    %r8,%rax
+    1787:	4c 89 c7             	mov    %r8,%rdi
+    178a:	4d 89 da             	mov    %r11,%r10
+    178d:	48 89 f2             	mov    %rsi,%rdx
+    1790:	48 f7 d8             	neg    %rax
+    1793:	4d 89 c8             	mov    %r9,%r8
+    1796:	48 0f 49 f8          	cmovns %rax,%rdi
+    179a:	49 f7 da             	neg    %r10
+    179d:	4d 0f 48 d3          	cmovs  %r11,%r10
+    17a1:	48 f7 da             	neg    %rdx
+    17a4:	48 0f 48 d6          	cmovs  %rsi,%rdx
+    17a8:	49 f7 d8             	neg    %r8
+    17ab:	4d 0f 48 c1          	cmovs  %r9,%r8
+    17af:	4d 39 d0             	cmp    %r10,%r8
+    17b2:	0f 84 e8 01 00 00    	je     19a0 <cmp_limb+0x270>
+    17b8:	48 39 fa             	cmp    %rdi,%rdx
+    17bb:	0f 84 ff 01 00 00    	je     19c0 <cmp_limb+0x290>
+    17c1:	48 89 f8             	mov    %rdi,%rax
+    17c4:	48 89 d6             	mov    %rdx,%rsi
+    17c7:	4c 09 d0             	or     %r10,%rax
+    17ca:	4c 09 c6             	or     %r8,%rsi
+    17cd:	48 09 f0             	or     %rsi,%rax
+    17d0:	48 c1 e8 20          	shr    $0x20,%rax
+    17d4:	0f 84 a6 01 00 00    	je     1980 <cmp_limb+0x250>
+    17da:	89 fe                	mov    %edi,%esi
+    17dc:	45 89 c3             	mov    %r8d,%r11d
+    17df:	48 89 f8             	mov    %rdi,%rax
+    17e2:	55                   	push   %rbp
+    17e3:	49 89 f1             	mov    %rsi,%r9
+    17e6:	53                   	push   %rbx
+    17e7:	49 c1 e8 20          	shr    $0x20,%r8
+    17eb:	4d 0f af cb          	imul   %r11,%r9
+    17ef:	48 c1 e8 20          	shr    $0x20,%rax
+    17f3:	49 0f af f0          	imul   %r8,%rsi
+    17f7:	4c 89 cf             	mov    %r9,%rdi
+    17fa:	4c 0f af d8          	imul   %rax,%r11
+    17fe:	48 c1 ef 20          	shr    $0x20,%rdi
+    1802:	89 f3                	mov    %esi,%ebx
+    1804:	49 0f af c0          	imul   %r8,%rax
+    1808:	48 01 df             	add    %rbx,%rdi
+    180b:	44 89 db             	mov    %r11d,%ebx
+    180e:	48 01 df             	add    %rbx,%rdi
+    1811:	49 89 f8             	mov    %rdi,%r8
+    1814:	49 c1 e8 20          	shr    $0x20,%r8
+    1818:	49 c1 eb 20          	shr    $0x20,%r11
+    181c:	48 c1 ee 20          	shr    $0x20,%rsi
+    1820:	4c 01 c0             	add    %r8,%rax
+    1823:	4c 01 de             	add    %r11,%rsi
+    1826:	45 89 d0             	mov    %r10d,%r8d
+    1829:	48 8d 1c 30          	lea    (%rax,%rsi,1),%rbx
+    182d:	89 d6                	mov    %edx,%esi
+    182f:	48 89 f0             	mov    %rsi,%rax
+    1832:	49 c1 ea 20          	shr    $0x20,%r10
+    1836:	49 0f af c0          	imul   %r8,%rax
+    183a:	48 c1 ea 20          	shr    $0x20,%rdx
+    183e:	49 0f af f2          	imul   %r10,%rsi
+    1842:	49 89 c3             	mov    %rax,%r11
+    1845:	4c 0f af c2          	imul   %rdx,%r8
+    1849:	49 c1 eb 20          	shr    $0x20,%r11
+    184d:	89 f5                	mov    %esi,%ebp
+    184f:	49 0f af d2          	imul   %r10,%rdx
+    1853:	49 01 eb             	add    %rbp,%r11
+    1856:	44 89 c5             	mov    %r8d,%ebp
+    1859:	49 01 eb             	add    %rbp,%r11
+    185c:	4d 89 da             	mov    %r11,%r10
+    185f:	49 c1 ea 20          	shr    $0x20,%r10
+    1863:	48 c1 ee 20          	shr    $0x20,%rsi
+    1867:	49 c1 e8 20          	shr    $0x20,%r8
+    186b:	4c 01 d2             	add    %r10,%rdx
+    186e:	4c 01 c6             	add    %r8,%rsi
+    1871:	48 01 f2             	add    %rsi,%rdx
+    1874:	48 39 da             	cmp    %rbx,%rdx
+    1877:	0f 84 d3 00 00 00    	je     1950 <cmp_limb+0x220>
+    187d:	0f 92 c0             	setb   %al
+    1880:	48 39 d3             	cmp    %rdx,%rbx
+    1883:	5b                   	pop    %rbx
+    1884:	5d                   	pop    %rbp
+    1885:	0f b6 c0             	movzbl %al,%eax
+    1888:	83 d8 00             	sbb    $0x0,%eax
+    188b:	0f af c1             	imul   %ecx,%eax
+    188e:	c3                   	ret
+    188f:	90                   	nop
+    1890:	48 89 f8             	mov    %rdi,%rax
+    1893:	4c 31 d8             	xor    %r11,%rax
+    1896:	78 38                	js     18d0 <cmp_limb+0x1a0>
+    1898:	48 85 d2             	test   %rdx,%rdx
+    189b:	74 63                	je     1900 <cmp_limb+0x1d0>
+    189d:	bf 01 00 00 00       	mov    $0x1,%edi
+    18a2:	31 c0                	xor    %eax,%eax
+    18a4:	b9 01 00 00 00       	mov    $0x1,%ecx
+    18a9:	e9 ac fe ff ff       	jmp    175a <cmp_limb+0x2a>
+    18ae:	66 90                	xchg   %ax,%ax
+    18b0:	48 85 c9             	test   %rcx,%rcx
+    18b3:	0f 94 c0             	sete   %al
+    18b6:	4d 85 db             	test   %r11,%r11
+    18b9:	0f 94 c2             	sete   %dl
+    18bc:	09 d0                	or     %edx,%eax
+    18be:	0f b6 c0             	movzbl %al,%eax
+    18c1:	01 c0                	add    %eax,%eax
+    18c3:	c3                   	ret
+    18c4:	66 66 2e 0f 1f 84 00 	data16 cs nopw 0x0(%rax,%rax,1)
+    18cb:	00 00 00 00 
+    18cf:	90                   	nop
+    18d0:	48 85 d2             	test   %rdx,%rdx
+    18d3:	75 5b                	jne    1930 <cmp_limb+0x200>
+    18d5:	4d 85 db             	test   %r11,%r11
+    18d8:	74 16                	je     18f0 <cmp_limb+0x1c0>
+    18da:	48 85 c9             	test   %rcx,%rcx
+    18dd:	74 11                	je     18f0 <cmp_limb+0x1c0>
+    18df:	b8 ff ff ff ff       	mov    $0xffffffff,%eax
+    18e4:	c3                   	ret
+    18e5:	66 66 2e 0f 1f 84 00 	data16 cs nopw 0x0(%rax,%rax,1)
+    18ec:	00 00 00 00 
+    18f0:	b8 02 00 00 00       	mov    $0x2,%eax
+    18f5:	c3                   	ret
+    18f6:	66 2e 0f 1f 84 00 00 	cs nopw 0x0(%rax,%rax,1)
+    18fd:	00 00 00 
+    1900:	4d 85 db             	test   %r11,%r11
+    1903:	0f 94 c0             	sete   %al
+    1906:	48 85 c9             	test   %rcx,%rcx
+    1909:	0f 94 c2             	sete   %dl
+    190c:	09 d0                	or     %edx,%eax
+    190e:	0f b6 c0             	movzbl %al,%eax
+    1911:	ff c0                	inc    %eax
+    1913:	c3                   	ret
+    1914:	66 66 2e 0f 1f 84 00 	data16 cs nopw 0x0(%rax,%rax,1)
+    191b:	00 00 00 00 
+    191f:	90                   	nop
+    1920:	c3                   	ret
+    1921:	66 66 2e 0f 1f 84 00 	data16 cs nopw 0x0(%rax,%rax,1)
+    1928:	00 00 00 00 
+    192c:	0f 1f 40 00          	nopl   0x0(%rax)
+    1930:	31 ff                	xor    %edi,%edi
+    1932:	b8 ff ff ff ff       	mov    $0xffffffff,%eax
+    1937:	b9 ff ff ff ff       	mov    $0xffffffff,%ecx
+    193c:	e9 19 fe ff ff       	jmp    175a <cmp_limb+0x2a>
+    1941:	66 66 2e 0f 1f 84 00 	data16 cs nopw 0x0(%rax,%rax,1)
+    1948:	00 00 00 00 
+    194c:	0f 1f 40 00          	nopl   0x0(%rax)
+    1950:	48 c1 e7 20          	shl    $0x20,%rdi
+    1954:	49 c1 e3 20          	shl    $0x20,%r11
+    1958:	89 c2                	mov    %eax,%edx
+    195a:	45 89 c9             	mov    %r9d,%r9d
+    195d:	31 c0                	xor    %eax,%eax
+    195f:	5b                   	pop    %rbx
+    1960:	49 09 f9             	or     %rdi,%r9
+    1963:	4c 09 da             	or     %r11,%rdx
+    1966:	5d                   	pop    %rbp
+    1967:	4c 39 ca             	cmp    %r9,%rdx
+    196a:	0f 92 c0             	setb   %al
+    196d:	49 39 d1             	cmp    %rdx,%r9
+    1970:	83 d8 00             	sbb    $0x0,%eax
+    1973:	0f af c1             	imul   %ecx,%eax
+    1976:	c3                   	ret
+    1977:	66 0f 1f 84 00 00 00 	nopw   0x0(%rax,%rax,1)
+    197e:	00 00 
+    1980:	49 0f af d2          	imul   %r10,%rdx
+    1984:	31 c0                	xor    %eax,%eax
+    1986:	4c 0f af c7          	imul   %rdi,%r8
+    198a:	4c 39 c2             	cmp    %r8,%rdx
+    198d:	0f 92 c0             	setb   %al
+    1990:	49 39 d0             	cmp    %rdx,%r8
+    1993:	83 d8 00             	sbb    $0x0,%eax
+    1996:	0f af c1             	imul   %ecx,%eax
+    1999:	c3                   	ret
+    199a:	66 0f 1f 44 00 00    	nopw   0x0(%rax,%rax,1)
+    19a0:	31 c0                	xor    %eax,%eax
+    19a2:	48 39 fa             	cmp    %rdi,%rdx
+    19a5:	0f 92 c0             	setb   %al
+    19a8:	48 39 d7             	cmp    %rdx,%rdi
+    19ab:	83 d8 00             	sbb    $0x0,%eax
+    19ae:	0f af c1             	imul   %ecx,%eax
+    19b1:	c3                   	ret
+    19b2:	66 66 2e 0f 1f 84 00 	data16 cs nopw 0x0(%rax,%rax,1)
+    19b9:	00 00 00 00 
+    19bd:	0f 1f 00             	nopl   (%rax)
+    19c0:	31 c0                	xor    %eax,%eax
+    19c2:	4d 39 c2             	cmp    %r8,%r10
+    19c5:	0f 92 c0             	setb   %al
+    19c8:	4d 39 d0             	cmp    %r10,%r8
+    19cb:	83 d8 00             	sbb    $0x0,%eax
+    19ce:	0f af c1             	imul   %ecx,%eax
+    19d1:	c3                   	ret
+
+Disassembly of section .fini:
