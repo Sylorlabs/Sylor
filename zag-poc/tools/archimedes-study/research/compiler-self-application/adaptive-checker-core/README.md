@@ -1,0 +1,34 @@
+# Adaptive checker-core artifact experiment — pinned source only, unrun
+
+Source branch codex/sylor-2027 at 1336bc202e9e1c9bcd1b6eb6a400fb831fdc2978. Existing .sylor implementation is real; do not invent another format. The current project closure requires an installed Archimedes native executable, not direct arbitrary OS loading. Windows unsupported. Official docs mention historical 16 outputs per host on physical Mac plus ARM VM and x86 emulation, not newly observed evidence. https://github.com/Sylorlabs/Sylor/blob/1336bc202e9e1c9bcd1b6eb6a400fb831fdc2978/zag-poc/docs/UNIVERSAL.md
+
+Actual code:
+- universal_format.syl provides SYLOR-SOURCE-1/2 magic, entry, sorted canonical source/resource bytes and checksum, max 4 MiB package, 256 KiB/source, 128 files, 256 edges. This is source, not portable binary instructions.
+- universal.syl pack requires metadata-only edition 2027 project manifest, bounded project-local source closure and graph validation. Native prepare/run use compiler-local ELF/Mach-O output; no general Windows host.
+- universal_launch.syl SYLOR-NATIVE-LAUNCH-3 native cache key binds exact package, host target, compiler identity and resolved policy; verifies frame lengths/checksum/native image. It is integrity checking, not publisher signature, and trusted programs run with caller permissions.
+- universal_graph.syl rejects native _zag_ identifiers and aggregate borrowing annotations. Direct unmodified zircon checker source/authority test is NOT admissible (zir.syl line 67 _zag_str_concat; line 760 @borrows ZOrigin; zir_authority_test.syl line 6 _zag_println). Do not loosen the gate. Both real checker leaf routines below and type preserve original lines verbatim; only fixture wrapper added. No project import needed. Graph prescan looks eligible but no parser/analyzer run or native oracle execution yet. Do not claim acceptance until tested. If ownership, type syntax or analyzer rejects, retain failure as evidence and stop; do not disable checks.
+- universal_wasm.syl explicitly admits ordinary i32-only signatures and no aggregate, slice, index, length, cast or division. Actual checker parser uses []u8, i64 and struct result; wrap uses i64 and modulo. This fixture is for native source-package portability only, not portable Wasm. Future Wasm needs checked immutable byte memory, records, exact i64 arithmetic and bounds, plus serializer/checker contract; verify full source-aware checker via original AST/IR/origin logic, not a flat mathematical substitute. Compiler's existing source-policy rule validates Linux x86-64 target intent, distinct from host executing checker.
+
+Exact source files UTF-8/LF with one terminal LF, sealed by computing hashes over provided strings (no files written on Mac):
+main.syl 3190 a174130627616b1b5f6b657f6d8dabc8acd909c08f7131249c26a283bf07dc45
+sylor.mod 78 fba5e65285bf99a0c1d348284e6a5847006c2b08723a33e20224c7bffaf9d664
+
+## sylor.mod
+See the exact accompanying `sylor.mod`.
+
+## main.syl
+See the exact accompanying `main.syl`.
+
+38 assertions with unique exit ID; 13 accepted canonical literals, 17 rejected malformed/out-of-range literals, 8 exact wrapping checks. Expected success line only on real run: ZIR literal and wrap checker core: 38 cases PASS. Exit 0; every other outcome is refusal, not a passing benchmark. Inputs for wrap are inside existing validated i32 domain; do not claim arbitrary i64 semantics. Actual independent native oracle remains pinned selfhost/zir_authority_test.syl with source-policy checks:
+https://github.com/Sylorlabs/Sylor/blob/1336bc202e9e1c9bcd1b6eb6a400fb831fdc2978/zag-poc/selfhost/zir_authority_test.syl
+Full checker valid wrapping example and false cert/source cases covering malformed header/identity/rule/duplicate proposal, wrong policy checked/sanitized/edition/target, same-span wrong type/operator/noncanonical literal, stale origin. Existing suite is broader than sub-checker fixture. Future full adaptive closure needs to call original checker with sealed serialized raw IR/candidate/source/origins, independently verified decoder plus no host checker substitution. First compare this real sub-checker against expected values and direct source-built native execution (same code). Run actual pinned authority tests separately; do not silently change their safety/analyzer flags to make an experiment pass.
+
+## Deferred bounded acceptance on authorized stable hosts
+1. Create fresh isolated edition 2027 project with exactly two fixture files, check source hashes; use verified pinned compiler. From project root: `archimedes pack main.syl -o ../receiver/checker.sylor`. Independently make equivalent project in a different temp path and repack; `cmp` exact bytes. Record package SHA-256 once. Any refusal is reportable, no bypass.
+2. Native oracle on each host: ordinary pinned compiler builds main.syl with default analyzer on and isolated output; run executable and check exact stdout/exit. No physical cross-host count until performed. Full original authority test separately in allowed repo checkout; distinguish existing test harness's normal scoped controls from adaptive package experiment.
+3. Transfer unchanged checker.sylor to actual allowed Linux x86-64 and ARM64 macOS on verified native Archimedes hosts, no fetching or network; verify package digest before and after every run. Isolate HOME/cache/temp/project fixtures. Cold no-cache `archimedes run checker.sylor --no-cache --report`; fresh cache `archimedes run checker.sylor --report`; warm cache repeat. Exact stdout/exit, report target/cache status, compare bytes/digest with cold oracle. Native images differing across host is expected; don't call this a single ISA. Verify isolated stale/corrupt cache refused and fallback reproduces same result without mutating package. If no host, report missing host, not success.
+4. Only after functional run measure cold/warm wall time, preparation cost, package/host/cache bytes separately. Compare optimization performance-first then efficiency only if no protected case regresses. No baseline performance numbers now. 
+5. Actual full checker portable runtime needs further verified memory/aggregate ABI, extracted portable checker authoritative logic, original refusal/valid corpus. Then self-application on other compiler passes and full compiler stage fixed point per target.
+
+No native builds, user app changes, or active compiler changes. The exact source fixture is provided for future verification; not an installed feature.
+Independent checkpoint review compared all three extracted declarations/functions byte-for-byte with pinned `selfhost/zir.syl` (958, 1081–1092, 1113–1116), and independently checked the 38 expected outcomes using a hosted mathematical oracle. All predicted outcomes agreed. This checks test expectations, not the Sylor compiler or package admission. Actual `pack`, native execution and cross-host results remain unrun.

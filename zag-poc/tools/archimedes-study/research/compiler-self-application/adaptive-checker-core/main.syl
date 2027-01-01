@@ -1,0 +1,66 @@
+struct ZirI32Literal { value:i64, valid:i32 }
+fn ztc_parse_i32(text:[]u8)ZirI32Literal{
+    let bad:ZirI32Literal=ZirI32Literal{.value=0,.valid=0};if(text.len<1){return bad;}
+    let start:i32=0;let negative:i32=0;if(text[0]=='-'){negative=1;start=1;}
+    if(start==text.len||text[start]=='+'){return bad;}
+    if(text[start]=='0'){if(start+1!=text.len||negative==1){return bad;}}
+    let limit:i64=2147483647;if(negative==1){limit=2147483648;}
+    let value:i64=0;let i:i32=start;while(i<text.len){
+        if(text[i]<'0'||text[i]>'9'){return bad;}let digit:i64=(text[i] as i64)-48;
+        if(value>(limit-digit)/10){return bad;}value=value*10+digit;i=i+1;}
+    if(negative==1){return ZirI32Literal{.value=0-value,.valid=1};}
+    return ZirI32Literal{.value=value,.valid=1};
+}
+fn ztc_wrap_i32_add(a:i64,b:i64)i64{
+    let ua:i64=a;let ub:i64=b;if(ua<0){ua=ua+4294967296;}if(ub<0){ub=ub+4294967296;}
+    let word:i64=(ua+ub)%4294967296;if(word>=2147483648){return word-4294967296;}return word;
+}
+
+fn literal_ok(text:[]u8, valid:i32, value:i64)i32 {
+    let actual:ZirI32Literal=ztc_parse_i32(text);
+    if(actual.valid!=valid||actual.value!=value){return 0;}
+    return 1;
+}
+
+fn main() i32 {
+    if(literal_ok("0",1,0)!=1){return 1;}
+    if(literal_ok("1",1,1)!=1){return 2;}
+    if(literal_ok("-1",1,-1)!=1){return 3;}
+    if(literal_ok("9",1,9)!=1){return 4;}
+    if(literal_ok("-9",1,-9)!=1){return 5;}
+    if(literal_ok("10",1,10)!=1){return 6;}
+    if(literal_ok("-10",1,-10)!=1){return 7;}
+    if(literal_ok("2147483647",1,2147483647)!=1){return 8;}
+    if(literal_ok("-2147483648",1,-2147483648)!=1){return 9;}
+    if(literal_ok("2147483646",1,2147483646)!=1){return 10;}
+    if(literal_ok("-2147483647",1,-2147483647)!=1){return 11;}
+    if(literal_ok("123456789",1,123456789)!=1){return 12;}
+    if(literal_ok("-123456789",1,-123456789)!=1){return 13;}
+    if(literal_ok("",0,0)!=1){return 14;}
+    if(literal_ok("+",0,0)!=1){return 15;}
+    if(literal_ok("-",0,0)!=1){return 16;}
+    if(literal_ok("+1",0,0)!=1){return 17;}
+    if(literal_ok("-0",0,0)!=1){return 18;}
+    if(literal_ok("00",0,0)!=1){return 19;}
+    if(literal_ok("01",0,0)!=1){return 20;}
+    if(literal_ok("-01",0,0)!=1){return 21;}
+    if(literal_ok("2147483648",0,0)!=1){return 22;}
+    if(literal_ok("-2147483649",0,0)!=1){return 23;}
+    if(literal_ok("99999999999999999999",0,0)!=1){return 24;}
+    if(literal_ok("--1",0,0)!=1){return 25;}
+    if(literal_ok("1.0",0,0)!=1){return 26;}
+    if(literal_ok("1 ",0,0)!=1){return 27;}
+    if(literal_ok(" 1",0,0)!=1){return 28;}
+    if(literal_ok("0x1",0,0)!=1){return 29;}
+    if(literal_ok("1a",0,0)!=1){return 30;}
+    if(ztc_wrap_i32_add(2147483647,1)!=-2147483648){return 31;}
+    if(ztc_wrap_i32_add(-2147483648,-1)!=2147483647){return 32;}
+    if(ztc_wrap_i32_add(2147483647,2147483647)!=-2){return 33;}
+    if(ztc_wrap_i32_add(-2147483648,-2147483648)!=0){return 34;}
+    if(ztc_wrap_i32_add(-2147483648,2147483647)!=-1){return 35;}
+    if(ztc_wrap_i32_add(-1,1)!=0){return 36;}
+    if(ztc_wrap_i32_add(1,2)!=3){return 37;}
+    if(ztc_wrap_i32_add(0,0)!=0){return 38;}
+    print_str("ZIR literal and wrap checker core: 38 cases PASS\n");
+    return 0;
+}
