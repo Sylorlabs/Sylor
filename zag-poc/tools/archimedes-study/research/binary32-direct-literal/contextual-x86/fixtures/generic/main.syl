@@ -1,0 +1,12 @@
+fn raw(x:f32) i64 { unsafe { let v:f32=x; let p:*u32=(&v) as *u32; return p.* as i64; } }
+fn widebits(x:f64) i64 { unsafe { let v:f64=x; let p:*i64=(&v) as *i64; return p.*; } }
+struct Box[T] { value:T }
+fn produce[T]() T {return 1.000000059604644775390625000000001;}
+fn main() i32 {
+ let a:Box[f32]=Box[f32]{.value=1.000000059604644775390625000000001};
+ let b:Box[f64]=Box[f64]{.value=1.000000059604644775390625000000001};
+ if(raw(a.value)!=1065353217){return 1;}
+ if(widebits(b.value)!=4607182419068452864){return 2;}
+ if(raw(produce[f32]())!=1065353217){return 3;}
+ if(widebits(produce[f64]())!=4607182419068452864){return 4;} return 0;
+}

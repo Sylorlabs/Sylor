@@ -1,0 +1,7 @@
+fn raw(x:f32) i64 { unsafe { let v:f32=x; let p:*u32=(&v) as *u32; return p.* as i64; } }
+fn widebits(x:f64) i64 { unsafe { let v:f64=x; let p:*i64=(&v) as *i64; return p.*; } }
+fn main() i32 {
+ let exact = 0.1; let i:i32=0; while(i<3){exact=exact+0.2;i=i+1;}
+ if(exact!=0.7){return 1;}
+ let x:f32=1.000000059604644775390625000000001; if(raw(x)!=1065353217){return 2;} return 0;
+}

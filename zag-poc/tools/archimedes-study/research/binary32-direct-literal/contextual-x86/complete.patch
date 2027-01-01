@@ -1,0 +1,432 @@
+--- a/zag-poc/selfhost/native/ncodegen.syl
++++ b/zag-poc/selfhost/native/ncodegen.syl
+@@ -402,6 +402,209 @@
+     let bits: i64 = (expfield as i64) * cg_pow2(52) + mant;
+     if (neg == 1) { bits = bits + cg_sign_bit(); }
+     return bits;
++}
++
++
++// Direct decimal -> binary32 rounding, represented by exactly widened f64 bits.
++// 128 significant decimal digits exceed the <=113 digits of every binary32
++// midpoint; the discarded nonzero tail can only turn equality into greater.
++fn zf32_digit_order(a: *ArrayList[u8], b: *ArrayList[u8]) i32 {
++    let i: i32 = a.*.len;
++    while (i > 0) {
++        i = i - 1;
++        if (a.*.data[i] < b.*.data[i]) { return 0 - 1; }
++        if (a.*.data[i] > b.*.data[i]) { return 1; }
++    }
++    return 0;
++}
++fn zf32_digit_twice(a: *ArrayList[u8]) void {
++    let carry: i32 = 0;
++    let i: i32 = 0;
++    while (i < a.*.len) {
++        let v: i32 = (a.*.data[i] as i32) * 2 + carry;
++        carry = 0;
++        if (v >= 10) { v = v - 10; carry = 1; }
++        a.*.data[i] = v as u8;
++        i = i + 1;
++    }
++}
++fn zf32_digit_sub(a: *ArrayList[u8], b: *ArrayList[u8]) void {
++    let borrow: i32 = 0;
++    let i: i32 = 0;
++    while (i < a.*.len) {
++        let v: i32 = (a.*.data[i] as i32) - (b.*.data[i] as i32) - borrow;
++        borrow = 0;
++        if (v < 0) { v = v + 10; borrow = 1; }
++        a.*.data[i] = v as u8;
++        i = i + 1;
++    }
++}
++// Positive binary32 encoding. Caller supplies enough leading zero workspace
++// for all normalization doublings and the doubled final remainder.
++fn zf32_round_digits(a: *ArrayList[u8], b: *ArrayList[u8], sticky: bool) i64 {
++    let e: i32 = 0;
++    if (zf32_digit_order(a,b) >= 0) {
++        while (zf32_digit_order(a,b) >= 0) {
++            zf32_digit_twice(b);
++            e = e + 1;
++            if (e > 128) { return 2139095040; }
++        }
++        zf32_digit_twice(a);
++        e = e - 1;
++    } else {
++        while (e > 0 - 126 && zf32_digit_order(a,b) < 0) {
++            zf32_digit_twice(a);
++            e = e - 1;
++        }
++    }
++    let sig: i64 = 0;
++    let place: i64 = 8388608;
++    while (place > 0) {
++        if (zf32_digit_order(a,b) >= 0) {
++            sig = sig + place;
++            zf32_digit_sub(a,b);
++        }
++        zf32_digit_twice(a);
++        place = place / 2;
++    }
++    let relation: i32 = zf32_digit_order(a,b);
++    if (relation > 0 || (relation == 0 && (sticky || (sig & 1) == 1))) {
++        sig = sig + 1;
++    }
++    return ((e + 126) as i64) * 8388608 + sig;
++}
++fn zf32_widen(bits: i64, negative: bool) i64 {
++    let field: i64 = bits / 8388608;
++    let fraction: i64 = bits - field * 8388608;
++    let wide: i64 = 0;
++    if (field == 255) {
++        wide = 9218868437227405312;
++    } else if (field != 0 || fraction != 0) {
++        let e: i64 = field - 127;
++        if (field == 0) {
++            e = 0 - 126;
++            while (fraction < 8388608) { fraction = fraction * 2; e = e - 1; }
++            fraction = fraction - 8388608;
++        }
++        wide = (e + 1023) * 4503599627370496 + fraction * 536870912;
++    }
++    if (negative) { return wide + cg_sign_bit(); }
++    return wide;
++}
++fn zf32_bits_core(s: []u8, negate: bool, errflag: *i32) i64 {
++    let i: i32 = 0;
++    let negative: bool = negate;
++    if (s.len > 0 && (s[0] == '-' || s[0] == '+')) {
++        if (s[0] == '-') { negative = !negative; }
++        i = i + 1;
++    }
++    let prefix: ArrayList[u8] = make[u8](128);
++    let sticky: bool = false;
++    let before: i64 = 0;
++    let leading: i64 = 0;
++    let seen_dot: bool = false;
++    let any_digit: bool = false;
++    let significant: bool = false;
++    let bad: bool = false;
++    while (i < s.len && s[i] != 'e' && s[i] != 'E') {
++        let c: u8 = s[i];
++        if (c == '.') {
++            if (seen_dot) { bad = true; }
++            seen_dot = true;
++        } else if (c >= 48 && c <= 57) {
++            any_digit = true;
++            if (!seen_dot) { before = before + 1; }
++            let digit: u8 = c - 48;
++            if (!significant && digit == 0) { leading = leading + 1; }
++            else {
++                significant = true;
++                if (prefix.len < 128) { push[u8](&prefix,digit); }
++                else if (digit != 0) { sticky = true; }
++            }
++        } else if (c != '_') { bad = true; }
++        i = i + 1;
++    }
++    let exponent: i64 = 0;
++    if (i < s.len) {
++        i = i + 1;
++        let exp_negative: bool = false;
++        if (i < s.len && (s[i] == '+' || s[i] == '-')) {
++            exp_negative = s[i] == '-';
++            i = i + 1;
++        }
++        let exp_digit: bool = false;
++        // This cap dominates all possible significand scale compensation.
++        let cap: i64 = (s.len as i64) + 256;
++        while (i < s.len) {
++            let c: u8 = s[i];
++            if (c >= 48 && c <= 57) {
++                exp_digit = true;
++                if (exponent < cap) {
++                    exponent = exponent * 10 + ((c as i64) - 48);
++                    if (exponent > cap) { exponent = cap; }
++                }
++            } else if (c != '_') { bad = true; }
++            i = i + 1;
++        }
++        if (!exp_digit) { bad = true; }
++        if (exp_negative) { exponent = 0 - exponent; }
++    }
++    if (bad || !any_digit) { free[u8](&prefix); errflag.* = 1; return 0; }
++    let order: i64 = before - leading - 1 + exponent;
++    if (!significant || order < 0 - 46) {
++        free[u8](&prefix);
++        return zf32_widen(0,negative);
++    }
++    if (order > 38) {
++        free[u8](&prefix);
++        return zf32_widen(2139095040,negative);
++    }
++    let scale: i32 = prefix.len - 1 - (order as i32);
++    let offset: i32 = 0;
++    if (scale < 0) { offset = 0 - scale; scale = 0; }
++    let n: i32 = scale + 2;
++    if (n < prefix.len + offset + 2) { n = prefix.len + offset + 2; }
++    let a: ArrayList[u8] = make[u8](n);
++    let b: ArrayList[u8] = make[u8](n);
++    i = 0;
++    while (i < n) {
++        let digit: u8 = 0;
++        if (i >= offset && i < offset + prefix.len) {
++            digit = prefix.data[prefix.len - 1 - (i - offset)];
++        }
++        push[u8](&a,digit);
++        let den: u8 = 0;
++        if (i == scale) { den = 1; }
++        push[u8](&b,den);
++        i = i + 1;
++    }
++    free[u8](&prefix);
++    let bits: i64 = zf32_round_digits(&a,&b,sticky);
++    free[u8](&a);
++    free[u8](&b);
++    return zf32_widen(bits,negative);
++}
++fn zf32_direct_literal(n: *Node, matched: *i32, errflag: *i32) i64 {
++    let source: *Node = n;
++    let negate: bool = false;
++    switch (n.*) {
++        .un => |u| {
++            if (!@strEq(u.op,"-") && !@strEq(u.op,"+")) { return 0; }
++            negate = @strEq(u.op,"-");
++            source = u.e;
++        }
++        else => {}
++    }
++    switch (source.*) {
++        .ilit => |x| {
++            if (cg_is_float_text(x.text) == 1) {
++                matched.* = 1;
++                return zf32_bits_core(x.text,negate,errflag);
++            }
++        }
++        else => {}
++    }
++    return 0;
+ }
+ 
+ fn cg_f64_bits(s: []u8, cg: *Cg) i64 {
+@@ -471,6 +674,7 @@
+     rt_used: *ArrayList[i32],
+     cur_fn:      []u8,   // name of function being lowered (for error messages)
+     cur_fn_line: i32,    // source line of that function (0 = unknown/synthetic)
++    cur_f32_result: bool, // actual declaration, not a fresh name lookup
+     cur_cap_names: []u8, // cap_names of current closure (empty for non-closures)
+     dynamic_mode: i32,   // explicit shared-library ABI mode (never implicit)
+     object_mode: i32,    // ET_REL mode; direct foreign calls become relocations
+@@ -1454,6 +1658,50 @@
+ }
+ 
+ // ── expression lowering: result left PUSHED on the CPU stack ─────────────────
++// Round only a source decimal literal at a resolved binary32 destination.
++// The selected value is an exactly widened binary32 carrier; subsequent frame
++// packing is idempotent. No shared AST node is changed, so explicit f64 casts,
++// ordinary inferred exact arithmetic, and generic instantiations remain distinct.
++fn cg_lower_f32_context(out: *ArrayList[Instr], n: *Node, expected: []u8, env: *Env, syms: ArrayList[FnSym], cg: *Cg) bool {
++    if (cg.*.v2_edition == 1 && @strEq(expected,"f32")) {
++        let matched: i32 = 0;
++        let fe: i32 = 0;
++        let carrier: i64 = zf32_direct_literal(n,&matched,&fe);
++        if (matched != 0) {
++            if (fe != 0) { cg_err(cg,"native: invalid f32 literal"); }
++            push[Instr](out,i_mov_imm(R_RAX(),carrier));
++            push[Instr](out,i_push(R_RAX()));
++            return true;
++        }
++    }
++    cg_lower_expr(out,n,env,syms,cg);
++    return false;
++}
++
++// The caller has already resolved a native direct call. Use its concrete
++// declared parameter only when the symbol and declaration are both unique.
++// Unknown, generic-template, external, or closure calls keep the old route.
++fn cg_unique_f32_param(cg: *Cg, syms: ArrayList[FnSym], name: []u8, index: i32) bool {
++    if (cg_fn_name_count(cg,syms,name) != 1 || cg_is_clos_name(name) == 1) { return false; }
++    let lookup: *DeclLookup = cg_decl_index(cg,name);
++    let di: i32 = decl_lookup_first(lookup,name);
++    let count: i32 = 0;
++    while (di < cg.*.decls.len) {
++        switch (cg.*.decls.data[di].*) {
++            .fn_decl => |f| {
++                if (@strEq(f.name,name)) {
++                    if (f.is_extern != 0 || f.tparams.len != 0 || f.caps != 0 ||
++                        index >= f.params.len || !@strEq(cg_norm_type(f.params.data[index].pty),"f32")) { return false; }
++                    count = count + 1;
++                }
++            }
++            else => {}
++        }
++        di = decl_lookup_next(lookup,di);
++    }
++    return count == 1;
++}
++
+ fn cg_lower_expr(out: *ArrayList[Instr], n: *Node, env: *Env, syms: ArrayList[FnSym], cg: *Cg) void {
+     switch (n.*) {
+         .ilit => |x| {
+@@ -1752,6 +2000,17 @@
+             cg_lower_call(out, c, env, syms, cg);
+         }
+         .cast_ => |cst| {
++            if (cg.*.v2_edition == 1 && @strEq(cg_norm_type(cst.target),"f32")) {
++                let matched: i32 = 0;
++                let fe: i32 = 0;
++                let carrier: i64 = zf32_direct_literal(cst.expr,&matched,&fe);
++                if (matched != 0) {
++                    if (fe != 0) { cg_err(cg,"native: invalid f32 literal"); }
++                    push[Instr](out,i_mov_imm(R_RAX(),carrier));
++                    push[Instr](out,i_push(R_RAX()));
++                    return;
++                }
++            }
+             // Scalar expressions use word-sized registers. Narrowing casts
+             // establish the target representation before a value is reused.
+             let stp: []u8 = cg_expr_type(cst.expr, env, syms, cg);
+@@ -2328,7 +2587,7 @@
+     }
+ 
+     // 4. Addressable scalar payload in a word-spaced field.
+-    cg_lower_expr(out, val, env, syms, cg);
++    cg_lower_f32_context(out,val,fty,env,syms,cg);
+     push[Instr](out, i_pop(R_RAX()));
+     let width: i32 = cg_compact_width(cg, fty);
+     if (width == 0) { cg_emit_store_at(out, pslot, off); }
+@@ -2356,7 +2615,7 @@
+             let narrow_layout: i32 = (cg_struct_repr_c(cg, sn) == 1 ||
+                 cg_struct_is_packed(cg, sn) == 1) as i32;
+             if (narrow_layout == 1 && cg_type_is_agg(cg, fty) == 0) {
+-                cg_lower_expr(out, fi.val, env, syms, cg);
++                cg_lower_f32_context(out,fi.val,cg_norm_type(fty),env,syms,cg);
+                 push[Instr](out, i_pop(R_RAX()));
+                 push[Instr](out, i_load(R_RCX(), R_RBP(), pslot));
+                 cg_emit_store_value(out, cg, R_RCX(), off + foff, cg_c_leaf_size(fty), fty, R_RAX());
+@@ -6845,13 +7104,20 @@
+             }
+             push[Instr](out, i_lea(R_RAX(), R_RBP(), cpy));  // payload = copy addr
+         } else {
+-            cg_lower_expr(out, arg, env, syms, cg);          // pushes scalar/lit-addr
++            // Only the resolved direct ABI's f32 argument is contextual.
++            let rounded: bool = false;
++            if (cg.*.v2_edition == 1 && dynamic_call == 0 &&
++                @strEq(cg_norm_type(pt),"f32") && cg_unique_f32_param(cg,syms,fname,i)) {
++                rounded = cg_lower_f32_context(out,arg,"f32",env,syms,cg);
++            } else {
++                cg_lower_expr(out,arg,env,syms,cg);
++            }
+             push[Instr](out, i_pop(R_RAX()));
+             // int value (e.g. a bare `2` literal) passed to a FLOAT parameter: convert the
+             // integer to a double so it lands in the xmm arg register as the right value,
+             // not as raw integer bits (which read back as a garbage denormal). Mirrors the
+             // `let f: f64 = <int>` widening. Without this, `gain(x, 2)` silently corrupts.
+-            if (cg_is_float_ty(pt) == 1 && cg_is_float_ty(at) == 0) {
++            if (!rounded && cg_is_float_ty(pt) == 1 && cg_is_float_ty(at) == 0) {
+                 push[Instr](out, i_fsi2sd(R_XMM0(), R_RAX()));
+                 push[Instr](out, i_fmovq_xg(R_RAX(), R_XMM0()));
+             }
+@@ -7442,11 +7708,14 @@
+                     // `let x: T;` — no initializer; zero the slot.
+                     push[Instr](out, i_mov_imm(R_RAX(), 0));
+                 } else {
+-                    cg_lower_expr(out, l.expr, env, syms, cg);
++                    // No declared type means no implicit binary32 selection.
++                    let rounded: bool = false;
++                    if (l.has_dty == 1) { rounded = cg_lower_f32_context(out,l.expr,lty,env,syms,cg); }
++                    else { cg_lower_expr(out,l.expr,env,syms,cg); }
+                     push[Instr](out, i_pop(R_RAX()));
+                     // int → float widening: `let f: f64 = <int>` converts the integer
+                     // to a double (matches the C backend's implicit widening).
+-                    if (cg_is_float_ty(lty) == 1) {
++                    if (!rounded && cg_is_float_ty(lty) == 1) {
+                         if (cg_is_float_ty(cg_expr_type(l.expr, env, syms, cg)) == 0) {
+                             push[Instr](out, i_fsi2sd(R_XMM0(), R_RAX()));
+                             push[Instr](out, i_fmovq_xg(R_RAX(), R_XMM0()));
+@@ -7529,7 +7798,7 @@
+                 }
+                 if (width > 0 && width < 8) {
+                     cg_lower_addr(out, a.target, env, syms, cg);
+-                    cg_lower_expr(out, a.expr, env, syms, cg);
++                    cg_lower_f32_context(out,a.expr,cg_norm_type(tty),env,syms,cg);
+                     push[Instr](out, i_pop(R_RAX()));
+                     cg_emit_norm_scalar_for_ty(out, tty, R_RAX());
+                     push[Instr](out, i_pop(R_RCX()));
+@@ -7549,7 +7818,7 @@
+                     return;
+                 }
+                 cg_lower_addr(out, a.target, env, syms, cg);   // pushes &target
+-                cg_lower_expr(out, a.expr, env, syms, cg);     // pushes value
++                cg_lower_f32_context(out,a.expr,cg_norm_type(tty),env,syms,cg);
+                 push[Instr](out, i_pop(R_RAX()));              // rax = value
+                 cg_emit_norm_scalar_for_ty(out, tty, R_RAX());
+                 push[Instr](out, i_pop(R_RCX()));              // rcx = &target
+@@ -7600,9 +7869,18 @@
+                     }
+                     return;
+                 }
+-                cg_lower_expr(out, a.expr, env, syms, cg);
++                let stty: []u8 = cg_slot_type(env.*, tname);
++                let expected: []u8 = stty;
++                if (cg_global_addr(cg,tname) != 0) {
++                    // A global/local spelling collision is deliberately not
++                    // resolved here; leave existing assignment behavior intact.
++                    expected = "";
++                    if (cg_slot_find(env.*,tname) == cg_not_found()) {
++                        expected = cg_global_type(cg,tname);
++                    }
++                }
++                cg_lower_f32_context(out,a.expr,cg_norm_type(expected),env,syms,cg);
+                 push[Instr](out, i_pop(R_RAX()));
+-                let stty: []u8 = cg_slot_type(env.*, tname);
+                 if (stty.len == 0) { stty = cg_expr_type(a.expr, env, syms, cg); }
+                 cg_emit_norm_scalar_for_ty(out, stty, R_RAX());
+                 let gaddr: i64 = cg_global_addr(cg, tname);
+@@ -7724,7 +8002,8 @@
+                 return;
+             }
+             if (r.has_expr == 1) {
+-                cg_lower_expr(out, r.expr, env, syms, cg);
++                if (cg.*.cur_f32_result) { cg_lower_f32_context(out,r.expr,"f32",env,syms,cg); }
++                else { cg_lower_expr(out,r.expr,env,syms,cg); }
+                 push[Instr](out, i_pop(R_RAX()));
+             } else {
+                 push[Instr](out, i_mov_imm(R_RAX(), 0));
+@@ -8110,6 +8389,7 @@
+ fn cg_lower_fn(out: *ArrayList[Instr], f: FnDecl, lbl: i32, syms: ArrayList[FnSym], cg: *Cg) void {
+     cg.*.cur_fn = f.name;
+     cg.*.cur_fn_line = f.line;
++    cg.*.cur_f32_result = @strEq(cg_norm_type(f.ret),"f32");
+     cg.*.cur_cap_names = f.cap_names;
+     // Estimate worst-case frame WORDS. Each param needs ONE word (a by-value
+     // aggregate param holds the incoming POINTER, a scalar holds its value), plus
+@@ -11522,6 +11802,7 @@
+         .rt_used = &rt_used,
+         .cur_fn = "",
+         .cur_fn_line = 0,
++        .cur_f32_result = false,
+         .cur_cap_names = "",
+         .dynamic_mode = dynamic_mode,
+         .object_mode = object_mode,
+--- a/zag-poc/selfhost/native/acodegen.syl
++++ b/zag-poc/selfhost/native/acodegen.syl
+@@ -3240,6 +3240,17 @@
+             push[AInstr](out, ai_push(A_X0()));
+         }
+         .cast_ => |cst| {
++            if (cg.*.v2_edition == 1 && @strEq(cg_norm_type(cst.target),"f32")) {
++                let matched: i32 = 0;
++                let fe: i32 = 0;
++                let carrier: i64 = zf32_direct_literal(cst.expr,&matched,&fe);
++                if (matched != 0) {
++                    if (fe != 0) { ac_err(cg,"arm64: invalid f32 literal"); }
++                    push[AInstr](out,ai_mov_imm(A_X0(),carrier));
++                    push[AInstr](out,ai_push(A_X0()));
++                    return;
++                }
++            }
+             let csrc: []u8 = ac_expr_type(cst.expr, env, syms, cg);
+             let sfl: i32 = ac_is_float(csrc);
+             let tfl: i32 = ac_is_float(cg_norm_type(cst.target));

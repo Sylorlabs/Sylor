@@ -1,0 +1,2 @@
+fn raw(x:f32) i64 { unsafe { let v:f32=x; let p:*u32=(&v) as *u32; return p.* as i64; } }
+fn main() i32 { if(raw(1.000000059604644775390625000000001)==1065353217){return 0;}return 1;}
