@@ -1,0 +1,202 @@
+@import("../std/rt.syl")
+
+struct Product { hi: u64, lo: u64 }
+
+fn sign_word(n:i64,d:i64)i32 {
+    if(n==0){return 0;}
+    if((n<0)!=(d<0)){return 0-1;}
+    return 1;
+}
+
+fn magnitude_word(n:i64)u64 {
+    if(n<0){
+        // Avoid negation of INT64_MIN; signed intermediate always fits.
+        let t:i64=0-(n+1);
+        let u:u64=t as u64;
+        let one:u64=1;
+        return u+one;
+    }
+    return n as u64;
+}
+
+fn compare_unsigned(a:u64,b:u64)i32 {
+    if(a<b){return 0-1;}
+    if(a>b){return 1;}
+    return 0;
+}
+
+fn product_words(a:u64,b:u64)Product {
+    let mask:u64=4294967295;
+    let a0:u64=a&mask;
+    let a1:u64=a>>32;
+    let b0:u64=b&mask;
+    let b1:u64=b>>32;
+    let p00:u64=a0*b0;
+    let p01:u64=a0*b1;
+    let p10:u64=a1*b0;
+    let p11:u64=a1*b1;
+    let carry:u64=(p00>>32)+(p01&mask)+(p10&mask);
+    let high:u64=p11+(p01>>32)+(p10>>32)+(carry>>32);
+    let low:u64=(p00&mask)|((carry&mask)<<32);
+    return Product{.hi=high,.lo=low};
+}
+
+fn positive_compare_cf(a_in:u64,b_in:u64,c_in:u64,d_in:u64)i32 {
+    let a:u64=a_in;
+    let b:u64=b_in;
+    let c:u64=c_in;
+    let d:u64=d_in;
+    let flip:i32=1;
+    while(true){
+        let q:u64=a/b;
+        let t:u64=c/d;
+        if(q!=t){return flip*compare_unsigned(q,t);}
+        // Pure admitted u64 values; q*b <= a and t*d <= c, so no overflow.
+        // Remainders are needed only if the two integer quotients agree.
+        let rem_a:u64=a-q*b;
+        let rem_c:u64=c-t*d;
+        if(rem_a==0 || rem_c==0){return flip*compare_unsigned(rem_a,rem_c);}
+        a=b;b=rem_a;c=d;d=rem_c;
+        flip=0-flip;
+    }
+    return 0;
+}
+
+fn positive_compare_limb(a:u64,b:u64,c:u64,d:u64)i32 {
+    let left:Product=product_words(a,d);
+    let right:Product=product_words(c,b);
+    if(left.hi!=right.hi){return compare_unsigned(left.hi,right.hi);}
+    return compare_unsigned(left.lo,right.lo);
+}
+
+// Two strategies share exact admission and static-proof-shaped fast paths;
+// this ordinary application fixture is not new inferred-rational compiler behavior.
+fn compare_fraction(n:i64,d:i64,m:i64,e:i64,mode:i32)i32 {
+    if(d==0 || e==0){return 2;}
+    let s:i32=sign_word(n,d);
+    let t:i32=sign_word(m,e);
+    if(s<t){return 0-1;}
+    if(s>t){return 1;}
+    if(s==0){return 0;}
+    let a:u64=magnitude_word(n);
+    let b:u64=magnitude_word(d);
+    let c:u64=magnitude_word(m);
+    let f:u64=magnitude_word(e);
+    if(b==f){return s*compare_unsigned(a,c);}
+    if(a==c){return s*compare_unsigned(f,b);}
+    let bound:u64=4294967295;
+    if((a|b|c|f)<=bound){
+        let x:u64=a*f;
+        let y:u64=c*b;
+        return s*compare_unsigned(x,y);
+    }
+    if(mode==0){return s*positive_compare_cf(a,b,c,f);}
+    return s*positive_compare_limb(a,b,c,f);
+}
+
+struct DivPair { quotient:u64, residue:u64 }
+fn pair_separate(a:u64,b:u64)DivPair {
+    let q:u64=a/b;
+    let r:u64=a%b;
+    return DivPair{.quotient=q,.residue=r};
+}
+fn pair_reconstruct(a:u64,b:u64)DivPair {
+    let q:u64=a/b;
+    let r:u64=a-q*b;
+    return DivPair{.quotient=q,.residue=r};
+}
+
+fn main()i32 {
+    if(_zag_argc()!=3){return 2;}
+    let mode:[]u8=_zag_arg(2);
+    let input:[]u8=_zag_read_file(_zag_arg(1));
+    if(input.len<=0 || input.len%32!=0 || input.len/32>100000){
+        _zag_free(_zag_slice_ptr(input));return 3;
+    }
+    let count:i32=input.len/32;
+    if(@strEq(mode,"pair-separate") || @strEq(mode,"pair-reconstruct")){
+        let reconstruct:bool=@strEq(mode,"pair-reconstruct");
+        unsafe {
+            let p:*i64=_zag_slice_ptr(input) as *i64;
+            let i:i32=0;
+            while(i<count){
+                let raw_a:i64=p[i*4];let raw_b:i64=p[i*4+1];
+                let a:u64=raw_a as u64;let b:u64=raw_b as u64;
+                if(reconstruct){
+                    let pair:DivPair=pair_reconstruct(a,b);
+                    print_i64(pair.quotient as i64);print_i64(pair.residue as i64);
+                }else{
+                    let pair:DivPair=pair_separate(a,b);
+                    print_i64(pair.quotient as i64);print_i64(pair.residue as i64);
+                }
+                i=i+1;
+            }
+        }
+        _zag_free(_zag_slice_ptr(input));return 0;
+    }
+    if(@strEq(mode,"compare")){
+        unsafe {
+            let p:*i64=_zag_slice_ptr(input) as *i64;
+            let i:i32=0;
+            while(i<count){
+                let n:i64=p[i*4];let d:i64=p[i*4+1];
+                let m:i64=p[i*4+2];let e:i64=p[i*4+3];
+                let cf:i32=compare_fraction(n,d,m,e,0);
+                let limb:i32=compare_fraction(n,d,m,e,1);
+                print_i64(cf as i64);print_i64(limb as i64);
+                i=i+1;
+            }
+        }
+        _zag_free(_zag_slice_ptr(input));return 0;
+    }
+    // A stable insertion sort of one bounded application group.
+    // Each row contains [n,d,user ID,unused], valid d and count<=512.
+    if((!@strEq(mode,"sort-cf") && !@strEq(mode,"sort-limb")) || count>512){
+        _zag_free(_zag_slice_ptr(input));return 4;
+    }
+    let strategy:i32=1;
+    if(@strEq(mode,"sort-cf")){strategy=0;}
+    // Validate all rows *before* allocation. The allocation's typed handle
+    // is the sole owner and freed exactly once on the completing path.
+    unsafe {
+        let p:*i64=_zag_slice_ptr(input) as *i64;
+        let check:i32=0;
+        while(check<count){
+            let den:i64=p[check*4+1];
+            if(den==0){_zag_free(_zag_slice_ptr(input));return 5;}
+            check=check+1;
+        }
+    }
+    let compares:i64=0;
+    unsafe {
+        let p:*i64=_zag_slice_ptr(input) as *i64;
+        let order:*i64=_zag_malloc(count*8) as *i64;
+        let i:i32=0;
+        while(i<count){order[i]=i as i64;i=i+1;}
+        i=1;
+        while(i<count){
+            let key:i64=order[i];
+            let kn:i64=p[key*4];let kd:i64=p[key*4+1];
+            let j:i32=i;
+            while(j>0){
+                let prev:i64=order[j-1];
+                let pn:i64=p[prev*4];let pd:i64=p[prev*4+1];
+                let rel:i32=compare_fraction(pn,pd,kn,kd,strategy);
+                compares=compares+1;
+                if(rel<=0){break;}
+                order[j]=prev;j=j-1;
+            }
+            order[j]=key;i=i+1;
+        }
+        print_i64(compares);
+        i=0;
+        while(i<count){
+            let row:i64=order[i];
+            let id:i64=p[row*4+2];
+            print_i64(id);i=i+1;
+        }
+        _zag_free(order as *i8);
+    }
+    _zag_free(_zag_slice_ptr(input));
+    return 0;
+}

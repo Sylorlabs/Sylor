@@ -1,0 +1,6 @@
+HOME=<isolated>/home timeout 60s ../compiler main.syl -o ../program --target x86-64 --no-zagd --no-foreground-cache --no-zagd-profile
+pair-zero both modes first under isolated HOME: native executable, exit134 and identical stderr
+PYTHONOPTIMIZE=0 timeout 90s python3 native_oracle.py
+gcc -std=c17 -O3 -march=native -fPIC -shared -Wall -Wextra -Werror -o c17-pair.so raw_pair_control.c
+g++ -x c++ -std=c++20 -O3 -march=native -fPIC -shared -Wall -Wextra -Werror -o cxx20-pair.so raw_pair_control.c
+PYTHONOPTIMIZE=0 timeout 60s python3 raw_pair_oracle.py

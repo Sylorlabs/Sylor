@@ -1,0 +1,19 @@
+
+cxx20-pair.so:     file format elf64-x86-64
+
+
+Disassembly of section .init:
+
+Disassembly of section .plt:
+
+Disassembly of section .plt.got:
+
+Disassembly of section .text:
+
+0000000000001100 <pair_both>:
+    1100:	48 89 f8             	mov    %rdi,%rax
+    1103:	31 d2                	xor    %edx,%edx
+    1105:	48 f7 f6             	div    %rsi
+    1108:	c3                   	ret
+
+Disassembly of section .fini:

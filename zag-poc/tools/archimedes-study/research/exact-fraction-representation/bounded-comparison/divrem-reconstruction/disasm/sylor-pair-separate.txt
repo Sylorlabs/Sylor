@@ -1,0 +1,48 @@
+
+program:     file format binary
+
+
+Disassembly of section .data:
+
+00000000000011c1 <.data+0x11c1>:
+    11c1:	55                   	push   %rbp
+    11c2:	48 89 e5             	mov    %rsp,%rbp
+    11c5:	48 81 ec 48 00 00 00 	sub    $0x48,%rsp
+    11cc:	53                   	push   %rbx
+    11cd:	41 55                	push   %r13
+    11cf:	41 56                	push   %r14
+    11d1:	4c 89 d3             	mov    %r10,%rbx
+    11d4:	49 89 fd             	mov    %rdi,%r13
+    11d7:	49 89 f6             	mov    %rsi,%r14
+    11da:	4c 89 f1             	mov    %r14,%rcx
+    11dd:	4c 89 e8             	mov    %r13,%rax
+    11e0:	48 81 f9 00 00 00 00 	cmp    $0x0,%rcx
+    11e7:	0f 85 05 00 00 00    	jne    0x11f2
+    11ed:	e8 e4 24 00 00       	call   0x36d6
+    11f2:	31 d2                	xor    %edx,%edx
+    11f4:	48 f7 f1             	div    %rcx
+    11f7:	48 89 85 e0 ff ff ff 	mov    %rax,-0x20(%rbp)
+    11fe:	4c 89 f1             	mov    %r14,%rcx
+    1201:	4c 89 e8             	mov    %r13,%rax
+    1204:	48 81 f9 00 00 00 00 	cmp    $0x0,%rcx
+    120b:	0f 85 05 00 00 00    	jne    0x1216
+    1211:	e8 c0 24 00 00       	call   0x36d6
+    1216:	31 d2                	xor    %edx,%edx
+    1218:	48 f7 f1             	div    %rcx
+    121b:	48 89 d0             	mov    %rdx,%rax
+    121e:	48 89 85 d8 ff ff ff 	mov    %rax,-0x28(%rbp)
+    1225:	48 8b 85 e0 ff ff ff 	mov    -0x20(%rbp),%rax
+    122c:	48 89 d9             	mov    %rbx,%rcx
+    122f:	48 89 81 00 00 00 00 	mov    %rax,0x0(%rcx)
+    1236:	48 8b 85 d8 ff ff ff 	mov    -0x28(%rbp),%rax
+    123d:	48 89 d9             	mov    %rbx,%rcx
+    1240:	48 89 81 08 00 00 00 	mov    %rax,0x8(%rcx)
+    1247:	48 89 d8             	mov    %rbx,%rax
+    124a:	e9 07 00 00 00       	jmp    0x1256
+    124f:	48 c7 c0 00 00 00 00 	mov    $0x0,%rax
+    1256:	48 8b 9d b0 ff ff ff 	mov    -0x50(%rbp),%rbx
+    125d:	4c 8b ad a8 ff ff ff 	mov    -0x58(%rbp),%r13
+    1264:	4c 8b b5 a0 ff ff ff 	mov    -0x60(%rbp),%r14
+    126b:	48 89 ec             	mov    %rbp,%rsp
+    126e:	5d                   	pop    %rbp
+    126f:	c3                   	ret

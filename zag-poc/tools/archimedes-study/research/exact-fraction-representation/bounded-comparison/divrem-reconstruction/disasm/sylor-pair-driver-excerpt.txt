@@ -1,0 +1,69 @@
+
+program:     file format binary
+
+
+Disassembly of section .data:
+
+00000000000018c0 <.data+0x18c0>:
+    18c0:	00 00                	add    %al,(%rax)
+    18c2:	00 00                	add    %al,(%rax)
+    18c4:	48 89 85 50 ff ff ff 	mov    %rax,-0xb0(%rbp)
+    18cb:	48 8b 85 58 ff ff ff 	mov    -0xa8(%rbp),%rax
+    18d2:	48 89 85 48 ff ff ff 	mov    %rax,-0xb8(%rbp)
+    18d9:	48 8b 85 50 ff ff ff 	mov    -0xb0(%rbp),%rax
+    18e0:	48 89 85 40 ff ff ff 	mov    %rax,-0xc0(%rbp)
+    18e7:	48 8b 85 70 ff ff ff 	mov    -0x90(%rbp),%rax
+    18ee:	48 b9 ff ff ff ff 00 	movabs $0xffffffff,%rcx
+    18f5:	00 00 00 
+    18f8:	48 21 c8             	and    %rcx,%rax
+    18fb:	48 b9 00 00 00 80 00 	movabs $0x80000000,%rcx
+    1902:	00 00 00 
+    1905:	48 31 c8             	xor    %rcx,%rax
+    1908:	48 29 c8             	sub    %rcx,%rax
+    190b:	48 81 f8 00 00 00 00 	cmp    $0x0,%rax
+    1912:	0f 84 ba 00 00 00    	je     0x19d2
+    1918:	48 8b 85 48 ff ff ff 	mov    -0xb8(%rbp),%rax
+    191f:	48 89 85 28 ff ff ff 	mov    %rax,-0xd8(%rbp)
+    1926:	48 8b 85 40 ff ff ff 	mov    -0xc0(%rbp),%rax
+    192d:	48 89 85 20 ff ff ff 	mov    %rax,-0xe0(%rbp)
+    1934:	48 8b bd 28 ff ff ff 	mov    -0xd8(%rbp),%rdi
+    193b:	48 8b b5 20 ff ff ff 	mov    -0xe0(%rbp),%rsi
+    1942:	4c 8d 95 10 ff ff ff 	lea    -0xf0(%rbp),%r10
+    1949:	e8 22 f9 ff ff       	call   0x1270
+    194e:	48 89 c6             	mov    %rax,%rsi
+    1951:	48 8b 86 00 00 00 00 	mov    0x0(%rsi),%rax
+    1958:	48 89 85 30 ff ff ff 	mov    %rax,-0xd0(%rbp)
+    195f:	48 8b 86 08 00 00 00 	mov    0x8(%rsi),%rax
+    1966:	48 89 85 38 ff ff ff 	mov    %rax,-0xc8(%rbp)
+    196d:	48 8d 85 30 ff ff ff 	lea    -0xd0(%rbp),%rax
+    1974:	48 8b 80 00 00 00 00 	mov    0x0(%rax),%rax
+    197b:	48 89 c7             	mov    %rax,%rdi
+    197e:	e8 b0 14 00 00       	call   0x2e33
+    1983:	48 8d 35 a3 e6 bf 03 	lea    0x3bfe6a3(%rip),%rsi        # 0x3c0002d
+    198a:	48 c7 c2 01 00 00 00 	mov    $0x1,%rdx
+    1991:	e8 99 15 00 00       	call   0x2f2f
+    1996:	48 8d 85 30 ff ff ff 	lea    -0xd0(%rbp),%rax
+    199d:	48 81 c0 08 00 00 00 	add    $0x8,%rax
+    19a4:	48 8b 80 00 00 00 00 	mov    0x0(%rax),%rax
+    19ab:	48 89 c7             	mov    %rax,%rdi
+    19ae:	e8 80 14 00 00       	call   0x2e33
+    19b3:	48 8d 35 74 e6 bf 03 	lea    0x3bfe674(%rip),%rsi        # 0x3c0002e
+    19ba:	48 c7 c2 01 00 00 00 	mov    $0x1,%rdx
+    19c1:	e8 69 15 00 00       	call   0x2f2f
+    19c6:	48 c7 c0 00 00 00 00 	mov    $0x0,%rax
+    19cd:	e9 b5 00 00 00       	jmp    0x1a87
+    19d2:	48 8b 85 48 ff ff ff 	mov    -0xb8(%rbp),%rax
+    19d9:	48 89 85 f8 fe ff ff 	mov    %rax,-0x108(%rbp)
+    19e0:	48 8b 85 40 ff ff ff 	mov    -0xc0(%rbp),%rax
+    19e7:	48 89 85 f0 fe ff ff 	mov    %rax,-0x110(%rbp)
+    19ee:	48 8b bd f8 fe ff ff 	mov    -0x108(%rbp),%rdi
+    19f5:	48 8b b5 f0 fe ff ff 	mov    -0x110(%rbp),%rsi
+    19fc:	4c 8d 95 e0 fe ff ff 	lea    -0x120(%rbp),%r10
+    1a03:	e8 b9 f7 ff ff       	call   0x11c1
+    1a08:	48 89 c6             	mov    %rax,%rsi
+    1a0b:	48 8b 86 00 00 00 00 	mov    0x0(%rsi),%rax
+    1a12:	48 89 85 00 ff ff ff 	mov    %rax,-0x100(%rbp)
+    1a19:	48 8b 86 08 00 00 00 	mov    0x8(%rsi),%rax
+    1a20:	48 89 85 08 ff ff ff 	mov    %rax,-0xf8(%rbp)
+    1a27:	48 8d 85 00 ff ff ff 	lea    -0x100(%rbp),%rax
+    1a2e:	48 8b      	mov    0x0(%rax),%rax

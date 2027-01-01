@@ -1,0 +1,67 @@
+{
+  "C_Cpp_both_methods_each_one_DIV_and_zero_IMUL": true,
+  "independent_model_count_not_hardware_counter": {
+    "all_equal": {
+      "equal_pairs": 0,
+      "new_DIV_assuming_same_path": 0,
+      "new_residual_IMUL": 0,
+      "old_DIV_assuming_same_path": 0,
+      "quotient_pairs": 0
+    },
+    "clock": {
+      "equal_pairs": 0,
+      "new_DIV_assuming_same_path": 0,
+      "new_residual_IMUL": 0,
+      "old_DIV_assuming_same_path": 0,
+      "quotient_pairs": 0
+    },
+    "ledger": {
+      "equal_pairs": 0,
+      "new_DIV_assuming_same_path": 0,
+      "new_residual_IMUL": 0,
+      "old_DIV_assuming_same_path": 0,
+      "quotient_pairs": 0
+    },
+    "near_limit": {
+      "equal_pairs": 10033,
+      "new_DIV_assuming_same_path": 38484,
+      "new_residual_IMUL": 20066,
+      "old_DIV_assuming_same_path": 76968,
+      "quotient_pairs": 19242
+    },
+    "row_cmp": {
+      "equal_pairs": 25957,
+      "new_DIV_assuming_same_path": 100390,
+      "new_residual_IMUL": 51914,
+      "old_DIV_assuming_same_path": 200780,
+      "quotient_pairs": 50195
+    }
+  },
+  "new_cf_DIV_sites": [
+    "5f1",
+    "622"
+  ],
+  "new_cf_dispatch": "0x10c4->0x53f",
+  "new_cf_loop_backedge": "0x8b4->0x5b6",
+  "new_cf_q_unequal_branch": "0x651 equal Jcc ->0x6da residual path, else immediate result return",
+  "new_cf_remainder_product_sites": [
+    "6f5",
+    "722"
+  ],
+  "old_cf_DIV_sites": [
+    "5f1",
+    "622",
+    "656",
+    "687"
+  ],
+  "pair_reconstruct_DIV_sites": [
+    "12a3"
+  ],
+  "pair_reconstruct_IMUL_sites": [
+    "12b2"
+  ],
+  "pair_separate_DIV_sites": [
+    "11f4",
+    "1218"
+  ]
+}

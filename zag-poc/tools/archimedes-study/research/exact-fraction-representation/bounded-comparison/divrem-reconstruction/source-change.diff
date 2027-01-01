@@ -1,0 +1,63 @@
+--- baseline-main.syl
++++ fixture/main.syl
+@@ -49,10 +49,12 @@
+     let flip:i32=1;
+     while(true){
+         let q:u64=a/b;
+-        let rem_a:u64=a%b;
+         let t:u64=c/d;
+-        let rem_c:u64=c%d;
+         if(q!=t){return flip*compare_unsigned(q,t);}
++        // Pure admitted u64 values; q*b <= a and t*d <= c, so no overflow.
++        // Remainders are needed only if the two integer quotients agree.
++        let rem_a:u64=a-q*b;
++        let rem_c:u64=c-t*d;
+         if(rem_a==0 || rem_c==0){return flip*compare_unsigned(rem_a,rem_c);}
+         a=b;b=rem_a;c=d;d=rem_c;
+         flip=0-flip;
+@@ -92,6 +94,18 @@
+     return s*positive_compare_limb(a,b,c,f);
+ }
+ 
++struct DivPair { quotient:u64, residue:u64 }
++fn pair_separate(a:u64,b:u64)DivPair {
++    let q:u64=a/b;
++    let r:u64=a%b;
++    return DivPair{.quotient=q,.residue=r};
++}
++fn pair_reconstruct(a:u64,b:u64)DivPair {
++    let q:u64=a/b;
++    let r:u64=a-q*b;
++    return DivPair{.quotient=q,.residue=r};
++}
++
+ fn main()i32 {
+     if(_zag_argc()!=3){return 2;}
+     let mode:[]u8=_zag_arg(2);
+@@ -100,6 +114,26 @@
+         _zag_free(_zag_slice_ptr(input));return 3;
+     }
+     let count:i32=input.len/32;
++    if(@strEq(mode,"pair-separate") || @strEq(mode,"pair-reconstruct")){
++        let reconstruct:bool=@strEq(mode,"pair-reconstruct");
++        unsafe {
++            let p:*i64=_zag_slice_ptr(input) as *i64;
++            let i:i32=0;
++            while(i<count){
++                let raw_a:i64=p[i*4];let raw_b:i64=p[i*4+1];
++                let a:u64=raw_a as u64;let b:u64=raw_b as u64;
++                if(reconstruct){
++                    let pair:DivPair=pair_reconstruct(a,b);
++                    print_i64(pair.quotient as i64);print_i64(pair.residue as i64);
++                }else{
++                    let pair:DivPair=pair_separate(a,b);
++                    print_i64(pair.quotient as i64);print_i64(pair.residue as i64);
++                }
++                i=i+1;
++            }
++        }
++        _zag_free(_zag_slice_ptr(input));return 0;
++    }
+     if(@strEq(mode,"compare")){
+         unsafe {
+             let p:*i64=_zag_slice_ptr(input) as *i64;

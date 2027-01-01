@@ -1,0 +1,47 @@
+
+program:     file format binary
+
+
+Disassembly of section .data:
+
+0000000000001270 <.data+0x1270>:
+    1270:	55                   	push   %rbp
+    1271:	48 89 e5             	mov    %rsp,%rbp
+    1274:	48 81 ec 48 00 00 00 	sub    $0x48,%rsp
+    127b:	53                   	push   %rbx
+    127c:	41 55                	push   %r13
+    127e:	41 56                	push   %r14
+    1280:	4c 89 d3             	mov    %r10,%rbx
+    1283:	49 89 fd             	mov    %rdi,%r13
+    1286:	49 89 f6             	mov    %rsi,%r14
+    1289:	4c 89 f1             	mov    %r14,%rcx
+    128c:	4c 89 e8             	mov    %r13,%rax
+    128f:	48 81 f9 00 00 00 00 	cmp    $0x0,%rcx
+    1296:	0f 85 05 00 00 00    	jne    0x12a1
+    129c:	e8 35 24 00 00       	call   0x36d6
+    12a1:	31 d2                	xor    %edx,%edx
+    12a3:	48 f7 f1             	div    %rcx
+    12a6:	48 89 85 e0 ff ff ff 	mov    %rax,-0x20(%rbp)
+    12ad:	50                   	push   %rax
+    12ae:	4c 89 f1             	mov    %r14,%rcx
+    12b1:	58                   	pop    %rax
+    12b2:	48 0f af c1          	imul   %rcx,%rax
+    12b6:	48 89 c1             	mov    %rax,%rcx
+    12b9:	4c 89 e8             	mov    %r13,%rax
+    12bc:	48 29 c8             	sub    %rcx,%rax
+    12bf:	48 89 85 d8 ff ff ff 	mov    %rax,-0x28(%rbp)
+    12c6:	48 8b 85 e0 ff ff ff 	mov    -0x20(%rbp),%rax
+    12cd:	48 89 d9             	mov    %rbx,%rcx
+    12d0:	48 89 81 00 00 00 00 	mov    %rax,0x0(%rcx)
+    12d7:	48 8b 85 d8 ff ff ff 	mov    -0x28(%rbp),%rax
+    12de:	48 89 d9             	mov    %rbx,%rcx
+    12e1:	48 89 81 08 00 00 00 	mov    %rax,0x8(%rcx)
+    12e8:	48 89 d8             	mov    %rbx,%rax
+    12eb:	e9 07 00 00 00       	jmp    0x12f7
+    12f0:	48 c7 c0 00 00 00 00 	mov    $0x0,%rax
+    12f7:	48 8b 9d b0 ff ff ff 	mov    -0x50(%rbp),%rbx
+    12fe:	4c 8b ad a8 ff ff ff 	mov    -0x58(%rbp),%r13
+    1305:	4c 8b b5 a0 ff ff ff 	mov    -0x60(%rbp),%r14
+    130c:	48 89 ec             	mov    %rbp,%rsp
+    130f:	5d                   	pop    %rbp
+    1310:	c3                   	ret
