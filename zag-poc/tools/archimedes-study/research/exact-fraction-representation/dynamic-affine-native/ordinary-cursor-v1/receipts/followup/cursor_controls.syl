@@ -1,0 +1,50 @@
+fn reordered(limit:i32, source:@borrows *i64) i64 {
+    let result:i64=0;
+    unsafe { let n:i32=0; while(n<limit){ result=result+source[n]; n=n+1; } }
+    return result;
+}
+fn final_index(source:@borrows *i64,limit:i32) i64 {
+    let result:i64=0;
+    let n:i32=0;
+    unsafe { while(n<limit){result=result+source[n];n=n+1;} }
+    return result+(n as i64);
+}
+fn mutable_bound(source:@borrows *i64, bound:i32) i64 {
+    let result:i64=0;
+    unsafe {let n:i32=0;while(n<bound){result=result+source[n];n=n+1;bound=bound-1;}}
+    return result;
+}
+fn early_return(source:@borrows *i64,limit:i32) i64 {
+    let result:i64=0;
+    unsafe {let n:i32=0;while(n<limit){if(source[n]==0){return result;}result=result+source[n];n=n+1;}}
+    return result;
+}
+fn alias_state(count:i32) i64 {
+    let result:i64=2;
+    unsafe { let p:*i64=&result;let i:i32=0;while(i<count){result=result+p[0];i=i+1;} }
+    return result;
+}
+fn main() i32 {
+    unsafe {
+        let source:*i64=_zag_malloc(40) as *i64;
+        if(source==null as *i64){return 1;}
+        source[0]=9223372036854775807;
+        source[1]=1;
+        source[2]=0-9223372036854775807-1;
+        source[3]=0-1;
+        source[4]=7;
+        print_i64(reordered(1,source));
+        print_i64(reordered(2,source));
+        print_i64(reordered(3,source));
+        print_i64(reordered(4,source));
+        print_i64(reordered(5,source));
+        print_i64(reordered(0,null as *i64));
+        print_i64(reordered(0-1,null as *i64));
+        print_i64(final_index(source,3));
+        print_i64(mutable_bound(source,5));
+        print_i64(early_return(source,4));
+        print_i64(alias_state(5));
+        _zag_free(source as *i8);
+    }
+    return 0;
+}

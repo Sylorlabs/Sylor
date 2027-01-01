@@ -1,0 +1,17 @@
+Archimedes phase=types.declarations ms=0
+Archimedes phase=types.globals ms=1
+Archimedes phase=types.expressions ms=0
+Archimedes phase=types.machine ms=0
+Archimedes phase=types.returns ms=1
+Archimedes phase=types.direct ms=1
+Archimedes phase=types.regions ms=0
+Archimedes phase=types.escape ms=0
+Archimedes phase=types.aggregates ms=2
+Archimedes phase=types.ownership ms=2
+Archimedes phase=types.contracts ms=0
+warning[L0012]: string buffer leak — `_zag_i64_to_str` result is passed unbound to `_zag_println`, which does not free it
+  --> buffer_reduction.syl:23
+   = note: in function `main`: the inner allocation is never bound to a `let`, so it can never reach _zag_str_free
+   = hint: bind the inner call to a `let` and free it (or use a leak-free helper like s3/append_ff), or pass it to a releasing call
+archimedes: analyzer found 1 issue(s) (warnings above; use --analyze-strict to fail the build, --no-analyze to silence)
+archimedes: wrote native binary base-buffer_reduction (5041 bytes main, 0 external tools)

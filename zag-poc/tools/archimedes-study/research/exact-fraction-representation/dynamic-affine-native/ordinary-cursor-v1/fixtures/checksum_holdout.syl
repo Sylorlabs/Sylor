@@ -1,0 +1,42 @@
+fn linux_fs_weighted_checksum(bytes: *u8, length: i32) i64 {
+    let checksum: i64 = 0;
+    let i: i32 = 0;
+    while (i < length) {
+        checksum = checksum + ((i + 1) as i64) * (bytes[i] as i64);
+        i = i + 1;
+    }
+    return checksum;
+}
+
+fn history_record_checksum(bytes: @borrows *u8) i64 {
+    let value: i64 = 0;
+    let index: i32 = 0;
+    while (index < 280) {
+        value = (value * 31 + (bytes[index] as i64)) & 2147483647;
+        index = index + 1;
+    }
+    return value;
+}
+
+fn settings_checksum(bytes: @borrows *i8) i64 {
+    let result: i64 = 0;
+    let index: i32 = 0;
+    while (index < 128) {
+        result = (result * 31 + ((bytes[index] as i64) & 255)) & 2147483647;
+        index = index + 1;
+    }
+    return result;
+}
+
+fn main() i32 {
+ unsafe {
+ let p:*u8=_zag_malloc(280) as *u8;
+ if(p==null as *u8){return 1;}
+ let i:i32=0;while(i<280){p[i]=(i & 255) as u8;i=i+1;}
+ print_i64(linux_fs_weighted_checksum(p,280));
+ print_i64(history_record_checksum(p));
+ print_i64(settings_checksum(p as *i8));
+ _zag_free(p as *i8);
+ }
+ return 0;
+}

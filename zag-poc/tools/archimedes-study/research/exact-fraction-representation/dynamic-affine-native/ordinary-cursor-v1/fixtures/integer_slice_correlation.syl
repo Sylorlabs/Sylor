@@ -1,0 +1,41 @@
+// Correlate two blocks of signed PCM samples or integer coefficients.
+// Widen each element before multiplication to retain the complete product.
+fn correlate(samples: @borrows []i32, coefficients: @borrows []i32) i64 {
+    let i: i64 = 0;
+    let score: i64 = 0;
+    while (i < samples.len) {
+        score = score + (samples[i] as i64) * (coefficients[i] as i64);
+        i = i + 1;
+    }
+    return score;
+}
+
+fn main() i32 {
+    let count: i64 = 9;
+    let repeat: i64 = 1;
+    if (_zag_argc() == 3) {
+        count = _zag_str_to_i64(_zag_arg(1));
+        repeat = _zag_str_to_i64(_zag_arg(2));
+    }
+    if (count < 0 || count > 1048576 || repeat < 1 || repeat > 524288) {
+        return 2;
+    }
+    let samples: []i32 = zalloc_i(count);
+    let coefficients: []i32 = zalloc_i(count);
+    let i: i64 = 0;
+    while (i < count) {
+        samples[i] = ((((i+13) & 63)-32) * 8191) as i32;
+        coefficients[i] = ((((5*i+17) & 63)-32) * 2731) as i32;
+        i = i + 1;
+    }
+    let checksum: i64 = 0;
+    let pass: i64 = 0;
+    while (pass < repeat) {
+        checksum = checksum + (correlate(samples,coefficients) as i64);
+        pass = pass + 1;
+    }
+    zfree_i(coefficients);
+    zfree_i(samples);
+    print_i64(checksum);
+    return 0;
+}

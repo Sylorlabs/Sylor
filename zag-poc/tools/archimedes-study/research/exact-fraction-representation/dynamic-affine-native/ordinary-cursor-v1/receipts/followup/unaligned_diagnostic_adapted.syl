@@ -1,0 +1,13 @@
+// Unchecked x86 machine-only guard falsifier, not a valid alignment contract.
+// The buffer has 17 allocated bytes, so both qword reads remain within it.
+fn sum_words(p:@borrows *i64,n:i32)i64{
+ let sum:i64=0;
+ unsafe{let i:i32=0;while(i<n){sum=sum+p[i];i=i+1;}}
+ return sum;
+}
+fn main()i32{
+ unsafe{let p:*u8=_zag_malloc(17) as *u8;if(p==null as *u8){return 1;}
+ let i:i32=0;while(i<17){p[i]=0;i=i+1;}p[1]=1;p[9]=2;
+ let q:*i64=(&p[1]) as *i64;let observed0:i64=sum_words(q,2);print_i64(observed0);_zag_free(p as *i8);}
+ return 0;
+}

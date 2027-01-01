@@ -1,0 +1,150 @@
+
+candidate-unaligned_diagnostic:     file format binary
+
+
+Disassembly of section .data:
+
+0000000000400103 <.data+0x103>:
+  400103:	55                   	push   rbp
+  400104:	48 89 e5             	mov    rbp,rsp
+  400107:	48 81 ec 28 00 00 00 	sub    rsp,0x28
+  40010e:	53                   	push   rbx
+  40010f:	41 55                	push   r13
+  400111:	41 56                	push   r14
+  400113:	48 89 fb             	mov    rbx,rdi
+  400116:	49 89 f5             	mov    r13,rsi
+  400119:	4d 89 e9             	mov    r9,r13
+  40011c:	4d 63 c9             	movsxd r9,r9d
+  40011f:	48 c7 c0 00 00 00 00 	mov    rax,0x0
+  400126:	49 81 f9 00 00 00 00 	cmp    r9,0x0
+  40012d:	0f 8e f1 00 00 00    	jle    0x400224
+  400133:	49 89 d8             	mov    r8,rbx
+  400136:	49 81 f8 00 00 00 00 	cmp    r8,0x0
+  40013d:	0f 84 e6 00 00 00    	je     0x400229
+  400143:	4d 89 c2             	mov    r10,r8
+  400146:	49 c7 c3 07 00 00 00 	mov    r11,0x7
+  40014d:	4d 21 da             	and    r10,r11
+  400150:	49 81 fa 00 00 00 00 	cmp    r10,0x0
+  400157:	0f 85 cc 00 00 00    	jne    0x400229
+  40015d:	4d 89 ca             	mov    r10,r9
+  400160:	49 c7 c3 08 00 00 00 	mov    r11,0x8
+  400167:	4d 0f af d3          	imul   r10,r11
+  40016b:	4d 01 c2             	add    r10,r8
+  40016e:	4d 39 c2             	cmp    r10,r8
+  400171:	41 0f 96 c3          	setbe  r11b
+  400175:	4d 0f b6 db          	movzx  r11,r11b
+  400179:	49 81 fb 00 00 00 00 	cmp    r11,0x0
+  400180:	0f 85 a3 00 00 00    	jne    0x400229
+  400186:	48 89 e2             	mov    rdx,rsp
+  400189:	48 81 ea 18 00 00 00 	sub    rdx,0x18
+  400190:	48 39 e2             	cmp    rdx,rsp
+  400193:	41 0f 97 c3          	seta   r11b
+  400197:	4d 0f b6 db          	movzx  r11,r11b
+  40019b:	49 81 fb 00 00 00 00 	cmp    r11,0x0
+  4001a2:	0f 85 81 00 00 00    	jne    0x400229
+  4001a8:	48 89 e9             	mov    rcx,rbp
+  4001ab:	48 81 c1 10 00 00 00 	add    rcx,0x10
+  4001b2:	48 39 e9             	cmp    rcx,rbp
+  4001b5:	41 0f 96 c3          	setbe  r11b
+  4001b9:	4d 0f b6 db          	movzx  r11,r11b
+  4001bd:	49 81 fb 00 00 00 00 	cmp    r11,0x0
+  4001c4:	0f 85 5f 00 00 00    	jne    0x400229
+  4001ca:	49 39 d2             	cmp    r10,rdx
+  4001cd:	41 0f 96 c3          	setbe  r11b
+  4001d1:	4d 0f b6 db          	movzx  r11,r11b
+  4001d5:	49 81 fb 00 00 00 00 	cmp    r11,0x0
+  4001dc:	0f 85 18 00 00 00    	jne    0x4001fa
+  4001e2:	49 39 c8             	cmp    r8,rcx
+  4001e5:	41 0f 93 c3          	setae  r11b
+  4001e9:	4d 0f b6 db          	movzx  r11,r11b
+  4001ed:	49 81 fb 00 00 00 00 	cmp    r11,0x0
+  4001f4:	0f 84 2f 00 00 00    	je     0x400229
+  4001fa:	4d 8b 90 00 00 00 00 	mov    r10,QWORD PTR [r8+0x0]
+  400201:	4c 01 d0             	add    rax,r10
+  400204:	49 81 e9 01 00 00 00 	sub    r9,0x1
+  40020b:	49 81 f9 00 00 00 00 	cmp    r9,0x0
+  400212:	0f 84 0c 00 00 00    	je     0x400224
+  400218:	49 81 c0 08 00 00 00 	add    r8,0x8
+  40021f:	e9 d6 ff ff ff       	jmp    0x4001fa
+  400224:	e9 64 01 00 00       	jmp    0x40038d
+  400229:	48 c7 c0 00 00 00 00 	mov    rax,0x0
+  400230:	49 89 c6             	mov    r14,rax
+  400233:	48 c7 c0 00 00 00 00 	mov    rax,0x0
+  40023a:	48 b9 ff ff ff ff 00 	movabs rcx,0xffffffff
+  400241:	00 00 00 
+  400244:	48 21 c8             	and    rax,rcx
+  400247:	48 b9 00 00 00 80 00 	movabs rcx,0x80000000
+  40024e:	00 00 00 
+  400251:	48 31 c8             	xor    rax,rcx
+  400254:	48 29 c8             	sub    rax,rcx
+  400257:	48 89 85 e0 ff ff ff 	mov    QWORD PTR [rbp-0x20],rax
+  40025e:	48 8b 85 e0 ff ff ff 	mov    rax,QWORD PTR [rbp-0x20]
+  400265:	48 b9 ff ff ff ff 00 	movabs rcx,0xffffffff
+  40026c:	00 00 00 
+  40026f:	48 21 c8             	and    rax,rcx
+  400272:	48 b9 00 00 00 80 00 	movabs rcx,0x80000000
+  400279:	00 00 00 
+  40027c:	48 31 c8             	xor    rax,rcx
+  40027f:	48 29 c8             	sub    rax,rcx
+  400282:	50                   	push   rax
+  400283:	4c 89 e8             	mov    rax,r13
+  400286:	48 b9 ff ff ff ff 00 	movabs rcx,0xffffffff
+  40028d:	00 00 00 
+  400290:	48 21 c8             	and    rax,rcx
+  400293:	48 b9 00 00 00 80 00 	movabs rcx,0x80000000
+  40029a:	00 00 00 
+  40029d:	48 31 c8             	xor    rax,rcx
+  4002a0:	48 29 c8             	sub    rax,rcx
+  4002a3:	48 89 c1             	mov    rcx,rax
+  4002a6:	58                   	pop    rax
+  4002a7:	48 39 c8             	cmp    rax,rcx
+  4002aa:	40 0f 9c c0          	rex setl al
+  4002ae:	48 0f b6 c0          	movzx  rax,al
+  4002b2:	48 81 f8 00 00 00 00 	cmp    rax,0x0
+  4002b9:	0f 84 bf 00 00 00    	je     0x40037e
+  4002bf:	48 8b 85 e0 ff ff ff 	mov    rax,QWORD PTR [rbp-0x20]
+  4002c6:	48 b9 ff ff ff ff 00 	movabs rcx,0xffffffff
+  4002cd:	00 00 00 
+  4002d0:	48 21 c8             	and    rax,rcx
+  4002d3:	48 b9 00 00 00 80 00 	movabs rcx,0x80000000
+  4002da:	00 00 00 
+  4002dd:	48 31 c8             	xor    rax,rcx
+  4002e0:	48 29 c8             	sub    rax,rcx
+  4002e3:	48 89 c1             	mov    rcx,rax
+  4002e6:	48 89 d8             	mov    rax,rbx
+  4002e9:	48 89 c7             	mov    rdi,rax
+  4002ec:	48 c7 c2 08 00 00 00 	mov    rdx,0x8
+  4002f3:	48 0f af ca          	imul   rcx,rdx
+  4002f7:	48 01 c8             	add    rax,rcx
+  4002fa:	48 8b 80 00 00 00 00 	mov    rax,QWORD PTR [rax+0x0]
+  400301:	48 89 c1             	mov    rcx,rax
+  400304:	4c 89 f0             	mov    rax,r14
+  400307:	48 01 c8             	add    rax,rcx
+  40030a:	49 89 c6             	mov    r14,rax
+  40030d:	48 8b 85 e0 ff ff ff 	mov    rax,QWORD PTR [rbp-0x20]
+  400314:	48 b9 ff ff ff ff 00 	movabs rcx,0xffffffff
+  40031b:	00 00 00 
+  40031e:	48 21 c8             	and    rax,rcx
+  400321:	48 b9 00 00 00 80 00 	movabs rcx,0x80000000
+  400328:	00 00 00 
+  40032b:	48 31 c8             	xor    rax,rcx
+  40032e:	48 29 c8             	sub    rax,rcx
+  400331:	48 81 c0 01 00 00 00 	add    rax,0x1
+  400338:	48 b9 ff ff ff ff 00 	movabs rcx,0xffffffff
+  40033f:	00 00 00 
+  400342:	48 21 c8             	and    rax,rcx
+  400345:	48 b9 00 00 00 80 00 	movabs rcx,0x80000000
+  40034c:	00 00 00 
+  40034f:	48 31 c8             	xor    rax,rcx
+  400352:	48 29 c8             	sub    rax,rcx
+  400355:	48 b9 ff ff ff ff 00 	movabs rcx,0xffffffff
+  40035c:	00 00 00 
+  40035f:	48 21 c8             	and    rax,rcx
+  400362:	48 b9 00 00 00 80 00 	movabs rcx,0x80000000
+  400369:	00 00 00 
+  40036c:	48 31 c8             	xor    rax,rcx
+  40036f:	48 29 c8             	sub    rax,rcx
+  400372:	48 89 85 e0 ff ff ff 	mov    QWORD PTR [rbp-0x20],rax
+  400379:	e9 e0 fe ff ff       	jmp    0x40025e
+  40037e:	4c 89 f0             	mov    rax,r14
+  400381:	e9 07          	jmp    0x40038d

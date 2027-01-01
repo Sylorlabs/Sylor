@@ -1,0 +1,103 @@
+
+base-buffer_reduction:     file format binary
+
+
+Disassembly of section .data:
+
+000000000040031b <.data+0x31b>:
+  40031b:	55                   	push   rbp
+  40031c:	48 89 e5             	mov    rbp,rsp
+  40031f:	48 81 ec 28 00 00 00 	sub    rsp,0x28
+  400326:	53                   	push   rbx
+  400327:	41 55                	push   r13
+  400329:	41 56                	push   r14
+  40032b:	48 89 fb             	mov    rbx,rdi
+  40032e:	49 89 f5             	mov    r13,rsi
+  400331:	48 c7 c0 00 00 00 00 	mov    rax,0x0
+  400338:	49 89 c6             	mov    r14,rax
+  40033b:	48 c7 c0 00 00 00 00 	mov    rax,0x0
+  400342:	48 b9 ff ff ff ff 00 	movabs rcx,0xffffffff
+  400349:	00 00 00 
+  40034c:	48 21 c8             	and    rax,rcx
+  40034f:	48 b9 00 00 00 80 00 	movabs rcx,0x80000000
+  400356:	00 00 00 
+  400359:	48 31 c8             	xor    rax,rcx
+  40035c:	48 29 c8             	sub    rax,rcx
+  40035f:	48 89 85 e0 ff ff ff 	mov    QWORD PTR [rbp-0x20],rax
+  400366:	48 8b 85 e0 ff ff ff 	mov    rax,QWORD PTR [rbp-0x20]
+  40036d:	48 b9 ff ff ff ff 00 	movabs rcx,0xffffffff
+  400374:	00 00 00 
+  400377:	48 21 c8             	and    rax,rcx
+  40037a:	48 b9 00 00 00 80 00 	movabs rcx,0x80000000
+  400381:	00 00 00 
+  400384:	48 31 c8             	xor    rax,rcx
+  400387:	48 29 c8             	sub    rax,rcx
+  40038a:	50                   	push   rax
+  40038b:	4c 89 e8             	mov    rax,r13
+  40038e:	48 b9 ff ff ff ff 00 	movabs rcx,0xffffffff
+  400395:	00 00 00 
+  400398:	48 21 c8             	and    rax,rcx
+  40039b:	48 b9 00 00 00 80 00 	movabs rcx,0x80000000
+  4003a2:	00 00 00 
+  4003a5:	48 31 c8             	xor    rax,rcx
+  4003a8:	48 29 c8             	sub    rax,rcx
+  4003ab:	48 89 c1             	mov    rcx,rax
+  4003ae:	58                   	pop    rax
+  4003af:	48 39 c8             	cmp    rax,rcx
+  4003b2:	40 0f 9c c0          	rex setl al
+  4003b6:	48 0f b6 c0          	movzx  rax,al
+  4003ba:	48 81 f8 00 00 00 00 	cmp    rax,0x0
+  4003c1:	0f 84 bf 00 00 00    	je     0x400486
+  4003c7:	48 8b 85 e0 ff ff ff 	mov    rax,QWORD PTR [rbp-0x20]
+  4003ce:	48 b9 ff ff ff ff 00 	movabs rcx,0xffffffff
+  4003d5:	00 00 00 
+  4003d8:	48 21 c8             	and    rax,rcx
+  4003db:	48 b9 00 00 00 80 00 	movabs rcx,0x80000000
+  4003e2:	00 00 00 
+  4003e5:	48 31 c8             	xor    rax,rcx
+  4003e8:	48 29 c8             	sub    rax,rcx
+  4003eb:	48 89 c1             	mov    rcx,rax
+  4003ee:	48 89 d8             	mov    rax,rbx
+  4003f1:	48 89 c7             	mov    rdi,rax
+  4003f4:	48 c7 c2 08 00 00 00 	mov    rdx,0x8
+  4003fb:	48 0f af ca          	imul   rcx,rdx
+  4003ff:	48 01 c8             	add    rax,rcx
+  400402:	48 8b 80 00 00 00 00 	mov    rax,QWORD PTR [rax+0x0]
+  400409:	48 89 c1             	mov    rcx,rax
+  40040c:	4c 89 f0             	mov    rax,r14
+  40040f:	48 01 c8             	add    rax,rcx
+  400412:	49 89 c6             	mov    r14,rax
+  400415:	48 8b 85 e0 ff ff ff 	mov    rax,QWORD PTR [rbp-0x20]
+  40041c:	48 b9 ff ff ff ff 00 	movabs rcx,0xffffffff
+  400423:	00 00 00 
+  400426:	48 21 c8             	and    rax,rcx
+  400429:	48 b9 00 00 00 80 00 	movabs rcx,0x80000000
+  400430:	00 00 00 
+  400433:	48 31 c8             	xor    rax,rcx
+  400436:	48 29 c8             	sub    rax,rcx
+  400439:	48 81 c0 01 00 00 00 	add    rax,0x1
+  400440:	48 b9 ff ff ff ff 00 	movabs rcx,0xffffffff
+  400447:	00 00 00 
+  40044a:	48 21 c8             	and    rax,rcx
+  40044d:	48 b9 00 00 00 80 00 	movabs rcx,0x80000000
+  400454:	00 00 00 
+  400457:	48 31 c8             	xor    rax,rcx
+  40045a:	48 29 c8             	sub    rax,rcx
+  40045d:	48 b9 ff ff ff ff 00 	movabs rcx,0xffffffff
+  400464:	00 00 00 
+  400467:	48 21 c8             	and    rax,rcx
+  40046a:	48 b9 00 00 00 80 00 	movabs rcx,0x80000000
+  400471:	00 00 00 
+  400474:	48 31 c8             	xor    rax,rcx
+  400477:	48 29 c8             	sub    rax,rcx
+  40047a:	48 89 85 e0 ff ff ff 	mov    QWORD PTR [rbp-0x20],rax
+  400481:	e9 e0 fe ff ff       	jmp    0x400366
+  400486:	4c 89 f0             	mov    rax,r14
+  400489:	e9 07 00 00 00       	jmp    0x400495
+  40048e:	48 c7 c0 00 00 00 00 	mov    rax,0x0
+  400495:	48 8b 9d d0 ff ff ff 	mov    rbx,QWORD PTR [rbp-0x30]
+  40049c:	4c 8b ad c8 ff ff ff 	mov    r13,QWORD PTR [rbp-0x38]
+  4004a3:	4c 8b b5 c0 ff ff ff 	mov    r14,QWORD PTR [rbp-0x40]
+  4004aa:	48 89 ec             	mov    rsp,rbp
+  4004ad:	5d                   	pop    rbp
+  4004ae:	c3                   	ret

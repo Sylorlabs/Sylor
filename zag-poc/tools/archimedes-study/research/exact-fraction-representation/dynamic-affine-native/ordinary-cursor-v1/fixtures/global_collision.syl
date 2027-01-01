@@ -1,0 +1,7 @@
+global let total:i64;
+fn collision(p:@borrows *i64,n:i32)i64{
+ let total:i64=0;
+ unsafe{let i:i32=0;while(i<n){total=total+p[i];i=i+1;}}
+ return total;
+}
+fn main()i32{return 0;}

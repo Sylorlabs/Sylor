@@ -1,0 +1,45 @@
+fn fill(values: @borrows_mut *i64, count: i32) void {
+    unsafe {
+        let index: i32 = 0;
+        while (index < count) {
+            values[index] = (((index & 255) * 3) + 11) as i64;
+            index = index + 1;
+        }
+    }
+}
+
+fn reduce(values: @borrows *i64, count: i32) i64 {
+    let total: i64 = 0;
+    unsafe {
+        let index: i32 = 0;
+        while (index < count) {
+            total = total + values[index];
+            index = index + 1;
+        }
+    }
+    return total;
+}
+
+fn main() i32 {
+    if (_zag_argc() != 3) { return 1; }
+    let count: i32 = _zag_str_to_i64(_zag_arg(1)) as i32;
+    let passes: i32 = _zag_str_to_i64(_zag_arg(2)) as i32;
+    if (count < 1 || count > 65536 || passes < 1 || passes > 8192) { return 2; }
+    unsafe {
+        let values: *i64 = _zag_malloc(count * 8) as *i64;
+        let allocated: bool = values != null as *i64;
+        let total: i64 = 0;
+        if (allocated) {
+            fill(values, count);
+            let pass: i32 = 0;
+            while (pass < passes) {
+                total = total + reduce(values, count);
+                pass = pass + 1;
+            }
+        }
+        _zag_free(values as *i8);
+        if (!allocated) { return 3; }
+        _zag_println(_zag_i64_to_str(total));
+    }
+    return 0;
+}

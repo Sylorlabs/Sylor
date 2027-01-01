@@ -1,0 +1,221 @@
+--- a/zag-poc/selfhost/native/ncodegen.syl
++++ b/zag-poc/selfhost/native/ncodegen.syl
+@@ -8193,6 +8193,207 @@
+     return true;
+ }
+ 
++// Experimental proof-owned cursor reduction. The complete closed function
++// shape, not a benchmark name or a lone read-only loop, establishes that no
++// induction/accumulator address escapes and the only observer is its return.
++// The original AST body is lowered in full before any prefix is published.
++struct CgCursorReduce { valid:bool, ptr_name:[]u8, count_name:[]u8, total_name:[]u8, index_name:[]u8, ptr_disp:i32, count_disp:i32 }
++fn cg_cursor_name(n:*Node)[]u8{
++    switch(n.*){.id=>|v|{if(v.local_signature.len==0 && !@strEq(v.name,"null") && !@strEq(v.name,"true") && !@strEq(v.name,"false") && !@strEq(v.name,"_")){return v.name;}}else=>{}}
++    return "";
++}
++fn cg_cursor_literal(n:*Node,text:[]u8)bool{
++    switch(n.*){.ilit=>|v|{return @strEq(v.text,text)==1;}else=>{}}
++    return false;
++}
++fn cg_cursor_zero_let(n:*Node,ty:[]u8)[]u8{
++    switch(n.*){.let_=>|v|{
++        if(v.has_dty==1 && v.has_init==1 && @strEq(v.dty,ty) && v.eff.len==0 &&
++            v.calign==0 && v.is_global==0 && v.range_arg==0 && v.compact_range==null as *CompactRange &&
++            cg_cursor_literal(v.expr,"0")){return v.name;}
++    }else=>{}}
++    return "";
++}
++fn cg_cursor_same_name(n:*Node,name:[]u8)bool{
++    return name.len>0 && @strEq(cg_cursor_name(n),name);
++}
++fn cg_cursor_match(f:FnDecl)CgCursorReduce{
++    let p:CgCursorReduce=CgCursorReduce{};
++    if(f.is_extern!=0 || f.is_pub!=0 || @strEq(f.name,"main") || f.tparams.len!=0 || f.annots.len!=0 || f.caps!=0 ||
++        f.cap_names.len!=0 || f.cap_types.len!=0 || f.ret_eff.len!=0 || f.params.len!=2 ||
++        !@strEq(f.ret,"i64") || f.body.len!=3 || cg_is_clos_name(f.name)!=0){return p;}
++    let a:Param=f.params.data[0];let b:Param=f.params.data[1];
++    if(@strEq(b.pty,"*i64")){a=f.params.data[1];b=f.params.data[0];}
++    if(!@strEq(a.pty,"*i64") || !@strEq(a.contract,"@borrows") || !@strEq(b.pty,"i32") || b.contract.len!=0 ||
++        a.eff.len!=0 || b.eff.len!=0 || a.calign!=0 || b.calign!=0 || a.name.len==0 || b.name.len==0 || @strEq(a.name,b.name)){return p;}
++    p.ptr_name=a.name;p.count_name=b.name;
++    p.total_name=cg_cursor_zero_let(f.body.data[0],"i64");
++    if(p.total_name.len==0 || @strEq(p.total_name,a.name) || @strEq(p.total_name,b.name)){return p;}
++    switch(f.body.data[2].*){.ret=>|r|{if(r.has_expr!=1 || !cg_cursor_same_name(r.expr,p.total_name)){return p;}}else=>{return p;}}
++    switch(f.body.data[1].*){.unsafe_=>|u|{
++        if(u.body.len!=2){return p;}
++        p.index_name=cg_cursor_zero_let(u.body.data[0],"i32");
++        if(p.index_name.len==0 || @strEq(p.index_name,a.name) || @strEq(p.index_name,b.name) || @strEq(p.index_name,p.total_name)){return p;}
++        switch(u.body.data[1].*){.while_=>|w|{
++            if(w.has_cap!=0 || w.cap.len!=0 || w.body.len!=2){return p;}
++            switch(w.cond.*){.bin=>|c|{
++                if(!@strEq(c.op,"<") || !cg_cursor_same_name(c.l,p.index_name) || !cg_cursor_same_name(c.r,p.count_name)){return p;}
++            }else=>{return p;}}
++            switch(w.body.data[0].*){.assign=>|s|{
++                if(!cg_cursor_same_name(s.target,p.total_name)){return p;}
++                switch(s.expr.*){.bin=>|add|{
++                    if(!@strEq(add.op,"+") || !cg_cursor_same_name(add.l,p.total_name)){return p;}
++                    switch(add.r.*){.idx=>|ix|{
++                        if(!cg_cursor_same_name(ix.base,p.ptr_name) || !cg_cursor_same_name(ix.idx,p.index_name)){return p;}
++                    }else=>{return p;}}
++                }else=>{return p;}}
++            }else=>{return p;}}
++            switch(w.body.data[1].*){.assign=>|s|{
++                if(!cg_cursor_same_name(s.target,p.index_name)){return p;}
++                switch(s.expr.*){.bin=>|add|{
++                    if(!@strEq(add.op,"+") || !cg_cursor_same_name(add.l,p.index_name) || !cg_cursor_literal(add.r,"1")){return p;}
++                }else=>{return p;}}
++            }else=>{return p;}}
++        }else=>{return p;}}
++    }else=>{return p;}}
++    p.valid=true;return p;
++}
++
++// Match live ABI parameter slots independently of the lexical shape; no
++// aliasing role, hidden aggregate, closure or rebound local is admitted.
++fn cg_cursor_bind(f:FnDecl,env:Env,cg:*Cg)CgCursorReduce{
++    let p:CgCursorReduce=CgCursorReduce{};
++    if(cg.*.v2_edition!=1 || cg.*.dynamic_mode!=0 || cg.*.object_mode!=0 || cg.*.static_pie ||
++        cg.*.safety_checked!=0 || cg.*.sanitize_memory!=0 || cg.*.err!=0 ||
++        env.names.len!=2 || env.types.len!=2 || env.disps.len!=2 || env.byref.len!=2 || env.frame_words!=2 ||
++        env.cleanups.len!=0 || env.cleanup_code.len!=0 || env.async_task_disps.len!=0 ||
++        cg_elem_stride(cg,"i64")!=8 || cg_type_alignment(cg,"i64")!=8){return p;}
++    p=cg_cursor_match(f);if(!p.valid){return p;}
++    // Native assignment checks global symbols before local stores. Reject
++    // any collision, even if source lexical lookup appears to be local.
++    if(cg_global_find(cg,p.ptr_name)>=0 || cg_global_find(cg,p.count_name)>=0 ||
++        cg_global_find(cg,p.total_name)>=0 || cg_global_find(cg,p.index_name)>=0){p.valid=false;return p;}
++    p.ptr_disp=cg_slot_find(env,p.ptr_name);p.count_disp=cg_slot_find(env,p.count_name);
++    if(p.ptr_disp==p.count_disp || (p.ptr_disp!=0-8 && p.ptr_disp!=0-16) ||
++        (p.count_disp!=0-8 && p.count_disp!=0-16) || cg_slot_byref(env,p.ptr_name)!=0 ||
++        cg_slot_byref(env,p.count_name)!=0 || !@strEq(cg_slot_type(env,p.ptr_name),"*i64") ||
++        !@strEq(cg_slot_type(env,p.count_name),"i32")){p.valid=false;}
++    return p;
++}
++
++// Independently inspect the ordinary lowered body. Only simple known
++// register/stack arithmetic, local qword stores, raw qword loads and balanced
++// control edges are accepted. Guard coverage is the maximum ACTUAL fallback
++// transient stack depth, not a guessed fixed margin. No edges can enter a
++// nonzero-depth basic block or write RSP/RBP. Post-regalloc dynamic RSP covers
++// any callee-save pushes; that pass does not introduce operand pushes beyond
++// the prologue. Other optimizer/encoder passes may only shrink push/pop.
++fn cg_cursor_fallback_depth(prog:ArrayList[Instr],first:i32,last:i32,exit_lbl:i32,frame_words:i32)i32{
++    if(first<0 || last<=first || last>prog.len || last-first>256 || frame_words<4 || frame_words>16){return 0-1;}
++    let low:i32=0-8*frame_words;let reads:i32=0;
++    let d:i32=0;let high:i32=0;let i:i32=first;
++    while(i<last){
++        let ins:Instr=prog.data[i];let k:i32=ins.kind;
++        if(k==K_LABEL() || (k>=K_JMP() && k<=K_JGE())){
++            if(d!=0){return 0-1;}
++            if(k!=K_LABEL() && ins.lbl!=exit_lbl){
++                let j:i32=first;let count:i32=0;
++                while(j<last){if(prog.data[j].kind==K_LABEL() && prog.data[j].lbl==ins.lbl){count=count+1;}j=j+1;}
++                if(count!=1){return 0-1;}
++            }
++        }else if(k==K_PUSH() || k==K_POP()){
++            if(ins.dst==R_RSP() || ins.dst==R_RBP()){return 0-1;}
++            if(k==K_PUSH()){d=d+8;if(d>high){high=d;}}
++            else{d=d-8;if(d<0){return 0-1;}}
++        }else if(k==K_STORE()){
++            if(ins.dst!=R_RBP() || ins.disp<low || ins.disp>0-8 || ins.disp%8!=0 || ins.src==R_RSP() || ins.src==R_RBP()){return 0-1;}
++        }else if(k==K_LOAD()){
++            if(ins.dst==R_RSP() || ins.dst==R_RBP()){return 0-1;}
++            if(ins.src==R_RBP()){
++                if(ins.disp<low || ins.disp>0-8 || ins.disp%8!=0){return 0-1;}
++            }else{
++                // The existing address lowering ends in exactly one
++                // qword load from its RAX result, at displacement zero.
++                if(ins.src!=R_RAX() || ins.dst!=R_RAX() || ins.disp!=0){return 0-1;}
++                reads=reads+1;
++            }
++        }else{
++            if(ins.dst==R_RSP() || ins.dst==R_RBP() || ins.src==R_RSP() || ins.src==R_RBP()){return 0-1;}
++            if(k!=K_MOV_IMM() && k!=K_MOV_RR() && k!=K_LOAD() && k!=K_ADD_RR() &&
++                k!=K_SUB_RR() && k!=K_IMUL_RR() && k!=K_CMP_RR() && k!=K_AND_RR() &&
++                k!=K_XOR_RR() && k!=K_ADD_RI() && k!=K_SUB_RI() && k!=K_CMP_RI() &&
++                k!=K_SETCC() && k!=K_SEXT32()){return 0-1;}
++        }
++        i=i+1;
++    }
++    if(d!=0 || high>128 || reads!=1 || prog.data[last-1].kind!=K_JMP() || prog.data[last-1].lbl!=exit_lbl){return 0-1;}
++    return high;
++}
++
++// Publish a guarded native prefix only after the complete fallback has been
++// emitted and checked. Reuse the ordinary prologue/epilogue, leave source
++// fallback AST and code untouched. RSP and RBP are only read; volatile GPRs
++// carry cursor, count, accumulator. The scalar i and total never escape and
++// the exact sole return observes total; no need to publish dead local slots.
++fn cg_cursor_prefix(out:*ArrayList[Instr],p:CgCursorReduce,f:FnDecl,env:Env,cg:*Cg,first:i32)void{
++    if(!p.valid || cg.*.err!=0 || env.cleanups.len!=0 || env.cleanup_code.len!=0 || env.async_task_disps.len!=0 ||
++        env.break_lbls.len!=0 || env.continue_lbls.len!=0 || env.loop_cleanup.len!=0){return;}
++    let again:CgCursorReduce=cg_cursor_match(f);
++    if(!again.valid || !@strEq(again.ptr_name,p.ptr_name) || !@strEq(again.count_name,p.count_name) ||
++        !@strEq(again.total_name,p.total_name) || !@strEq(again.index_name,p.index_name) ||
++        cg_slot_find(env,p.ptr_name)!=p.ptr_disp || cg_slot_find(env,p.count_name)!=p.count_disp ||
++        cg_slot_byref(env,p.ptr_name)!=0 || cg_slot_byref(env,p.count_name)!=0 || !@strEq(cg_slot_type(env,p.ptr_name),"*i64") ||
++        !@strEq(cg_slot_type(env,p.count_name),"i32")){return;}
++    let high:i32=cg_cursor_fallback_depth(out.*,first,out.*.len,env.pre_epilogue,env.frame_words);
++    if(high<0){return;}
++    let fallback:i32=cg_fresh(cg);let top:i32=cg_fresh(cg);let done:i32=cg_fresh(cg);let safe:i32=cg_fresh(cg);
++    let pre:ArrayList[Instr]=make[Instr](64);
++    push[Instr](&pre,i_load(R_R9(),R_RBP(),p.count_disp));
++    push[Instr](&pre,i_sext32(R_R9(),R_R9()));
++    push[Instr](&pre,i_mov_imm(R_RAX(),0));
++    // No pointer read, arithmetic, alignment check or dereference on zero
++    // and negative count. For positive signed i32 n, last i=n-1 and final i++
++    // are both representable; n*8 <= 17179869176 fits exactly in 64 bits.
++    push[Instr](&pre,i_cmp_imm(R_R9(),0));push[Instr](&pre,i_jle(done));
++    push[Instr](&pre,i_load(R_R8(),R_RBP(),p.ptr_disp));
++    push[Instr](&pre,i_cmp_imm(R_R8(),0));push[Instr](&pre,i_je(fallback));
++    push[Instr](&pre,i_mov_rr(R_R10(),R_R8()));push[Instr](&pre,i_mov_imm(R_R11(),7));
++    push[Instr](&pre,i_and(R_R10(),R_R11()));push[Instr](&pre,i_cmp_imm(R_R10(),0));push[Instr](&pre,i_jne(fallback));
++    // Exclusive window end; refuse unsigned address wrap (or zero span).
++    push[Instr](&pre,i_mov_rr(R_R10(),R_R9()));push[Instr](&pre,i_mov_imm(R_R11(),8));
++    push[Instr](&pre,i_imul(R_R10(),R_R11()));push[Instr](&pre,i_add(R_R10(),R_R8()));
++    push[Instr](&pre,i_cmp(R_R10(),R_R8()));push[Instr](&pre,i_setcc(R_R11(),CC_BE()));
++    push[Instr](&pre,i_cmp_imm(R_R11(),0));push[Instr](&pre,i_jne(fallback));
++    // Final runtime frame plus fallback's verified maximum transient depth,
++    // includes ordinary return address and any later callee-save frame.
++    push[Instr](&pre,i_mov_rr(R_RDX(),R_RSP()));push[Instr](&pre,i_sub_imm(R_RDX(),high as i64));
++    push[Instr](&pre,i_cmp(R_RDX(),R_RSP()));push[Instr](&pre,i_setcc(R_R11(),CC_A()));
++    push[Instr](&pre,i_cmp_imm(R_R11(),0));push[Instr](&pre,i_jne(fallback));
++    push[Instr](&pre,i_mov_rr(R_RCX(),R_RBP()));push[Instr](&pre,i_add_imm(R_RCX(),16));
++    push[Instr](&pre,i_cmp(R_RCX(),R_RBP()));push[Instr](&pre,i_setcc(R_R11(),CC_BE()));
++    push[Instr](&pre,i_cmp_imm(R_R11(),0));push[Instr](&pre,i_jne(fallback));
++    // Disjoint half-open intervals: end<=frameLow or base>=frameHigh.
++    push[Instr](&pre,i_cmp(R_R10(),R_RDX()));push[Instr](&pre,i_setcc(R_R11(),CC_BE()));
++    push[Instr](&pre,i_cmp_imm(R_R11(),0));push[Instr](&pre,i_jne(safe));
++    push[Instr](&pre,i_cmp(R_R8(),R_RCX()));push[Instr](&pre,i_setcc(R_R11(),CC_AE()));
++    push[Instr](&pre,i_cmp_imm(R_R11(),0));push[Instr](&pre,i_je(fallback));
++    push[Instr](&pre,i_label(safe));push[Instr](&pre,i_label(top));
++    push[Instr](&pre,i_load(R_R10(),R_R8(),0));push[Instr](&pre,i_add(R_RAX(),R_R10()));
++    push[Instr](&pre,i_sub_imm(R_R9(),1));push[Instr](&pre,i_cmp_imm(R_R9(),0));push[Instr](&pre,i_je(done));
++    push[Instr](&pre,i_add_imm(R_R8(),8));push[Instr](&pre,i_jmp(top));
++    push[Instr](&pre,i_label(done));push[Instr](&pre,i_jmp(env.pre_epilogue));
++    push[Instr](&pre,i_label(fallback));
++    // Insert bounded prefix before already verified original body. Label
++    // ordinals are local compiler identities; the fallback instruction data
++    // remains byte-for-byte the same, and frame patch index precedes prefix.
++    let end:i32=out.*.len;let i:i32=0;
++    while(i<pre.len){push[Instr](out,pre.data[i]);i=i+1;}
++    i=end-1;while(i>=first){out.*.data[i+pre.len]=out.*.data[i];i=i-1;}
++    i=0;while(i<pre.len){out.*.data[first+i]=pre.data[i];i=i+1;}
++    free[Instr](&pre);
++    if(archimedes_report_enabled()==1){_zag_eprintln(_zag_str_concat("Archimedes experimental_cursor_reduce=",f.name));}
++}
++
+ // ── per-function lowering ────────────────────────────────────────────────────
+ fn cg_lower_fn(out: *ArrayList[Instr], f: FnDecl, lbl: i32, syms: ArrayList[FnSym], cg: *Cg) void {
+     cg.*.cur_fn = f.name;
+@@ -8368,7 +8569,10 @@
+         push[Instr](out, i_jmp(async_init_lbl));
+         push[Instr](out, i_label(async_body_lbl));
+     }
++    let cursor_plan:CgCursorReduce=cg_cursor_bind(f,env,cg);
++    let cursor_first:i32=out.*.len;
+     cg_lower_block(out, f.body, &env, syms, cg);
++    if(has_async_tasks==0){cg_cursor_prefix(out,cursor_plan,f,env,cg,cursor_first);}
+ 
+     // Exact async-local displacements are known only after lowering. Keep the
+     // initialization block inside this function's pre-epilogue region so the

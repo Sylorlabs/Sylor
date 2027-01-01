@@ -1,0 +1,40 @@
+// Copy into candidate zag-poc root, edition2026 test driver. Source-only.
+@import("selfhost/parse.syl")
+@import("selfhost/native/ncodegen.syl")
+fn matches(src:[]u8)bool{
+    let ds:ArrayList[*Node]=parse_program_dir(src,"");
+    if(ds.len!=1){return false;}
+    switch(ds.data[0].*){.fn_decl=>|f|{return cg_cursor_match(f).valid;}else=>{return false;}}
+}
+fn main()i32{
+    let good:[]u8="fn a(p:@borrows *i64,n:i32)i64{let s:i64=0;unsafe{let i:i32=0;while(i<n){s=s+p[i];i=i+1;}}return s;}";
+    let reorder:[]u8="fn other(n:i32,x:@borrows *i64)i64{let ans:i64=0;unsafe{let j:i32=0;while(j<n){ans=ans+x[j];j=j+1;}}return ans;}";
+    if(!matches(good) || !matches(reorder)){return 1;}
+    if(matches("fn a(p:@borrows *i64,n:i32)i64{let s:i64=0;unsafe{let i:i32=0;while(i<n){s=s+p[i];i=i+2;}}return s;}")){return 2;}
+    if(matches("fn a(p:@borrows *i64,n:i32)i64{let s:i64=0;unsafe{let i:i32=0;while(i<=n){s=s+p[i];i=i+1;}}return s;}")){return 3;}
+    if(matches("fn a(p:@borrows *i64,n:i32)i64{let s:i64=0;unsafe{let i:i32=0;while(i<n){s=s+p[i];i=i+1;n=n-1;}}return s;}")){return 4;}
+    if(matches("fn a(p:@borrows *i64,n:i32)i64{let s:i64=0;unsafe{let i:i32=0;while(i<n){s=s+p[i*2-i];i=i+1;}}return s;}")){return 5;}
+    if(matches("fn a(p:@borrows *i64,n:i32)i64{let s:i64=0;unsafe{let i:i32=0;while(i<n){s=s+p[i];i=i+1;}}return s+n;}")){return 6;}
+    if(matches("fn a(p:@borrows *i64,n:i32)i64{let s:i64=0;unsafe{let i:i32=0;while(i<n){s=s+p[i];i=i+1;}}return n;}")){return 7;}
+    if(matches("fn a(p:@borrows *i64,n:i32)i64{let s:i64=0;unsafe{let i:i32=0;while(i<n){s=s+p[i];let i:i32=1;}}return s;}")){return 8;}
+    if(matches("fn a(p:@borrows *i64,n:i32)i64{let s:i64=0;unsafe{let i:i32=0;while(i<n){s=s+p[i];i=i+1;}}return s;}" )==false){return 9;}
+    if(matches("fn a(p:@borrows *i8,n:i32)i64{let s:i64=0;unsafe{let i:i32=0;while(i<n){s=s+p[i];i=i+1;}}return s;}")){return 10;}
+    if(matches("fn a(p:*i64,n:i32)i64{let s:i64=0;unsafe{let i:i32=0;while(i<n){s=s+p[i];i=i+1;}}return s;}")){return 11;}
+    if(matches("fn a(p:@borrows_mut *i64,n:i32)i64{let s:i64=0;unsafe{let i:i32=0;while(i<n){s=s+p[i];i=i+1;}}return s;}")){return 12;}
+    if(matches("fn a(p:@borrows *i64,n:i32)i64{let s:i64=0;unsafe{let i:i32=0;while(i<n){s=s+p[i];i=i+1;}}return s;}" )==false){return 13;}
+    let prog:ArrayList[Instr]=make[Instr](12);
+    push[Instr](&prog,i_label(1));push[Instr](&prog,i_push(R_RAX()));push[Instr](&prog,i_push(R_RCX()));
+    push[Instr](&prog,i_pop(R_RCX()));push[Instr](&prog,i_pop(R_RAX()));push[Instr](&prog,i_load(R_RAX(),R_RAX(),0));push[Instr](&prog,i_jmp(20));
+    if(cg_cursor_fallback_depth(prog,0,prog.len,20,4)!=16){return 14;}
+    let saved:Instr=prog.data[3];prog.data[3]=i_label(3);
+    if(cg_cursor_fallback_depth(prog,0,prog.len,20,4)>=0){return 15;}prog.data[3]=saved;
+    prog.data[3]=i_call(20);if(cg_cursor_fallback_depth(prog,0,prog.len,20,4)>=0){return 16;}prog.data[3]=saved;
+    prog.data[3]=i_mov_rr(R_RSP(),R_RAX());if(cg_cursor_fallback_depth(prog,0,prog.len,20,4)>=0){return 17;}prog.data[3]=saved;
+    prog.data[3]=i_store(R_RAX(),0,R_RCX());if(cg_cursor_fallback_depth(prog,0,prog.len,20,4)>=0){return 18;}prog.data[3]=saved;
+    prog.data[5]=i_load(R_RAX(),R_RAX(),8);if(cg_cursor_fallback_depth(prog,0,prog.len,20,4)>=0){return 20;}
+    prog.data[5]=i_load(R_RAX(),R_RAX(),0);
+    prog.data[3]=i_store(R_RBP(),0-40,R_RCX());if(cg_cursor_fallback_depth(prog,0,prog.len,20,4)>=0){return 21;}prog.data[3]=saved;
+    prog.data[3]=i_load(R_RAX(),R_RBP(),0-40);if(cg_cursor_fallback_depth(prog,0,prog.len,20,4)>=0){return 22;}prog.data[3]=saved;
+    prog.data[6]=i_jmp(21);if(cg_cursor_fallback_depth(prog,0,prog.len,20,4)>=0){return 19;}
+    free[Instr](&prog);_zag_println("closed cursor syntax and fallback stack/effect gate passed");return 0;
+}
