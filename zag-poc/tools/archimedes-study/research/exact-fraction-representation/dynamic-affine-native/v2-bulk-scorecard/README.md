@@ -1,0 +1,18 @@
+# Sealed V2 affine native bulk scorecard (correctness and timing confidence stop)
+
+Historical source pin: 768af7d24da6fb2282701101172373f09bc0f145, with verified experimental runtime and sealed V2 patches in the sibling research records. This checkpoint is evidence only, not a default, production, or release change. The prior experimental stage1 SHA256 is 540ce69448e816c847382459207fc27ce24efabbfd5ed4c767a902415aa2ef83; sealed V2 stage1 SHA256 is 2e10cc4e78aa07903a233b4375eb13eb43e6f31306dbf9c5883b04d5fe333b18. The actual compiler admission/ABI/source-seal proofs are in proof-native-v2.
+
+## What actually passed
+
+- Same locked 262,144 dynamic signed time-unit tuples, source and std hashes, independent exact Fraction/IEEE operation oracle. Explicit fixed Linux x86_64, no daemon/cache, archimedes report. Actual V2 proof-owned native leaf report for kernel. The six unmarked old/V2 executable pairs stayed byte-identical.
+- 28 actual executables × 262,144 rows = **7,340,032 validated results**, including optimized GCC C17/C++20 original same-plan arithmetic and new direct signed remainder ceiling controls.
+- f32 approximation differed from mathematically exact ceiling in 79,019 rows (max 23 whole units); f64 in 4,165 rows (max 1). Actual per-row outputs matched the separate IEEE oracle for both Sylor variants and optimized C/C++. Different numerical semantics, not substitutes for exact arithmetic.
+- Actual native same-function disassembly: prior 103 static instruction records including cold paths, 462 bytes, 9 RBP references and 17 push/pop; sealed V2 17 instructions, 68 bytes, zero stack/frame references, one signed IDIV and direct signed remainder/branchless ceiling. Actual V2 complete caller loop still has 177 static records including alternate branches, 27 frame references and repeated indexing/sign normalization; optimized C++ strongest remainder complete inlined row loop has 22 records including tuple loads, checksum, increment/backedge. Different boundaries, not a speed ratio.
+
+## Timing protocol and observed outcome
+
+The preregistered quiet pre-/post-A/A protocol ran same executable blocks of three single-pass invocations, five identical pairs per required mode, CPU2; CPU idle was 100% before and 98% after. The A/A gate failed before the 9 randomized adjacent comparative rounds. Median identical-block max/min ratios: prior 1.128, V2 1.118, optimized C++ original 1.317, optimized C++ remainder 1.192 (required ≤1.10; some max ratios also exceeded 1.30). **No comparative measurements or reliable speed claim.** No unchanged rerun. The separate longer workload is recorded in long-block-scorecard.
+
+## Reproduce and audit
+
+Historical exact protocol source is preserved in protocol/; original README there describes the pre-run proposal. Generated source in generated/ and actual command logs, row and binary hashes, A/A raw, oracle, and native disassembly in receipts/. Invoke protocol/prepare.sh only with a matching authorized isolated compiler pair and the sealed gate prerequisites; it deterministically generates the original rows and checks hashes before complete row verification. Timing protocol in protocol/time.py, not a recommendation to rerun on a noisy machine. No binary/input/cache/dependency installation needs to be checked into source control. Reconstruct datasets via generator and validate against recorded hashes. receipt-manifest.json preserves each original evidence hash and publication hash; redactions are limited to hostnames/private paths and do not change numeric evidence. Full native disassembly files are textual research evidence; addresses identify the actual emitted ranges, not a general machine-wide claim.

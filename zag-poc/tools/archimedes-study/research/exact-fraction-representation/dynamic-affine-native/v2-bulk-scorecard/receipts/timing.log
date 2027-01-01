@@ -1,0 +1,51 @@
+{
+  "reason": "A/A confidence failed; no comparative timings",
+  "pre": {
+    "cpu": 2,
+    "ticks": [
+      0,
+      0,
+      0,
+      200,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "idle_fraction": 1.0,
+    "steal_fraction": 0.0,
+    "load": "0.42 0.28 0.17 1/231 7"
+  },
+  "after_aa": {
+    "cpu": 2,
+    "ticks": [
+      2,
+      0,
+      0,
+      198,
+      0,
+      0,
+      0,
+      2,
+      0,
+      0
+    ],
+    "idle_fraction": 0.9801980198019802,
+    "steal_fraction": 0.009900990099009901,
+    "load": "0.42 0.28 0.17 2/231 149"
+  },
+  "aa_median": {
+    "prior-exact": 1.1282735155287016,
+    "v2-exact": 1.1178539121304063,
+    "cpp-exact": 1.3171632638720396,
+    "cpp-remainder": 1.1916263305653993
+  },
+  "aa_max": {
+    "prior-exact": 1.454901739572943,
+    "v2-exact": 1.220146600328641,
+    "cpp-exact": 1.4051878734927274,
+    "cpp-remainder": 1.3787528708665695
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "protocol": {
+    "passes": 256,
+    "rows": 262144,
+    "min_kernel_ns": 100000000,
+    "wall_cap_s": 600,
+    "per_invocation_cap_s": 30,
+    "aa_pairs": 5,
+    "aa_max": 1.3,
+    "aa_median": 1.1,
+    "rounds": 7
+  },
+  "validated": true,
+  "stable": false,
+  "aa": {},
+  "comparisons": {},
+  "clock": {},
+  "row_checks": 11010048,
+  "weighted_checksum_modes": 12,
+  "mismatches": {
+    "f32": [
+      14388263,
+      24
+    ],
+    "f64": [
+      127,
+      1
+    ]
+  }
+}

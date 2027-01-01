@@ -1,0 +1,53 @@
+@import("../std/os_linux.syl") as os
+@import("../std/rt.syl")
+fn kernel(a:i32,b:i32,c:i32) i64 {
+    let x:f32=(a as f32)/24.0;
+    let y:f32=(b as f32)/30.0;
+    let z:f32=(c as f32)/48000.0;
+    let t:f32=x+y;
+    let elapsed:f32=t+z;
+    let q:i64=elapsed as i64;
+    if(elapsed>(q as f32)){return q+1;}
+    return q;
+}
+fn ns()i64 {
+    let t=os.os_linux_monotonic();
+    if(t.ok!=1){return 0-1;}
+    return t.seconds*1000000000+t.nanoseconds;
+}
+fn main()i32 {
+    let begin:i64=ns();
+    let input:[]u8=_zag_read_file(_zag_arg(1));
+    if(input.len<=0 || input.len%12!=0 || input.len/12>262144){_zag_free(_zag_slice_ptr(input));return 2;}
+    let count:i32=input.len/12;
+    let setup_end:i64=ns();
+    if(begin<0 || setup_end<begin){_zag_free(_zag_slice_ptr(input));return 3;}
+    let start:i64=ns();
+    if(start<0){_zag_free(_zag_slice_ptr(input));return 4;}
+    let sum:i64=0;
+    let absolute:i64=0;
+    unsafe {
+      let p:*i32=_zag_slice_ptr(input) as *i32;
+      if(@strEq(_zag_arg(2),"verify")){
+        let i:i32=0;
+        while(i<count){let value:i64=kernel(p[i*3],p[i*3+1],p[i*3+2]);print_i64(value);i=i+1;}
+        _zag_free(_zag_slice_ptr(input));
+        return 0;
+      }
+      let i:i32=0;
+      while(i<count){
+        let v:i64=kernel(p[i*3],p[i*3+1],p[i*3+2]);
+        sum=sum+v;
+        if(v<0){absolute=absolute-v;}else{absolute=absolute+v;}
+        i=i+1;
+      }
+    }
+    let end:i64=ns();
+    if(end<start){_zag_free(_zag_slice_ptr(input));return 5;}
+    print_i64(setup_end-begin);
+    print_i64(end-start);
+    print_i64(sum);
+    print_i64(absolute);
+    _zag_free(_zag_slice_ptr(input));
+    return 0;
+}

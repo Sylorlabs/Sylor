@@ -1,0 +1,59 @@
+std/os_linux.syl: OK
+std/rt.syl: OK
+exact.syl: OK
+f32.syl: OK
+f64.syl: OK
+load.syl: OK
+manual.syl: OK
+numerator.syl: OK
+observer.syl: OK
+sylor.mod: OK
+receipts: [workspace]/xrl-integrated-admission-proof-v2-seal/stage1-source/zag-poc/[bulk-workdir]
+numerators.bin: OK
+tuples.bin: OK
+exact.expected: OK
+f32.expected: OK
+f64.expected: OK
+load.expected: OK
+numerator.expected: OK
+observer.expected: OK
+exact.syl: OK
+f32.syl: OK
+f64.syl: OK
+load.syl: OK
+manual.syl: OK
+numerator.syl: OK
+observer.syl: OK
+sylor.mod: OK
+Archimedes experimental_rational_lattice_denominator=48000
+Archimedes experimental_rational_native_leaf=kernel
+prior exact 262144 verified rows
+prior f32 262144 verified rows
+prior f64 262144 verified rows
+prior numerator 262144 verified rows
+prior observer 262144 verified rows
+prior load 262144 verified rows
+v2 exact 262144 verified rows
+v2 f32 262144 verified rows
+v2 f64 262144 verified rows
+v2 numerator 262144 verified rows
+v2 observer 262144 verified rows
+v2 load 262144 verified rows
+c exact 262144 verified rows
+c f32 262144 verified rows
+c f64 262144 verified rows
+c numerator 262144 verified rows
+c observer 262144 verified rows
+c load 262144 verified rows
+cpp exact 262144 verified rows
+cpp f32 262144 verified rows
+cpp f64 262144 verified rows
+cpp numerator 262144 verified rows
+cpp observer 262144 verified rows
+cpp load 262144 verified rows
+prior manual 262144 verified rows
+v2 manual 262144 verified rows
+c remainder 262144 verified rows
+cpp remainder 262144 verified rows
+Approximate vs exact mismatch counts (both compiler versions + C/C++): {'f32': {'mismatches': 79019, 'max_abs_error': 23}, 'f64': {'mismatches': 4165, 'max_abs_error': 1}}
+Row oracle verified. NO TIMING RUN.

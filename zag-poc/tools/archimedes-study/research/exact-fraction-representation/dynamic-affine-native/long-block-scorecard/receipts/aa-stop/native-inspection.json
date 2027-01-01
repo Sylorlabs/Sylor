@@ -1,0 +1,127 @@
+{
+  "approved": true,
+  "inspected_binaries": {
+    "c-exact": "7e8b98b86ad9a6c22ff993794c624bdb4e69d1c6ce7739cb1dcdc004a6a22de0",
+    "c-f32": "9b242c411ad120c7cc311ef732f43a0300b6a0700d8b3c27e01f3211f7b599dd",
+    "c-f64": "1e86b43af959c73065519f8aff24feaef4d6f97de041750f5a6effac2b2cd794",
+    "c-remainder": "229db1a40be65fa3e71646d5c0dcca9506a1a28854fe6f068c1c34095eafbfc8",
+    "cpp-exact": "93c9016216d2516ff05cf30bbfe4bbe6521a4d4932a91ab2cde4b422a06b65d8",
+    "cpp-f32": "c58a718183b8e448ea10e4a435c7b1d05ead57053f49ee1faab5cffa7ccb0bb3",
+    "cpp-f64": "301bb4ff16e06b7cbcc25c861fce24697346c56f2fb2e63676d158c5b94d42bf",
+    "cpp-remainder": "a7b76f9b442a0f3da68ecfbef2bf6c4f8e2525ba0ba1ed430e39cfbfbdb1fe4d",
+    "prior-exact": "f49cfb6f83fa7939712421ca4241bf483d93ffb1d6ee241c16fe0c2b983e7f6a",
+    "v2-exact": "a86adbf8e41e1854b4320e6eee562213c5b69d74536ffe14d2b021d73813d0e8",
+    "v2-f32": "40433dbbd3ceb2b94fabb2af683306f0a82f22e66d2c874b1b973feffbc0d2a6",
+    "v2-f64": "a9b4c31e8a0094eaa5dae8119f2e928a5700c8cf5746fd16c75b09268b5d42e2"
+  },
+  "per_role": {
+    "c-exact": {
+      "disassembly_file": "independent-c-exact-disasm.txt",
+      "disassembly_sha256": "510dbc3cb61386db18c610a0010cc1242cb5f11fc011625297a44b1f0a3003ea",
+      "math_retained": true,
+      "outer_256_retained": true,
+      "review_note": "Actual ELF .text disasm: outer1490, first cursor14e0, second1560, XOR14fb/157b, signed numerator factors2000/1600, magic signed multiply/shift q and q*48000 compare, weighted multiply/update15c6..15e1/backedge15ea, output printf1630. Native outer count uses odd mask induction starting 0x41c64e6d, adding same constant once per pass until 0x0814bb6d = 257*1103515245 mod 2^32, hence exactly256 iterations; rotation starts 123456789 and advances8191 masked by 0x3ffff, seed XOR constant applied to evolving mask; validated fixed seed allows constant specialization, not query hoist. C/C++ timed loop byte identity [1444,15f0) 428 bytes SHA cba1b8700325b17e34ba3af3acfd181bf570cf57c24ac5ab4a58668a5b203131; setup/PLT differences not included. Both range bodies execute transformed row kernel and retain output.",
+      "split_ranges_retained": true,
+      "xor_retained": true
+    },
+    "c-f32": {
+      "disassembly_file": "independent-c-f32-disasm.txt",
+      "disassembly_sha256": "06d412f78792147dd15760db3c4adb3fa783693009ce0591b7852f9ceb3c33d6",
+      "math_retained": true,
+      "outer_256_retained": true,
+      "review_note": "Actual ELF .text disasm: outer14e0, split vector loop1580 and second vector body1c47, input AoS deinterleave and vector XOR15d6/1c47; VDIVPS/VADDPS ordered and truncation/compare correction; AVX512 with scalar tails, signed and absolute VPADDQ/VPABSQ reductions, weighted products21e5/21f7, backedge220d, output printf2264. Native outer count uses odd mask induction starting 0x41c64e6d, adding same constant once per pass until 0x0814bb6d = 257*1103515245 mod 2^32, hence exactly256 iterations; rotation starts 123456789 and advances8191 masked by 0x3ffff, seed XOR constant applied to evolving mask; validated fixed seed allows constant specialization, not query hoist. C/C++ timed loop byte identity [147e,2213) 3477 bytes SHA 42d2ee60faf8aa9c8e85add4f69132370e2f8ddedb728d6047018b26e4e21764; setup/PLT differences not included. Both range bodies execute transformed row kernel and retain output.",
+      "split_ranges_retained": true,
+      "xor_retained": true
+    },
+    "c-f64": {
+      "disassembly_file": "independent-c-f64-disasm.txt",
+      "disassembly_sha256": "2ba676d6d1eb5c47459c01858add61ec757d905334c675169fa47c0e1fba5d35",
+      "math_retained": true,
+      "outer_256_retained": true,
+      "review_note": "Actual ELF .text disasm: outer14e0, split vector loop1570 and second vector body1c97, input AoS deinterleave and vector XOR15c6/1c97; VDIVPD/VADDPD ordered and truncation/compare correction; AVX512 with scalar tails, signed and absolute VPADDQ/VPABSQ reductions, weighted products227d/228f, backedge22a5, output printf22fc. Native outer count uses odd mask induction starting 0x41c64e6d, adding same constant once per pass until 0x0814bb6d = 257*1103515245 mod 2^32, hence exactly256 iterations; rotation starts 123456789 and advances8191 masked by 0x3ffff, seed XOR constant applied to evolving mask; validated fixed seed allows constant specialization, not query hoist. C/C++ timed loop byte identity [147e,22ab) 3629 bytes SHA f3a10970641ef32abe4689518e200aef33b9c74cea6901f3975b47e788115a6b; setup/PLT differences not included. Both range bodies execute transformed row kernel and retain output.",
+      "split_ranges_retained": true,
+      "xor_retained": true
+    },
+    "c-remainder": {
+      "disassembly_file": "independent-c-remainder-disasm.txt",
+      "disassembly_sha256": "8e60d2c5ad650d85a9490973bb9ae2356afa9ba72c922f9327482278836ea7a9",
+      "math_retained": true,
+      "outer_256_retained": true,
+      "review_note": "Actual ELF .text disasm: outer1470, first cursor14b0, second1530, XOR14cb and second equivalent, signed numerator factors2000/1600, magic signed quotient and remainder via subtract q*48000 then positive correction, weighted products15a9/1598, backedge15be, output printf160b. Native outer count uses odd mask induction starting 0x41c64e6d, adding same constant once per pass until 0x0814bb6d = 257*1103515245 mod 2^32, hence exactly256 iterations; rotation starts 123456789 and advances8191 masked by 0x3ffff, seed XOR constant applied to evolving mask; validated fixed seed allows constant specialization, not query hoist. C/C++ timed loop byte identity [142d,15c4) 407 bytes SHA 24e9ef2bb0c9243043368cccba51d2e443a775b9a1092b04c406b1e88246e9a2; setup/PLT differences not included. Both range bodies execute transformed row kernel and retain output.",
+      "split_ranges_retained": true,
+      "xor_retained": true
+    },
+    "cpp-exact": {
+      "disassembly_file": "independent-cpp-exact-disasm.txt",
+      "disassembly_sha256": "61f564a968f67bda795a608fb5dbe71b5bfcf4ffe79d5bde7186567a5fcc39be",
+      "math_retained": true,
+      "outer_256_retained": true,
+      "review_note": "Actual ELF .text disasm: outer1490, first cursor14e0, second1560, XOR14fb/157b, signed numerator factors2000/1600, magic signed multiply/shift q and q*48000 compare, weighted multiply/update15c6..15e1/backedge15ea, output printf1630. Native outer count uses odd mask induction starting 0x41c64e6d, adding same constant once per pass until 0x0814bb6d = 257*1103515245 mod 2^32, hence exactly256 iterations; rotation starts 123456789 and advances8191 masked by 0x3ffff, seed XOR constant applied to evolving mask; validated fixed seed allows constant specialization, not query hoist. C/C++ timed loop byte identity [1444,15f0) 428 bytes SHA cba1b8700325b17e34ba3af3acfd181bf570cf57c24ac5ab4a58668a5b203131; setup/PLT differences not included. Both range bodies execute transformed row kernel and retain output.",
+      "split_ranges_retained": true,
+      "xor_retained": true
+    },
+    "cpp-f32": {
+      "disassembly_file": "independent-cpp-f32-disasm.txt",
+      "disassembly_sha256": "4911030b6d2615aa755c56cc6adc9873a33562cb363cf11ecddbd1abaf538320",
+      "math_retained": true,
+      "outer_256_retained": true,
+      "review_note": "Actual ELF .text disasm: outer14e0, split vector loop1580 and second vector body1c47, input AoS deinterleave and vector XOR15d6/1c47; VDIVPS/VADDPS ordered and truncation/compare correction; AVX512 with scalar tails, signed and absolute VPADDQ/VPABSQ reductions, weighted products21e5/21f7, backedge220d, output printf2264. Native outer count uses odd mask induction starting 0x41c64e6d, adding same constant once per pass until 0x0814bb6d = 257*1103515245 mod 2^32, hence exactly256 iterations; rotation starts 123456789 and advances8191 masked by 0x3ffff, seed XOR constant applied to evolving mask; validated fixed seed allows constant specialization, not query hoist. C/C++ timed loop byte identity [147e,2213) 3477 bytes SHA 42d2ee60faf8aa9c8e85add4f69132370e2f8ddedb728d6047018b26e4e21764; setup/PLT differences not included. Both range bodies execute transformed row kernel and retain output.",
+      "split_ranges_retained": true,
+      "xor_retained": true
+    },
+    "cpp-f64": {
+      "disassembly_file": "independent-cpp-f64-disasm.txt",
+      "disassembly_sha256": "d38e3e0ddf19adc2a5ede36f32f587528ac86f0432a9869877c7e7109532c0ab",
+      "math_retained": true,
+      "outer_256_retained": true,
+      "review_note": "Actual ELF .text disasm: outer14e0, split vector loop1570 and second vector body1c97, input AoS deinterleave and vector XOR15c6/1c97; VDIVPD/VADDPD ordered and truncation/compare correction; AVX512 with scalar tails, signed and absolute VPADDQ/VPABSQ reductions, weighted products227d/228f, backedge22a5, output printf22fc. Native outer count uses odd mask induction starting 0x41c64e6d, adding same constant once per pass until 0x0814bb6d = 257*1103515245 mod 2^32, hence exactly256 iterations; rotation starts 123456789 and advances8191 masked by 0x3ffff, seed XOR constant applied to evolving mask; validated fixed seed allows constant specialization, not query hoist. C/C++ timed loop byte identity [147e,22ab) 3629 bytes SHA f3a10970641ef32abe4689518e200aef33b9c74cea6901f3975b47e788115a6b; setup/PLT differences not included. Both range bodies execute transformed row kernel and retain output.",
+      "split_ranges_retained": true,
+      "xor_retained": true
+    },
+    "cpp-remainder": {
+      "disassembly_file": "independent-cpp-remainder-disasm.txt",
+      "disassembly_sha256": "7bb13140098a7bad125e68e9352ca6c58ac067be630555fdaff34110cb340e9e",
+      "math_retained": true,
+      "outer_256_retained": true,
+      "review_note": "Actual ELF .text disasm: outer1470, first cursor14b0, second1530, XOR14cb and second equivalent, signed numerator factors2000/1600, magic signed quotient and remainder via subtract q*48000 then positive correction, weighted products15a9/1598, backedge15be, output printf160b. Native outer count uses odd mask induction starting 0x41c64e6d, adding same constant once per pass until 0x0814bb6d = 257*1103515245 mod 2^32, hence exactly256 iterations; rotation starts 123456789 and advances8191 masked by 0x3ffff, seed XOR constant applied to evolving mask; validated fixed seed allows constant specialization, not query hoist. C/C++ timed loop byte identity [142d,15c4) 407 bytes SHA 24e9ef2bb0c9243043368cccba51d2e443a775b9a1092b04c406b1e88246e9a2; setup/PLT differences not included. Both range bodies execute transformed row kernel and retain output.",
+      "split_ranges_retained": true,
+      "xor_retained": true
+    },
+    "prior-exact": {
+      "disassembly_file": "independent-prior-exact-disasm.txt",
+      "disassembly_sha256": "ab84c9e79b9bd37daf343edf85d95ac7e0fe61a33bbb83a6ff455b0228ca45b4",
+      "math_retained": true,
+      "outer_256_retained": true,
+      "review_note": "Actual sectionless RX disasm: timed caller normalized 681 records identical across all four roles (SHA 89bf64bf123737f43fbf124f3907820dc75bda0a694e8b1056a7318ce5c14227; external call targets normalized and reviewed separately). p<256 40300a, mask multiply/XOR 4030ad/4030ca, rotation multiplier/divisor 403138/40314c; split loop headers 40322c/4036ee, actual dword load XOR 4034db/4039a1, each loop calls kernel401659 at 4035c2/403a88, signed and absolute sums retained; weighted products 403bdd/403c49, backedge 403cc7 to outer header; sums observed as print arguments 403d8e/403db0. leaf 401659..401827: signed factors 2000,1600, c; CQO/IDIV 48000, q*48000 compare and signed correction.",
+      "split_ranges_retained": true,
+      "xor_retained": true
+    },
+    "v2-exact": {
+      "disassembly_file": "independent-v2-exact-disasm.txt",
+      "disassembly_sha256": "df3bf714ccb5d126ffa02111c7d393d1376a8f32d5259584986ddc20fb0361b0",
+      "math_retained": true,
+      "outer_256_retained": true,
+      "review_note": "Actual sectionless RX disasm: timed caller normalized 681 records identical across all four roles (SHA 89bf64bf123737f43fbf124f3907820dc75bda0a694e8b1056a7318ce5c14227; external call targets normalized and reviewed separately). p<256 402e80, mask multiply/XOR 402f23/402f40, rotation multiplier/divisor 402fae/402fc2; split loop headers 4030a2/403564, actual dword load XOR 403351/403817, each loop calls kernel401659 at 403438/4038fe, signed and absolute sums retained; weighted products 403a53/403abf, backedge 403b3d to outer header; sums observed as print arguments 403c04/403c26. leaf 401659..40169d: sign-extend args, multiply 2000,1600, add c; CQO/IDIV 48000 then signed remainder>0 SETG, add.",
+      "split_ranges_retained": true,
+      "xor_retained": true
+    },
+    "v2-f32": {
+      "disassembly_file": "independent-v2-f32-disasm.txt",
+      "disassembly_sha256": "340988d0f708640925504ee5ad3fd11a4d596b30b96232e59adeb856d26ba5aa",
+      "math_retained": true,
+      "outer_256_retained": true,
+      "review_note": "Actual sectionless RX disasm: timed caller normalized 681 records identical across all four roles (SHA 89bf64bf123737f43fbf124f3907820dc75bda0a694e8b1056a7318ce5c14227; external call targets normalized and reviewed separately). p<256 403119, mask multiply/XOR 4031bc/4031d9, rotation multiplier/divisor 403247/40325b; split loop headers 40333b/4037fd, actual dword load XOR 4035ea/403ab0, each loop calls kernel401659 at 4036d1/403b97, signed and absolute sums retained; weighted products 403cec/403d58, backedge 403dd6 to outer header; sums observed as print arguments 403e9d/403ebf. leaf 401659..401936: three DIVSS, two ADDSS, f32 conversions, truncation/compare correction.",
+      "split_ranges_retained": true,
+      "xor_retained": true
+    },
+    "v2-f64": {
+      "disassembly_file": "independent-v2-f64-disasm.txt",
+      "disassembly_sha256": "1071390fed8e0f08305d2d4ba5085b55da121c4b5eaecb0dea9734785be28179",
+      "math_retained": true,
+      "outer_256_retained": true,
+      "review_note": "Actual sectionless RX disasm: timed caller normalized 681 records identical across all four roles (SHA 89bf64bf123737f43fbf124f3907820dc75bda0a694e8b1056a7318ce5c14227; external call targets normalized and reviewed separately). p<256 403033, mask multiply/XOR 4030d6/4030f3, rotation multiplier/divisor 403161/403175; split loop headers 403255/403717, actual dword load XOR 403504/4039ca, each loop calls kernel401659 at 4035eb/403ab1, signed and absolute sums retained; weighted products 403c06/403c72, backedge 403cf0 to outer header; sums observed as print arguments 403db7/403dd9. leaf 401659..401850: three DIVSD, two ADDSD, truncation/compare correction.",
+      "split_ranges_retained": true,
+      "xor_retained": true
+    }
+  }
+}

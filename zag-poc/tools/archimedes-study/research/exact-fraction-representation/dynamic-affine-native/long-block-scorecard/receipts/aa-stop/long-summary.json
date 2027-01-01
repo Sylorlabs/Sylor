@@ -1,0 +1,150 @@
+{
+  "protocol": {
+    "passes": 256,
+    "rows": 262144,
+    "min_kernel_ns": 100000000,
+    "wall_cap_s": 600,
+    "per_invocation_cap_s": 30,
+    "aa_pairs": 5,
+    "aa_max": 1.3,
+    "aa_median": 1.1,
+    "rounds": 7
+  },
+  "validated": true,
+  "stable": false,
+  "aa": {
+    "prior-exact": [
+      1.1172610369158646,
+      1.0376351237417138,
+      1.0130110091525977,
+      1.087228491997845,
+      1.0184999890156312
+    ],
+    "v2-exact": [
+      1.1201675437311518,
+      1.090769164852443,
+      1.111626497966176,
+      1.0947673557049464,
+      1.022464459581396
+    ],
+    "c-exact": [
+      1.0801683753807136,
+      1.2813623585439458,
+      1.0239033843278431,
+      1.0173405116988565,
+      1.1936782909495454
+    ],
+    "c-remainder": [
+      1.1375243569469775,
+      1.0404661569720692,
+      1.014389605107735,
+      1.0039587082537038,
+      1.0927248970275507
+    ],
+    "cpp-exact": [
+      1.4511013201312912
+    ]
+  },
+  "comparisons": {},
+  "clock": {
+    "prior-exact": {
+      "event": "invoke",
+      "role": "prior-exact",
+      "kind": "clock",
+      "tag": "clock-overhead",
+      "pass_index": null,
+      "status": 0,
+      "wall_ns": 2968016,
+      "stdout_sha256": "05ac102cbd3312b8e5bd907b6fc0771d4ace254ef2251ea67268985a02f765e0",
+      "stdout_bytes": 19,
+      "stderr": "",
+      "elapsed_ns": 1325921,
+      "calls": 10000,
+      "ns_per_call_loop": 132.5921,
+      "bits": 5011,
+      "validated": true
+    },
+    "v2-exact": {
+      "event": "invoke",
+      "role": "v2-exact",
+      "kind": "clock",
+      "tag": "clock-overhead",
+      "pass_index": null,
+      "status": 0,
+      "wall_ns": 4308139,
+      "stdout_sha256": "66fa1abf95f9dfe93aff5c24ee991b905851b976eb39baffc1eb56be1fdb6487",
+      "stdout_bytes": 19,
+      "stderr": "",
+      "elapsed_ns": 1353973,
+      "calls": 10000,
+      "ns_per_call_loop": 135.3973,
+      "bits": 5000,
+      "validated": true
+    },
+    "c-exact": {
+      "event": "invoke",
+      "role": "c-exact",
+      "kind": "clock",
+      "tag": "clock-overhead",
+      "pass_index": null,
+      "status": 0,
+      "wall_ns": 3546385,
+      "stdout_sha256": "56adf7ec82b8b75c4cd027f9e12a4f8a0cedf2f7c2f459efb555a3933085a2b5",
+      "stdout_bytes": 18,
+      "stderr": "",
+      "elapsed_ns": 609806,
+      "calls": 10000,
+      "ns_per_call_loop": 60.9806,
+      "bits": 5022,
+      "validated": true
+    },
+    "cpp-exact": {
+      "event": "invoke",
+      "role": "cpp-exact",
+      "kind": "clock",
+      "tag": "clock-overhead",
+      "pass_index": null,
+      "status": 0,
+      "wall_ns": 3628288,
+      "stdout_sha256": "29a3d4039787da4e836cf8f24389e539545bb43a1f724bb55420fc552033730b",
+      "stdout_bytes": 18,
+      "stderr": "",
+      "elapsed_ns": 248303,
+      "calls": 10000,
+      "ns_per_call_loop": 24.8303,
+      "bits": 4998,
+      "validated": true
+    }
+  },
+  "row_checks": 11010048,
+  "weighted_checksum_modes": 12,
+  "mismatches": {
+    "f32": [
+      14388263,
+      24
+    ],
+    "f64": [
+      127,
+      1
+    ]
+  },
+  "pre": {
+    "cpu": 2,
+    "ticks": [
+      0,
+      0,
+      0,
+      200,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "idle": 1.0,
+    "steal": 0.0,
+    "load": "0.52 0.20 0.07 1/234 66"
+  },
+  "reason": "cpp-exact A/A pair ratio >1.30"
+}
