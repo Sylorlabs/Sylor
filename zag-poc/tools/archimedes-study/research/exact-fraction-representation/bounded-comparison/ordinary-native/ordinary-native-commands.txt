@@ -1,0 +1,5 @@
+gcc -std=c17 -O3 -march=native -fPIC -shared -Wall -Wextra -Werror -o c17-native.so sort_control.c
+g++ -x c++ -std=c++20 -O3 -march=native -fPIC -shared -Wall -Wextra -Werror -o cxx20-native.so sort_control.c
+PYTHONOPTIMIZE=0 timeout 90s python3 native_oracle.py
+gcc (Debian 14.2.0-19) 14.2.0
+g++ (Debian 14.2.0-19) 14.2.0

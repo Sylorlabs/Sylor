@@ -1,0 +1,65 @@
+{
+  "actual_dispatch_calls": {
+    "cf": "0x10d2->0x53f",
+    "limb": "0x117f->0x8f4"
+  },
+  "actual_product_calls": [
+    "0x951",
+    "0x9a6"
+  ],
+  "cf_function_file_offset_range": [
+    "0x53f",
+    "0x8f4"
+  ],
+  "cf_loop_backedge": "0x8c2->0x5b6",
+  "cf_loop_start": "0x5b6",
+  "cf_loop_unsigned_div_sites": [
+    "0x5f1",
+    "0x622",
+    "0x656",
+    "0x687"
+  ],
+  "limb_product_imul_sites": [
+    "0x393",
+    "0x3b1",
+    "0x3cf",
+    "0x3ed"
+  ],
+  "limb_product_range": [
+    "0x307",
+    "0x53f"
+  ],
+  "modeled_not_hardware_counter": {
+    "gcc_div_instructions_if_two_per_pair": 100390,
+    "near_limit_gcc_cf_div_if_same_path": 38484,
+    "near_limit_sort_cf_quotient_pairs": 19242,
+    "near_limit_sylor_cf_div_if_same_path": 76968,
+    "row_cf_quotient_pairs": 50195,
+    "sylor_div_instructions_on_successful_path": 200780
+  },
+  "ordinary_sylor_elf_sha256": "c45b9235fb1a0ac0988213a91efc54a899bd6c9c40b748cc586dbdd05a134d49",
+  "positive_limb_range": [
+    "0x8f4",
+    "0xaa3"
+  ],
+  "same_plan_GCC_controls": {
+    "c17-native": {
+      "scope": "entry first quotient pair plus loop two DIV sites; normal branch not four per pair",
+      "static_cf_div_addresses": [
+        "13c8",
+        "13d6",
+        "1413",
+        "1421"
+      ]
+    },
+    "cxx20-native": {
+      "scope": "entry first quotient pair plus loop two DIV sites; normal branch not four per pair",
+      "static_cf_div_addresses": [
+        "13c8",
+        "13d6",
+        "1413",
+        "1421"
+      ]
+    }
+  }
+}

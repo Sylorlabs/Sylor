@@ -1,0 +1,160 @@
+
+c17-native.so:     file format elf64-x86-64
+
+
+Disassembly of section .init:
+
+Disassembly of section .plt:
+
+Disassembly of section .plt.got:
+
+Disassembly of section .text:
+
+0000000000001580 <cmp_wide>:
+    1580:	49 89 f8             	mov    %rdi,%r8
+    1583:	49 89 f1             	mov    %rsi,%r9
+    1586:	48 89 cf             	mov    %rcx,%rdi
+    1589:	4d 85 c0             	test   %r8,%r8
+    158c:	0f 85 ce 00 00 00    	jne    1660 <cmp_wide+0xe0>
+    1592:	48 85 d2             	test   %rdx,%rdx
+    1595:	0f 84 e5 00 00 00    	je     1680 <cmp_wide+0x100>
+    159b:	41 ba 01 00 00 00    	mov    $0x1,%r10d
+    15a1:	b8 ff ff ff ff       	mov    $0xffffffff,%eax
+    15a6:	31 c9                	xor    %ecx,%ecx
+    15a8:	48 89 d6             	mov    %rdx,%rsi
+    15ab:	48 31 fe             	xor    %rdi,%rsi
+    15ae:	41 0f 48 c2          	cmovs  %r10d,%eax
+    15b2:	48 c1 fe 3f          	sar    $0x3f,%rsi
+    15b6:	83 ce 01             	or     $0x1,%esi
+    15b9:	4d 85 c9             	test   %r9,%r9
+    15bc:	0f 84 fe 00 00 00    	je     16c0 <cmp_wide+0x140>
+    15c2:	48 85 ff             	test   %rdi,%rdi
+    15c5:	0f 84 f5 00 00 00    	je     16c0 <cmp_wide+0x140>
+    15cb:	39 ce                	cmp    %ecx,%esi
+    15cd:	0f 85 1d 01 00 00    	jne    16f0 <cmp_wide+0x170>
+    15d3:	4d 89 c2             	mov    %r8,%r10
+    15d6:	4c 89 c8             	mov    %r9,%rax
+    15d9:	48 89 fe             	mov    %rdi,%rsi
+    15dc:	49 f7 da             	neg    %r10
+    15df:	4d 0f 48 d0          	cmovs  %r8,%r10
+    15e3:	48 f7 d8             	neg    %rax
+    15e6:	49 89 d0             	mov    %rdx,%r8
+    15e9:	4c 0f 49 c8          	cmovns %rax,%r9
+    15ed:	49 f7 d8             	neg    %r8
+    15f0:	4c 0f 48 c2          	cmovs  %rdx,%r8
+    15f4:	48 f7 de             	neg    %rsi
+    15f7:	48 0f 48 f7          	cmovs  %rdi,%rsi
+    15fb:	4c 39 ce             	cmp    %r9,%rsi
+    15fe:	0f 84 3c 01 00 00    	je     1740 <cmp_wide+0x1c0>
+    1604:	4d 39 d0             	cmp    %r10,%r8
+    1607:	0f 84 53 01 00 00    	je     1760 <cmp_wide+0x1e0>
+    160d:	4c 89 d0             	mov    %r10,%rax
+    1610:	4c 89 c2             	mov    %r8,%rdx
+    1613:	4c 09 c8             	or     %r9,%rax
+    1616:	48 09 f2             	or     %rsi,%rdx
+    1619:	48 09 d0             	or     %rdx,%rax
+    161c:	48 c1 e8 20          	shr    $0x20,%rax
+    1620:	0f 84 fa 00 00 00    	je     1720 <cmp_wide+0x1a0>
+    1626:	4c 89 d2             	mov    %r10,%rdx
+    1629:	c4 e2 cb f6 fe       	mulx   %rsi,%rsi,%rdi
+    162e:	4c 89 c2             	mov    %r8,%rdx
+    1631:	c4 42 bb f6 c9       	mulx   %r9,%r8,%r9
+    1636:	4c 89 c8             	mov    %r9,%rax
+    1639:	49 39 f0             	cmp    %rsi,%r8
+    163c:	48 19 f8             	sbb    %rdi,%rax
+    163f:	0f 92 c0             	setb   %al
+    1642:	4c 39 c6             	cmp    %r8,%rsi
+    1645:	4c 19 cf             	sbb    %r9,%rdi
+    1648:	0f b6 c0             	movzbl %al,%eax
+    164b:	83 d8 00             	sbb    $0x0,%eax
+    164e:	0f af c1             	imul   %ecx,%eax
+    1651:	c3                   	ret
+    1652:	66 66 2e 0f 1f 84 00 	data16 cs nopw 0x0(%rax,%rax,1)
+    1659:	00 00 00 00 
+    165d:	0f 1f 00             	nopl   (%rax)
+    1660:	4c 89 c0             	mov    %r8,%rax
+    1663:	48 31 f0             	xor    %rsi,%rax
+    1666:	78 38                	js     16a0 <cmp_wide+0x120>
+    1668:	48 85 d2             	test   %rdx,%rdx
+    166b:	74 63                	je     16d0 <cmp_wide+0x150>
+    166d:	41 ba 01 00 00 00    	mov    $0x1,%r10d
+    1673:	31 c0                	xor    %eax,%eax
+    1675:	b9 01 00 00 00       	mov    $0x1,%ecx
+    167a:	e9 29 ff ff ff       	jmp    15a8 <cmp_wide+0x28>
+    167f:	90                   	nop
+    1680:	48 85 f6             	test   %rsi,%rsi
+    1683:	0f 94 c0             	sete   %al
+    1686:	48 85 c9             	test   %rcx,%rcx
+    1689:	0f 94 c2             	sete   %dl
+    168c:	09 d0                	or     %edx,%eax
+    168e:	0f b6 c0             	movzbl %al,%eax
+    1691:	01 c0                	add    %eax,%eax
+    1693:	c3                   	ret
+    1694:	66 66 2e 0f 1f 84 00 	data16 cs nopw 0x0(%rax,%rax,1)
+    169b:	00 00 00 00 
+    169f:	90                   	nop
+    16a0:	48 85 d2             	test   %rdx,%rdx
+    16a3:	75 5b                	jne    1700 <cmp_wide+0x180>
+    16a5:	48 85 f6             	test   %rsi,%rsi
+    16a8:	74 16                	je     16c0 <cmp_wide+0x140>
+    16aa:	48 85 c9             	test   %rcx,%rcx
+    16ad:	74 11                	je     16c0 <cmp_wide+0x140>
+    16af:	b8 ff ff ff ff       	mov    $0xffffffff,%eax
+    16b4:	c3                   	ret
+    16b5:	66 66 2e 0f 1f 84 00 	data16 cs nopw 0x0(%rax,%rax,1)
+    16bc:	00 00 00 00 
+    16c0:	b8 02 00 00 00       	mov    $0x2,%eax
+    16c5:	c3                   	ret
+    16c6:	66 2e 0f 1f 84 00 00 	cs nopw 0x0(%rax,%rax,1)
+    16cd:	00 00 00 
+    16d0:	48 85 f6             	test   %rsi,%rsi
+    16d3:	0f 94 c0             	sete   %al
+    16d6:	48 85 c9             	test   %rcx,%rcx
+    16d9:	0f 94 c2             	sete   %dl
+    16dc:	09 d0                	or     %edx,%eax
+    16de:	0f b6 c0             	movzbl %al,%eax
+    16e1:	ff c0                	inc    %eax
+    16e3:	c3                   	ret
+    16e4:	66 66 2e 0f 1f 84 00 	data16 cs nopw 0x0(%rax,%rax,1)
+    16eb:	00 00 00 00 
+    16ef:	90                   	nop
+    16f0:	c3                   	ret
+    16f1:	66 66 2e 0f 1f 84 00 	data16 cs nopw 0x0(%rax,%rax,1)
+    16f8:	00 00 00 00 
+    16fc:	0f 1f 40 00          	nopl   0x0(%rax)
+    1700:	45 31 d2             	xor    %r10d,%r10d
+    1703:	b8 ff ff ff ff       	mov    $0xffffffff,%eax
+    1708:	b9 ff ff ff ff       	mov    $0xffffffff,%ecx
+    170d:	e9 96 fe ff ff       	jmp    15a8 <cmp_wide+0x28>
+    1712:	66 66 2e 0f 1f 84 00 	data16 cs nopw 0x0(%rax,%rax,1)
+    1719:	00 00 00 00 
+    171d:	0f 1f 00             	nopl   (%rax)
+    1720:	4d 0f af c1          	imul   %r9,%r8
+    1724:	31 c0                	xor    %eax,%eax
+    1726:	49 0f af f2          	imul   %r10,%rsi
+    172a:	49 39 f0             	cmp    %rsi,%r8
+    172d:	0f 92 c0             	setb   %al
+    1730:	4c 39 c6             	cmp    %r8,%rsi
+    1733:	83 d8 00             	sbb    $0x0,%eax
+    1736:	0f af c1             	imul   %ecx,%eax
+    1739:	c3                   	ret
+    173a:	66 0f 1f 44 00 00    	nopw   0x0(%rax,%rax,1)
+    1740:	31 c0                	xor    %eax,%eax
+    1742:	4d 39 d0             	cmp    %r10,%r8
+    1745:	0f 92 c0             	setb   %al
+    1748:	4d 39 c2             	cmp    %r8,%r10
+    174b:	83 d8 00             	sbb    $0x0,%eax
+    174e:	0f af c1             	imul   %ecx,%eax
+    1751:	c3                   	ret
+    1752:	66 66 2e 0f 1f 84 00 	data16 cs nopw 0x0(%rax,%rax,1)
+    1759:	00 00 00 00 
+    175d:	0f 1f 00             	nopl   (%rax)
+    1760:	31 c0                	xor    %eax,%eax
+    1762:	49 39 f1             	cmp    %rsi,%r9
+    1765:	0f 92 c0             	setb   %al
+    1768:	4c 39 ce             	cmp    %r9,%rsi
+    176b:	83 d8 00             	sbb    $0x0,%eax
+    176e:	0f af c1             	imul   %ecx,%eax
+    1771:	c3                   	ret
+
+Disassembly of section .fini:

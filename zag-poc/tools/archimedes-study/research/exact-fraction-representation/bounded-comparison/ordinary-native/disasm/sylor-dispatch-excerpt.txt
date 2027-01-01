@@ -1,0 +1,419 @@
+
+program:     file format binary
+
+
+Disassembly of section .data:
+
+0000000000000aa3 <.data+0xaa3>:
+     aa3:	55                   	push   %rbp
+     aa4:	48 89 e5             	mov    %rsp,%rbp
+     aa7:	48 81 ec 28 01 00 00 	sub    $0x128,%rsp
+     aae:	53                   	push   %rbx
+     aaf:	41 55                	push   %r13
+     ab1:	41 56                	push   %r14
+     ab3:	48 89 fb             	mov    %rdi,%rbx
+     ab6:	49 89 f5             	mov    %rsi,%r13
+     ab9:	49 89 d6             	mov    %rdx,%r14
+     abc:	48 89 8d e0 ff ff ff 	mov    %rcx,-0x20(%rbp)
+     ac3:	4c 89 85 d8 ff ff ff 	mov    %r8,-0x28(%rbp)
+     aca:	48 c7 c1 00 00 00 00 	mov    $0x0,%rcx
+     ad1:	4c 89 e8             	mov    %r13,%rax
+     ad4:	48 39 c8             	cmp    %rcx,%rax
+     ad7:	40 0f 94 c0          	rex sete %al
+     adb:	48 0f b6 c0          	movzbq %al,%rax
+     adf:	48 81 f8 00 00 00 00 	cmp    $0x0,%rax
+     ae6:	0f 85 34 00 00 00    	jne    0xb20
+     aec:	48 8b 85 e0 ff ff ff 	mov    -0x20(%rbp),%rax
+     af3:	50                   	push   %rax
+     af4:	48 c7 c1 00 00 00 00 	mov    $0x0,%rcx
+     afb:	58                   	pop    %rax
+     afc:	48 39 c8             	cmp    %rcx,%rax
+     aff:	40 0f 94 c0          	rex sete %al
+     b03:	48 0f b6 c0          	movzbq %al,%rax
+     b07:	48 81 f8 00 00 00 00 	cmp    $0x0,%rax
+     b0e:	0f 85 0c 00 00 00    	jne    0xb20
+     b14:	48 c7 c0 00 00 00 00 	mov    $0x0,%rax
+     b1b:	e9 07 00 00 00       	jmp    0xb27
+     b20:	48 c7 c0 01 00 00 00 	mov    $0x1,%rax
+     b27:	48 81 f8 00 00 00 00 	cmp    $0x0,%rax
+     b2e:	0f 84 11 00 00 00    	je     0xb45
+     b34:	48 c7 c0 02 00 00 00 	mov    $0x2,%rax
+     b3b:	e9 75 06 00 00       	jmp    0x11b5
+     b40:	e9 00 00 00 00       	jmp    0xb45
+     b45:	48 89 d8             	mov    %rbx,%rax
+     b48:	48 89 85 d0 ff ff ff 	mov    %rax,-0x30(%rbp)
+     b4f:	4c 89 e8             	mov    %r13,%rax
+     b52:	48 89 85 c8 ff ff ff 	mov    %rax,-0x38(%rbp)
+     b59:	48 8b bd d0 ff ff ff 	mov    -0x30(%rbp),%rdi
+     b60:	48 8b b5 c8 ff ff ff 	mov    -0x38(%rbp),%rsi
+     b67:	e8 97 f5 ff ff       	call   0x103
+     b6c:	48 b9 ff ff ff ff 00 	movabs $0xffffffff,%rcx
+     b73:	00 00 00 
+     b76:	48 21 c8             	and    %rcx,%rax
+     b79:	48 b9 00 00 00 80 00 	movabs $0x80000000,%rcx
+     b80:	00 00 00 
+     b83:	48 31 c8             	xor    %rcx,%rax
+     b86:	48 29 c8             	sub    %rcx,%rax
+     b89:	48 89 85 c0 ff ff ff 	mov    %rax,-0x40(%rbp)
+     b90:	4c 89 f0             	mov    %r14,%rax
+     b93:	48 89 85 b8 ff ff ff 	mov    %rax,-0x48(%rbp)
+     b9a:	48 8b 85 e0 ff ff ff 	mov    -0x20(%rbp),%rax
+     ba1:	48 89 85 b0 ff ff ff 	mov    %rax,-0x50(%rbp)
+     ba8:	48 8b bd b8 ff ff ff 	mov    -0x48(%rbp),%rdi
+     baf:	48 8b b5 b0 ff ff ff 	mov    -0x50(%rbp),%rsi
+     bb6:	e8 48 f5 ff ff       	call   0x103
+     bbb:	48 b9 ff ff ff ff 00 	movabs $0xffffffff,%rcx
+     bc2:	00 00 00 
+     bc5:	48 21 c8             	and    %rcx,%rax
+     bc8:	48 b9 00 00 00 80 00 	movabs $0x80000000,%rcx
+     bcf:	00 00 00 
+     bd2:	48 31 c8             	xor    %rcx,%rax
+     bd5:	48 29 c8             	sub    %rcx,%rax
+     bd8:	48 89 85 a8 ff ff ff 	mov    %rax,-0x58(%rbp)
+     bdf:	48 8b 85 c0 ff ff ff 	mov    -0x40(%rbp),%rax
+     be6:	48 b9 ff ff ff ff 00 	movabs $0xffffffff,%rcx
+     bed:	00 00 00 
+     bf0:	48 21 c8             	and    %rcx,%rax
+     bf3:	48 b9 00 00 00 80 00 	movabs $0x80000000,%rcx
+     bfa:	00 00 00 
+     bfd:	48 31 c8             	xor    %rcx,%rax
+     c00:	48 29 c8             	sub    %rcx,%rax
+     c03:	50                   	push   %rax
+     c04:	48 8b 85 a8 ff ff ff 	mov    -0x58(%rbp),%rax
+     c0b:	48 b9 ff ff ff ff 00 	movabs $0xffffffff,%rcx
+     c12:	00 00 00 
+     c15:	48 21 c8             	and    %rcx,%rax
+     c18:	48 b9 00 00 00 80 00 	movabs $0x80000000,%rcx
+     c1f:	00 00 00 
+     c22:	48 31 c8             	xor    %rcx,%rax
+     c25:	48 29 c8             	sub    %rcx,%rax
+     c28:	48 89 c1             	mov    %rax,%rcx
+     c2b:	58                   	pop    %rax
+     c2c:	48 39 c8             	cmp    %rcx,%rax
+     c2f:	40 0f 9c c0          	rex setl %al
+     c33:	48 0f b6 c0          	movzbq %al,%rax
+     c37:	48 81 f8 00 00 00 00 	cmp    $0x0,%rax
+     c3e:	0f 84 18 00 00 00    	je     0xc5c
+     c44:	48 c7 c1 01 00 00 00 	mov    $0x1,%rcx
+     c4b:	48 c7 c0 ff ff ff ff 	mov    $0xffffffffffffffff,%rax
+     c52:	e9 5e 05 00 00       	jmp    0x11b5
+     c57:	e9 00 00 00 00       	jmp    0xc5c
+     c5c:	48 8b 85 c0 ff ff ff 	mov    -0x40(%rbp),%rax
+     c63:	48 b9 ff ff ff ff 00 	movabs $0xffffffff,%rcx
+     c6a:	00 00 00 
+     c6d:	48 21 c8             	and    %rcx,%rax
+     c70:	48 b9 00 00 00 80 00 	movabs $0x80000000,%rcx
+     c77:	00 00 00 
+     c7a:	48 31 c8             	xor    %rcx,%rax
+     c7d:	48 29 c8             	sub    %rcx,%rax
+     c80:	50                   	push   %rax
+     c81:	48 8b 85 a8 ff ff ff 	mov    -0x58(%rbp),%rax
+     c88:	48 b9 ff ff ff ff 00 	movabs $0xffffffff,%rcx
+     c8f:	00 00 00 
+     c92:	48 21 c8             	and    %rcx,%rax
+     c95:	48 b9 00 00 00 80 00 	movabs $0x80000000,%rcx
+     c9c:	00 00 00 
+     c9f:	48 31 c8             	xor    %rcx,%rax
+     ca2:	48 29 c8             	sub    %rcx,%rax
+     ca5:	48 89 c1             	mov    %rax,%rcx
+     ca8:	58                   	pop    %rax
+     ca9:	48 39 c8             	cmp    %rcx,%rax
+     cac:	40 0f 9f c0          	rex setg %al
+     cb0:	48 0f b6 c0          	movzbq %al,%rax
+     cb4:	48 81 f8 00 00 00 00 	cmp    $0x0,%rax
+     cbb:	0f 84 11 00 00 00    	je     0xcd2
+     cc1:	48 c7 c0 01 00 00 00 	mov    $0x1,%rax
+     cc8:	e9 e8 04 00 00       	jmp    0x11b5
+     ccd:	e9 00 00 00 00       	jmp    0xcd2
+     cd2:	48 8b 85 c0 ff ff ff 	mov    -0x40(%rbp),%rax
+     cd9:	48 b9 ff ff ff ff 00 	movabs $0xffffffff,%rcx
+     ce0:	00 00 00 
+     ce3:	48 21 c8             	and    %rcx,%rax
+     ce6:	48 b9 00 00 00 80 00 	movabs $0x80000000,%rcx
+     ced:	00 00 00 
+     cf0:	48 31 c8             	xor    %rcx,%rax
+     cf3:	48 29 c8             	sub    %rcx,%rax
+     cf6:	50                   	push   %rax
+     cf7:	48 c7 c1 00 00 00 00 	mov    $0x0,%rcx
+     cfe:	58                   	pop    %rax
+     cff:	48 39 c8             	cmp    %rcx,%rax
+     d02:	40 0f 94 c0          	rex sete %al
+     d06:	48 0f b6 c0          	movzbq %al,%rax
+     d0a:	48 81 f8 00 00 00 00 	cmp    $0x0,%rax
+     d11:	0f 84 11 00 00 00    	je     0xd28
+     d17:	48 c7 c0 00 00 00 00 	mov    $0x0,%rax
+     d1e:	e9 92 04 00 00       	jmp    0x11b5
+     d23:	e9 00 00 00 00       	jmp    0xd28
+     d28:	48 89 d8             	mov    %rbx,%rax
+     d2b:	48 89 85 a0 ff ff ff 	mov    %rax,-0x60(%rbp)
+     d32:	48 89 c7             	mov    %rax,%rdi
+     d35:	e8 8f f4 ff ff       	call   0x1c9
+     d3a:	48 89 85 98 ff ff ff 	mov    %rax,-0x68(%rbp)
+     d41:	4c 89 e8             	mov    %r13,%rax
+     d44:	48 89 85 90 ff ff ff 	mov    %rax,-0x70(%rbp)
+     d4b:	48 89 c7             	mov    %rax,%rdi
+     d4e:	e8 76 f4 ff ff       	call   0x1c9
+     d53:	48 89 85 88 ff ff ff 	mov    %rax,-0x78(%rbp)
+     d5a:	4c 89 f0             	mov    %r14,%rax
+     d5d:	48 89 85 80 ff ff ff 	mov    %rax,-0x80(%rbp)
+     d64:	48 89 c7             	mov    %rax,%rdi
+     d67:	e8 5d f4 ff ff       	call   0x1c9
+     d6c:	48 89 85 78 ff ff ff 	mov    %rax,-0x88(%rbp)
+     d73:	48 8b 85 e0 ff ff ff 	mov    -0x20(%rbp),%rax
+     d7a:	48 89 85 70 ff ff ff 	mov    %rax,-0x90(%rbp)
+     d81:	48 89 c7             	mov    %rax,%rdi
+     d84:	e8 40 f4 ff ff       	call   0x1c9
+     d89:	48 89 85 68 ff ff ff 	mov    %rax,-0x98(%rbp)
+     d90:	48 8b 85 88 ff ff ff 	mov    -0x78(%rbp),%rax
+     d97:	50                   	push   %rax
+     d98:	48 8b 85 68 ff ff ff 	mov    -0x98(%rbp),%rax
+     d9f:	48 89 c1             	mov    %rax,%rcx
+     da2:	58                   	pop    %rax
+     da3:	48 39 c8             	cmp    %rcx,%rax
+     da6:	40 0f 94 c0          	rex sete %al
+     daa:	48 0f b6 c0          	movzbq %al,%rax
+     dae:	48 81 f8 00 00 00 00 	cmp    $0x0,%rax
+     db5:	0f 84 83 00 00 00    	je     0xe3e
+     dbb:	48 8b 85 c0 ff ff ff 	mov    -0x40(%rbp),%rax
+     dc2:	48 b9 ff ff ff ff 00 	movabs $0xffffffff,%rcx
+     dc9:	00 00 00 
+     dcc:	48 21 c8             	and    %rcx,%rax
+     dcf:	48 b9 00 00 00 80 00 	movabs $0x80000000,%rcx
+     dd6:	00 00 00 
+     dd9:	48 31 c8             	xor    %rcx,%rax
+     ddc:	48 29 c8             	sub    %rcx,%rax
+     ddf:	50                   	push   %rax
+     de0:	48 8b 85 98 ff ff ff 	mov    -0x68(%rbp),%rax
+     de7:	48 89 85 60 ff ff ff 	mov    %rax,-0xa0(%rbp)
+     dee:	48 8b 85 78 ff ff ff 	mov    -0x88(%rbp),%rax
+     df5:	48 89 85 58 ff ff ff 	mov    %rax,-0xa8(%rbp)
+     dfc:	48 8b bd 60 ff ff ff 	mov    -0xa0(%rbp),%rdi
+     e03:	48 8b b5 58 ff ff ff 	mov    -0xa8(%rbp),%rsi
+     e0a:	e8 59 f4 ff ff       	call   0x268
+     e0f:	48 89 c1             	mov    %rax,%rcx
+     e12:	58                   	pop    %rax
+     e13:	48 0f af c1          	imul   %rcx,%rax
+     e17:	48 b9 ff ff ff ff 00 	movabs $0xffffffff,%rcx
+     e1e:	00 00 00 
+     e21:	48 21 c8             	and    %rcx,%rax
+     e24:	48 b9 00 00 00 80 00 	movabs $0x80000000,%rcx
+     e2b:	00 00 00 
+     e2e:	48 31 c8             	xor    %rcx,%rax
+     e31:	48 29 c8             	sub    %rcx,%rax
+     e34:	e9 7c 03 00 00       	jmp    0x11b5
+     e39:	e9 00 00 00 00       	jmp    0xe3e
+     e3e:	48 8b 85 98 ff ff ff 	mov    -0x68(%rbp),%rax
+     e45:	50                   	push   %rax
+     e46:	48 8b 85 78 ff ff ff 	mov    -0x88(%rbp),%rax
+     e4d:	48 89 c1             	mov    %rax,%rcx
+     e50:	58                   	pop    %rax
+     e51:	48 39 c8             	cmp    %rcx,%rax
+     e54:	40 0f 94 c0          	rex sete %al
+     e58:	48 0f b6 c0          	movzbq %al,%rax
+     e5c:	48 81 f8 00 00 00 00 	cmp    $0x0,%rax
+     e63:	0f 84 83 00 00 00    	je     0xeec
+     e69:	48 8b 85 c0 ff ff ff 	mov    -0x40(%rbp),%rax
+     e70:	48 b9 ff ff ff ff 00 	movabs $0xffffffff,%rcx
+     e77:	00 00 00 
+     e7a:	48 21 c8             	and    %rcx,%rax
+     e7d:	48 b9 00 00 00 80 00 	movabs $0x80000000,%rcx
+     e84:	00 00 00 
+     e87:	48 31 c8             	xor    %rcx,%rax
+     e8a:	48 29 c8             	sub    %rcx,%rax
+     e8d:	50                   	push   %rax
+     e8e:	48 8b 85 68 ff ff ff 	mov    -0x98(%rbp),%rax
+     e95:	48 89 85 50 ff ff ff 	mov    %rax,-0xb0(%rbp)
+     e9c:	48 8b 85 88 ff ff ff 	mov    -0x78(%rbp),%rax
+     ea3:	48 89 85 48 ff ff ff 	mov    %rax,-0xb8(%rbp)
+     eaa:	48 8b bd 50 ff ff ff 	mov    -0xb0(%rbp),%rdi
+     eb1:	48 8b b5 48 ff ff ff 	mov    -0xb8(%rbp),%rsi
+     eb8:	e8 ab f3 ff ff       	call   0x268
+     ebd:	48 89 c1             	mov    %rax,%rcx
+     ec0:	58                   	pop    %rax
+     ec1:	48 0f af c1          	imul   %rcx,%rax
+     ec5:	48 b9 ff ff ff ff 00 	movabs $0xffffffff,%rcx
+     ecc:	00 00 00 
+     ecf:	48 21 c8             	and    %rcx,%rax
+     ed2:	48 b9 00 00 00 80 00 	movabs $0x80000000,%rcx
+     ed9:	00 00 00 
+     edc:	48 31 c8             	xor    %rcx,%rax
+     edf:	48 29 c8             	sub    %rcx,%rax
+     ee2:	e9 ce 02 00 00       	jmp    0x11b5
+     ee7:	e9 00 00 00 00       	jmp    0xeec
+     eec:	48 b8 ff ff ff ff 00 	movabs $0xffffffff,%rax
+     ef3:	00 00 00 
+     ef6:	48 89 85 40 ff ff ff 	mov    %rax,-0xc0(%rbp)
+     efd:	48 8b 85 98 ff ff ff 	mov    -0x68(%rbp),%rax
+     f04:	50                   	push   %rax
+     f05:	48 8b 85 88 ff ff ff 	mov    -0x78(%rbp),%rax
+     f0c:	48 89 c1             	mov    %rax,%rcx
+     f0f:	58                   	pop    %rax
+     f10:	48 09 c8             	or     %rcx,%rax
+     f13:	50                   	push   %rax
+     f14:	48 8b 85 78 ff ff ff 	mov    -0x88(%rbp),%rax
+     f1b:	48 89 c1             	mov    %rax,%rcx
+     f1e:	58                   	pop    %rax
+     f1f:	48 09 c8             	or     %rcx,%rax
+     f22:	50                   	push   %rax
+     f23:	48 8b 85 68 ff ff ff 	mov    -0x98(%rbp),%rax
+     f2a:	48 89 c1             	mov    %rax,%rcx
+     f2d:	58                   	pop    %rax
+     f2e:	48 09 c8             	or     %rcx,%rax
+     f31:	50                   	push   %rax
+     f32:	48 8b 85 40 ff ff ff 	mov    -0xc0(%rbp),%rax
+     f39:	48 89 c1             	mov    %rax,%rcx
+     f3c:	58                   	pop    %rax
+     f3d:	48 39 c8             	cmp    %rcx,%rax
+     f40:	40 0f 96 c0          	rex setbe %al
+     f44:	48 0f b6 c0          	movzbq %al,%rax
+     f48:	48 81 f8 00 00 00 00 	cmp    $0x0,%rax
+     f4f:	0f 84 bf 00 00 00    	je     0x1014
+     f55:	48 8b 85 98 ff ff ff 	mov    -0x68(%rbp),%rax
+     f5c:	50                   	push   %rax
+     f5d:	48 8b 85 68 ff ff ff 	mov    -0x98(%rbp),%rax
+     f64:	48 89 c1             	mov    %rax,%rcx
+     f67:	58                   	pop    %rax
+     f68:	48 0f af c1          	imul   %rcx,%rax
+     f6c:	48 89 85 38 ff ff ff 	mov    %rax,-0xc8(%rbp)
+     f73:	48 8b 85 78 ff ff ff 	mov    -0x88(%rbp),%rax
+     f7a:	50                   	push   %rax
+     f7b:	48 8b 85 88 ff ff ff 	mov    -0x78(%rbp),%rax
+     f82:	48 89 c1             	mov    %rax,%rcx
+     f85:	58                   	pop    %rax
+     f86:	48 0f af c1          	imul   %rcx,%rax
+     f8a:	48 89 85 30 ff ff ff 	mov    %rax,-0xd0(%rbp)
+     f91:	48 8b 85 c0 ff ff ff 	mov    -0x40(%rbp),%rax
+     f98:	48 b9 ff ff ff ff 00 	movabs $0xffffffff,%rcx
+     f9f:	00 00 00 
+     fa2:	48 21 c8             	and    %rcx,%rax
+     fa5:	48 b9 00 00 00 80 00 	movabs $0x80000000,%rcx
+     fac:	00 00 00 
+     faf:	48 31 c8             	xor    %rcx,%rax
+     fb2:	48 29 c8             	sub    %rcx,%rax
+     fb5:	50                   	push   %rax
+     fb6:	48 8b 85 38 ff ff ff 	mov    -0xc8(%rbp),%rax
+     fbd:	48 89 85 28 ff ff ff 	mov    %rax,-0xd8(%rbp)
+     fc4:	48 8b 85 30 ff ff ff 	mov    -0xd0(%rbp),%rax
+     fcb:	48 89 85 20 ff ff ff 	mov    %rax,-0xe0(%rbp)
+     fd2:	48 8b bd 28 ff ff ff 	mov    -0xd8(%rbp),%rdi
+     fd9:	48 8b b5 20 ff ff ff 	mov    -0xe0(%rbp),%rsi
+     fe0:	e8 83 f2 ff ff       	call   0x268
+     fe5:	48 89 c1             	mov    %rax,%rcx
+     fe8:	58                   	pop    %rax
+     fe9:	48 0f af c1          	imul   %rcx,%rax
+     fed:	48 b9 ff ff ff ff 00 	movabs $0xffffffff,%rcx
+     ff4:	00 00 00 
+     ff7:	48 21 c8             	and    %rcx,%rax
+     ffa:	48 b9 00 00 00 80 00 	movabs $0x80000000,%rcx
+    1001:	00 00 00 
+    1004:	48 31 c8             	xor    %rcx,%rax
+    1007:	48 29 c8             	sub    %rcx,%rax
+    100a:	e9 a6 01 00 00       	jmp    0x11b5
+    100f:	e9 00 00 00 00       	jmp    0x1014
+    1014:	48 8b 85 d8 ff ff ff 	mov    -0x28(%rbp),%rax
+    101b:	48 b9 ff ff ff ff 00 	movabs $0xffffffff,%rcx
+    1022:	00 00 00 
+    1025:	48 21 c8             	and    %rcx,%rax
+    1028:	48 b9 00 00 00 80 00 	movabs $0x80000000,%rcx
+    102f:	00 00 00 
+    1032:	48 31 c8             	xor    %rcx,%rax
+    1035:	48 29 c8             	sub    %rcx,%rax
+    1038:	50                   	push   %rax
+    1039:	48 c7 c1 00 00 00 00 	mov    $0x0,%rcx
+    1040:	58                   	pop    %rax
+    1041:	48 39 c8             	cmp    %rcx,%rax
+    1044:	40 0f 94 c0          	rex sete %al
+    1048:	48 0f b6 c0          	movzbq %al,%rax
+    104c:	48 81 f8 00 00 00 00 	cmp    $0x0,%rax
+    1053:	0f 84 ad 00 00 00    	je     0x1106
+    1059:	48 8b 85 c0 ff ff ff 	mov    -0x40(%rbp),%rax
+    1060:	48 b9 ff ff ff ff 00 	movabs $0xffffffff,%rcx
+    1067:	00 00 00 
+    106a:	48 21 c8             	and    %rcx,%rax
+    106d:	48 b9 00 00 00 80 00 	movabs $0x80000000,%rcx
+    1074:	00 00 00 
+    1077:	48 31 c8             	xor    %rcx,%rax
+    107a:	48 29 c8             	sub    %rcx,%rax
+    107d:	50                   	push   %rax
+    107e:	48 8b 85 98 ff ff ff 	mov    -0x68(%rbp),%rax
+    1085:	48 89 85 18 ff ff ff 	mov    %rax,-0xe8(%rbp)
+    108c:	48 8b 85 88 ff ff ff 	mov    -0x78(%rbp),%rax
+    1093:	48 89 85 10 ff ff ff 	mov    %rax,-0xf0(%rbp)
+    109a:	48 8b 85 78 ff ff ff 	mov    -0x88(%rbp),%rax
+    10a1:	48 89 85 08 ff ff ff 	mov    %rax,-0xf8(%rbp)
+    10a8:	48 8b 85 68 ff ff ff 	mov    -0x98(%rbp),%rax
+    10af:	48 89 85 00 ff ff ff 	mov    %rax,-0x100(%rbp)
+    10b6:	48 8b bd 18 ff ff ff 	mov    -0xe8(%rbp),%rdi
+    10bd:	48 8b b5 10 ff ff ff 	mov    -0xf0(%rbp),%rsi
+    10c4:	48 8b 95 08 ff ff ff 	mov    -0xf8(%rbp),%rdx
+    10cb:	48 8b 8d 00 ff ff ff 	mov    -0x100(%rbp),%rcx
+    10d2:	e8 68 f4 ff ff       	call   0x53f
+    10d7:	48 89 c1             	mov    %rax,%rcx
+    10da:	58                   	pop    %rax
+    10db:	48 0f af c1          	imul   %rcx,%rax
+    10df:	48 b9 ff ff ff ff 00 	movabs $0xffffffff,%rcx
+    10e6:	00 00 00 
+    10e9:	48 21 c8             	and    %rcx,%rax
+    10ec:	48 b9 00 00 00 80 00 	movabs $0x80000000,%rcx
+    10f3:	00 00 00 
+    10f6:	48 31 c8             	xor    %rcx,%rax
+    10f9:	48 29 c8             	sub    %rcx,%rax
+    10fc:	e9 b4 00 00 00       	jmp    0x11b5
+    1101:	e9 00 00 00 00       	jmp    0x1106
+    1106:	48 8b 85 c0 ff ff ff 	mov    -0x40(%rbp),%rax
+    110d:	48 b9 ff ff ff ff 00 	movabs $0xffffffff,%rcx
+    1114:	00 00 00 
+    1117:	48 21 c8             	and    %rcx,%rax
+    111a:	48 b9 00 00 00 80 00 	movabs $0x80000000,%rcx
+    1121:	00 00 00 
+    1124:	48 31 c8             	xor    %rcx,%rax
+    1127:	48 29 c8             	sub    %rcx,%rax
+    112a:	50                   	push   %rax
+    112b:	48 8b 85 98 ff ff ff 	mov    -0x68(%rbp),%rax
+    1132:	48 89 85 f8 fe ff ff 	mov    %rax,-0x108(%rbp)
+    1139:	48 8b 85 88 ff ff ff 	mov    -0x78(%rbp),%rax
+    1140:	48 89 85 f0 fe ff ff 	mov    %rax,-0x110(%rbp)
+    1147:	48 8b 85 78 ff ff ff 	mov    -0x88(%rbp),%rax
+    114e:	48 89 85 e8 fe ff ff 	mov    %rax,-0x118(%rbp)
+    1155:	48 8b 85 68 ff ff ff 	mov    -0x98(%rbp),%rax
+    115c:	48 89 85 e0 fe ff ff 	mov    %rax,-0x120(%rbp)
+    1163:	48 8b bd f8 fe ff ff 	mov    -0x108(%rbp),%rdi
+    116a:	48 8b b5 f0 fe ff ff 	mov    -0x110(%rbp),%rsi
+    1171:	48 8b 95 e8 fe ff ff 	mov    -0x118(%rbp),%rdx
+    1178:	48 8b 8d e0 fe ff ff 	mov    -0x120(%rbp),%rcx
+    117f:	e8 70 f7 ff ff       	call   0x8f4
+    1184:	48 89 c1             	mov    %rax,%rcx
+    1187:	58                   	pop    %rax
+    1188:	48 0f af c1          	imul   %rcx,%rax
+    118c:	48 b9 ff ff ff ff 00 	movabs $0xffffffff,%rcx
+    1193:	00 00 00 
+    1196:	48 21 c8             	and    %rcx,%rax
+    1199:	48 b9 00 00 00 80 00 	movabs $0x80000000,%rcx
+    11a0:	00 00 00 
+    11a3:	48 31 c8             	xor    %rcx,%rax
+    11a6:	48 29 c8             	sub    %rcx,%rax
+    11a9:	e9 07 00 00 00       	jmp    0x11b5
+    11ae:	48 c7 c0 00 00 00 00 	mov    $0x0,%rax
+    11b5:	48 8b 9d d0 fe ff ff 	mov    -0x130(%rbp),%rbx
+    11bc:	4c 8b ad c8 fe ff ff 	mov    -0x138(%rbp),%r13
+    11c3:	4c 8b b5 c0 fe ff ff 	mov    -0x140(%rbp),%r14
+    11ca:	48 89 ec             	mov    %rbp,%rsp
+    11cd:	5d                   	pop    %rbp
+    11ce:	c3                   	ret
+    11cf:	55                   	push   %rbp
+    11d0:	48 89 e5             	mov    %rsp,%rbp
+    11d3:	48 81 ec e8 01 00 00 	sub    $0x1e8,%rsp
+    11da:	53                   	push   %rbx
+    11db:	41 55                	push   %r13
+    11dd:	41 56                	push   %r14
+    11df:	49 8b 87 00 00 00 00 	mov    0x0(%r15),%rax
+    11e6:	50                   	push   %rax
+    11e7:	48 c7 c1 03 00 00 00 	mov    $0x3,%rcx
+    11ee:	58                   	pop    %rax
+    11ef:	48 39 c8             	cmp    %rcx,%rax
+    11f2:	40 0f 95 c0          	rex setne %al
+    11f6:	48 0f b6 c0          	movzbq %al,%rax
+    11fa:	48 81 f8 00 00 00 00 	cmp    $0x0,%rax
+    1201:	0f 84 11 00 00 00    	je     0x1218
+    1207:	48 c7 c0 02 00 00 00 	mov    $0x2,%rax
+    120e:	e9 b8          	jmp    0x27cb

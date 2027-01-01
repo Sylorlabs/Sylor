@@ -1,0 +1,13 @@
+error[E0204]: resource read/write is unavailable after move or release in function main
+  --> main.syl:134:34 (source span)
+error[E0204]: resource is released after move, prior release, or only one control-flow path in function main
+  --> main.syl:134:34 (source span)
+error[E0204]: resource owned by `order` is neither released, moved, nor returned in function main
+  --> main.syl:134:78 (source span)
+error[E0204]: resource owned by `order` is neither released, moved, nor returned before its scope ends in function main
+  --> main.syl:95:1 (declaration; precise site unavailable)
+error[E0204]: resource read/write is unavailable after move or release in function main
+  --> main.syl:161:15 (source span)
+error[E0204]: resource is released after move, prior release, or only one control-flow path in function main
+  --> main.syl:161:15 (source span)
+archimedes: typed declaration check FAILED for main.syl (errors=6)
