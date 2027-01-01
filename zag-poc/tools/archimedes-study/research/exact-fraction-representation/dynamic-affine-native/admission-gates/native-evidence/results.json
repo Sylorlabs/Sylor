@@ -1,0 +1,1485 @@
+[
+  {
+    "name": "constant-on",
+    "compiler": "candidate",
+    "command": [
+      "main.syl",
+      "-o",
+      "out.elf",
+      "--no-zagd",
+      "--no-foreground-cache",
+      "--target=linux-x86_64",
+      "--image-layout=fixed",
+      "--archimedes-math=on"
+    ],
+    "compile": 1,
+    "run": null,
+    "before": {
+      "artifact": null,
+      "generated_source": null,
+      "semantic": null,
+      "semantic_ready": false,
+      "daemon_status": false
+    },
+    "after": {
+      "artifact": null,
+      "generated_source": null,
+      "semantic": null,
+      "semantic_ready": false,
+      "daemon_status": false
+    },
+    "marker_diagnostic": true,
+    "ordinary_ok_claim": false
+  },
+  {
+    "name": "constant-off",
+    "compiler": "candidate",
+    "command": [
+      "main.syl",
+      "-o",
+      "out.elf",
+      "--no-zagd",
+      "--no-foreground-cache",
+      "--target=linux-x86_64",
+      "--image-layout=fixed",
+      "--archimedes-math=off"
+    ],
+    "compile": 1,
+    "run": null,
+    "before": {
+      "artifact": null,
+      "generated_source": null,
+      "semantic": null,
+      "semantic_ready": false,
+      "daemon_status": false
+    },
+    "after": {
+      "artifact": null,
+      "generated_source": null,
+      "semantic": null,
+      "semantic_ready": false,
+      "daemon_status": false
+    },
+    "marker_diagnostic": true,
+    "ordinary_ok_claim": false
+  },
+  {
+    "name": "runtime-on",
+    "compiler": "candidate",
+    "command": [
+      "main.syl",
+      "-o",
+      "out.elf",
+      "--no-zagd",
+      "--no-foreground-cache",
+      "--target=linux-x86_64",
+      "--image-layout=fixed",
+      "--archimedes-math=on"
+    ],
+    "compile": 0,
+    "run": 0,
+    "before": {
+      "artifact": null,
+      "generated_source": null,
+      "semantic": null,
+      "semantic_ready": false,
+      "daemon_status": false
+    },
+    "after": {
+      "artifact": "b251bafc6ace6d2445a6f05dbb56f753bcc8fa1ae6e090f7d7a6dd3ae94aaed4",
+      "generated_source": null,
+      "semantic": null,
+      "semantic_ready": false,
+      "daemon_status": false
+    },
+    "marker_diagnostic": false,
+    "ordinary_ok_claim": false
+  },
+  {
+    "name": "runtime-off",
+    "compiler": "candidate",
+    "command": [
+      "main.syl",
+      "-o",
+      "out.elf",
+      "--no-zagd",
+      "--no-foreground-cache",
+      "--target=linux-x86_64",
+      "--image-layout=fixed",
+      "--archimedes-math=off"
+    ],
+    "compile": 0,
+    "run": 0,
+    "before": {
+      "artifact": null,
+      "generated_source": null,
+      "semantic": null,
+      "semantic_ready": false,
+      "daemon_status": false
+    },
+    "after": {
+      "artifact": "b251bafc6ace6d2445a6f05dbb56f753bcc8fa1ae6e090f7d7a6dd3ae94aaed4",
+      "generated_source": null,
+      "semantic": null,
+      "semantic_ready": false,
+      "daemon_status": false
+    },
+    "marker_diagnostic": false,
+    "ordinary_ok_claim": false
+  },
+  {
+    "name": "imported-runtime-on",
+    "compiler": "candidate",
+    "command": [
+      "main.syl",
+      "-o",
+      "out.elf",
+      "--no-zagd",
+      "--no-foreground-cache",
+      "--target=linux-x86_64",
+      "--image-layout=fixed",
+      "--archimedes-math=on"
+    ],
+    "compile": 0,
+    "run": 0,
+    "before": {
+      "artifact": null,
+      "generated_source": null,
+      "semantic": null,
+      "semantic_ready": false,
+      "daemon_status": false
+    },
+    "after": {
+      "artifact": "b251bafc6ace6d2445a6f05dbb56f753bcc8fa1ae6e090f7d7a6dd3ae94aaed4",
+      "generated_source": null,
+      "semantic": null,
+      "semantic_ready": false,
+      "daemon_status": false
+    },
+    "marker_diagnostic": false,
+    "ordinary_ok_claim": false
+  },
+  {
+    "name": "imported-runtime-off",
+    "compiler": "candidate",
+    "command": [
+      "main.syl",
+      "-o",
+      "out.elf",
+      "--no-zagd",
+      "--no-foreground-cache",
+      "--target=linux-x86_64",
+      "--image-layout=fixed",
+      "--archimedes-math=off"
+    ],
+    "compile": 0,
+    "run": 0,
+    "before": {
+      "artifact": null,
+      "generated_source": null,
+      "semantic": null,
+      "semantic_ready": false,
+      "daemon_status": false
+    },
+    "after": {
+      "artifact": "b251bafc6ace6d2445a6f05dbb56f753bcc8fa1ae6e090f7d7a6dd3ae94aaed4",
+      "generated_source": null,
+      "semantic": null,
+      "semantic_ready": false,
+      "daemon_status": false
+    },
+    "marker_diagnostic": false,
+    "ordinary_ok_claim": false
+  },
+  {
+    "name": "ordinary-on-base",
+    "compiler": "runtime-baseline",
+    "command": [
+      "main.syl",
+      "-o",
+      "out.elf",
+      "--no-zagd",
+      "--no-foreground-cache",
+      "--target=linux-x86_64",
+      "--image-layout=fixed",
+      "--archimedes-math=on"
+    ],
+    "compile": 0,
+    "run": 0,
+    "before": {
+      "artifact": null,
+      "generated_source": null,
+      "semantic": null,
+      "semantic_ready": false,
+      "daemon_status": false
+    },
+    "after": {
+      "artifact": "f450a593a47adfd9b6aa5bbffc67a72521103374c0debdc17af7acf778728216",
+      "generated_source": null,
+      "semantic": "aa30e634e93d6a5960055fc4edddad877c198c234d4ca0d202b9b668a32b6eff",
+      "semantic_ready": true,
+      "daemon_status": false
+    },
+    "marker_diagnostic": false,
+    "ordinary_ok_claim": false
+  },
+  {
+    "name": "ordinary-on-cand",
+    "compiler": "candidate",
+    "command": [
+      "main.syl",
+      "-o",
+      "out.elf",
+      "--no-zagd",
+      "--no-foreground-cache",
+      "--target=linux-x86_64",
+      "--image-layout=fixed",
+      "--archimedes-math=on"
+    ],
+    "compile": 0,
+    "run": 0,
+    "before": {
+      "artifact": null,
+      "generated_source": null,
+      "semantic": null,
+      "semantic_ready": false,
+      "daemon_status": false
+    },
+    "after": {
+      "artifact": "f450a593a47adfd9b6aa5bbffc67a72521103374c0debdc17af7acf778728216",
+      "generated_source": null,
+      "semantic": "aa30e634e93d6a5960055fc4edddad877c198c234d4ca0d202b9b668a32b6eff",
+      "semantic_ready": true,
+      "daemon_status": false
+    },
+    "marker_diagnostic": false,
+    "ordinary_ok_claim": false
+  },
+  {
+    "name": "ordinary-off-base",
+    "compiler": "runtime-baseline",
+    "command": [
+      "main.syl",
+      "-o",
+      "out.elf",
+      "--no-zagd",
+      "--no-foreground-cache",
+      "--target=linux-x86_64",
+      "--image-layout=fixed",
+      "--archimedes-math=off"
+    ],
+    "compile": 0,
+    "run": 0,
+    "before": {
+      "artifact": null,
+      "generated_source": null,
+      "semantic": null,
+      "semantic_ready": false,
+      "daemon_status": false
+    },
+    "after": {
+      "artifact": "f450a593a47adfd9b6aa5bbffc67a72521103374c0debdc17af7acf778728216",
+      "generated_source": null,
+      "semantic": "aa30e634e93d6a5960055fc4edddad877c198c234d4ca0d202b9b668a32b6eff",
+      "semantic_ready": true,
+      "daemon_status": false
+    },
+    "marker_diagnostic": false,
+    "ordinary_ok_claim": false
+  },
+  {
+    "name": "ordinary-off-cand",
+    "compiler": "candidate",
+    "command": [
+      "main.syl",
+      "-o",
+      "out.elf",
+      "--no-zagd",
+      "--no-foreground-cache",
+      "--target=linux-x86_64",
+      "--image-layout=fixed",
+      "--archimedes-math=off"
+    ],
+    "compile": 0,
+    "run": 0,
+    "before": {
+      "artifact": null,
+      "generated_source": null,
+      "semantic": null,
+      "semantic_ready": false,
+      "daemon_status": false
+    },
+    "after": {
+      "artifact": "f450a593a47adfd9b6aa5bbffc67a72521103374c0debdc17af7acf778728216",
+      "generated_source": null,
+      "semantic": "aa30e634e93d6a5960055fc4edddad877c198c234d4ca0d202b9b668a32b6eff",
+      "semantic_ready": true,
+      "daemon_status": false
+    },
+    "marker_diagnostic": false,
+    "ordinary_ok_claim": false
+  },
+  {
+    "name": "target-arm64",
+    "compiler": "candidate",
+    "command": [
+      "main.syl",
+      "-o",
+      "out.elf",
+      "--no-zagd",
+      "--no-foreground-cache",
+      "--target=arm64"
+    ],
+    "compile": 1,
+    "run": null,
+    "before": {
+      "artifact": null,
+      "generated_source": null,
+      "semantic": null,
+      "semantic_ready": false,
+      "daemon_status": false
+    },
+    "after": {
+      "artifact": null,
+      "generated_source": null,
+      "semantic": null,
+      "semantic_ready": false,
+      "daemon_status": false
+    },
+    "marker_diagnostic": true,
+    "ordinary_ok_claim": false
+  },
+  {
+    "name": "target-macos-arm64",
+    "compiler": "candidate",
+    "command": [
+      "main.syl",
+      "-o",
+      "out.elf",
+      "--no-zagd",
+      "--no-foreground-cache",
+      "--target=macos-arm64"
+    ],
+    "compile": 1,
+    "run": null,
+    "before": {
+      "artifact": null,
+      "generated_source": null,
+      "semantic": null,
+      "semantic_ready": false,
+      "daemon_status": false
+    },
+    "after": {
+      "artifact": null,
+      "generated_source": null,
+      "semantic": null,
+      "semantic_ready": false,
+      "daemon_status": false
+    },
+    "marker_diagnostic": true,
+    "ordinary_ok_claim": false
+  },
+  {
+    "name": "target-wasm",
+    "compiler": "candidate",
+    "command": [
+      "main.syl",
+      "-o",
+      "out.elf",
+      "--no-zagd",
+      "--no-foreground-cache",
+      "--target=wasm"
+    ],
+    "compile": 1,
+    "run": null,
+    "before": {
+      "artifact": null,
+      "generated_source": null,
+      "semantic": null,
+      "semantic_ready": false,
+      "daemon_status": false
+    },
+    "after": {
+      "artifact": null,
+      "generated_source": null,
+      "semantic": null,
+      "semantic_ready": false,
+      "daemon_status": false
+    },
+    "marker_diagnostic": true,
+    "ordinary_ok_claim": false
+  },
+  {
+    "name": "target-i686",
+    "compiler": "candidate",
+    "command": [
+      "main.syl",
+      "-o",
+      "out.elf",
+      "--no-zagd",
+      "--no-foreground-cache",
+      "--target=i686"
+    ],
+    "compile": 1,
+    "run": null,
+    "before": {
+      "artifact": null,
+      "generated_source": null,
+      "semantic": null,
+      "semantic_ready": false,
+      "daemon_status": false
+    },
+    "after": {
+      "artifact": null,
+      "generated_source": null,
+      "semantic": null,
+      "semantic_ready": false,
+      "daemon_status": false
+    },
+    "marker_diagnostic": true,
+    "ordinary_ok_claim": false
+  },
+  {
+    "name": "target-vulkan-compat",
+    "compiler": "candidate",
+    "command": [
+      "main.syl",
+      "-o",
+      "out.elf",
+      "--no-zagd",
+      "--no-foreground-cache",
+      "--target=vulkan-compat"
+    ],
+    "compile": 1,
+    "run": null,
+    "before": {
+      "artifact": null,
+      "generated_source": null,
+      "semantic": null,
+      "semantic_ready": false,
+      "daemon_status": false
+    },
+    "after": {
+      "artifact": null,
+      "generated_source": null,
+      "semantic": null,
+      "semantic_ready": false,
+      "daemon_status": false
+    },
+    "marker_diagnostic": true,
+    "ordinary_ok_claim": false
+  },
+  {
+    "name": "target-gpu-nvidia",
+    "compiler": "candidate",
+    "command": [
+      "main.syl",
+      "-o",
+      "out.elf",
+      "--no-zagd",
+      "--no-foreground-cache",
+      "--target=gpu-nvidia"
+    ],
+    "compile": 1,
+    "run": null,
+    "before": {
+      "artifact": null,
+      "generated_source": null,
+      "semantic": null,
+      "semantic_ready": false,
+      "daemon_status": false
+    },
+    "after": {
+      "artifact": null,
+      "generated_source": null,
+      "semantic": null,
+      "semantic_ready": false,
+      "daemon_status": false
+    },
+    "marker_diagnostic": true,
+    "ordinary_ok_claim": false
+  },
+  {
+    "name": "check",
+    "compiler": "candidate",
+    "command": [
+      "check",
+      "main.syl",
+      "--no-zagd",
+      "--no-foreground-cache"
+    ],
+    "compile": 1,
+    "run": null,
+    "before": {
+      "artifact": null,
+      "generated_source": null,
+      "semantic": null,
+      "semantic_ready": false,
+      "daemon_status": false
+    },
+    "after": {
+      "artifact": null,
+      "generated_source": null,
+      "semantic": null,
+      "semantic_ready": false,
+      "daemon_status": false
+    },
+    "marker_diagnostic": true,
+    "ordinary_ok_claim": false
+  },
+  {
+    "name": "check-strict",
+    "compiler": "candidate",
+    "command": [
+      "check",
+      "main.syl",
+      "--strict",
+      "--no-zagd",
+      "--no-foreground-cache"
+    ],
+    "compile": 1,
+    "run": null,
+    "before": {
+      "artifact": null,
+      "generated_source": null,
+      "semantic": null,
+      "semantic_ready": false,
+      "daemon_status": false
+    },
+    "after": {
+      "artifact": null,
+      "generated_source": null,
+      "semantic": null,
+      "semantic_ready": false,
+      "daemon_status": false
+    },
+    "marker_diagnostic": true,
+    "ordinary_ok_claim": false
+  },
+  {
+    "name": "view-native",
+    "compiler": "candidate",
+    "command": [
+      "view",
+      "main.syl",
+      "--level",
+      "native",
+      "--no-zagd",
+      "--no-foreground-cache"
+    ],
+    "compile": 1,
+    "run": null,
+    "before": {
+      "artifact": null,
+      "generated_source": null,
+      "semantic": null,
+      "semantic_ready": false,
+      "daemon_status": false
+    },
+    "after": {
+      "artifact": null,
+      "generated_source": null,
+      "semantic": null,
+      "semantic_ready": false,
+      "daemon_status": false
+    },
+    "marker_diagnostic": true,
+    "ordinary_ok_claim": false
+  },
+  {
+    "name": "view-explained",
+    "compiler": "candidate",
+    "command": [
+      "view",
+      "main.syl",
+      "--level",
+      "explained",
+      "--no-zagd",
+      "--no-foreground-cache"
+    ],
+    "compile": 1,
+    "run": null,
+    "before": {
+      "artifact": null,
+      "generated_source": null,
+      "semantic": null,
+      "semantic_ready": false,
+      "daemon_status": false
+    },
+    "after": {
+      "artifact": null,
+      "generated_source": null,
+      "semantic": null,
+      "semantic_ready": false,
+      "daemon_status": false
+    },
+    "marker_diagnostic": true,
+    "ordinary_ok_claim": false
+  },
+  {
+    "name": "view-explicit",
+    "compiler": "candidate",
+    "command": [
+      "view",
+      "main.syl",
+      "--level",
+      "explicit",
+      "--no-zagd",
+      "--no-foreground-cache"
+    ],
+    "compile": 1,
+    "run": null,
+    "before": {
+      "artifact": null,
+      "generated_source": null,
+      "semantic": null,
+      "semantic_ready": false,
+      "daemon_status": false
+    },
+    "after": {
+      "artifact": null,
+      "generated_source": null,
+      "semantic": null,
+      "semantic_ready": false,
+      "daemon_status": false
+    },
+    "marker_diagnostic": true,
+    "ordinary_ok_claim": false
+  },
+  {
+    "name": "explain",
+    "compiler": "candidate",
+    "command": [
+      "explain",
+      "main.syl",
+      "--no-zagd",
+      "--no-foreground-cache"
+    ],
+    "compile": 1,
+    "run": null,
+    "before": {
+      "artifact": null,
+      "generated_source": null,
+      "semantic": null,
+      "semantic_ready": false,
+      "daemon_status": false
+    },
+    "after": {
+      "artifact": null,
+      "generated_source": null,
+      "semantic": null,
+      "semantic_ready": false,
+      "daemon_status": false
+    },
+    "marker_diagnostic": true,
+    "ordinary_ok_claim": false
+  },
+  {
+    "name": "harden",
+    "compiler": "candidate",
+    "command": [
+      "harden",
+      "main.syl",
+      "--output",
+      "out.syl",
+      "--no-zagd",
+      "--no-foreground-cache"
+    ],
+    "compile": 1,
+    "run": null,
+    "before": {
+      "artifact": null,
+      "generated_source": null,
+      "semantic": null,
+      "semantic_ready": false,
+      "daemon_status": false
+    },
+    "after": {
+      "artifact": null,
+      "generated_source": null,
+      "semantic": null,
+      "semantic_ready": false,
+      "daemon_status": false
+    },
+    "marker_diagnostic": true,
+    "ordinary_ok_claim": false
+  },
+  {
+    "name": "view-simple-source",
+    "compiler": "candidate",
+    "command": [
+      "view",
+      "main.syl",
+      "--level",
+      "simple",
+      "--no-zagd",
+      "--no-foreground-cache"
+    ],
+    "compile": 0,
+    "run": null,
+    "before": {
+      "artifact": null,
+      "generated_source": null,
+      "semantic": null,
+      "semantic_ready": false,
+      "daemon_status": false
+    },
+    "after": {
+      "artifact": null,
+      "generated_source": null,
+      "semantic": null,
+      "semantic_ready": false,
+      "daemon_status": false
+    },
+    "marker_diagnostic": false,
+    "ordinary_ok_claim": false
+  },
+  {
+    "name": "legacy-constant",
+    "compiler": "candidate",
+    "command": [
+      "main.syl",
+      "-o",
+      "out.elf",
+      "--no-zagd",
+      "--no-foreground-cache",
+      "--target=linux-x86_64",
+      "--image-layout=fixed"
+    ],
+    "compile": 1,
+    "run": null,
+    "before": {
+      "artifact": null,
+      "generated_source": null,
+      "semantic": null,
+      "semantic_ready": false,
+      "daemon_status": false
+    },
+    "after": {
+      "artifact": null,
+      "generated_source": null,
+      "semantic": null,
+      "semantic_ready": false,
+      "daemon_status": false
+    },
+    "marker_diagnostic": true,
+    "ordinary_ok_claim": false
+  },
+  {
+    "name": "legacy-runtime",
+    "compiler": "candidate",
+    "command": [
+      "main.syl",
+      "-o",
+      "out.elf",
+      "--no-zagd",
+      "--no-foreground-cache",
+      "--target=linux-x86_64",
+      "--image-layout=fixed"
+    ],
+    "compile": 1,
+    "run": null,
+    "before": {
+      "artifact": null,
+      "generated_source": null,
+      "semantic": null,
+      "semantic_ready": false,
+      "daemon_status": false
+    },
+    "after": {
+      "artifact": null,
+      "generated_source": null,
+      "semantic": null,
+      "semantic_ready": false,
+      "daemon_status": false
+    },
+    "marker_diagnostic": true,
+    "ordinary_ok_claim": false
+  },
+  {
+    "name": "parameterized",
+    "compiler": "candidate",
+    "command": [
+      "main.syl",
+      "-o",
+      "out.elf",
+      "--no-zagd",
+      "--no-foreground-cache",
+      "--target=linux-x86_64",
+      "--image-layout=fixed"
+    ],
+    "compile": 1,
+    "run": null,
+    "before": {
+      "artifact": null,
+      "generated_source": null,
+      "semantic": null,
+      "semantic_ready": false,
+      "daemon_status": false
+    },
+    "after": {
+      "artifact": null,
+      "generated_source": null,
+      "semantic": null,
+      "semantic_ready": false,
+      "daemon_status": false
+    },
+    "marker_diagnostic": true,
+    "ordinary_ok_claim": false
+  },
+  {
+    "name": "mixed-markers",
+    "compiler": "candidate",
+    "command": [
+      "main.syl",
+      "-o",
+      "out.elf",
+      "--no-zagd",
+      "--no-foreground-cache",
+      "--target=linux-x86_64",
+      "--image-layout=fixed"
+    ],
+    "compile": 1,
+    "run": null,
+    "before": {
+      "artifact": null,
+      "generated_source": null,
+      "semantic": null,
+      "semantic_ready": false,
+      "daemon_status": false
+    },
+    "after": {
+      "artifact": null,
+      "generated_source": null,
+      "semantic": null,
+      "semantic_ready": false,
+      "daemon_status": false
+    },
+    "marker_diagnostic": true,
+    "ordinary_ok_claim": false
+  },
+  {
+    "name": "wrong-subject",
+    "compiler": "candidate",
+    "command": [
+      "main.syl",
+      "-o",
+      "out.elf",
+      "--no-zagd",
+      "--no-foreground-cache",
+      "--target=linux-x86_64",
+      "--image-layout=fixed"
+    ],
+    "compile": 1,
+    "run": null,
+    "before": {
+      "artifact": null,
+      "generated_source": null,
+      "semantic": null,
+      "semantic_ready": false,
+      "daemon_status": false
+    },
+    "after": {
+      "artifact": null,
+      "generated_source": null,
+      "semantic": null,
+      "semantic_ready": false,
+      "daemon_status": false
+    },
+    "marker_diagnostic": true,
+    "ordinary_ok_claim": false
+  },
+  {
+    "name": "generic-marker",
+    "compiler": "candidate",
+    "command": [
+      "main.syl",
+      "-o",
+      "out.elf",
+      "--no-zagd",
+      "--no-foreground-cache",
+      "--target=linux-x86_64",
+      "--image-layout=fixed"
+    ],
+    "compile": 1,
+    "run": null,
+    "before": {
+      "artifact": null,
+      "generated_source": null,
+      "semantic": null,
+      "semantic_ready": false,
+      "daemon_status": false
+    },
+    "after": {
+      "artifact": null,
+      "generated_source": null,
+      "semantic": null,
+      "semantic_ready": false,
+      "daemon_status": false
+    },
+    "marker_diagnostic": true,
+    "ordinary_ok_claim": false
+  },
+  {
+    "name": "imported-check",
+    "compiler": "candidate",
+    "command": [
+      "check",
+      "main.syl",
+      "--no-zagd",
+      "--no-foreground-cache"
+    ],
+    "compile": 1,
+    "run": null,
+    "before": {
+      "artifact": null,
+      "generated_source": null,
+      "semantic": null,
+      "semantic_ready": false,
+      "daemon_status": false
+    },
+    "after": {
+      "artifact": null,
+      "generated_source": null,
+      "semantic": null,
+      "semantic_ready": false,
+      "daemon_status": false
+    },
+    "marker_diagnostic": true,
+    "ordinary_ok_claim": false
+  },
+  {
+    "name": "imported-wasm",
+    "compiler": "candidate",
+    "command": [
+      "main.syl",
+      "-o",
+      "out.elf",
+      "--target=wasm",
+      "--no-zagd",
+      "--no-foreground-cache"
+    ],
+    "compile": 1,
+    "run": null,
+    "before": {
+      "artifact": null,
+      "generated_source": null,
+      "semantic": null,
+      "semantic_ready": false,
+      "daemon_status": false
+    },
+    "after": {
+      "artifact": null,
+      "generated_source": null,
+      "semantic": null,
+      "semantic_ready": false,
+      "daemon_status": false
+    },
+    "marker_diagnostic": true,
+    "ordinary_ok_claim": false
+  },
+  {
+    "name": "default-layout",
+    "compiler": "candidate",
+    "command": [
+      "main.syl",
+      "-o",
+      "out.elf",
+      "--target=linux-x86_64",
+      "--no-zagd",
+      "--no-foreground-cache"
+    ],
+    "compile": 1,
+    "run": null,
+    "before": {
+      "artifact": null,
+      "generated_source": null,
+      "semantic": null,
+      "semantic_ready": false,
+      "daemon_status": false
+    },
+    "after": {
+      "artifact": null,
+      "generated_source": null,
+      "semantic": null,
+      "semantic_ready": false,
+      "daemon_status": false
+    },
+    "marker_diagnostic": true,
+    "ordinary_ok_claim": false
+  },
+  {
+    "name": "pie",
+    "compiler": "candidate",
+    "command": [
+      "main.syl",
+      "-o",
+      "out.elf",
+      "--target=linux-x86_64",
+      "--no-zagd",
+      "--no-foreground-cache",
+      "--image-layout=pie"
+    ],
+    "compile": 1,
+    "run": null,
+    "before": {
+      "artifact": null,
+      "generated_source": null,
+      "semantic": null,
+      "semantic_ready": false,
+      "daemon_status": false
+    },
+    "after": {
+      "artifact": null,
+      "generated_source": null,
+      "semantic": null,
+      "semantic_ready": false,
+      "daemon_status": false
+    },
+    "marker_diagnostic": true,
+    "ordinary_ok_claim": false
+  },
+  {
+    "name": "binary",
+    "compiler": "candidate",
+    "command": [
+      "main.syl",
+      "-o",
+      "out.elf",
+      "--target=linux-x86_64",
+      "--no-zagd",
+      "--no-foreground-cache",
+      "--image-layout=fixed",
+      "--inferred-decimal=binary"
+    ],
+    "compile": 1,
+    "run": null,
+    "before": {
+      "artifact": null,
+      "generated_source": null,
+      "semantic": null,
+      "semantic_ready": false,
+      "daemon_status": false
+    },
+    "after": {
+      "artifact": null,
+      "generated_source": null,
+      "semantic": null,
+      "semantic_ready": false,
+      "daemon_status": false
+    },
+    "marker_diagnostic": true,
+    "ordinary_ok_claim": false
+  },
+  {
+    "name": "checked",
+    "compiler": "candidate",
+    "command": [
+      "main.syl",
+      "-o",
+      "out.elf",
+      "--target=linux-x86_64",
+      "--no-zagd",
+      "--no-foreground-cache",
+      "--image-layout=fixed",
+      "--safety=checked"
+    ],
+    "compile": 1,
+    "run": null,
+    "before": {
+      "artifact": null,
+      "generated_source": null,
+      "semantic": null,
+      "semantic_ready": false,
+      "daemon_status": false
+    },
+    "after": {
+      "artifact": null,
+      "generated_source": null,
+      "semantic": null,
+      "semantic_ready": false,
+      "daemon_status": false
+    },
+    "marker_diagnostic": true,
+    "ordinary_ok_claim": false
+  },
+  {
+    "name": "sanitized",
+    "compiler": "candidate",
+    "command": [
+      "main.syl",
+      "-o",
+      "out.elf",
+      "--target=linux-x86_64",
+      "--no-zagd",
+      "--no-foreground-cache",
+      "--image-layout=fixed",
+      "--sanitize=memory"
+    ],
+    "compile": 1,
+    "run": null,
+    "before": {
+      "artifact": null,
+      "generated_source": null,
+      "semantic": null,
+      "semantic_ready": false,
+      "daemon_status": false
+    },
+    "after": {
+      "artifact": null,
+      "generated_source": null,
+      "semantic": null,
+      "semantic_ready": false,
+      "daemon_status": false
+    },
+    "marker_diagnostic": true,
+    "ordinary_ok_claim": false
+  },
+  {
+    "name": "object",
+    "compiler": "candidate",
+    "command": [
+      "main.syl",
+      "-o",
+      "out.elf",
+      "--target=linux-x86_64",
+      "--no-zagd",
+      "--no-foreground-cache",
+      "--emit-obj"
+    ],
+    "compile": 1,
+    "run": null,
+    "before": {
+      "artifact": null,
+      "generated_source": null,
+      "semantic": null,
+      "semantic_ready": false,
+      "daemon_status": false
+    },
+    "after": {
+      "artifact": null,
+      "generated_source": null,
+      "semantic": null,
+      "semantic_ready": false,
+      "daemon_status": false
+    },
+    "marker_diagnostic": true,
+    "ordinary_ok_claim": false
+  },
+  {
+    "name": "dynamic",
+    "compiler": "candidate",
+    "command": [
+      "main.syl",
+      "-o",
+      "out.elf",
+      "--target=linux-x86_64",
+      "--no-zagd",
+      "--no-foreground-cache",
+      "--dynamic"
+    ],
+    "compile": 1,
+    "run": null,
+    "before": {
+      "artifact": null,
+      "generated_source": null,
+      "semantic": null,
+      "semantic_ready": false,
+      "daemon_status": false
+    },
+    "after": {
+      "artifact": null,
+      "generated_source": null,
+      "semantic": null,
+      "semantic_ready": false,
+      "daemon_status": false
+    },
+    "marker_diagnostic": true,
+    "ordinary_ok_claim": false
+  },
+  {
+    "name": "vectorize",
+    "compiler": "candidate",
+    "command": [
+      "main.syl",
+      "-o",
+      "out.elf",
+      "--target=linux-x86_64",
+      "--no-zagd",
+      "--no-foreground-cache",
+      "--image-layout=fixed",
+      "--vectorize=on"
+    ],
+    "compile": 1,
+    "run": null,
+    "before": {
+      "artifact": null,
+      "generated_source": null,
+      "semantic": null,
+      "semantic_ready": false,
+      "daemon_status": false
+    },
+    "after": {
+      "artifact": null,
+      "generated_source": null,
+      "semantic": null,
+      "semantic_ready": false,
+      "daemon_status": false
+    },
+    "marker_diagnostic": true,
+    "ordinary_ok_claim": false
+  },
+  {
+    "name": "no-cache-optout",
+    "compiler": "candidate",
+    "command": [
+      "main.syl",
+      "-o",
+      "out.elf",
+      "--target=linux-x86_64",
+      "--no-zagd",
+      "--image-layout=fixed"
+    ],
+    "compile": 1,
+    "run": null,
+    "before": {
+      "artifact": null,
+      "generated_source": null,
+      "semantic": null,
+      "semantic_ready": false,
+      "daemon_status": false
+    },
+    "after": {
+      "artifact": null,
+      "generated_source": null,
+      "semantic": null,
+      "semantic_ready": false,
+      "daemon_status": false
+    },
+    "marker_diagnostic": true,
+    "ordinary_ok_claim": false
+  },
+  {
+    "name": "prior-workload-base",
+    "compiler": "runtime-baseline",
+    "command": [
+      "runtime.syl",
+      "-o",
+      "out.elf",
+      "--no-zagd",
+      "--no-foreground-cache",
+      "--target=linux-x86_64",
+      "--image-layout=fixed"
+    ],
+    "compile": 0,
+    "run": null,
+    "before": {
+      "artifact": null,
+      "generated_source": null,
+      "semantic": null,
+      "semantic_ready": false,
+      "daemon_status": false
+    },
+    "after": {
+      "artifact": "ce77fa31c1ee10955004f55c96abc900f4d2b09bcafe43ba877fb4f3e90ae41a",
+      "generated_source": null,
+      "semantic": "2066f8a58cb198c003c058fd2c27133106e6990c60369bfb3111e08c43329f76",
+      "semantic_ready": true,
+      "daemon_status": false
+    },
+    "marker_diagnostic": false,
+    "ordinary_ok_claim": false
+  },
+  {
+    "name": "prior-workload-cand",
+    "compiler": "candidate",
+    "command": [
+      "runtime.syl",
+      "-o",
+      "out.elf",
+      "--no-zagd",
+      "--no-foreground-cache",
+      "--target=linux-x86_64",
+      "--image-layout=fixed"
+    ],
+    "compile": 0,
+    "run": null,
+    "before": {
+      "artifact": null,
+      "generated_source": null,
+      "semantic": null,
+      "semantic_ready": false,
+      "daemon_status": false
+    },
+    "after": {
+      "artifact": "ce77fa31c1ee10955004f55c96abc900f4d2b09bcafe43ba877fb4f3e90ae41a",
+      "generated_source": null,
+      "semantic": null,
+      "semantic_ready": false,
+      "daemon_status": false
+    },
+    "marker_diagnostic": false,
+    "ordinary_ok_claim": false
+  },
+  {
+    "name": "old-record",
+    "compiler": "candidate",
+    "command": [
+      "runtime.syl",
+      "-o",
+      "out.elf",
+      "--no-zagd",
+      "--no-foreground-cache",
+      "--target=linux-x86_64",
+      "--image-layout=fixed",
+      "--cache-report",
+      "--profile-report"
+    ],
+    "compile": 0,
+    "run": null,
+    "before": {
+      "artifact": null,
+      "generated_source": null,
+      "semantic": "2066f8a58cb198c003c058fd2c27133106e6990c60369bfb3111e08c43329f76",
+      "semantic_ready": false,
+      "daemon_status": false
+    },
+    "after": {
+      "artifact": "ce77fa31c1ee10955004f55c96abc900f4d2b09bcafe43ba877fb4f3e90ae41a",
+      "generated_source": null,
+      "semantic": "2066f8a58cb198c003c058fd2c27133106e6990c60369bfb3111e08c43329f76",
+      "semantic_ready": false,
+      "daemon_status": false
+    },
+    "marker_diagnostic": false,
+    "ordinary_ok_claim": false
+  },
+  {
+    "name": "prior-constant-on-base",
+    "compiler": "runtime-baseline",
+    "command": [
+      "exact.syl",
+      "-o",
+      "out.elf",
+      "--no-zagd",
+      "--no-foreground-cache",
+      "--target=linux-x86_64",
+      "--image-layout=fixed",
+      "--archimedes-math=on"
+    ],
+    "compile": 0,
+    "run": 0,
+    "before": {
+      "artifact": null,
+      "generated_source": null,
+      "semantic": null,
+      "semantic_ready": false,
+      "daemon_status": false
+    },
+    "after": {
+      "artifact": "6fe55c481e18e8b5bc4edd0e630eb4012c917a81afb9b85509c7d4edd212a256",
+      "generated_source": null,
+      "semantic": "4369205db7df468ccabd033ab7778c81d8e7797ee6b5cf20dc8cbcf320daa297",
+      "semantic_ready": true,
+      "daemon_status": false
+    },
+    "marker_diagnostic": false,
+    "ordinary_ok_claim": false
+  },
+  {
+    "name": "prior-constant-on-cand",
+    "compiler": "candidate",
+    "command": [
+      "exact.syl",
+      "-o",
+      "out.elf",
+      "--no-zagd",
+      "--no-foreground-cache",
+      "--target=linux-x86_64",
+      "--image-layout=fixed",
+      "--archimedes-math=on"
+    ],
+    "compile": 0,
+    "run": 0,
+    "before": {
+      "artifact": null,
+      "generated_source": null,
+      "semantic": null,
+      "semantic_ready": false,
+      "daemon_status": false
+    },
+    "after": {
+      "artifact": "6fe55c481e18e8b5bc4edd0e630eb4012c917a81afb9b85509c7d4edd212a256",
+      "generated_source": null,
+      "semantic": null,
+      "semantic_ready": false,
+      "daemon_status": false
+    },
+    "marker_diagnostic": false,
+    "ordinary_ok_claim": false
+  },
+  {
+    "name": "prior-constant-off-base",
+    "compiler": "runtime-baseline",
+    "command": [
+      "exact.syl",
+      "-o",
+      "out.elf",
+      "--no-zagd",
+      "--no-foreground-cache",
+      "--target=linux-x86_64",
+      "--image-layout=fixed",
+      "--archimedes-math=off"
+    ],
+    "compile": 0,
+    "run": 0,
+    "before": {
+      "artifact": null,
+      "generated_source": null,
+      "semantic": null,
+      "semantic_ready": false,
+      "daemon_status": false
+    },
+    "after": {
+      "artifact": "6fe55c481e18e8b5bc4edd0e630eb4012c917a81afb9b85509c7d4edd212a256",
+      "generated_source": null,
+      "semantic": "4369205db7df468ccabd033ab7778c81d8e7797ee6b5cf20dc8cbcf320daa297",
+      "semantic_ready": true,
+      "daemon_status": false
+    },
+    "marker_diagnostic": false,
+    "ordinary_ok_claim": false
+  },
+  {
+    "name": "prior-constant-off-cand",
+    "compiler": "candidate",
+    "command": [
+      "exact.syl",
+      "-o",
+      "out.elf",
+      "--no-zagd",
+      "--no-foreground-cache",
+      "--target=linux-x86_64",
+      "--image-layout=fixed",
+      "--archimedes-math=off"
+    ],
+    "compile": 0,
+    "run": 0,
+    "before": {
+      "artifact": null,
+      "generated_source": null,
+      "semantic": null,
+      "semantic_ready": false,
+      "daemon_status": false
+    },
+    "after": {
+      "artifact": "6fe55c481e18e8b5bc4edd0e630eb4012c917a81afb9b85509c7d4edd212a256",
+      "generated_source": null,
+      "semantic": null,
+      "semantic_ready": false,
+      "daemon_status": false
+    },
+    "marker_diagnostic": false,
+    "ordinary_ok_claim": false
+  }
+]

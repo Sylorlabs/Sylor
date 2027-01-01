@@ -1,0 +1,339 @@
+--- a/zag-poc/selfhost/ast.syl
++++ b/zag-poc/selfhost/ast.syl
+@@ -267,3 +267,57 @@
+ fn mk_switch(subject: *Node, arms: ArrayList[SwitchArm], els_body: ArrayList[*Node], has_els: i32) *Node {
+     return new(Node{ .switch_ = Switch{ .subject = subject, .arms = arms, .els_body = els_body, .has_els = has_els } });
+ }
++
++// Experimental rational markers are not ordinary ignorable metadata.
++// Return 0 = absent, 1 = constant, 2 = runtime, 3 = parameterized/invalid.
++fn xra_annotation_kind(text: []u8) i32 {
++    let constant: []u8 = "@exact_rational";
++    let runtime: []u8 = "@exact_rational_runtime";
++    if (@strEq(text,constant)) { return 1; }
++    if (@strEq(text,runtime)) { return 2; }
++    if (text.len > constant.len && @strEq(text[0..constant.len],constant) &&
++        text[constant.len] == '(') { return 3; }
++    if (text.len > runtime.len && @strEq(text[0..runtime.len],runtime) &&
++        text[runtime.len] == '(') { return 3; }
++    return 0;
++}
++fn xra_annotation_list_status(annots: ArrayList[[]u8]) i32 {
++    let i: i32 = 0;
++    while (i < annots.len) {
++        let k: i32 = xra_annotation_kind(annots.data[i]);
++        if (k != 0) {
++            if (k == 3 || annots.len != 1) { return 2; }
++            return 1;
++        }
++        i = i + 1;
++    }
++    return 0;
++}
++// 0 absent, 1 valid marker placement (NOT proof of exact expressions),
++// 2 unsupported use. This scans the full resolved graph, not root text.
++fn xra_program_status(decls: ArrayList[*Node]) i32 {
++    let result: i32 = 0;
++    let i: i32 = 0;
++    while (i < decls.len) {
++        switch (decls.data[i].*) {
++            .fn_decl => |f| {
++                let status: i32 = xra_annotation_list_status(f.annots);
++                if (status != 0) {
++                    if (status == 2 || f.is_extern != 0 || f.tparams.len != 0 ||
++                        f.caps != 0 || f.ret_eff.len != 0) { return 2; }
++                    result = 1;
++                }
++            }
++            .struct_ => |s| { if (xra_annotation_list_status(s.annots) != 0) { return 2; } }
++            .enum_ => |e| { if (xra_annotation_list_status(e.annots) != 0) { return 2; } }
++            else => {}
++        }
++        i = i + 1;
++    }
++    return result;
++}
++fn xra_refuse_unimplemented(decls: ArrayList[*Node]) i32 {
++    if (xra_program_status(decls) == 0) { return 0; }
++    _zag_eprintln("experimental exact rational: this route does not validate or lower its semantics; use the admitted edition-2027 fixed x86-64 build");
++    return 1;
++}
+--- a/zag-poc/selfhost/native/acodegen.syl
++++ b/zag-poc/selfhost/native/acodegen.syl
+@@ -10684,6 +10684,8 @@
+                         target_os: i32, v2_edition: i32, safety_checked: i32,
+                         sanitize_memory: i32, object_mode: i32, dynamic_mode: i32,
+                         metadata: *AObjectMetadata) ArrayList[AInstr] {
++    if(xra_refuse_unimplemented(decls0)!=0){errout.*=errout.*+1;return make[AInstr](1);}
++
+     let phase_stamp: i64 = archimedes_start_clock();
+     let out: ArrayList[AInstr] = make[AInstr](128);
+     let top_err: i32 = 0;
+--- a/zag-poc/selfhost/native/ncodegen.syl
++++ b/zag-poc/selfhost/native/ncodegen.syl
+@@ -11297,6 +11297,14 @@
+ fn cg_numeric_rt3_src() []u8 { return cg_numeric_rt_partition(3); }
+ 
+ fn lower_x86_ast_mode(decls0in: ArrayList[*Node], errout: *i32, dataout: *ArrayList[u8], dynamic_mode: i32,allow_popcnt:i32,allow_bmi1:i32,allow_avx2:i32,safety_checked:i32,sanitize_memory:i32,v2_edition:i32,object_mode:i32, static_pie:bool) ArrayList[Instr] {
++    let marker: i32 = xra_program_status(decls0in);
++    if (marker == 2 || (marker == 1 && (v2_edition == 0 || static_pie ||
++        dynamic_mode != 0 || object_mode != 0 || safety_checked != 0 || sanitize_memory != 0 ||
++        inferred_decimal_selection() == 2))) {
++        errout.* = errout.* + 1;
++        _zag_eprintln("experimental exact rational refused before x86 AST lowering");
++        return make[Instr](1);
++    }
+     let out: ArrayList[Instr] = make[Instr](128);
+     let top_err: i32 = 0;
+ 
+@@ -12611,6 +12619,14 @@
+         _zag_eprintln("native: verified Sylor IR authority is invalid; lowering refused");
+         return make[Instr](1);
+     }
++    let marker: i32 = xra_program_status(ir.ast_bridge);
++    if (marker == 2 || (marker == 1 && (v2_edition == 0 || pie ||
++        dynamic_mode != 0 || object_mode != 0 || safety_checked != 0 || sanitize_memory != 0 ||
++        inferred_decimal_selection() == 2))) {
++        errout.* = errout.* + 1;
++        _zag_eprintln("experimental exact rational refused before x86 backend selection");
++        return make[Instr](1);
++    }
+     if(pie && (dynamic_mode != 0 || object_mode != 0)) {
+         errout.* = errout.* + 1;
+         _zag_eprintln("native: static PIE requires a freestanding executable");
+--- a/zag-poc/selfhost/native/xrational.syl
++++ b/zag-poc/selfhost/native/xrational.syl
+@@ -175,6 +175,9 @@
+     let i:i32=0;while(i<f.annots.len){if(@strEq(f.annots.data[i],"@exact_rational")){return true;}i=i+1;}return false;
+ }
+ fn xr_program(decls:ArrayList[*Node],enabled:bool,err:*i32)ArrayList[*Node]{
++    if(xra_program_status(decls)==2){
++        _zag_eprintln("experimental exact rational refused: invalid marker combination or declaration");err.*=err.*+1;return decls;
++    }
+     let i:i32=0;
+     while(i<decls.len){
+         switch(decls.data[i].*){
+--- a/zag-poc/selfhost/native/znc.syl
++++ b/zag-poc/selfhost/native/znc.syl
+@@ -1642,6 +1642,7 @@
+     unit: *CompilationUnit, published: *i32) i32 {
+     let phase_stamp: i64 = archimedes_start_clock();
+     published.* = 0;
++    if (xra_refuse_unimplemented(unit.*.decls) != 0) { return 1; }
+     if (znc_verify_unit_toolchains(path, unit.*) != 0) { return 1; }
+     if (znc_validate_script_defaults(path, unit.*) != 0) { return 1; }
+     if (znc_configure_script_unit(unit, path) != 0) { return 1; }
+@@ -3795,6 +3796,7 @@
+     src=znc_activate_script_source(path,src,0);
+     if (znc_validate_decimal_source(path, src) != 0) { return 1; }
+     let unit: CompilationUnit = znc_parse_activated_script(path, src, original);
++    if(xra_refuse_unimplemented(unit.decls)!=0){return 1;}
+     if(znc_validate_script_defaults(path,unit)!=0){return 1;}
+     if(znc_configure_script_unit(&unit,path)!=0){return 1;}
+     if(znc_validate_script_capabilities(path,unit)!=0){return 1;}
+@@ -3979,6 +3981,7 @@
+     src=znc_activate_script_source(path,src,0);
+     if (znc_validate_decimal_source(path, src) != 0) { return 1; }
+     let unit: CompilationUnit = znc_parse_activated_script(path, src, original);
++    if(xra_refuse_unimplemented(unit.decls)!=0){return 1;}
+     if(znc_validate_script_defaults(path,unit)!=0){return 1;}
+     if(znc_configure_script_unit(&unit,path)!=0){return 1;}
+     let config: PlannerConfig = znc_project_config(znc_project_root(dir_of(path)), 0);
+@@ -4538,6 +4541,7 @@
+     // the resolver's raw module coordinate space. The separately prepared CST
+     // projection is the sole normalized source used to materialize the view.
+     let src:[]u8=normalized.source;let unit:CompilationUnit=parse_compilation_unit_dir(src,dir_of(path));
++    if(xra_refuse_unimplemented(unit.decls)!=0){return bad;}
+     if(unit.profile!=ModuleProfile.script){znc_eprintln(" harden: source is already regular Sylor; no script profile to expand");return bad;}
+     if(znc_validate_script_defaults(path,unit)!=0||znc_configure_script_unit(&unit,path)!=0||znc_validate_script_capabilities(path,unit)!=0){return bad;}
+     // Promotion is not an alternate route around foreground Script authority.
+@@ -5104,6 +5108,7 @@
+     let normalized:ZsNormalized=script_syntax_normalize_with_context(active,script_syntax_context(path,active,source));
+     let parse_src:[]u8=normalized.source;
+     let unit:CompilationUnit=parse_compilation_unit_dir(parse_src,dir_of(path));
++    if(xra_refuse_unimplemented(unit.decls)!=0){return 1;}
+     if(znc_validate_script_defaults(path,unit)!=0||
+        znc_configure_script_unit(&unit,path)!=0||
+        znc_validate_script_capabilities(path,unit)!=0){return 1;}
+@@ -5690,6 +5695,7 @@
+ }
+ 
+ fn znc_publish_semantics(path:[]u8,src:[]u8,unit:CompilationUnit,decls:ArrayList[*Node],eff:map__StringMap[i32])i32{
++    if (xra_program_status(decls) != 0) { return 0; }
+     if (universal_prepare_active() == 1) { return 0; }
+     let root:[]u8=znc_project_root(dir_of(path));let module_path:[]u8=znc_project_relative(root,path);return semantic_manifest_publish(root,module_path,src,unit,eff);
+ }
+@@ -6407,6 +6413,20 @@
+     }
+     return 1;
+ }
++fn znc_xra_source_token(source: []u8) bool {
++    // Cheap candidate filter; only real lexer annotation tokens count.
++    if (znc_contains(source,"@exact_rational") == 0) { return false; }
++    let tokens: ArrayList[Token] = lex(source);
++    let found: bool = false;
++    let i: i32 = 0;
++    while (i < tokens.len && !found) {
++        let t: Token = tokens.data[i];
++        if (t.kind == Tk.Annot && xra_annotation_kind(t.val) != 0) { found = true; }
++        i = i + 1;
++    }
++    free[Token](&tokens);
++    return found;
++}
+ fn znc_manifest_modules_current(root:[]u8,text:[]u8)i32{
+     let manifest:SemanticManifestView=semantic_manifest_decode(text);if(manifest.valid==0){return 0;}
+     let found:i32=0;let start:i32=0;let i:i32=0;
+@@ -6423,9 +6443,10 @@
+                     source=_zag_str_concat("script;\n",bytes);activated=1;
+                 }
+                 let current:ZagdHash=zagd_content_hash(source);
++                let xra_token:bool=znc_xra_source_token(source);
+                 if(activated==1){_zag_free(_zag_slice_ptr(source));}
+                 _zag_free(_zag_slice_ptr(bytes));
+-                if(zagd_hash_equal(current,smf_hash(node[tab+1..]))==0){return 0;}
++                if(xra_token || zagd_hash_equal(current,smf_hash(node[tab+1..]))==0){return 0;}
+                 found=found+1;
+             }
+             start=i+1;
+@@ -7610,6 +7631,21 @@
+     return build_linux_x86_with_layout(path, output, 3);
+ }
+ 
++// This is the only public driver route authorized for the experimental
++// marker proof. Ordinary source checks are not exact-rational authority.
++fn znc_xra_fixed_admitted(path: []u8,unit: CompilationUnit,layout:i32) bool {
++    return xra_program_status(unit.decls) == 1 && layout == 3 &&
++        @strEq(v2_project_edition(path),"2027") && unit.profile == ModuleProfile.strict &&
++        inferred_decimal_selection() != 2 && has_flag("--no-zagd") == 1 &&
++        has_flag("--no-foreground-cache") == 1 &&
++        has_flag("--safety=checked") == 0 && has_flag("--sanitize=memory") == 0 &&
++        has_flag("--dynamic") == 0 && !znc_x86_non_executable_output() &&
++        has_flag("--hot") == 0 && has_flag("--debug") == 0 &&
++        has_flag("--static-input") == 0 && has_flag("--needed") == 0 &&
++        znc_build_evidence_requested() == 0 && universal_prepare_active() == 0 &&
++        foreground_transform_requested() == 0 && znc_vectorize_requested() == 0;
++}
++
+ fn build_linux_x86_with_layout(path: []u8, output: []u8, layout: i32) i32 {
+     let src: []u8 = _zag_read_file(path);
+     if (src.len < 0) {
+@@ -7627,6 +7663,11 @@
+ 
+     // parse → apply configurable Script defaults → effect-check → lower → ELF
+     let unit: CompilationUnit = znc_parse_activated_script(path, src, original);
++    let xra_marked: bool = xra_program_status(unit.decls) != 0;
++    if (xra_marked && !znc_xra_fixed_admitted(path,unit,layout)) {
++        znc_eprintln(" experimental exact rational requires one bare marker on a non-generic function, edition 2027, --image-layout=fixed --no-zagd --no-foreground-cache, ordinary x86-64 exact executable");
++        return 1;
++    }
+     if (znc_verify_unit_toolchains(path, unit) != 0) { return 1; }
+     let build_evidence: NativeBuildEvidence = znc_build_evidence_capture(path, unit, "linux-x86_64");
+     if (build_evidence.valid != 1) { return 1; }
+@@ -7651,9 +7692,10 @@
+         return 1;
+     }
+ 
+-    // Native uses the same declared-type authority as ARM64, WASM, and GPU.
+-    // Reject before any backend can invent a layout for an unknown name.
+-    if (typed_check_program_with_origins(decls, path, unit.origins) > 0) { return 1; }
++    // Native uses the same structural type checks as other backends.
++    // Marker admission here is not exact typed semantics; the private proof
++    // is still consumed in the fixed x86 AST lowerer, never the ordinary check.
++    if (typed_check_program_with_origins_xra(decls,path,unit.origins,xra_marked)>0) { return 1; }
+ 
+     // Effect/capability check (sema.syl): reject @total/@realtime/@noalloc violations.
+     let eff: map__StringMap[i32] = analyze(decls);
+@@ -7667,8 +7709,11 @@
+ 
+     // Leak + efficiency analysis (analyze.syl). On by default; --no-analyze to skip.
+     if (run_analyzer(unit, path) != 0) { return 1; }
+-    let published:i32=znc_publish_semantics(path,src,unit,decls,eff);
+-    znc_maybe_regular_advisory(path,unit,published);
++    let published:i32=0;
++    if(!xra_marked){
++        published=znc_publish_semantics(path,src,unit,decls,eff);
++        znc_maybe_regular_advisory(path,unit,published);
++    }
+ 
+     // Collect @link directives and strip them from decls before codegen.
+     // (ncodegen pass-1 aborts on unknown top-level node kinds.)
+@@ -7706,6 +7751,9 @@
+     znc_argv_links(&link_libs);
+     znc_argv_paths(&lib_paths);
+     znc_load_zagmod(dir_of(path), &link_libs, &lib_paths);
++    if (xra_marked && (link_libs.len != 0 || znc_decls_have_cabi(code_decls) == 1)) {
++        znc_eprintln(" experimental exact rational does not support foreign C ABI or archive links"); return 1;
++    }
+ 
+     if (build_evidence.enabled == 1 && link_libs.len > 0) {
+         znc_eprintln(": evidence builds do not yet cover external libraries"); return 1;
+@@ -7768,14 +7816,16 @@
+         project_root,src,unit.modules,published);
+     // A forced rebuild, checked image, or incomplete graph does not consume
+     // a machine-cache key. Delay the full-image read until a consumer exists.
+-    let cache_wanted: bool = universal_prepare_active() == 0 && archimedes_report_enabled() == 0 &&
++    let cache_wanted: bool = !xra_marked && universal_prepare_active() == 0 && archimedes_report_enabled() == 0 &&
+         cache_semantic.valid == 1 &&
+         has_flag("--no-foreground-cache") == 0 && safety_checked == 0 &&
+         x86_object_mode == 0 && foreground_transform == 0 && build_evidence.enabled == 0;
+     let compiler_identity: ZagdHash = zagd_hash_empty();
+     if (cache_wanted) { compiler_identity = znc_image_identity(); }
+-    let foreground_profile_use:ZagdForegroundProfileUse=znc_foreground_profile_use(
+-        project_root,src,unit.modules,compiler_identity,selected_cpu);
++    let foreground_profile_use:ZagdForegroundProfileUse=zpf_bad("experimental-rational-profile-disabled");
++    if(!xra_marked){
++        foreground_profile_use=znc_foreground_profile_use(project_root,src,unit.modules,compiler_identity,selected_cpu);
++    }
+     let cache_hit:i32=0;let cache_stored:i32=0;
+     // Kept only for the ET_REL path.  The executable path deliberately
+     // continues to consume plain code bytes and does not expose label data.
+--- a/zag-poc/selfhost/semantic_manifest.syl
++++ b/zag-poc/selfhost/semantic_manifest.syl
+@@ -453,6 +453,7 @@
+ }
+ 
+ fn semantic_manifest_build_mode(module_path:[]u8,source:[]u8,profile:ModuleProfile,decls:ArrayList[*Node],eff:map.StringMap[i32],modules:ArrayList[ResolvedModule],imports:ArrayList[ResolvedImport],resources:ArrayList[ResolvedResource],compact:i32,compiler_cwd:[]u8,project_root:[]u8)*SemanticManifest{
++    if(xra_program_status(decls)!=0){return new(SemanticManifest{.text="",.public_identity=zagd_hash_empty(),.effect_identity=zagd_hash_empty(),.layout_identity=zagd_hash_empty()});}
+     let table: DeclLookup = decl_lookup_make(decls);
+     let pubh:ZagdHash=zagd_hash_empty();let effh:ZagdHash=zagd_hash_empty();let layh:ZagdHash=zagd_hash_empty();let lines:ArrayList[u8]=make[u8](256);let graph:ArrayList[u8]=make[u8](256);let semantic_graph:ArrayList[u8]=make[u8](256);let graph_complete:i32=1;
+     let i:i32=0;while(i<len[*Node](decls)){let node:*Node=get[*Node](decls,i);switch(node.*){
+--- a/zag-poc/selfhost/semantic_manifest_publish.syl
++++ b/zag-poc/selfhost/semantic_manifest_publish.syl
+@@ -88,6 +88,8 @@
+     return sink.bytes;
+ }
+ fn smp_bounded_manifest(project_root:[]u8,module_path:[]u8,source:[]u8,unit:CompilationUnit,effects:map.StringMap[i32])[]u8{
++    // Ordinary typed facts cannot attest these experimental source markers.
++    if(xra_program_status(unit.decls)!=0){return "";}
+     let semantic_bytes:i64=0;let mi:i32=0;while(mi<unit.modules.len){semantic_bytes=semantic_bytes+unit.modules.data[mi].source.len;mi=mi+1;}
+     let compiler_cwd:[]u8=smp_cwd();
+     // Input size only controls whether to try the proof. It is never
+@@ -112,6 +114,7 @@
+ }
+ 
+ fn semantic_manifest_publish(root:[]u8,module_path:[]u8,source:[]u8,unit:CompilationUnit,effects:map.StringMap[i32])i32{
++    if(xra_program_status(unit.decls)!=0){return 0;}
+     let cache:[]u8=_zag_str_concat(root,"/.zag-cache");
+     let dir:[]u8=_zag_str_concat(cache,"/zagd");
+     if(smp_mkdir(cache)==0||smp_mkdir(dir)==0){return 0;}
+--- a/zag-poc/selfhost/typed.syl
++++ b/zag-poc/selfhost/typed.syl
+@@ -7149,6 +7149,17 @@
+ }
+ 
+ fn typed_check_program_with_origins(decls0: ArrayList[*Node], file: []u8, origins: ArrayList[NodeOrigin]) i32 {
++    return typed_check_program_with_origins_xra(decls0,file,origins,false);
++}
++// The private driver-only admission does not certify rational semantics.
++// Only fixed native x86 build may request its ordinary structural type check;
++// the experimental lattice/constant proof still must be consumed in lowering.
++fn typed_check_program_with_origins_xra(decls0: ArrayList[*Node], file: []u8,
++    origins: ArrayList[NodeOrigin], admitted: bool) i32 {
++    let status: i32 = xra_program_status(decls0);
++    if (status == 2 || (status == 1 && !admitted)) {
++        return xra_refuse_unimplemented(decls0);
++    }
+     let phase_stamp: i64 = archimedes_start_clock();
+     let diagnostic_index: ZirOriginIndex = ZirOriginIndex{.rows=origins,
+         .slots=ArrayList[i32]{.data=null as *i32,.len=0,.cap=0}};
