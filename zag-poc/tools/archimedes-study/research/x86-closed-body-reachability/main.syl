@@ -1,0 +1,46 @@
+@import("selfhost/native/xreach.syl")
+@import("selfhost/native/x86.syl")
+fn fixture(bodies:*ArrayList[XReachRange])ArrayList[Instr]{
+    let p:ArrayList[Instr]=make[Instr](256);
+    push[Instr](&p,i_call(1));push[Instr](&p,i_mov_rr(R_RDI(),R_RAX()));push[Instr](&p,i_mov_imm(R_RAX(),60));push[Instr](&p,i_syscall());
+    let at:i32=p.len;
+    push[Instr](&p,i_label(1));push[Instr](&p,i_call(2));push[Instr](&p,i_ret());
+    push[XReachRange](bodies,XReachRange{.first=at,.last=p.len,.entry=1});
+    at=p.len;push[Instr](&p,i_label(2));push[Instr](&p,i_mov_imm(R_RAX(),42));push[Instr](&p,i_ret());
+    push[XReachRange](bodies,XReachRange{.first=at,.last=p.len,.entry=2});
+    at=p.len;push[Instr](&p,i_label(3));let i:i32=0;
+    while(i<64){push[Instr](&p,i_mov_imm(R_RAX(),123456789123));i=i+1;}
+    push[Instr](&p,i_call(4));push[Instr](&p,i_ret());
+    push[XReachRange](bodies,XReachRange{.first=at,.last=p.len,.entry=3});
+    at=p.len;push[Instr](&p,i_label(4));push[Instr](&p,i_call(3));push[Instr](&p,i_ret());
+    push[XReachRange](bodies,XReachRange{.first=at,.last=p.len,.entry=4});
+    // Retained runtime region, not assumed dead.
+    at=p.len;push[Instr](&p,i_label(5));push[Instr](&p,i_ret());
+    return p;
+}
+fn main()i32{
+    let ranges:ArrayList[XReachRange]=make[XReachRange](8);let p:ArrayList[Instr]=fixture(&ranges);
+    let count:i32=p.len;let original:ArrayList[u8]=encode(p);
+    // Invalid data provenance refused, no mutation.
+    if(xr_prune(&p,ranges,false)!=-1||p.len!=count){return 1;}
+    // Missing label in dead body refused, no mutation.
+    let idx:i32=ranges.data[3].first+1;let old:Instr=p.data[idx];
+    p.data[idx]=i_call(99);if(xr_prune(&p,ranges,true)!=-1||p.len!=count){return 2;}p.data[idx]=old;
+    // Indirect transfer rejected even dead.
+    p.data[idx]=i_call_reg(R_RAX());if(xr_prune(&p,ranges,true)!=-1||p.len!=count){return 3;}p.data[idx]=old;
+    // Duplicate label refused without mutation.
+    let label_at:i32=ranges.data[3].first;let old_label:Instr=p.data[label_at];
+    p.data[label_at]=i_label(3);if(xr_prune(&p,ranges,true)!=-1||p.len!=count){return 4;}p.data[label_at]=old_label;
+    let bad:XReachRange=ranges.data[1];ranges.data[1].first=bad.first+1;
+    if(xr_prune(&p,ranges,true)!=-1||p.len!=count){return 5;}ranges.data[1]=bad;
+    // Positive complete closed graph: two mutually recursive unused bodies gone.
+    if(xr_prune(&p,ranges,true)!=2){return 6;}
+    if(p.len>=count){return 7;}
+    let smaller:ArrayList[u8]=encode(p);
+    if(smaller.len>=original.len){return 8;}
+    if(write_elf_exec("raw",original,0)!=0||write_elf_exec("pruned",smaller,0)!=0){return 9;}
+    print_i64(count as i64);print_i64(p.len as i64);
+    print_i64(original.len as i64);print_i64(smaller.len as i64);
+    free[u8](&original);free[u8](&smaller);free[Instr](&p);free[XReachRange](&ranges);
+    return 0;
+}

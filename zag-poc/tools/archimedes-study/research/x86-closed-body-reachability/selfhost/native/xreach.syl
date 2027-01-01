@@ -1,0 +1,98 @@
+// Isolated research witness, not compiler integration or unconditional DCE.
+// Producer-supplied body intervals and independent closed code/data proof are
+// required. Reject indirect/external calls, code address escape and unknown
+// label use, even in a body which would otherwise be removed.
+@import("isa.syl")
+struct XReachRange { first:i32, last:i32, entry:i32 }
+fn xr_edge(k:i32)bool{return k==K_CALL()||(k>=K_JMP()&&k<=K_JGE());}
+fn xr_zero(n:i32)ArrayList[i32]{
+    let a:ArrayList[i32]=make[i32](n);a.len=n;
+    let i:i32=0;while(i<n){a.data[i]=0;i=i+1;}return a;
+}
+fn xr_index(p:ArrayList[Instr], bodies:ArrayList[XReachRange], owners:*ArrayList[i32])bool{
+    if(bodies.len==0||p.len<4){return false;}
+    let first:i32=bodies.data[0].first;
+    if(first<2||first>=p.len){return false;}
+    let exit_ins:Instr=p.data[first-1];
+    let exit_nr:Instr=p.data[first-2];
+    if(exit_ins.kind!=K_SYSCALL()||exit_nr.kind!=K_MOV_IMM()||exit_nr.dst!=R_RAX()||exit_nr.imm!=60){return false;}
+    let b:i32=0;let prev:i32=first;
+    while(b<bodies.len){
+        let t:XReachRange=bodies.data[b];
+        if(t.first!=prev||t.last<=t.first||t.last>p.len||t.entry<0){return false;}
+        let entry:Instr=p.data[t.first];
+        if(entry.kind!=K_LABEL()||entry.lbl!=t.entry||p.data[t.last-1].kind!=K_RET()){return false;}
+        prev=t.last;b=b+1;
+    }
+    b=0;let i:i32=0;
+    while(i<p.len){
+        while(b<bodies.len&&i>=bodies.data[b].last){b=b+1;}
+        let owner:i32=0;
+        if(b<bodies.len&&i>=bodies.data[b].first){owner=b+1;}
+        let ins:Instr=p.data[i];
+        if(ins.kind==K_CALL_REG()||ins.kind==K_CALL_EXT()||ins.kind==K_LEA_LBL()){return false;}
+        if(ins.kind==K_LABEL()){
+            if(ins.lbl<0||ins.lbl>=owners.*.len||owners.*.data[ins.lbl]>0){return false;}
+            owners.*.data[ins.lbl]=owner+1;
+        }else if(xr_edge(ins.kind)){
+            if(ins.lbl<0||ins.lbl>=owners.*.len){return false;}
+            if(owners.*.data[ins.lbl]==0){owners.*.data[ins.lbl]=0-1;}
+        }else if(ins.lbl>=0){
+            // Future label references or multi-register instructions require
+            // an explicit producer/encoder contract, not a guessed edge.
+            return false;
+        }
+        i=i+1;
+    }
+    i=0;while(i<owners.*.len){if(owners.*.data[i]<0){return false;}i=i+1;}
+    return true;
+}
+fn xr_scan(p:ArrayList[Instr], first:i32, last:i32, owners:ArrayList[i32], seen:*ArrayList[i32], queue:*ArrayList[i32])bool{
+    let i:i32=first;
+    while(i<last){
+        let ins:Instr=p.data[i];
+        if(xr_edge(ins.kind)){
+            let owner:i32=owners.data[ins.lbl]-1;
+            if(owner<0||owner>=seen.*.len){return false;}
+            if(seen.*.data[owner]==0){seen.*.data[owner]=1;push[i32](queue,owner);}
+        }
+        i=i+1;
+    }
+    return true;
+}
+fn xr_prune(p:*ArrayList[Instr], bodies:ArrayList[XReachRange], closed_data_proven:bool)i32{
+    if(!closed_data_proven||bodies.len==0||p.*.len<4){return 0-1;}
+    let max_label:i32=0;let i:i32=0;
+    while(i<p.*.len){let v:i32=p.*.data[i].lbl;if(v>max_label){max_label=v;}i=i+1;}
+    if(max_label>1048576){return 0-1;}
+    let owners:ArrayList[i32]=xr_zero(max_label+1);
+    if(!xr_index(p.*,bodies,&owners)){free[i32](&owners);return 0-1;}
+    let seen:ArrayList[i32]=xr_zero(bodies.len+1);
+    let queue:ArrayList[i32]=make[i32](bodies.len+1);
+    seen.data[0]=1;
+    let ok:bool=xr_scan(p.*,0,bodies.data[0].first,owners,&seen,&queue)
+        &&xr_scan(p.*,bodies.data[bodies.len-1].last,p.*.len,owners,&seen,&queue);
+    let q:i32=0;
+    while(ok&&q<queue.len){
+        let n:i32=queue.data[q]-1;
+        if(n<0||n>=bodies.len){ok=false;}
+        else{let t:XReachRange=bodies.data[n];ok=xr_scan(p.*,t.first,t.last,owners,&seen,&queue);}
+        q=q+1;
+    }
+    let removed:i32=0-1;
+    if(ok){
+        removed=0;let write:i32=bodies.data[0].first;let b:i32=0;
+        while(b<bodies.len){
+            let body:XReachRange=bodies.data[b];
+            if(seen.data[b+1]!=0){
+                let read:i32=body.first;
+                while(read<body.last){p.*.data[write]=p.*.data[read];write=write+1;read=read+1;}
+            }else{removed=removed+1;}
+            b=b+1;
+        }
+        let read:i32=bodies.data[bodies.len-1].last;
+        while(read<p.*.len){p.*.data[write]=p.*.data[read];write=write+1;read=read+1;}
+        p.*.len=write;
+    }
+    free[i32](&owners);free[i32](&seen);free[i32](&queue);return removed;
+}

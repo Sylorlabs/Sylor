@@ -1,0 +1,144 @@
+{
+  "file_sha256": {
+    "decimal_runtime.syl": "0bfefe8a0dc9d54e8a192d83f6d16ab5102b9230900cceb2404785f4d1077e4e",
+    "decimal_binary.syl": "2ca21147eb8a5930162dcfd895b2a5966ac832cbb8785b0f80d482678b624ce4",
+    "decimal_series_runtime.syl": "dbb3bcdcb5324051e4332fab6e73734752b265d160cda7bdfff97081cc7e80ef",
+    "decimal_series_wide.syl": "1d915a75b034831275fc984039bfea9a7bb10d02f75f0877e9694a886725481f"
+  },
+  "graph": {
+    "__ad27_error": [],
+    "__ad27_block": [
+      "__ad27_error"
+    ],
+    "__ad27_keep": [],
+    "__ad27_drop": [],
+    "__ad27_replace": [
+      "__ad27_drop"
+    ],
+    "__ad27_wide": [
+      "__ad27_block"
+    ],
+    "__ad27_literal": [
+      "__ad27_block",
+      "__ad27_error"
+    ],
+    "__ad27_integer": [
+      "__ad27_block",
+      "__ad27_error"
+    ],
+    "__ad27_magnitude": [],
+    "__ad27_cmp": [
+      "__ad27_drop",
+      "__ad27_magnitude",
+      "__ad27_wide"
+    ],
+    "__ad27_compact": [
+      "__ad27_error"
+    ],
+    "__ad27_digits": [
+      "__ad27_block",
+      "__ad27_compact",
+      "__ad27_error"
+    ],
+    "__ad27_add": [
+      "__ad27_digits",
+      "__ad27_drop",
+      "__ad27_magnitude",
+      "__ad27_wide"
+    ],
+    "__ad27_print": [
+      "__ad27_drop",
+      "__ad27_error",
+      "__ad27_wide"
+    ],
+    "__ad27_twice": [
+      "__ad27_error"
+    ],
+    "__ad27_order": [],
+    "__ad27_bits": [
+      "__ad27_order",
+      "__ad27_twice"
+    ],
+    "__ad27_binary": [
+      "__ad27_bits",
+      "__ad27_drop",
+      "__ad27_error",
+      "__ad27_wide"
+    ],
+    "__ad27_series_try": [],
+    "__ad27_series_apply_limb": [],
+    "__ad27_series_apply_product": [
+      "__ad27_series_apply_limb"
+    ],
+    "__ad27_series_try_wide": [
+      "__ad27_add",
+      "__ad27_keep",
+      "__ad27_replace",
+      "__ad27_series_apply_product",
+      "__ad27_series_try"
+    ]
+  },
+  "base_root_sets": 16384,
+  "scenarios": [
+    {
+      "case": "frost/payment fixed arithmetic + exact print only",
+      "total": 14,
+      "kept": 5,
+      "excluded": [
+        "__ad27_add",
+        "__ad27_cmp",
+        "__ad27_compact",
+        "__ad27_digits",
+        "__ad27_integer",
+        "__ad27_keep",
+        "__ad27_literal",
+        "__ad27_magnitude",
+        "__ad27_replace"
+      ],
+      "excluded_lexical_tokens": 1777,
+      "total_lexical_tokens": 2464
+    },
+    {
+      "case": "unknown trip count tagged update + compare, no print",
+      "total": 14,
+      "kept": 12,
+      "excluded": [
+        "__ad27_integer",
+        "__ad27_print"
+      ],
+      "excluded_lexical_tokens": 701,
+      "total_lexical_tokens": 2464
+    },
+    {
+      "case": "runtime metered charge + exact print guarded series",
+      "total": 15,
+      "kept": 14,
+      "excluded": [
+        "__ad27_cmp"
+      ],
+      "excluded_lexical_tokens": 168,
+      "total_lexical_tokens": 2691
+    },
+    {
+      "case": "tagged operation + binary observation, no text",
+      "total": 18,
+      "kept": 16,
+      "excluded": [
+        "__ad27_cmp",
+        "__ad27_print"
+      ],
+      "excluded_lexical_tokens": 495,
+      "total_lexical_tokens": 3430
+    },
+    {
+      "case": "wide-series and binary full generated runtime",
+      "total": 22,
+      "kept": 21,
+      "excluded": [
+        "__ad27_cmp"
+      ],
+      "excluded_lexical_tokens": 168,
+      "total_lexical_tokens": 4550
+    }
+  ]
+}

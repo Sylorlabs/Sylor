@@ -1,0 +1,66 @@
+candidate native compile rc=0
+candidate native execute rc=0
+a96d7f85b9833e5943433bd19d684e8c879c34555633653fc1c49c27fba71ee8  candidate
+candidate ARM cross emit rc=0
+candidate.arm64: ELF 64-bit LSB executable, ARM aarch64, version 1 (SYSV), statically linked, no section header
+5aa0edf31eb11289fdeda933d70c9d31d6c16d7c6e8151b202614806a9f36051  candidate.arm64
+legacy/main.syl baseline compile rc=0 artifact=yes
+legacy/main.syl baseline execute rc=0
+2d0160b28f2bd16e0a7198fb0ede06b17b7234de01258e99f5756a87951b6820  main.syl.baseline
+1
+1.25
+legacy/main.syl candidate compile rc=0 artifact=yes
+legacy/main.syl candidate execute rc=0
+2d0160b28f2bd16e0a7198fb0ede06b17b7234de01258e99f5756a87951b6820  main.syl.candidate
+1
+1.25
+legacy/main.syl bytes cmp rc=0
+f64/main.syl baseline compile rc=0 artifact=yes
+f64/main.syl baseline execute rc=0
+a2f4e034e96ff6d5d8455f65a257b9654ca88c4d41f4ce66c7bcf36a97288d9c  main.syl.baseline
+1
+1
+f64/main.syl candidate compile rc=0 artifact=yes
+f64/main.syl candidate execute rc=0
+a2f4e034e96ff6d5d8455f65a257b9654ca88c4d41f4ce66c7bcf36a97288d9c  main.syl.candidate
+1
+1
+f64/main.syl bytes cmp rc=0
+valid/main.syl baseline compile rc=0 artifact=yes
+valid/main.syl baseline execute rc=0
+5d22ec2ca815a3aceae0053e6433047a18666ff5625f31b188548259f59376d7  main.syl.baseline
+100
+valid/main.syl candidate compile rc=0 artifact=yes
+valid/main.syl candidate execute rc=0
+d9556e135aced40938f43b240ba99de9ad86875d6abcfa27931ea84c57a81380  main.syl.candidate
+100
+valid/main.syl bytes cmp rc=1
+malformed/exp-dot.syl baseline compile rc=0 artifact=yes
+malformed/exp-dot.syl baseline execute rc=0
+51ffaed113d9bf99ebcac74cd5a1f8f37160f654af4bb3c71aff82bb22ceef45  exp-dot.syl.baseline
+1e+12
+malformed/exp-dot.syl candidate compile rc=1 artifact=no
+archimedes: error in main (line 1): native: invalid f32 literal
+archimedes: build aborted — unsupported constructs (see messages above)
+malformed/no-exp-digit.syl baseline compile rc=1 artifact=no
+warning[A0106]: dead computation — expression result is discarded
+  --> no-exp-digit.syl:1
+   = note: in function `main`: this expression has no side effects and its value is thrown away
+   = hint: remove the statement, or assign the result to a variable
+malformed/no-exp-digit.syl candidate compile rc=1 artifact=no
+warning[A0106]: dead computation — expression result is discarded
+  --> no-exp-digit.syl:1
+   = note: in function `main`: this expression has no side effects and its value is thrown away
+   = hint: remove the statement, or assign the result to a variable
+malformed/two-dots.syl baseline compile rc=1 artifact=no
+archimedes: error in main (line 1): native: unsupported numeric literal (hex/binary/malformed)
+archimedes: build aborted — unsupported constructs (see messages above)
+malformed/two-dots.syl candidate compile rc=1 artifact=no
+archimedes: error in main (line 1): native: unsupported numeric literal (hex/binary/malformed)
+archimedes: build aborted — unsupported constructs (see messages above)
+malformed/two-exponents.syl baseline compile rc=1 artifact=no
+archimedes: error in main (line 1): native: unsupported numeric literal (hex/binary/malformed)
+archimedes: build aborted — unsupported constructs (see messages above)
+malformed/two-exponents.syl candidate compile rc=1 artifact=no
+archimedes: error in main (line 1): native: unsupported numeric literal (hex/binary/malformed)
+archimedes: build aborted — unsupported constructs (see messages above)
