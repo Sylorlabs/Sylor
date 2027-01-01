@@ -1,0 +1,316 @@
+// Direct shadow ledger fixture, intended standalone edition2026 first.
+// This does not import ncodegen, inspect actual memory, or rewrite machine code.
+@import("frame_shadow.syl")
+
+fn pv_expect(got: i32, want: i32, label: []u8) void {
+    if (got!=want) { _zag_eprintln(label); _zag_exit(1); }
+}
+fn make_x(s: *PvShadow, first: i32, at: i32) i32 {
+    let d: i32=0-(8*(first+1));
+    let rid: i32=pv_reserve(s,first,1,d,1,s.*.watermark);
+    pv_expect(rid,s.*.reservations.len,"x reservation");
+    pv_expect(pv_bind_scalar(s,10,101,0,rid,d,8,0,1,at),1,"x bind");
+    return rid;
+}
+fn make_pair_ready(s: *PvShadow, first: i32) i32 {
+    let x: PvValue=pv_snapshot(s,10,0);
+    pv_expect(x.valid,1,"positive x snapshot");
+    let n: i32=x.store_at;
+    let producer: i32=pv_note_mask(s,x,201,n+1,n+2,1);
+    pv_expect(producer,1,"forward mask producer");
+    let rid: i32=pv_reserve(s,first,1,0-(8*(first+1)),1,n+2);
+    pv_expect(rid,s.*.reservations.len,"b reservation");
+    pv_expect(pv_bind_scalar(s,20,102,1,rid,0-(8*(first+1)),8,0,1,n+3),1,"b bind");
+    return producer;
+}
+fn make_pair_fact(s: *PvShadow, first: i32) i32 {
+    let producer: i32=make_pair_ready(s,first);
+    let b: PvValue=pv_snapshot(s,20,1);
+    let f: i32=pv_make_fact(s,producer,b,1);
+    pv_expect(f,1,"pair fact");
+    return f;
+}
+fn record_pair(s: *PvShadow, f: i32) i32 {
+    let n: i32=s.*.last_store;
+    let c: i32=pv_record(s,f,301,0,1,n+2,n+5,1);
+    pv_expect(c,1,"candidate record");
+    return c;
+}
+fn check_positive() void {
+    let s: PvShadow=pv_new(1,101,0);
+    let _x: i32=make_x(&s,0,10);
+    let f: i32=make_pair_fact(&s,1);
+    let x: PvValue=pv_snapshot(&s,10,0);
+    let b: PvValue=pv_snapshot(&s,20,1);
+    pv_expect(pv_note_mask(&s,x,202,14,15,0),0,"unproved original mask relation");
+    pv_expect(pv_make_fact(&s,1,b,1),0,"producer receipt cannot be replayed");
+    pv_expect(pv_record(&s,f,301,0,1,15,18,0),0,"unclassified span");
+    pv_expect(pv_record(&s,f,301,1,0,15,18,1),0,"wrong selected entries");
+    let c: i32=record_pair(&s,f);
+    pv_expect(pv_record(&s,f,301,0,1,20,24,1),0,"duplicate consumer source identity");
+    pv_expect(pv_record(&s,f,302,0,1,16,19,1),0,"overlapping original consumer span");
+    pv_expect(pv_admit(&s,c),0,"premature admission");
+    pv_expect(pv_seal(&s,1,101,0,30,1,1),1,"seal positive");
+    pv_expect(pv_admit(&s,c),1,"admit positive");
+    pv_dispose(&s);
+}
+fn check_generation() void {
+    let s: PvShadow=pv_new(2,102,0);
+    let _x: i32=make_x(&s,0,10);
+    let f: i32=make_pair_fact(&s,1);
+    let old: PvValue=pv_snapshot(&s,10,0);
+    pv_expect(pv_write_scalar(&s,10,401,0,old.owner,old.disp,8,1,17),1,"known write");
+    let fresh: PvValue=pv_snapshot(&s,10,0);
+    pv_expect(fresh.owner,old.owner,"same owner after write");
+    pv_expect(fresh.version,old.version+1,"generation advances");
+    pv_expect(pv_record(&s,f,301,0,1,19,22,1),0,"stale x fact refused");
+    pv_dispose(&s);
+}
+fn check_relet() void {
+    let s: PvShadow=pv_new(3,103,0);
+    let rid: i32=make_x(&s,0,10);
+    let f: i32=make_pair_fact(&s,1);
+    let old: PvValue=pv_snapshot(&s,10,0);
+    pv_expect(pv_relet_scalar(&s,10,103,0,0,1,0-8,0,1,17),1,"same slot relet");
+    let fresh: PvValue=pv_snapshot(&s,10,0);
+    if (fresh.owner==old.owner) { _zag_eprintln("fresh owner after relet"); _zag_exit(1); }
+    pv_expect(fresh.reservation,rid,"same physical reservation");
+    pv_expect(fresh.disp,old.disp,"same physical displacement");
+    pv_expect(s.frame_words,2,"no frame growth");
+    pv_expect(pv_record(&s,f,301,0,1,19,22,1),0,"old owner refused");
+    pv_dispose(&s);
+}
+fn check_later_relet() void {
+    let s: PvShadow=pv_new(4,104,0);
+    let _x: i32=make_x(&s,0,10);
+    let f: i32=make_pair_fact(&s,1);
+    let c: i32=record_pair(&s,f);
+    // Later lexical owner does not erase original candidate history.
+    pv_expect(pv_relet_scalar(&s,10,105,0,0,1,0-8,0,1,22),1,"later relet");
+    pv_expect(pv_seal(&s,4,104,0,30,1,1),1,"later relet seal");
+    pv_expect(pv_admit(&s,c),1,"old receipt after later safe relet");
+    pv_dispose(&s);
+}
+fn check_extent_growth() void {
+    let s: PvShadow=pv_new(5,105,0);
+    let _x: i32=make_x(&s,0,10);
+    let _f: i32=make_pair_fact(&s,1);
+    // Direct Env API-style requested growth at -16 would include -8.
+    // Only one actual word was reserved. No actual memory access here.
+    pv_expect(pv_relet_scalar(&s,20,103,1,1,2,0-16,0,1,17),0,"growth refuses");
+    pv_expect(s.poison,1,"growth poisons shadow");
+    pv_expect(s.reservations.data[1].words,1,"original extent retained");
+    pv_expect(s.reservations.data[0].disp,0-8,"neighbor retained");
+    pv_expect(s.frame_words,2,"original frame retained");
+    pv_dispose(&s);
+}
+fn check_scope_pop() void {
+    let s: PvShadow=pv_new(6,106,0);
+    let _x: i32=make_x(&s,0,10);
+    let old: PvValue=pv_snapshot(&s,10,0);
+    let mark: i32=pv_scope_begin(&s,s.watermark);
+    let rid: i32=pv_reserve(&s,1,1,0-16,1,s.watermark);
+    pv_expect(rid,2,"nested reservation");
+    pv_expect(pv_bind_scalar(&s,10,103,1,rid,0-16,8,0,1,12),1,"nested bind");
+    pv_expect(pv_nearest(&s,10),1,"nested nearest");
+    pv_expect(pv_scope_end(&s,mark,s.watermark),1,"scope end");
+    pv_expect(pv_nearest(&s,10),0,"outer nearest restored");
+    let outer: PvValue=pv_snapshot(&s,10,0);
+    pv_expect(outer.owner,old.owner,"outer owner unchanged");
+    pv_expect(pv_same(old,outer),0,"old region refused");
+    pv_expect(s.frame_words,2,"pop keeps physical allocation");
+    pv_expect(s.reservations.len,2,"pop keeps physical ledger");
+    let rid2: i32=pv_reserve(&s,2,1,0-24,1,s.watermark);
+    pv_expect(rid2,3,"slot index can recycle; reservation cannot");
+    pv_expect(pv_bind_scalar(&s,30,104,1,rid2,0-24,8,0,1,14),1,"new entry index");
+    pv_expect(s.bindings.data[1].reservation,3,"new reservation identity");
+    pv_dispose(&s);
+}
+fn check_duplicate() void {
+    let s: PvShadow=pv_new(7,107,0);
+    let _x: i32=make_x(&s,0,10);
+    let rid: i32=pv_reserve(&s,1,1,0-16,2,s.watermark);
+    pv_note_unknown_append(&s,10,rid,0-16,103,1,s.watermark);
+    pv_expect(pv_first_scope(&s,10),0,"forward allocator entry");
+    pv_expect(pv_nearest(&s,10),1,"backward lookup entry");
+    pv_expect(pv_relet_scalar(&s,10,104,0,1,1,0-8,0,1,12),0-2,"duplicate selected mismatch");
+    pv_expect(s.poison,1,"selection disagreement poisons shadow");
+    pv_dispose(&s);
+}
+fn check_catch() void {
+    let s: PvShadow=pv_new(8,108,0);
+    let _x: i32=make_x(&s,0,10);
+    let old: PvValue=pv_snapshot(&s,10,0);
+    let rid: i32=pv_reserve(&s,1,1,0-16,2,s.watermark);
+    pv_expect(pv_catch_rebind(&s,10,0,rid,0-16,103,s.watermark),1,"catch observed");
+    pv_expect(s.bindings.data[0].reservation,rid,"catch destination changes");
+    let newer: PvValue=pv_snapshot(&s,10,0);
+    pv_expect(newer.valid,0,"catch unknown refused");
+    pv_expect(pv_current(&s,old),0,"old catch binding stale");
+    pv_expect(pv_seal(&s,8,108,0,30,1,1),0,"unknown catch refuses function");
+    pv_dispose(&s);
+}
+fn check_old_physical_exposure() void {
+    let s: PvShadow=pv_new(9,109,0);
+    let rid: i32=make_x(&s,0,10);
+    // Old lexical owner's physical address evidence, not an actual pointer.
+    pv_mark_exposed(&s,rid,s.watermark);
+    pv_expect(pv_relet_scalar(&s,10,105,0,0,1,0-8,0,1,12),1,"fresh owner exposed slot");
+    let f: i32=make_pair_fact(&s,1);
+    let c: i32=record_pair(&s,f);
+    pv_expect(s.reservations.data[rid-1].exposed,1,"physical taint survives relet");
+    pv_expect(pv_seal(&s,9,109,0,40,1,1),1,"seal exposed trace");
+    pv_expect(pv_admit(&s,c),0,"old physical exposure blocks new owner");
+    pv_dispose(&s);
+}
+fn check_old_lea() void {
+    let s: PvShadow=pv_new(10,110,0);
+    let _x: i32=make_x(&s,0,10);
+    pv_note_lea(&s,0-8,s.watermark);
+    pv_expect(pv_relet_scalar(&s,10,105,0,0,1,0-8,0,1,12),1,"relet old lea");
+    let f: i32=make_pair_fact(&s,1);
+    let c: i32=record_pair(&s,f);
+    pv_expect(pv_seal(&s,10,110,0,40,1,1),1,"seal old lea trace");
+    pv_expect(pv_admit(&s,c),0,"old lea blocks fresh owner");
+    pv_dispose(&s);
+}
+fn check_late_lea() void {
+    let s: PvShadow=pv_new(11,111,0);
+    let _x: i32=make_x(&s,0,10);
+    let f: i32=make_pair_fact(&s,1);
+    let c: i32=record_pair(&s,f);
+    let rid: i32=pv_reserve(&s,2,2,0-32,2,s.watermark);
+    pv_expect(rid,3,"later aggregate scratch");
+    // Whole-function conservative region proof also refuses a later deeper
+    // LEA. Not a claim the actual aggregate overlaps the candidate interval.
+    pv_note_lea(&s,0-32,s.watermark);
+    pv_expect(pv_seal(&s,11,111,0,40,1,1),1,"seal late lea trace");
+    pv_expect(pv_admit(&s,c),0,"whole function lea barrier");
+    pv_dispose(&s);
+}
+fn check_deeper_than_lea_refused() void {
+    let s: PvShadow=pv_new(12,112,0);
+    let rid: i32=pv_reserve(&s,0,1,0-8,2,s.watermark);
+    pv_expect(rid,1,"shallower scratch");
+    pv_note_lea(&s,0-8,s.watermark);
+    let _x: i32=make_x(&s,1,10);
+    let f: i32=make_pair_fact(&s,2);
+    let c: i32=record_pair(&s,f);
+    pv_expect(pv_seal(&s,12,112,0,40,1,1),1,"deeper seal");
+    let x: PvValue=s.candidates.data[c-1].x;
+    let b: PvValue=s.candidates.data[c-1].b;
+    pv_expect(pv_physical_coarse_eligible(&s,x),1,"coarse x eligibility only");
+    pv_expect(pv_physical_coarse_eligible(&s,b),1,"coarse b eligibility only");
+    pv_expect(pv_admit(&s,c),0,"first lane refuses any LEA without bounded proof");
+    pv_dispose(&s);
+}
+fn check_unknown() void {
+    let s: PvShadow=pv_new(13,113,0);
+    let _x: i32=make_x(&s,0,10);
+    let f: i32=make_pair_fact(&s,1);
+    let c: i32=record_pair(&s,f);
+    pv_unknown_raw(&s,s.watermark);
+    pv_expect(pv_seal(&s,13,113,0,40,1,1),0,"unknown raw call refuses seal");
+    pv_expect(pv_admit(&s,c),0,"unknown raw refuses candidate");
+    pv_dispose(&s);
+}
+fn check_region() void {
+    let s: PvShadow=pv_new(14,114,0);
+    let _x: i32=make_x(&s,0,10);
+    let f: i32=make_pair_fact(&s,1);
+    pv_barrier(&s,s.watermark);
+    pv_expect(pv_record(&s,f,301,0,1,15,18,1),0,"old region refuses");
+    pv_dispose(&s);
+}
+fn check_reused_node() void {
+    let s: PvShadow=pv_new(15,115,0);
+    let token: i32=pv_scope_begin(&s,s.watermark);
+    let _x: i32=make_x(&s,0,10);
+    pv_expect(pv_scope_end(&s,token,s.watermark),1,"pop original node");
+    let rid: i32=pv_reserve(&s,1,1,0-16,1,s.watermark);
+    pv_expect(pv_bind_scalar(&s,30,101,0,rid,0-16,8,0,1,12),0,"duplicate original node");
+    pv_expect(s.poison,1,"duplicate node shadow fail");
+    pv_dispose(&s);
+}
+fn check_incomplete() void {
+    let s: PvShadow=pv_new(16,116,0);
+    let _x: i32=make_x(&s,0,10);
+    let f: i32=make_pair_fact(&s,1);
+    let c: i32=record_pair(&s,f);
+    pv_expect(pv_seal(&s,16,116,0,40,0,1),0,"incomplete body");
+    pv_expect(pv_admit(&s,c),0,"incomplete body refusal");
+    pv_dispose(&s);
+}
+// All six authoritative event shapes must refuse backdating into a completed
+// consumer [15,18), even when the previous scalar store was only at 13.
+fn check_backdated(kind: i32) void {
+    let s: PvShadow=pv_new(17+kind,117+kind,0);
+    let _x: i32=make_x(&s,0,10);
+    let f: i32=make_pair_fact(&s,1);
+    let c: i32=record_pair(&s,f);
+    pv_expect(s.watermark,18,"candidate completed half-open span");
+    let x: PvValue=pv_snapshot(&s,10,0);
+    if (kind==0) {
+        pv_expect(pv_write_scalar(&s,10,401,0,x.owner,x.disp,8,1,16),0,"backdated store");
+        pv_expect(s.bindings.data[0].version,x.version,"store refused without version advance");
+    } else if(kind==1) {
+        pv_expect(pv_relet_scalar(&s,10,103,0,0,1,0-8,0,1,16),0,"backdated relet");
+    } else if(kind==2) {
+        pv_expect(pv_reserve(&s,2,1,0-24,2,16),0,"backdated physical reservation");
+        pv_expect(s.frame_words,2,"reservation refused without frame advance");
+    } else if(kind==3) {
+        pv_barrier(&s,16);
+    } else if(kind==4) {
+        pv_note_lea(&s,0-8,16);
+    } else {
+        pv_mark_exposed(&s,x.reservation,16);
+    }
+    pv_expect(s.poison,1,"contradictory event poisons shadow");
+    pv_expect(s.watermark,18,"watermark never retreats");
+    pv_expect(pv_seal(&s,17+kind,117+kind,0,40,1,1),0,"backdated trace seal refuses");
+    pv_expect(pv_admit(&s,c),0,"historical candidate does not survive contradiction");
+    pv_dispose(&s);
+}
+fn check_cross_trace() void {
+    let s: PvShadow=pv_new(30,130,0);
+    let t: PvShadow=pv_new(30,131,0);
+    let u: PvShadow=pv_new(31,130,0);
+    let _sx: i32=make_x(&s,0,10);
+    let _tx: i32=make_x(&t,0,10);
+    let _ux: i32=make_x(&u,0,10);
+    let own: PvValue=pv_snapshot(&s,10,0);
+    let other_trace: PvValue=pv_snapshot(&t,10,0);
+    let other_fn: PvValue=pv_snapshot(&u,10,0);
+    pv_expect(pv_same(own,other_trace),0,"different trace identity");
+    pv_expect(pv_same(own,other_fn),0,"different function identity");
+    pv_expect(pv_note_mask(&s,other_trace,201,11,12,1),0,"foreign trace mask refuses");
+    pv_expect(pv_note_mask(&s,other_fn,201,11,12,1),0,"foreign function mask refuses");
+    let producer: i32=make_pair_ready(&s,1);
+    let _t_p: i32=make_pair_ready(&t,1);
+    let _u_p: i32=make_pair_ready(&u,1);
+    let tb: PvValue=pv_snapshot(&t,20,1);
+    let ub: PvValue=pv_snapshot(&u,20,1);
+    // Receiver's producer is still unused: missing trace identity would
+    // otherwise let the identical foreign b receipt consume it.
+    pv_expect(pv_make_fact(&s,producer,tb,1),0,"foreign trace b receipt refuses");
+    pv_expect(pv_make_fact(&s,producer,ub,1),0,"foreign function b receipt refuses");
+    pv_expect(s.producers.data[producer-1].used,0,"foreign receipts did not consume producer");
+    let sb: PvValue=pv_snapshot(&s,20,1);
+    let f: i32=pv_make_fact(&s,producer,sb,1);
+    pv_expect(f,1,"own b receipt accepts");
+    let c: i32=record_pair(&s,f);
+    pv_expect(pv_seal(&s,30,130,0,40,1,1),1,"owner trace seal");
+    pv_expect(pv_admit(&s,c),1,"same trace positive");
+    pv_dispose(&u); pv_dispose(&t); pv_dispose(&s);
+}
+fn main() i32 {
+    check_positive(); check_generation(); check_relet(); check_later_relet();
+    check_extent_growth(); check_scope_pop(); check_duplicate(); check_catch();
+    check_old_physical_exposure(); check_old_lea(); check_late_lea(); check_deeper_than_lea_refused();
+    check_unknown(); check_region(); check_reused_node(); check_incomplete();
+    let k: i32=0;
+    while (k<6) { check_backdated(k); k=k+1; }
+    check_cross_trace();
+    _zag_println("frame shadow direct fixture: 23 groups PASS");
+    return 0;
+}

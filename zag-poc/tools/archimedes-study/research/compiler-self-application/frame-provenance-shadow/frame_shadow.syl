@@ -1,0 +1,360 @@
+// Research-only frame reservation shadow. No compiler import or instruction rewrite.
+// Intended for an isolated edition2026/2027 source fixture, UNCOMPILED.
+@import("../../../../../std/list.syl")
+
+// Numeric name IDs stand for exact compiler-owned spelling-table identities.
+// Node IDs stand for already-verified original source nodes; not addresses.
+struct PvReservation {
+    first: i32, words: i32, disp: i32, kind: i32, claimed: i32, exposed: i32
+}
+struct PvBinding {
+    name: i32, node: i32, owner: i32, version: i32, reservation: i32,
+    disp: i32, width: i32, store_at: i32, valid: i32
+}
+struct PvMark { token: i32, count: i32, base: i32 }
+struct PvValue {
+    entry: i32, name: i32, node: i32, owner: i32, version: i32,
+    reservation: i32, disp: i32, width: i32, store_at: i32, region: i32,
+    fn_id: i32, trace_id: i32, valid: i32
+}
+struct PvProducer { x: PvValue, mask_node: i32, begin_at: i32, end_at: i32, used: i32 }
+struct PvFact { x: PvValue, b: PvValue, mask_node: i32, begin_at: i32, end_at: i32 }
+struct PvCandidate {
+    x: PvValue, b: PvValue, source: i32, mask_node: i32, producer_begin: i32, producer_end: i32,
+    begin_at: i32, end_at: i32, fn_id: i32, trace_id: i32
+}
+struct PvShadow {
+    reservations: ArrayList[PvReservation], bindings: ArrayList[PvBinding],
+    marks: ArrayList[PvMark], producers: ArrayList[PvProducer],
+    facts: ArrayList[PvFact], candidates: ArrayList[PvCandidate],
+    binder_nodes: ArrayList[i32],
+    frame_words: i32, scope_base: i32, next_owner: i32, next_mark: i32,
+    region: i32, last_store: i32, watermark: i32, fn_id: i32, trace_id: i32, body_begin: i32, body_end: i32,
+    have_lea: i32, min_lea: i32, have_exposure: i32, poison: i32, raw_unknown: i32, sealed: i32
+}
+fn pv_new(fn_id: i32, trace_id: i32, body_begin: i32) PvShadow {
+    return PvShadow{
+        .reservations=make[PvReservation](8), .bindings=make[PvBinding](8),
+        .marks=make[PvMark](4), .producers=make[PvProducer](4),
+        .facts=make[PvFact](4), .candidates=make[PvCandidate](4),
+        .binder_nodes=make[i32](8),
+        .frame_words=0, .scope_base=0, .next_owner=1, .next_mark=1,
+        .region=1, .last_store=0 - 1, .watermark=body_begin, .fn_id=fn_id, .trace_id=trace_id, .body_begin=body_begin,
+        .body_end=0, .have_lea=0, .min_lea=0, .have_exposure=0, .poison=0, .raw_unknown=0, .sealed=0
+    };
+}
+fn pv_dispose(s: *PvShadow) void {
+    free[PvReservation](&s.*.reservations);
+    free[PvBinding](&s.*.bindings);
+    free[PvMark](&s.*.marks);
+    free[PvProducer](&s.*.producers);
+    free[PvFact](&s.*.facts);
+    free[PvCandidate](&s.*.candidates);
+    free[i32](&s.*.binder_nodes);
+}
+fn pv_fail(s: *PvShadow) i32 { s.*.poison=1; return 0; }
+fn pv_open(s: *PvShadow) i32 {
+    if (s.*.poison!=0 || s.*.sealed!=0 || s.*.fn_id<=0 || s.*.trace_id<=0 || s.*.body_begin<0) { return 0; }
+    return 1;
+}
+// Half-open emission cursor: completed instruction spans occupy [start,end).
+// Zero-width metadata events may share the current cursor, never move backward.
+// An authoritative contradictory event poisons the shadow, not baseline emission.
+fn pv_cursor_ok(s: *PvShadow, at: i32) i32 {
+    if (pv_open(s)==0 || at<s.*.watermark || at<0 || at>=2147483647) { return 0; }
+    return 1;
+}
+fn pv_barrier(s: *PvShadow, at: i32) void {
+    if (pv_cursor_ok(s,at)==0 || s.*.region>=1000000) { s.*.poison=1; return; }
+    s.*.watermark=at;
+    s.*.region=s.*.region+1;
+}
+// First lane treats all unclassified calls/raw frame observers as whole-function
+// refusals. A new ordinary source fact does not remove that uncertainty.
+fn pv_unknown_raw(s: *PvShadow, at: i32) void {
+    if (pv_cursor_ok(s,at)==0 || at>=2147483646) { s.*.poison=1; return; }
+    s.*.raw_unknown=1;
+    pv_barrier(s,at+1);
+}
+// Producer hook at actual new frame allocation, never at a same-slot relet.
+// kind 1 = known source scalar reservation; kind 2 = scratch/aggregate.
+fn pv_reserve(s: *PvShadow, first: i32, words: i32, disp: i32, kind: i32, at: i32) i32 {
+    if (pv_cursor_ok(s,at)==0 || first!=s.*.frame_words || words<=0 ||
+        first<0 || first>4096 || words>4096-first ||
+        (kind!=1 && kind!=2) || s.*.reservations.len>=4096) { return pv_fail(s); }
+    if (disp!=0-(8*(first+words)) || (kind==1 && words!=1)) { return pv_fail(s); }
+    push[PvReservation](&s.*.reservations,PvReservation{
+        .first=first,.words=words,.disp=disp,.kind=kind,.claimed=0,.exposed=0
+    });
+    s.*.frame_words=first+words; s.*.watermark=at;
+    return s.*.reservations.len; // reservation IDs are one-based and monotone
+}
+fn pv_res_valid(s: *PvShadow, rid: i32) i32 {
+    if (rid<=0 || rid>s.*.reservations.len) { return 0; } return 1;
+}
+fn pv_first_scope(s: *PvShadow, name: i32) i32 {
+    let i: i32=s.*.scope_base;
+    while (i<s.*.bindings.len) {
+        if (s.*.bindings.data[i].name==name) { return i; }
+        i=i+1;
+    }
+    return 0-1;
+}
+fn pv_nearest(s: *PvShadow, name: i32) i32 {
+    let i: i32=s.*.bindings.len-1;
+    while (i>=0) {
+        if (s.*.bindings.data[i].name==name) { return i; }
+        i=i-1;
+    }
+    return 0-1;
+}
+fn pv_store_index_ok(s: *PvShadow, at: i32) i32 {
+    if (pv_cursor_ok(s,at)==0 || at<=s.*.last_store || at>=2147483646) { return 0; } return 1;
+}
+fn pv_owner_new(s: *PvShadow, node: i32) i32 {
+    if (node<=0 || s.*.next_owner>4096) { return pv_fail(s); }
+    let i: i32=0;
+    while (i<s.*.binder_nodes.len) {
+        if (s.*.binder_nodes.data[i]==node) { return pv_fail(s); }
+        i=i+1;
+    }
+    let n: i32=s.*.next_owner;
+    push[i32](&s.*.binder_nodes,node);
+    s.*.next_owner=n+1; return n;
+}
+// Only known signed64 one-word, byref=0 actual store. "typed_ok" must come
+// from the real admitted original binder/type/store, never user input.
+fn pv_bind_scalar(s: *PvShadow, name: i32, node: i32, selected_new: i32,
+                  rid: i32, disp: i32, width: i32, byref: i32, typed_ok: i32,
+                  store_at: i32) i32 {
+    if (pv_open(s)==0 || name<=0 || node<=0 || selected_new!=s.*.bindings.len ||
+        pv_first_scope(s,name)>=0 || pv_res_valid(s,rid)==0 || width!=8 ||
+        byref!=0 || typed_ok!=1 || pv_store_index_ok(s,store_at)==0 ||
+        s.*.bindings.len>=4096) { return pv_fail(s); }
+    let r: PvReservation=s.*.reservations.data[rid-1];
+    if (r.kind!=1 || r.words!=1 || r.disp!=disp || r.claimed!=0) { return pv_fail(s); }
+    let owner: i32=pv_owner_new(s,node);
+    if (owner==0) { return 0; }
+    r.claimed=1; s.*.reservations.data[rid-1]=r;
+    push[PvBinding](&s.*.bindings,PvBinding{
+        .name=name,.node=node,.owner=owner,.version=1,.reservation=rid,
+        .disp=disp,.width=width,.store_at=store_at,.valid=1
+    });
+    s.*.last_store=store_at; s.*.watermark=store_at+1;
+    return 1;
+}
+// Mirrors an unclassified existing binding append so entry numbering remains
+// visible, but permanently refuses this function's candidate lane.
+fn pv_note_unknown_append(s: *PvShadow, name: i32, rid: i32, disp: i32,
+                          node: i32, selected_new: i32, at: i32) void {
+    if (pv_cursor_ok(s,at)==0 || selected_new!=s.*.bindings.len || s.*.bindings.len>=4096 ||
+        pv_res_valid(s,rid)==0 || name<=0 || node<=0) { s.*.poison=1; return; }
+    push[PvBinding](&s.*.bindings,PvBinding{
+        .name=name,.node=node,.owner=0,.version=0,.reservation=rid,
+        .disp=disp,.width=0,.store_at=0-1,.valid=0
+    });
+    s.*.raw_unknown=1;
+    pv_barrier(s,at);
+}
+// Forward earliest reuse in cg_slot_alloc_br MUST agree with actual entry
+// selected by reverse name lookup, otherwise fail (including duplicate names).
+// Returned -2 specifically identifies this mismatch; no mutation of baseline.
+fn pv_relet_scalar(s: *PvShadow, name: i32, node: i32, allocator_entry: i32,
+                   lookup_entry: i32, requested_words: i32, disp: i32,
+                   byref: i32, typed_ok: i32, store_at: i32) i32 {
+    if (pv_open(s)==0) { return pv_fail(s); }
+    if (allocator_entry<0 || allocator_entry>=s.*.bindings.len ||
+        allocator_entry!=pv_first_scope(s,name) ||
+        lookup_entry!=pv_nearest(s,name) || allocator_entry!=lookup_entry) {
+        s.*.poison=1; return 0-2;
+    }
+    let b: PvBinding=s.*.bindings.data[allocator_entry];
+    if (b.valid!=1 || pv_res_valid(s,b.reservation)==0 || node<=0 ||
+        node==b.node || requested_words<=0 || byref!=0 ||
+        typed_ok!=1 || pv_store_index_ok(s,store_at)==0) { return pv_fail(s); }
+    let r: PvReservation=s.*.reservations.data[b.reservation-1];
+    if (r.disp!=disp || b.disp!=disp || requested_words>r.words ||
+        requested_words!=1 || r.words!=1 || r.kind!=1 || r.claimed!=1) { return pv_fail(s); }
+    let owner: i32=pv_owner_new(s,node);
+    if (owner==0) { return 0; }
+    b.node=node; b.owner=owner; b.version=1; b.store_at=store_at;
+    // Reservation and whole-function address taint are NOT reset.
+    s.*.bindings.data[allocator_entry]=b;
+    s.*.last_store=store_at; s.*.watermark=store_at+1;
+    return 1;
+}
+fn pv_write_scalar(s: *PvShadow, name: i32, target_node: i32, entry: i32,
+                   owner: i32, disp: i32, width: i32, local_store_ok: i32,
+                   store_at: i32) i32 {
+    if (pv_open(s)==0 || entry<0 || entry>=s.*.bindings.len ||
+        entry!=pv_nearest(s,name) || target_node<=0 || local_store_ok!=1 ||
+        width!=8 || pv_store_index_ok(s,store_at)==0) { return pv_fail(s); }
+    let b: PvBinding=s.*.bindings.data[entry];
+    if (b.valid!=1 || owner!=b.owner || disp!=b.disp || b.version>=1000000) { return pv_fail(s); }
+    b.version=b.version+1; b.store_at=store_at;
+    s.*.bindings.data[entry]=b; s.*.last_store=store_at; s.*.watermark=store_at+1;
+    return 1;
+}
+fn pv_scope_begin(s: *PvShadow, at: i32) i32 {
+    if (pv_cursor_ok(s,at)==0 || s.*.next_mark>=1000000 || s.*.marks.len>=4096) { return pv_fail(s); }
+    let k: i32=s.*.next_mark;
+    s.*.next_mark=k+1;
+    push[PvMark](&s.*.marks,PvMark{.token=k,.count=s.*.bindings.len,.base=s.*.scope_base});
+    s.*.scope_base=s.*.bindings.len;
+    pv_barrier(s,at); return k;
+}
+fn pv_scope_end(s: *PvShadow, token: i32, at: i32) i32 {
+    if (pv_cursor_ok(s,at)==0 || s.*.marks.len<=0) { return pv_fail(s); }
+    let m: PvMark=s.*.marks.data[s.*.marks.len-1];
+    if (token!=m.token || m.count>s.*.bindings.len) { return pv_fail(s); }
+    s.*.bindings.len=m.count; s.*.scope_base=m.base; s.*.marks.len=s.*.marks.len-1;
+    // No restoration of frame_words or reservation history.
+    pv_barrier(s,at); return 1;
+}
+// Actual catch rebind changes existing nearest entry destination without a new
+// allocation. The initial sidecar never certifies it and refuses the function.
+fn pv_catch_rebind(s: *PvShadow, name: i32, entry: i32, rid: i32,
+                   disp: i32, node: i32, at: i32) i32 {
+    if (pv_cursor_ok(s,at)==0 || entry<0 || entry>=s.*.bindings.len ||
+        entry!=pv_nearest(s,name) || pv_res_valid(s,rid)==0 ||
+        s.*.reservations.data[rid-1].disp!=disp || node<=0) { return pv_fail(s); }
+    let b: PvBinding=s.*.bindings.data[entry];
+    b.node=node; b.owner=0; b.version=0; b.reservation=rid; b.disp=disp;
+    b.valid=0; b.width=0; b.store_at=0-1;
+    s.*.bindings.data[entry]=b;
+    s.*.raw_unknown=1; pv_barrier(s,at); return 1;
+}
+fn pv_empty() PvValue {
+    return PvValue{.entry=0-1,.name=0,.node=0,.owner=0,.version=0,.reservation=0,
+                   .disp=0,.width=0,.store_at=0-1,.region=0,.fn_id=0,.trace_id=0,.valid=0};
+}
+fn pv_snapshot(s: *PvShadow, name: i32, entry: i32) PvValue {
+    if (pv_open(s)==0 || entry<0 || entry>=s.*.bindings.len ||
+        entry!=pv_nearest(s,name)) { return pv_empty(); }
+    let b: PvBinding=s.*.bindings.data[entry];
+    if (b.valid!=1 || pv_res_valid(s,b.reservation)==0) { return pv_empty(); }
+    return PvValue{.entry=entry,.name=b.name,.node=b.node,.owner=b.owner,
+        .version=b.version,.reservation=b.reservation,.disp=b.disp,.width=b.width,
+        .store_at=b.store_at,.region=s.*.region,.fn_id=s.*.fn_id,.trace_id=s.*.trace_id,.valid=1};
+}
+fn pv_same(a: PvValue,b: PvValue) i32 {
+    if (a.valid!=1 || b.valid!=1 || a.entry!=b.entry || a.name!=b.name ||
+        a.node!=b.node || a.owner!=b.owner || a.version!=b.version ||
+        a.reservation!=b.reservation || a.disp!=b.disp || a.width!=b.width ||
+        a.store_at!=b.store_at || a.region!=b.region || a.fn_id!=b.fn_id || a.trace_id!=b.trace_id) { return 0; }
+    return 1;
+}
+fn pv_current(s: *PvShadow, v: PvValue) i32 {
+    return pv_same(v,pv_snapshot(s,v.name,v.entry));
+}
+// Exact mask producer span is a forward observed event, BEFORE binding b.
+// Caller authenticates original typed relation and selected x read. This is
+// still a shadow-only assertion; the fixture supplies the trusted flags.
+fn pv_note_mask(s: *PvShadow, x_before: PvValue, mask_node: i32,
+                 begin_at: i32, end_at: i32, relation_ok: i32) i32 {
+    if (pv_open(s)==0 || relation_ok!=1 || mask_node<=0 ||
+        pv_current(s,x_before)==0 || x_before.width!=8 || s.*.producers.len>=4096) { return 0; }
+    if (x_before.store_at>=begin_at || pv_cursor_ok(s,begin_at)==0 ||
+        begin_at>=end_at || end_at>=2147483647) { return pv_fail(s); }
+    let i: i32=0;
+    while (i<s.*.producers.len) { if (s.*.producers.data[i].mask_node==mask_node) { return 0; } i=i+1; }
+    push[PvProducer](&s.*.producers,PvProducer{
+        .x=x_before,.mask_node=mask_node,.begin_at=begin_at,.end_at=end_at,.used=0
+    });
+    s.*.watermark=end_at;
+    return s.*.producers.len;
+}
+// Bind b immediately after the already-observed exact producer span.
+// No retrospective producer event claiming space across a later store.
+fn pv_make_fact(s: *PvShadow, producer: i32, b_after: PvValue, relation_ok: i32) i32 {
+    if (pv_open(s)==0 || relation_ok!=1 || producer<=0 ||
+        producer>s.*.producers.len || pv_current(s,b_after)==0 ||
+        b_after.store_at!=s.*.last_store || s.*.watermark!=b_after.store_at+1 ||
+        b_after.width!=8 || s.*.facts.len>=4096) { return 0; }
+    let p: PvProducer=s.*.producers.data[producer-1];
+    if (p.used!=0 || pv_current(s,p.x)==0 ||
+        p.x.reservation==b_after.reservation || p.x.owner==b_after.owner ||
+        p.end_at>b_after.store_at) { return 0; }
+    p.used=1; s.*.producers.data[producer-1]=p;
+    push[PvFact](&s.*.facts,PvFact{
+        .x=p.x,.b=b_after,.mask_node=p.mask_node,.begin_at=p.begin_at,.end_at=p.end_at
+    });
+    return s.*.facts.len;
+}
+// Record original consumer span, not optimization. Caller must attest exact
+// original typed relation, straight-line predecessor and no label interior.
+fn pv_record(s: *PvShadow, fact: i32, source: i32, x_entry: i32, b_entry: i32,
+              begin_at: i32, end_at: i32, exact_span_ok: i32) i32 {
+    if (pv_open(s)==0 || fact<=0 || fact>s.*.facts.len || source<=0 ||
+        exact_span_ok!=1 || pv_cursor_ok(s,begin_at)==0 || begin_at<=s.*.last_store ||
+        end_at<=begin_at || end_at>=2147483647 ||
+        s.*.candidates.len>=4096) { return 0; }
+    let f: PvFact=s.*.facts.data[fact-1];
+    if (source==f.mask_node || begin_at<=f.end_at || x_entry!=f.x.entry || b_entry!=f.b.entry ||
+        pv_current(s,f.x)==0 || pv_current(s,f.b)==0) { return 0; }
+    let i: i32=0;
+    while (i<s.*.candidates.len) {
+        let old: PvCandidate=s.*.candidates.data[i];
+        if (old.source==source || (begin_at<old.end_at && old.begin_at<end_at)) { return 0; }
+        i=i+1;
+    }
+    push[PvCandidate](&s.*.candidates,PvCandidate{
+        .x=f.x,.b=f.b,.source=source,.mask_node=f.mask_node,
+        .producer_begin=f.begin_at,.producer_end=f.end_at,
+        .begin_at=begin_at,.end_at=end_at,.fn_id=s.*.fn_id,.trace_id=s.*.trace_id
+    });
+    s.*.watermark=end_at;
+    return s.*.candidates.len;
+}
+// Actual address observations must be recorded in original emission order,
+// BEFORE or AFTER lexical re-let/candidate creation as appropriate. A later
+// whole-body scan must independently match the ledger's classified events,
+// not backdate an observation into a completed interval. Never clear taint.
+fn pv_mark_exposed(s: *PvShadow, rid: i32, at: i32) void {
+    if (pv_cursor_ok(s,at)==0 || at>=2147483646 ||
+        pv_res_valid(s,rid)==0) { s.*.poison=1; return; }
+    s.*.reservations.data[rid-1].exposed=1;
+    s.*.have_exposure=1; s.*.watermark=at+1;
+}
+fn pv_note_lea(s: *PvShadow, base: i32, at: i32) void {
+    if (pv_cursor_ok(s,at)==0 || at>=2147483646 ||
+        base>=0 || base<0-(8*s.*.frame_words)) { s.*.poison=1; return; }
+    if (s.*.have_lea==0 || base<s.*.min_lea) { s.*.min_lea=base; }
+    s.*.have_lea=1; s.*.watermark=at+1;
+}
+// Called only after complete original function, including any out-of-line
+// cleanup. Collector must first classify all memory/control/ABI effects.
+fn pv_seal(s: *PvShadow, fn_id: i32, trace_id: i32, body_begin: i32, body_end: i32,
+           complete: i32, classified: i32) i32 {
+    if (pv_open(s)==0 || s.*.raw_unknown!=0 || complete!=1 || classified!=1 ||
+        fn_id!=s.*.fn_id || trace_id!=s.*.trace_id ||
+        body_begin!=s.*.body_begin || body_end<=body_begin ||
+        body_end<=s.*.last_store || body_end<s.*.watermark || s.*.marks.len!=0) { return pv_fail(s); }
+    s.*.body_end=body_end; s.*.sealed=1; return 1;
+}
+fn pv_physical_coarse_eligible(s: *PvShadow, v: PvValue) i32 {
+    if (v.fn_id!=s.*.fn_id || v.trace_id!=s.*.trace_id || pv_res_valid(s,v.reservation)==0 || v.width!=8) { return 0; }
+    let r: PvReservation=s.*.reservations.data[v.reservation-1];
+    if (r.kind!=1 || r.words!=1 || r.disp!=v.disp || r.claimed!=1 ||
+        r.exposed!=0 || v.disp<0-(8*s.*.frame_words) || v.disp+8>0) { return 0; }
+    if (s.*.have_lea!=0 && v.disp>=s.*.min_lea) { return 0; }
+    return 1;
+}
+// Coarse minLEA eligibility is diagnostic only. Initial inline lane admits no
+// body LEA or exposure, even when the old minLEA inequality would pass.
+// Consumes only the ledger's own recorded candidate ID. No caller-constructed
+// result or current lexical binding is trusted after complete body traversal.
+fn pv_admit(s: *PvShadow, id: i32) i32 {
+    if (s.*.sealed!=1 || s.*.poison!=0 || s.*.raw_unknown!=0 ||
+        s.*.have_lea!=0 || s.*.have_exposure!=0 ||
+        id<=0 || id>s.*.candidates.len) { return 0; }
+    let c: PvCandidate=s.*.candidates.data[id-1];
+    if (c.fn_id!=s.*.fn_id || c.trace_id!=s.*.trace_id ||
+        c.x.fn_id!=s.*.fn_id || c.b.fn_id!=s.*.fn_id ||
+        c.x.trace_id!=s.*.trace_id || c.b.trace_id!=s.*.trace_id ||
+        c.producer_begin<s.*.body_begin || c.producer_end>=c.begin_at ||
+        c.begin_at<s.*.body_begin || c.end_at>s.*.body_end ||
+        c.x.reservation==c.b.reservation || c.x.disp==c.b.disp) { return 0; }
+    if (pv_physical_coarse_eligible(s,c.x)==0 || pv_physical_coarse_eligible(s,c.b)==0) { return 0; }
+    return 1;
+}
