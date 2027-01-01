@@ -1,0 +1,11 @@
+fn main() i32 @exact_rational {
+    let decimal=0.3;
+    let short=0.333;
+    let fraction=1/3;
+    _zag_println(decimal*3);
+    _zag_println(short*3);
+    _zag_println(fraction*3);
+    _zag_println(decimal==fraction);
+    _zag_println(short==fraction);
+    return 0;
+}
