@@ -1,0 +1,108 @@
+{
+  "scope": "actual isolated managed Linux x86_64 native stage1 + policy v2 tiny fixture and unchanged v1 native regression",
+  "research_parent": "c37d93b0ea105bf2c845dcb578682d22f7e0683c",
+  "local_clean_source_checkout": "52a1d5fa10c51fe68504f2efdb7ecdd54beb07ef",
+  "source_graph_git_identities_verified_equal_to_parent": {
+    "zag-poc/selfhost": "e3963149c3e82ecd12678a745518a7595b185659",
+    "zag-poc/std": "e06a57b0c1a03c8208d19945f5440c1ce5ffec0f",
+    "zag-poc/sylor.mod": "5026b738631d6ee16ad58cbb0e1356841f0aebdb",
+    "zag-poc/bootstrap.sh": "3e65f35ef0574dc6b9370d51b1ab2134640e1e89",
+    "zag-poc/tests": "8e5fbbd32653af1f14a6617d5be48f4787f00782"
+  },
+  "baseline": {
+    "verified_current_recovery_archive_sha256": "0fc38b64548fe52332de9ee6d984d912ee86c2b49133a2cda8773f2c0a804963",
+    "compiler_sha256": "93e912c887bd84fd8fe145a1c97e689443864c79fac2968d5a078b043d9595c6",
+    "planner_sha256": "16405bc2aef0ca5828c2d8d4bc810f669e3119061586e383065b8044d411f0cc",
+    "prior_stage2_stage3_byte_identity": true,
+    "prior_source_commit": "768af7d24da6fb2282701101172373f09bc0f145"
+  },
+  "patch": {
+    "sha256": "f16066f8ae0eee60761cc0f5e2ab7331a2eaa72caf9653ba173a87acc7684863",
+    "git_blob": "91540b074b878a44cb4c38c0b4ea4550d421bd0a",
+    "preimage_sha256": "7e7de0abc9e47b394be05c7d75ba63c882ed84a6131c64dec0c9070845046f92",
+    "postimage_sha256": "1c157e7951e6c3f26919aa911f43c83aea67e5239a8fa8add3d0a7e1d6edaafc",
+    "git_apply_check": true
+  },
+  "candidate_source_fingerprint": {
+    "file_count": 321,
+    "algorithm": "SHA256 of concatenated lowercase SHA256 ASCII, NUL, relative path UTF-8, NUL for sorted paths of regular sylor.mod and selfhost/**/*.syl, std/**/*.syl",
+    "before": "2c594a0e26a6b7ad77a73577792f3661fba7abfadd8f1e5cd9513899083f76ed",
+    "after": "2c594a0e26a6b7ad77a73577792f3661fba7abfadd8f1e5cd9513899083f76ed"
+  },
+  "build": {
+    "argc_and_paths_redacted": [
+      "taskset",
+      "-c",
+      "2",
+      "timeout",
+      "--kill-after=10s",
+      "240s",
+      "$VERIFIED_SEED",
+      "selfhost/native/znc.syl",
+      "-o",
+      "$RESEARCH_ROOT/archimedes-policy-stage1",
+      "--target",
+      "linux-x86_64",
+      "--no-zagd",
+      "--no-foreground-cache",
+      "--no-zagd-profile"
+    ],
+    "cwd": "$RESEARCH_ROOT/zag-poc",
+    "home": "$RESEARCH_ROOT/home",
+    "LC_ALL": "C",
+    "source_build_count": 1,
+    "analyzer_enabled": true,
+    "analyzer_warnings": 427,
+    "warnings_in_changed_file": 0,
+    "external_build_tools": 0,
+    "main_bytes": 11907785,
+    "image_bytes": 12338896,
+    "image_type": "ELF64 ET_EXEC x86-64",
+    "image_sha256": "f45ad2877cc48a80266f79a7cfeaa4814e33388f3a1a7efbc1ff9869822d0eea",
+    "exit": 0,
+    "raw_build_log_sha256": "885c00b7fb3d9a3d022aa6249fa1bd62463e700df12236a4326f8c0f06fb34e6",
+    "raw_build_command_sha256": "8a7b8ddd76ccc6e0c1ebae6dc3bb15f96e969792797241f44e4b0b4d88c2bc00",
+    "candidate_stage2_stage3_verified": false
+  },
+  "linux_gate": {
+    "runner_sha256": "76c3f3c4ad825001182e28003faa3c2fe06c88da113ec1fdbe2b6564fd3628a4",
+    "actual_exit": 0,
+    "timeout_seconds": 120,
+    "source_edition": "2027",
+    "analyzer_enabled": true,
+    "receipt_math_only_positive": 2,
+    "inner_field_count": 33,
+    "program_exit_oracle": 42,
+    "preflight_refusals": 20,
+    "ordinary_ET_DYN_is_distinct": true,
+    "receipt_ET_EXEC": true,
+    "source_graph_verified": true,
+    "raw_results_sha256": "93d51c2e9363862b501d34ed9ec91435573caaedaaf46dae91d89e3bc9f41d81",
+    "raw_log_sha256": "bf914da256e13cbb4f3b8bdf26d112fb7e75b84b43a433a5d14f6867e4258230",
+    "observed_advisory_metadata": true
+  },
+  "unchanged_v1_regression": {
+    "script_sha256": "6267761da512c32c3ddc44b743de41b3b467fe7cc0c108822f85b673e32b3dce",
+    "native_verifier_sha256": "406c5122b3ef36016206cc03f5902e1ed530ac2c7567bcdb3e399816ac4a3f23",
+    "timeout_seconds": 180,
+    "actual_exit": 0,
+    "complete_pass": true,
+    "historical_fixture_no_analyze": true,
+    "raw_log_sha256": "9b535eb5bd71442fde4f23cfc18927b9bc6a7db4d7993b1e9a8701260e81830c"
+  },
+  "raw_private_checkpoint": {
+    "archive_sha256": "630ec8baec8516b4c60012e994b95e3428dbdce042b7c9f66eb7ba04ee0d7b6b",
+    "size": 2799701,
+    "contains_stage1_binary_source_patch_fixture_and_exact_linux_v2_raw_evidence": true,
+    "v1_regression_log_in_repository": true
+  },
+  "claims": {
+    "timing": false,
+    "performance_improvement": false,
+    "mac_native": false,
+    "candidate_fixed_point": false,
+    "process_authentication": false,
+    "no_metadata_writes": false,
+    "production_change": false
+  }
+}

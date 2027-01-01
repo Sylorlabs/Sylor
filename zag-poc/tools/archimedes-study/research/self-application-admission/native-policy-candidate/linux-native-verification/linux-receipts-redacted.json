@@ -1,0 +1,555 @@
+{
+  "scope": "Path-redacted display of actual independent verifier results; negative invocation common prefix omitted, with exact per-case flags preserved. Raw original wire and result SHA values refer to the private unredacted archive, not this altered display. All outputs synthetic.",
+  "raw_results_sha256": "93d51c2e9363862b501d34ed9ec91435573caaedaaf46dae91d89e3bc9f41d81",
+  "results": [
+    {
+      "actual": 0,
+      "argv": [
+        "$RESEARCH_ROOT/archimedes-policy-stage1",
+        "--emit-closure",
+        "$RESEARCH_ROOT/linux-gate/project/main.syl",
+        "-o",
+        "$RESEARCH_ROOT/linux-gate/closure"
+      ],
+      "expected": 0,
+      "label": "closure"
+    },
+    {
+      "closure_sha": "2943c693ccd5cf7162bbc92373dac6b9b0a19c9508dc3c041cb832dc3b8bf3db",
+      "label": "closure-external-check",
+      "source_files": {
+        "$RESEARCH_ROOT/linux-gate/project/lib/answer.syl": "2e7ef5440178160cedff546e171c2a048d61128be5e0c0ecc8927ba0e6beaafa",
+        "$RESEARCH_ROOT/linux-gate/project/main.syl": "c8e15e662aabfb16402783bffa7941da1ccc50e1244167ded67291612a4365f3",
+        "$RESEARCH_ROOT/linux-gate/project/sylor.mod": "a87043e16de614358714c06c0484cd890e676e1db8d27314b2dbbeccc7ae9d59"
+      }
+    },
+    {
+      "actual": 0,
+      "argv": [
+        "$RESEARCH_ROOT/archimedes-policy-stage1",
+        "$RESEARCH_ROOT/linux-gate/project/main.syl",
+        "-o",
+        "$RESEARCH_ROOT/linux-gate/math-off/program",
+        "--build-receipt",
+        "$RESEARCH_ROOT/linux-gate/math-off/receipt.ev",
+        "--compiler-pin",
+        "f45ad2877cc48a80266f79a7cfeaa4814e33388f3a1a7efbc1ff9869822d0eea",
+        "--content-store",
+        "$RESEARCH_ROOT/linux-gate/math-off/store",
+        "--target",
+        "x86-64",
+        "--no-zagd",
+        "--no-foreground-cache",
+        "--no-zagd-profile",
+        "--archimedes-math=off"
+      ],
+      "expected": 0,
+      "label": "math-off-compile"
+    },
+    {
+      "actual": 42,
+      "argv": [
+        "$RESEARCH_ROOT/linux-gate/math-off/program"
+      ],
+      "expected": 42,
+      "label": "math-off-program"
+    },
+    {
+      "elf_type": 2,
+      "fields": 33,
+      "fixed_layout": true,
+      "inputs_sha": "6134380c577569f434ff0ffb59dba826cc575547e50e321ab17fcc2928567337",
+      "label": "math-off-verified",
+      "math_permission": 0,
+      "optimization_execution_claim": false,
+      "pins": {
+        "artifact": "7847b7bcee4a734088911ac817114bdb57d26210c809c03f7fc9724856f69d3a",
+        "compiler": "f45ad2877cc48a80266f79a7cfeaa4814e33388f3a1a7efbc1ff9869822d0eea",
+        "provenance": "c3f9e0c0eca780e67b119b094d8c98c191cb6cf50bb2d1a40ab3fd9008b6d71a",
+        "receipt": "f717d722243adf980b4265bb03fb3ab31abbfc142086915b0fa1a1c8c0aaa0f5"
+      }
+    },
+    {
+      "actual": 0,
+      "argv": [
+        "$RESEARCH_ROOT/archimedes-policy-stage1",
+        "$RESEARCH_ROOT/linux-gate/project/main.syl",
+        "-o",
+        "$RESEARCH_ROOT/linux-gate/math-on/program",
+        "--build-receipt",
+        "$RESEARCH_ROOT/linux-gate/math-on/receipt.ev",
+        "--compiler-pin",
+        "f45ad2877cc48a80266f79a7cfeaa4814e33388f3a1a7efbc1ff9869822d0eea",
+        "--content-store",
+        "$RESEARCH_ROOT/linux-gate/math-on/store",
+        "--target",
+        "x86-64",
+        "--no-zagd",
+        "--no-foreground-cache",
+        "--no-zagd-profile",
+        "--archimedes-math=on"
+      ],
+      "expected": 0,
+      "label": "math-on-compile"
+    },
+    {
+      "actual": 42,
+      "argv": [
+        "$RESEARCH_ROOT/linux-gate/math-on/program"
+      ],
+      "expected": 42,
+      "label": "math-on-program"
+    },
+    {
+      "elf_type": 2,
+      "fields": 33,
+      "fixed_layout": true,
+      "inputs_sha": "cc91acea7de43bdccb3c3ee85caaaeaf4d2f751e03a417a8cfb3b427f22f1ffa",
+      "label": "math-on-verified",
+      "math_permission": 1,
+      "optimization_execution_claim": false,
+      "pins": {
+        "artifact": "7847b7bcee4a734088911ac817114bdb57d26210c809c03f7fc9724856f69d3a",
+        "compiler": "f45ad2877cc48a80266f79a7cfeaa4814e33388f3a1a7efbc1ff9869822d0eea",
+        "provenance": "4a0f75a32699dcd9b623e34f07f99793183d9cdf2b14629ad2b20fcb36f030fe",
+        "receipt": "57a629da09ddc012dfa89f12ed702606b72c1e77dd9b88a8a424523c8d0c1e21"
+      }
+    },
+    {
+      "actual": 0,
+      "argv": [
+        "$RESEARCH_ROOT/archimedes-policy-stage1",
+        "$RESEARCH_ROOT/linux-gate/project/main.syl",
+        "-o",
+        "$RESEARCH_ROOT/linux-gate/ordinary",
+        "--target",
+        "x86-64",
+        "--no-zagd",
+        "--no-foreground-cache",
+        "--no-zagd-profile",
+        "--archimedes-math=off"
+      ],
+      "expected": 0,
+      "label": "ordinary-compile"
+    },
+    {
+      "actual": 42,
+      "argv": [
+        "$RESEARCH_ROOT/linux-gate/ordinary"
+      ],
+      "expected": 42,
+      "label": "ordinary-program"
+    },
+    {
+      "artifact_sha": "079bf83073e09a6a0144e9a3178b22e7f2ccc7a34b829619a460b9f6e9bdf4bb",
+      "elf_type": 3,
+      "equal_to_receipted": false,
+      "label": "ordinary-layout-contrast",
+      "no_timing": true
+    },
+    {
+      "actual": 1,
+      "expected": 1,
+      "label": "negative-duplicate-math",
+      "diagnostic": "archimedes A2704: choose one --archimedes-math=off|on and enable optimization for on",
+      "argv_suffix_after_store": [
+        "--target",
+        "x86-64",
+        "--no-zagd",
+        "--no-foreground-cache",
+        "--no-zagd-profile",
+        "--archimedes-math=off",
+        "--archimedes-math=off"
+      ],
+      "artifact_sidecars_and_cas_absent": true
+    },
+    {
+      "actual": 1,
+      "expected": 1,
+      "label": "negative-conflicting-math",
+      "diagnostic": "archimedes A2704: choose one --archimedes-math=off|on and enable optimization for on",
+      "argv_suffix_after_store": [
+        "--target",
+        "x86-64",
+        "--no-zagd",
+        "--no-foreground-cache",
+        "--no-zagd-profile",
+        "--archimedes-math=off",
+        "--archimedes-math=on"
+      ],
+      "artifact_sidecars_and_cas_absent": true
+    },
+    {
+      "actual": 1,
+      "expected": 1,
+      "label": "negative-invalid-math",
+      "diagnostic": "archimedes A2704: choose one --archimedes-math=off|on and enable optimization for on",
+      "argv_suffix_after_store": [
+        "--target",
+        "x86-64",
+        "--no-zagd",
+        "--no-foreground-cache",
+        "--no-zagd-profile",
+        "--archimedes-math=unknown"
+      ],
+      "artifact_sidecars_and_cas_absent": true
+    },
+    {
+      "actual": 1,
+      "expected": 1,
+      "label": "negative-split-math",
+      "diagnostic": "archimedes A2704: choose one --archimedes-math=off|on and enable optimization for on",
+      "argv_suffix_after_store": [
+        "--target",
+        "x86-64",
+        "--no-zagd",
+        "--no-foreground-cache",
+        "--no-zagd-profile",
+        "--archimedes-math",
+        "on"
+      ],
+      "artifact_sidecars_and_cas_absent": true
+    },
+    {
+      "actual": 1,
+      "expected": 1,
+      "label": "negative-non-mac-mode",
+      "diagnostic": "archimedes A2702: explicit Archimedes modes currently require --target macos-arm64",
+      "argv_suffix_after_store": [
+        "--target",
+        "x86-64",
+        "--no-zagd",
+        "--no-foreground-cache",
+        "--no-zagd-profile",
+        "--archimedes-math=off",
+        "--archimedes=balanced"
+      ],
+      "artifact_sidecars_and_cas_absent": true
+    },
+    {
+      "actual": 1,
+      "expected": 1,
+      "label": "negative-off-on",
+      "diagnostic": "archimedes A2704: choose one --archimedes-math=off|on and enable optimization for on",
+      "argv_suffix_after_store": [
+        "--target",
+        "x86-64",
+        "--no-zagd",
+        "--no-foreground-cache",
+        "--no-zagd-profile",
+        "--archimedes=off",
+        "--archimedes-math=on"
+      ],
+      "artifact_sidecars_and_cas_absent": true
+    },
+    {
+      "actual": 1,
+      "expected": 1,
+      "label": "negative-dup-no-zagd",
+      "diagnostic": "archimedes: policy evidence requires supported explicit target, analyzer and all three daemon/cache/profile suppression flags exactly once",
+      "argv_suffix_after_store": [
+        "--target",
+        "x86-64",
+        "--no-zagd",
+        "--no-foreground-cache",
+        "--no-zagd-profile",
+        "--archimedes-math=off",
+        "--no-zagd"
+      ],
+      "artifact_sidecars_and_cas_absent": true
+    },
+    {
+      "actual": 1,
+      "expected": 1,
+      "label": "negative-dup-no-cache",
+      "diagnostic": "archimedes: policy evidence requires supported explicit target, analyzer and all three daemon/cache/profile suppression flags exactly once",
+      "argv_suffix_after_store": [
+        "--target",
+        "x86-64",
+        "--no-zagd",
+        "--no-foreground-cache",
+        "--no-zagd-profile",
+        "--archimedes-math=off",
+        "--no-foreground-cache"
+      ],
+      "artifact_sidecars_and_cas_absent": true
+    },
+    {
+      "actual": 1,
+      "expected": 1,
+      "label": "negative-dup-no-profile",
+      "diagnostic": "archimedes: policy evidence requires supported explicit target, analyzer and all three daemon/cache/profile suppression flags exactly once",
+      "argv_suffix_after_store": [
+        "--target",
+        "x86-64",
+        "--no-zagd",
+        "--no-foreground-cache",
+        "--no-zagd-profile",
+        "--archimedes-math=off",
+        "--no-zagd-profile"
+      ],
+      "artifact_sidecars_and_cas_absent": true
+    },
+    {
+      "actual": 1,
+      "expected": 1,
+      "label": "negative-missing-no-zagd",
+      "diagnostic": "archimedes: policy evidence requires supported explicit target, analyzer and all three daemon/cache/profile suppression flags exactly once",
+      "argv_suffix_after_store": [
+        "--target",
+        "x86-64",
+        "--no-foreground-cache",
+        "--no-zagd-profile",
+        "--archimedes-math=off"
+      ],
+      "artifact_sidecars_and_cas_absent": true
+    },
+    {
+      "actual": 1,
+      "expected": 1,
+      "label": "negative-missing-no-cache",
+      "diagnostic": "archimedes: policy evidence requires supported explicit target, analyzer and all three daemon/cache/profile suppression flags exactly once",
+      "argv_suffix_after_store": [
+        "--target",
+        "x86-64",
+        "--no-zagd",
+        "--no-zagd-profile",
+        "--archimedes-math=off"
+      ],
+      "artifact_sidecars_and_cas_absent": true
+    },
+    {
+      "actual": 1,
+      "expected": 1,
+      "label": "negative-missing-no-profile",
+      "diagnostic": "archimedes: policy evidence requires supported explicit target, analyzer and all three daemon/cache/profile suppression flags exactly once",
+      "argv_suffix_after_store": [
+        "--target",
+        "x86-64",
+        "--no-zagd",
+        "--no-foreground-cache",
+        "--archimedes-math=off"
+      ],
+      "artifact_sidecars_and_cas_absent": true
+    },
+    {
+      "actual": 1,
+      "expected": 1,
+      "label": "negative-no-analyze",
+      "diagnostic": "archimedes: policy evidence requires supported explicit target, analyzer and all three daemon/cache/profile suppression flags exactly once",
+      "argv_suffix_after_store": [
+        "--target",
+        "x86-64",
+        "--no-zagd",
+        "--no-foreground-cache",
+        "--no-zagd-profile",
+        "--archimedes-math=off",
+        "--no-analyze"
+      ],
+      "artifact_sidecars_and_cas_absent": true
+    },
+    {
+      "actual": 1,
+      "expected": 1,
+      "label": "negative-profile-only-v1",
+      "diagnostic": "archimedes: unsupported evidence build option: --no-zagd-profile",
+      "argv_suffix_after_store": [
+        "--target",
+        "x86-64",
+        "--no-zagd",
+        "--no-foreground-cache",
+        "--no-zagd-profile"
+      ],
+      "artifact_sidecars_and_cas_absent": true
+    },
+    {
+      "actual": 1,
+      "expected": 1,
+      "label": "negative-noncanonical-target",
+      "diagnostic": "archimedes: policy evidence requires supported explicit target, analyzer and all three daemon/cache/profile suppression flags exactly once",
+      "argv_suffix_after_store": [
+        "--target",
+        "linux-x86_64",
+        "--no-zagd",
+        "--no-foreground-cache",
+        "--no-zagd-profile",
+        "--archimedes-math=off"
+      ],
+      "artifact_sidecars_and_cas_absent": true
+    },
+    {
+      "actual": 1,
+      "expected": 1,
+      "label": "negative-equal-target",
+      "diagnostic": "archimedes: policy evidence requires supported explicit target, analyzer and all three daemon/cache/profile suppression flags exactly once",
+      "argv_suffix_after_store": [
+        "--target=x86-64",
+        "--no-zagd",
+        "--no-foreground-cache",
+        "--no-zagd-profile",
+        "--archimedes-math=off"
+      ],
+      "artifact_sidecars_and_cas_absent": true
+    },
+    {
+      "actual": 1,
+      "expected": 1,
+      "label": "negative-missing-target",
+      "diagnostic": "archimedes: policy evidence requires supported explicit target, analyzer and all three daemon/cache/profile suppression flags exactly once",
+      "argv_suffix_after_store": [
+        "--no-zagd",
+        "--no-foreground-cache",
+        "--no-zagd-profile",
+        "--archimedes-math=off"
+      ],
+      "artifact_sidecars_and_cas_absent": true
+    },
+    {
+      "actual": 1,
+      "expected": 1,
+      "label": "negative-duplicate-target",
+      "diagnostic": "archimedes: duplicate evidence build option",
+      "argv_suffix_after_store": [
+        "--target",
+        "x86-64",
+        "--no-zagd",
+        "--no-foreground-cache",
+        "--no-zagd-profile",
+        "--archimedes-math=off",
+        "--target",
+        "x86-64"
+      ],
+      "artifact_sidecars_and_cas_absent": true
+    },
+    {
+      "actual": 1,
+      "expected": 1,
+      "label": "negative-explicit-static-pie",
+      "diagnostic": "archimedes A2713: --static-pie needs a standalone source build without external links, debug, hot, receipt or immediate run options",
+      "argv_suffix_after_store": [
+        "--target",
+        "x86-64",
+        "--no-zagd",
+        "--no-foreground-cache",
+        "--no-zagd-profile",
+        "--archimedes-math=off",
+        "--static-pie"
+      ],
+      "artifact_sidecars_and_cas_absent": true
+    },
+    {
+      "actual": 1,
+      "expected": 1,
+      "label": "negative-unsupported-policy-axis",
+      "diagnostic": "archimedes A2702: explicit Archimedes modes currently require --target macos-arm64",
+      "argv_suffix_after_store": [
+        "--target",
+        "x86-64",
+        "--no-zagd",
+        "--no-foreground-cache",
+        "--no-zagd-profile",
+        "--archimedes-math=off",
+        "--archimedes-data=auto"
+      ],
+      "artifact_sidecars_and_cas_absent": true
+    },
+    {
+      "label": "PASS",
+      "no_timing": true,
+      "ordinary_layout_contrast": true,
+      "preflight_refusals": 20,
+      "source_pin_before_after": true,
+      "verified_math_only": 2
+    }
+  ],
+  "decoded_fields": {
+    "math-off": [
+      "zag-native-build-inputs-v2",
+      "linux-x86_64",
+      "format=zag-source-closure-v1\nroot=$RESEARCH_ROOT/linux-gate/project/main.syl\nimport=$RESEARCH_ROOT/linux-gate/project/main.syl\t$RESEARCH_ROOT/linux-gate/project/lib/answer.syl\tlib/answer.syl\nmanifest=$RESEARCH_ROOT/linux-gate/project/sylor.mod\tsha256:a87043e16de614358714c06c0484cd890e676e1db8d27314b2dbbeccc7ae9d59\t159\npin=$RESEARCH_ROOT/linux-gate/project/sylor.mod\tsha256:f45ad2877cc48a80266f79a7cfeaa4814e33388f3a1a7efbc1ff9869822d0eea\nsource=$RESEARCH_ROOT/linux-gate/project/lib/answer.syl\tsha256:2e7ef5440178160cedff546e171c2a048d61128be5e0c0ecc8927ba0e6beaafa\t40\nsource=$RESEARCH_ROOT/linux-gate/project/main.syl\tsha256:c8e15e662aabfb16402783bffa7941da1ccc50e1244167ded67291612a4365f3\t61\n",
+      "$RESEARCH_ROOT/linux-gate/project/.zagd.conf",
+      "not-read",
+      "",
+      "archimedes-policy-v1",
+      "0",
+      "2",
+      "no-explicit-mode",
+      "1",
+      "0",
+      "1",
+      "1",
+      "1",
+      "1",
+      "1",
+      "4096",
+      "$RESEARCH_ROOT/linux-gate/project/main.syl",
+      "-o",
+      "$RESEARCH_ROOT/linux-gate/math-off/program",
+      "--build-receipt",
+      "$RESEARCH_ROOT/linux-gate/math-off/receipt.ev",
+      "--compiler-pin",
+      "f45ad2877cc48a80266f79a7cfeaa4814e33388f3a1a7efbc1ff9869822d0eea",
+      "--content-store",
+      "$RESEARCH_ROOT/linux-gate/math-off/store",
+      "--target",
+      "x86-64",
+      "--no-zagd",
+      "--no-foreground-cache",
+      "--no-zagd-profile",
+      "--archimedes-math=off"
+    ],
+    "math-on": [
+      "zag-native-build-inputs-v2",
+      "linux-x86_64",
+      "format=zag-source-closure-v1\nroot=$RESEARCH_ROOT/linux-gate/project/main.syl\nimport=$RESEARCH_ROOT/linux-gate/project/main.syl\t$RESEARCH_ROOT/linux-gate/project/lib/answer.syl\tlib/answer.syl\nmanifest=$RESEARCH_ROOT/linux-gate/project/sylor.mod\tsha256:a87043e16de614358714c06c0484cd890e676e1db8d27314b2dbbeccc7ae9d59\t159\npin=$RESEARCH_ROOT/linux-gate/project/sylor.mod\tsha256:f45ad2877cc48a80266f79a7cfeaa4814e33388f3a1a7efbc1ff9869822d0eea\nsource=$RESEARCH_ROOT/linux-gate/project/lib/answer.syl\tsha256:2e7ef5440178160cedff546e171c2a048d61128be5e0c0ecc8927ba0e6beaafa\t40\nsource=$RESEARCH_ROOT/linux-gate/project/main.syl\tsha256:c8e15e662aabfb16402783bffa7941da1ccc50e1244167ded67291612a4365f3\t61\n",
+      "$RESEARCH_ROOT/linux-gate/project/.zagd.conf",
+      "not-read",
+      "",
+      "archimedes-policy-v1",
+      "0",
+      "2",
+      "no-explicit-mode",
+      "2",
+      "1",
+      "1",
+      "1",
+      "1",
+      "1",
+      "1",
+      "4096",
+      "$RESEARCH_ROOT/linux-gate/project/main.syl",
+      "-o",
+      "$RESEARCH_ROOT/linux-gate/math-on/program",
+      "--build-receipt",
+      "$RESEARCH_ROOT/linux-gate/math-on/receipt.ev",
+      "--compiler-pin",
+      "f45ad2877cc48a80266f79a7cfeaa4814e33388f3a1a7efbc1ff9869822d0eea",
+      "--content-store",
+      "$RESEARCH_ROOT/linux-gate/math-on/store",
+      "--target",
+      "x86-64",
+      "--no-zagd",
+      "--no-foreground-cache",
+      "--no-zagd-profile",
+      "--archimedes-math=on"
+    ]
+  },
+  "raw_wire_hashes": {
+    "math-off": {
+      "": "f717d722243adf980b4265bb03fb3ab31abbfc142086915b0fa1a1c8c0aaa0f5",
+      ".inputs": "6134380c577569f434ff0ffb59dba826cc575547e50e321ab17fcc2928567337",
+      ".provenance": "c3f9e0c0eca780e67b119b094d8c98c191cb6cf50bb2d1a40ab3fd9008b6d71a"
+    },
+    "math-on": {
+      "": "57a629da09ddc012dfa89f12ed702606b72c1e77dd9b88a8a424523c8d0c1e21",
+      ".inputs": "cc91acea7de43bdccb3c3ee85caaaeaf4d2f751e03a417a8cfb3b427f22f1ffa",
+      ".provenance": "4a0f75a32699dcd9b623e34f07f99793183d9cdf2b14629ad2b20fcb36f030fe"
+    }
+  },
+  "advisory_metadata_observed": {
+    "semantic_record_path": ".zag-cache/zagd/semantic.record",
+    "semantic_record_sha256": "6b62a6512d5c8d727d055dbbb4f92dfc1113f7755f7fce2e97dfcb7249ae1397",
+    "ready_marker": ".zagd.semantic-ready",
+    "ready_marker_sha256": "ed1a545bb85e55816bbf9566b028b2a0bc456b88f49f6f266c0401048824194b"
+  }
+}

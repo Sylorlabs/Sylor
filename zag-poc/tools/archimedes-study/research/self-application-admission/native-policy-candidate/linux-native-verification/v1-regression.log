@@ -1,0 +1,17 @@
+ok  flag-first and source-first CLI closure agree on nested sources, edges, hashes and pin
+native evidence verification: PASS
+ok  emitted program runs; actual compiler, artifact, receipt and synthetic provenance verify
+ok  existing artifact refused intact before evidence publication
+native evidence verification: PASS
+ok  duplicate receipt refused without replacing evidence
+native evidence verification: PASS
+ok  on-disk artifact tampering rejected by receipt and provenance APIs
+native evidence verification: PASS
+ok  content-store identity mismatch refuses publication and preserves conflicting bytes
+ok  wrong CLI pin, duplicate receipt option and manifest toolchain pin fail before outputs
+ok  flag-shaped receipt values cannot dispatch closure or change target
+ok  init/status/watch with evidence refused before command side effects
+ok  artifact aliases of receipt, inputs and provenance refused before output
+ok  existing hard/symlink artifact targets and their links preserved
+ok  unsupported output modes fail before binary, receipt, sidecars or store output
+Native evidence: PASS
