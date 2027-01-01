@@ -1,0 +1,9 @@
+extern fn sqrt(x:f64) f64 @cabi @io;
+fn main()i32{
+ unsafe {
+  let a:f64=1040643082.0;let b:f64=1040643080.0;
+  let v:f64=sqrt(a)+sqrt(b);
+  print_i32((v<64518.0) as i32);print_i32((v==64518.0) as i32);
+ }
+ return 0;
+}

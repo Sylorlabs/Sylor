@@ -1,0 +1,188 @@
+// Research-only exact algebraic observer: no float or runtime sqrt_exact is
+// introduced into the existing language. The admitted fixed-x86 driver
+// consumes a complete pure source proof before ordinary typed/effect checks.
+@import("../ast.syl")
+@import("../typed.syl")
+
+struct XAOPlan { ok:bool, x0:[]u8,y0:[]u8,x1:[]u8,y1:[]u8,limit:[]u8,op:[]u8 }
+struct XAORoot { x:[]u8,y:[]u8 }
+fn xao_marked(f:FnDecl)bool{
+    return f.annots.len==1 && @strEq(f.annots.data[0],"@exact_algebraic_observer");
+}
+fn xao_prefix(name:[]u8,prefix:[]u8)bool{
+    return name.len>=prefix.len && @strEq(name[0..prefix.len],prefix);
+}
+fn xao_name_ok(name:[]u8)bool{
+    return name.len>0 && !xao_prefix(name,"__xao_") && !@strEq(name,"sqrt_exact") &&
+        !@strEq(name,"null") && !@strEq(name,"true") && !@strEq(name,"false") && !@strEq(name,"_");
+}
+fn xao_id(n:*Node)[]u8{
+    switch(n.*){.id=>|x|{if(x.local_signature.len==0){return x.name;}}else=>{}}
+    return "";
+}
+fn xao_wide_id(n:*Node)[]u8{
+    switch(n.*){.cast_=>|c|{if(@strEq(c.target,"i64")){return xao_id(c.expr);}}else=>{}}
+    return "";
+}
+fn xao_square(n:*Node)[]u8{
+    switch(n.*){.bin=>|b|{if(@strEq(b.op,"*")){
+        let left:[]u8=xao_wide_id(b.l);let right:[]u8=xao_wide_id(b.r);
+        if(xao_name_ok(left) && @strEq(left,right)){return left;}
+    }}else=>{}}
+    return "";
+}
+fn xao_root(n:*Node)XAORoot{
+    switch(n.*){.call=>|c|{
+        if(c.args.len==1 && c.targs.len==0 && @strEq(xao_id(c.callee),"sqrt_exact")){
+            switch(c.args.data[0].*){.bin=>|b|{if(@strEq(b.op,"+")){
+                return XAORoot{.x=xao_square(b.l),.y=xao_square(b.r)};
+            }}else=>{}}
+        }
+    }else=>{}}
+    return XAORoot{};
+}
+fn xao_cmp_op(op:[]u8)bool{
+    return @strEq(op,"<") || @strEq(op,"<=") || @strEq(op,">") || @strEq(op,">=") || @strEq(op,"==") || @strEq(op,"!=");
+}
+fn xao_param(f:FnDecl,name:[]u8,ty:[]u8)bool{
+    let count:i32=0;let i:i32=0;
+    while(i<f.params.len){let p:Param=f.params.data[i];if(@strEq(p.name,name)){
+        if(!@strEq(p.pty,ty) || p.contract.len!=0 || p.eff.len!=0 || p.calign!=0){return false;}
+        count=count+1;
+    }i=i+1;}
+    return count==1;
+}
+// The only source fragment: a closed private non-generic function returning
+// one comparison of two exact Euclidean radicands with a u16 budget.
+// All coordinate multiplications are explicitly widened before computation.
+// No arbitrary floating-point cast, side effect, intermediate observer,
+// local function value, overloaded arithmetic, or escaping exact value.
+fn xao_match(f:FnDecl)XAOPlan{
+    let p:XAOPlan=XAOPlan{};
+    if(!xao_marked(f) || f.is_extern!=0 || f.is_pub!=0 || f.caps!=0 || f.cap_names.len!=0 || f.cap_types.len!=0 ||
+        f.tparams.len!=0 || f.ret_eff.len!=0 || !@strEq(f.ret,"bool") || f.params.len!=5 || f.body.len!=1 ||
+        zt_leaf_reserved(f.name) || xao_prefix(f.name,"rt___zag") || !xao_name_ok(f.name) || @strEq(f.name,"main")){return p;}
+    switch(f.body.data[0].*){.ret=>|r|{if(r.has_expr!=1){return p;}
+        switch(r.expr.*){.bin=>|cmp|{
+            if(!xao_cmp_op(cmp.op)){return p;}p.op=cmp.op;p.limit=xao_id(cmp.r);
+            switch(cmp.l.*){.bin=>|sum|{if(!@strEq(sum.op,"+")){return p;}
+                let a:XAORoot=xao_root(sum.l);let b:XAORoot=xao_root(sum.r);
+                p.x0=a.x;p.y0=a.y;p.x1=b.x;p.y1=b.y;
+            }else=>{return p;}}
+        }else=>{return p;}}
+    }else=>{return p;}}
+    if(!xao_name_ok(p.x0) || !xao_name_ok(p.y0) || !xao_name_ok(p.x1) || !xao_name_ok(p.y1) || !xao_name_ok(p.limit)){return p;}
+    if(@strEq(p.x0,p.y0) || @strEq(p.x0,p.x1) || @strEq(p.x0,p.y1) || @strEq(p.x0,p.limit) ||
+        @strEq(p.y0,p.x1) || @strEq(p.y0,p.y1) || @strEq(p.y0,p.limit) || @strEq(p.x1,p.y1) ||
+        @strEq(p.x1,p.limit) || @strEq(p.y1,p.limit)){return p;}
+    if(!xao_param(f,p.x0,"i16") || !xao_param(f,p.y0,"i16") || !xao_param(f,p.x1,"i16") ||
+        !xao_param(f,p.y1,"i16") || !xao_param(f,p.limit,"u16")){return p;}
+    p.ok=true;return p;
+}
+fn xao_truth(op:[]u8,order:i32)bool{
+    if(@strEq(op,"<")){return order<0;}if(@strEq(op,"<=")){return order<=0;}
+    if(@strEq(op,">")){return order>0;}if(@strEq(op,">=")){return order>=0;}
+    if(@strEq(op,"==")){return order==0;}return order!=0;
+}
+fn xao_ret(op:[]u8,order:i32)*Node{
+    if(xao_truth(op,order)){return mk_ret(1,mk_ident("true"));}
+    return mk_ret(1,mk_ident("false"));
+}
+fn xao_if_return(test:*Node,op:[]u8,order:i32)*Node{
+    let yes:ArrayList[*Node]=make[*Node](1);let no:ArrayList[*Node]=make[*Node](1);
+    push[*Node](&yes,xao_ret(op,order));return mk_if(test,yes,no,0);
+}
+fn xao_mul_square(name:[]u8)*Node{
+    return mk_bin("*",mk_cast(mk_ident(name),"i64"),mk_cast(mk_ident(name),"i64"));
+}
+fn xao_num(name:[]u8)*Node{return mk_ident(name);}
+fn xao_let(name:[]u8,expr:*Node)*Node{return mk_let(name,"i64",1,1,expr);}
+// Consume the pure proof immediately. The transformed ordinary function has
+// the original ABI and no algebraic marker; original source unit still has
+// the original node+marker and owns refusal of all other semantic authority.
+// A,B<=2^31; AB<=2^62, L^2<2^32, t can be negative and must be tested first.
+// For nonnegative t, h=t>>1, odd=t&1, q=h*h+h*odd=floor(t*t/4)<2^62.
+// Compare AB vs q, equality with odd t is strict less, even t is exact tie.
+fn xao_generate(f:FnDecl,p:XAOPlan)*Node{
+    let body:ArrayList[*Node]=make[*Node](12);
+    push[*Node](&body,xao_let("__xao_a",mk_bin("+",xao_mul_square(p.x0),xao_mul_square(p.y0))));
+    push[*Node](&body,xao_let("__xao_b",mk_bin("+",xao_mul_square(p.x1),xao_mul_square(p.y1))));
+    push[*Node](&body,xao_let("__xao_l",mk_cast(mk_ident(p.limit),"i64")));
+    push[*Node](&body,xao_let("__xao_t",mk_bin("-",mk_bin("-",mk_bin("*",xao_num("__xao_l"),xao_num("__xao_l")),xao_num("__xao_a")),xao_num("__xao_b"))));
+    push[*Node](&body,xao_if_return(mk_bin("<",xao_num("__xao_t"),mk_int("0")),p.op,1));
+    push[*Node](&body,xao_let("__xao_h",mk_bin(">>",xao_num("__xao_t"),mk_int("1"))));
+    push[*Node](&body,xao_let("__xao_odd",mk_bin("&",xao_num("__xao_t"),mk_int("1"))));
+    push[*Node](&body,xao_let("__xao_q",mk_bin("+",mk_bin("*",xao_num("__xao_h"),xao_num("__xao_h")),mk_bin("*",xao_num("__xao_h"),xao_num("__xao_odd")))));
+    push[*Node](&body,xao_let("__xao_ab",mk_bin("*",xao_num("__xao_a"),xao_num("__xao_b"))));
+    push[*Node](&body,xao_if_return(mk_bin("<",xao_num("__xao_ab"),xao_num("__xao_q")),p.op,0-1));
+    push[*Node](&body,xao_if_return(mk_bin(">",xao_num("__xao_ab"),xao_num("__xao_q")),p.op,1));
+    push[*Node](&body,xao_if_return(mk_bin("!=",xao_num("__xao_odd"),mk_int("0")),p.op,0-1));
+    push[*Node](&body,xao_ret(p.op,0));
+    let lowered:FnDecl=f;lowered.body=body;lowered.annots=make[[]u8](1);
+    return new(Node{.fn_decl=lowered});
+}
+fn xao_decl_name(n:*Node)[]u8{
+    switch(n.*){.fn_decl=>|f|{return f.name;}.let_=>|l|{return l.name;}.struct_=>|s|{return s.name;}.enum_=>|e|{return e.name;}.union_=>|u|{return u.name;}else=>{}}
+    return "";
+}
+fn xao_decl_unique(decls:ArrayList[*Node],name:[]u8)bool{
+    let i:i32=0;let count:i32=0;
+    while(i<decls.len){if(@strEq(xao_decl_name(decls.data[i]),name)){count=count+1;}i=i+1;}
+    return count==1;
+}
+fn xao_role_symbol_safe(decls:ArrayList[*Node],f:FnDecl)bool{
+    let i:i32=0;
+    while(i<decls.len){switch(decls.data[i].*){
+        .let_=>|g|{if(g.is_global!=0){let j:i32=0;while(j<f.params.len){if(@strEq(g.name,f.params.data[j].name)){return false;}j=j+1;}}}
+        .fn_decl=>|g|{
+            // A subsequent generic specialization uses g.name + "_" +
+            // normalized type arguments. Refuse every possible marked name
+            // collision before the later monomorphization can publish one.
+            if(g.tparams.len!=0 && f.name.len>g.name.len && xao_prefix(f.name,g.name) && f.name[g.name.len]=='_'){return false;}
+        }
+        else=>{}
+    }i=i+1;}
+    return true;
+}
+// Validate the entire resolved graph before publishing the new array. Any
+// declaration of the pseudo operation, reserved generated name, operator
+// contract or mixed experimental marker refuses the whole source. Bounded
+// plan count; no partial rewrite on failure. No effect or argument read is
+// moved across source calls. The generated primitives are typechecked again.
+fn xao_prepare(decls:ArrayList[*Node],err:*i32)ArrayList[*Node]{
+    if(!xao_program_has_marker(decls)){return decls;}
+    let count:i32=0;let i:i32=0;let ok:bool=xra_program_status(decls)==1;
+    while(i<decls.len && ok){
+        let n:*Node=decls.data[i];let name:[]u8=xao_decl_name(n);
+        // Native identifier lowering can resolve globals before ordinary
+        // literal spellings. Generated bool return nodes must never bind
+        // to user declarations named true/false/null (or wildcard name).
+        if(@strEq(name,"sqrt_exact") || xao_prefix(name,"__xao_") || xao_prefix(name,"__op_") ||
+            @strEq(name,"i16") || @strEq(name,"u16") || @strEq(name,"i64") || @strEq(name,"bool") ||
+            @strEq(name,"true") || @strEq(name,"false") || @strEq(name,"null") || @strEq(name,"_")){ok=false;}
+        switch(n.*){.fn_decl=>|f|{
+            if(xra_annotation_list_status(f.annots)!=0){
+                if(!xao_marked(f) || !xao_decl_unique(decls,f.name) || !xao_role_symbol_safe(decls,f)){ok=false;}
+                else{let p:XAOPlan=xao_match(f);if(!p.ok){ok=false;}count=count+1;if(count>64){ok=false;}}
+            }
+        }else=>{}}
+        i=i+1;
+    }
+    if(!ok || count==0){_zag_eprintln("experimental exact algebraic observer refused: require bounded pure i16 two-root comparison with u16 budget, unique names and no mixed/operator contracts");err.*=err.*+1;return decls;}
+    let out:ArrayList[*Node]=make[*Node](decls.len);i=0;
+    while(i<decls.len){
+        let n:*Node=decls.data[i];
+        switch(n.*){.fn_decl=>|f|{
+            if(xao_marked(f)){
+                // Immediate revalidation against the SAME original node; no
+                // deferred stale plan, no original AST mutation.
+                let p:XAOPlan=xao_match(f);
+                if(!p.ok){err.*=err.*+1;free[*Node](&out);return decls;}
+                n=xao_generate(f,p);
+                _zag_eprintln(_zag_str_concat("Archimedes experimental_exact_algebraic_observer_source_proof=",f.name));
+            }
+        }else=>{}}
+        push[*Node](&out,n);i=i+1;
+    }
+    return out;
+}

@@ -1,0 +1,6 @@
+error[E0204]: global storage is permitted only in the root compilation unit
+   |
+1 | global let true:bool;
+   | ^^^^^^ effect occurs here
+   = note: imported modules have no static initialization or lifetime contract
+   = hint: move the global declaration to the root module

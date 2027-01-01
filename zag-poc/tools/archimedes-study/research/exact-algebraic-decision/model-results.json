@@ -1,0 +1,51 @@
+{
+  "model_only": true,
+  "independent_exact_comparisons": 176753,
+  "exact_equal_cases": 137,
+  "binary32_decision_disagreements": 461,
+  "binary64_decision_disagreements": 2,
+  "first_f32_disagreement": [
+    15476357,
+    402885184,
+    24006,
+    1,
+    0
+  ],
+  "first_f64_disagreement": [
+    63027722,
+    63027720,
+    15878,
+    -1,
+    0
+  ],
+  "bounded_binary32_witness": {
+    "deltas": [
+      8192,
+      1,
+      0,
+      0
+    ],
+    "a": 67108865,
+    "b": 0,
+    "L": 8192,
+    "exact": 1,
+    "binary32": 0
+  },
+  "bounded_binary64_witness": {
+    "deltas": [
+      32259,
+      1,
+      32258,
+      254
+    ],
+    "a": 1040643082,
+    "b": 1040643080,
+    "L": 64518,
+    "exact": -1,
+    "binary64": 0
+  },
+  "invalid_t_squaring_refused": true,
+  "u64_product_overflow_falsifier": true,
+  "bounded_refusals": 6,
+  "note": "case distribution deliberately adversarial; disagreement counts are NOT population rates or timing"
+}

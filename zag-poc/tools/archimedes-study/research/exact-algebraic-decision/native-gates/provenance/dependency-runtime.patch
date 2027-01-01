@@ -1,0 +1,383 @@
+--- a/zag-poc/selfhost/native/ncodegen.syl
++++ b/zag-poc/selfhost/native/ncodegen.syl
+@@ -33,6 +33,7 @@
+ @import("isa.syl")
+ @import("ndefer.syl")
+ @import("adecimal_flow.syl")
++@import("xrational.syl")
+ @import("asum_range.syl")
+ @import("archimedes_options.syl")
+ @import("native_platform.syl")
+@@ -11354,6 +11355,7 @@
+     // the backend then only ever sees concrete, mangled names; the layout / fn /
+     // type-tracking machinery works unchanged.
+     let decls: ArrayList[*Node] = cg_expand_generics(decls0);
++    decls = xr_program(decls,v2_edition==1 && inferred_decimal_selection()!=2 && object_mode==0 && dynamic_mode==0 && !static_pie && safety_checked==0 && sanitize_memory==0,&top_err);
+     let decimal_digits: i32 = 0;
+     if (v2_edition == 1 && inferred_decimal_selection() != 2) {
+         decimal_digits = inferred_decimal_digits();
+--- /dev/null
++++ b/zag-poc/selfhost/native/xrational.syl
+@@ -0,0 +1,362 @@
++// Research-only bounded constant rational source route. No inferred semantics changed by default.
++@import("../ast.syl")
++@import("../../std/rt.syl")
++struct XRValue { n:i64,d:i64,ok:bool }
++struct XRBinding { name:[]u8,value:XRValue,whole:bool }
++fn xr_bad() XRValue{return XRValue{.n=0,.d=1,.ok=false};}
++fn xr_abs(n:i64)i64 {if(n<0){return 0-n;}return n;}
++fn xr_gcd(a:i64,b:i64)i64 {
++    let x:i64=xr_abs(a);let y:i64=xr_abs(b);
++    while(y!=0){let r:i64=x%y;x=y;y=r;}return x;
++}
++fn xr_make(n:i64,d:i64) XRValue{
++    if(d==0){return xr_bad();}
++    let a:i64=n;let b:i64=d;
++    if(b<0){a=0-a;b=0-b;}
++    let g:i64=xr_gcd(a,b);a=a/g;b=b/g;
++    if(xr_abs(a)>1000000000 || b>1000000000){return xr_bad();}
++    return XRValue{.n=a,.d=b,.ok=true};
++}
++fn xr_literal(s:[]u8) XRValue{
++    let n:i64=0;let d:i64=1;let dot:bool=false;let digits:i32=0;let i:i32=0;
++    if(s.len==0 || s.len>18){return xr_bad();}
++    while(i<s.len){
++        let c:u8=s[i];
++        if(c=='.' && !dot){dot=true;}
++        else if(c>='0' && c<='9'){
++            n=n*10+(c as i64)-48;digits=digits+1;
++            if(dot){d=d*10;}
++        }
++        else{return xr_bad();}
++        i=i+1;
++    }
++    if(digits==0){return xr_bad();}
++    return xr_make(n,d);
++}
++fn xr_find(bs:ArrayList[XRBinding],name:[]u8)i32{
++    let i:i32=0;while(i<bs.len){if(@strEq(bs.data[i].name,name)){return i;}i=i+1;}return 0-1;
++}
++fn xr_eval(n:*Node,bs:ArrayList[XRBinding],depth:i32) XRValue{
++    if(n==null as *Node || depth>128){return xr_bad();}
++    switch(n.*){
++        .ilit=>|x|{return xr_literal(x.text);}
++        .id=>|x|{let i:i32=xr_find(bs,x.name);if(i>=0 && !bs.data[i].whole){return bs.data[i].value;}}
++        .un=>|x|{
++            if(@strEq(x.op,"-")){let v:XRValue=xr_eval(x.e,bs,depth+1);v.n=0-v.n;return v;}
++        }
++        .bin=>|b|{
++            let a:XRValue=xr_eval(b.l,bs,depth+1);let z:XRValue=xr_eval(b.r,bs,depth+1);
++            if(!a.ok || !z.ok){return xr_bad();}
++            // |n|,d<=1e9, so each product <=1e18, additive sum <=2e18.
++            if(@strEq(b.op,"+")){return xr_make(a.n*z.d+z.n*a.d,a.d*z.d);}
++            if(@strEq(b.op,"-")){return xr_make(a.n*z.d-z.n*a.d,a.d*z.d);}
++            if(@strEq(b.op,"*")){return xr_make(a.n*z.n,a.d*z.d);}
++            if(@strEq(b.op,"/")){return xr_make(a.n*z.d,a.d*z.n);}
++        }
++        else=>{}
++    }
++    return xr_bad();
++}
++fn xr_ceil(v:XRValue)i64{
++    let q:i64=v.n/v.d;
++    if(v.n>0 && v.n%v.d!=0){q=q+1;}
++    return q;
++}
++fn xr_text(v:XRValue)[]u8{
++    let d:i64=v.d;
++    while(d%2==0){d=d/2;}while(d%5==0){d=d/5;}
++    if(d!=1){return _zag_str_concat(_zag_i64_to_str(v.n),_zag_str_concat("/",_zag_i64_to_str(v.d)));}
++    let mag:i64=xr_abs(v.n);let text:[]u8=_zag_i64_to_str(mag/v.d);
++    if(v.n<0){text=_zag_str_concat("-",text);}
++    let rem:i64=mag%v.d;
++    if(rem!=0){text=_zag_str_concat(text,".");}
++    while(rem!=0){
++        rem=rem*10;let digit:i64=rem/v.d;rem=rem%v.d;
++        text=_zag_str_concat(text,_zag_i64_to_str(digit));
++    }
++    return text;
++}
++fn xr_cmp(n:*Node,bs:ArrayList[XRBinding])i32{
++    switch(n.*){
++        .bin=>|b|{
++            let a:XRValue=xr_eval(b.l,bs,0);let z:XRValue=xr_eval(b.r,bs,0);
++            if(!a.ok || !z.ok){return 0-1;}
++            let x:i64=a.n*z.d;let y:i64=z.n*a.d;
++            if(@strEq(b.op,"==")){return (x==y) as i32;}
++            if(@strEq(b.op,"!=")){return (x!=y) as i32;}
++            if(@strEq(b.op,"<")){return (x<y) as i32;}
++            if(@strEq(b.op,">")){return (x>y) as i32;}
++            if(@strEq(b.op,"<=")){return (x<=y) as i32;}
++            if(@strEq(b.op,">=")){return (x>=y) as i32;}
++        }
++        else=>{}
++    }
++    return 0-1;
++}
++fn xr_print_arg(n:*Node)*Node{
++    switch(n.*){
++        .estmt=>|e|{switch(e.expr.*){.call=>|c|{
++            if(c.args.len==1 && c.targs.len==0){switch(c.callee.*){.id=>|x|{if(@strEq(x.name,"_zag_println") && x.local_signature.len==0){return c.args.data[0];}}else=>{}}}
++        }else=>{}}}
++        else=>{}
++    }
++    return null as *Node;
++}
++fn xr_print(text:[]u8)*Node{
++    let args:ArrayList[*Node]=make[*Node](1);
++    push[*Node](&args,mk_str(text));return mk_estmt(mk_call(mk_ident("_zag_println"),args));
++}
++// Opt-in whole function: no control flow/effectful expressions/escaping values.
++// Must preserve final explicitly typed integer return literal. No partial rewrite.
++fn xr_function(node:*Node,f:FnDecl,err:*i32)*Node{
++    let bs:ArrayList[XRBinding]=make[XRBinding](8);let body:ArrayList[*Node]=make[*Node](f.body.len);
++    let ok:bool=f.params.len==0 && f.tparams.len==0 && f.caps==0 && f.is_extern==0 && @strEq(f.ret,"i32") && f.body.len>0;
++    let seen_exact:bool=false;
++    let i:i32=0;
++    while(i<f.body.len && ok){
++        let item:*Node=f.body.data[i];
++        switch(item.*){
++            .let_=>|l|{
++                if(l.has_init==0 || l.is_global!=0 || xr_find(bs,l.name)>=0 || i+1==f.body.len){ok=false;}
++                else if(l.has_dty==0){
++                    let v:XRValue=xr_eval(l.expr,bs,0);
++                    if(!v.ok){ok=false;}else{push[XRBinding](&bs,XRBinding{.name=l.name,.value=v,.whole=false});seen_exact=true;}
++                }else if(@strEq(l.dty,"i32")){
++                    // Only explicit conversion of an already-exact binding,
++                    // never a typed integer division expression.
++                    switch(l.expr.*){.id=>|x|{
++                        let k:i32=xr_find(bs,x.name);
++                        if(k<0 || bs.data[k].whole){ok=false;}
++                        else{let v:XRValue=xr_make(xr_ceil(bs.data[k].value),1);push[XRBinding](&bs,XRBinding{.name=l.name,.value=v,.whole=true});}
++                    }else=>{ok=false;}}
++                }else{ok=false;}
++            }
++            .estmt=>|_x|{
++                let arg:*Node=xr_print_arg(item);
++                if(arg==null as *Node || i+1==f.body.len){ok=false;}
++                else{
++                    let done:bool=false;
++                    switch(arg.*){
++                        .id=>|x|{
++                            let k:i32=xr_find(bs,x.name);
++                            if(k>=0){push[*Node](&body,xr_print(xr_text(bs.data[k].value)));done=true;}
++                        }
++                        else=>{}
++                    }
++                    if(!done){
++                        let cmp:i32=xr_cmp(arg,bs);
++                        if(cmp>=0){if(cmp==0){push[*Node](&body,xr_print("0"));}else{push[*Node](&body,xr_print("1"));}done=true;}
++                    }
++                    if(!done){
++                        let v:XRValue=xr_eval(arg,bs,0);
++                        if(v.ok){push[*Node](&body,xr_print(xr_text(v)));done=true;}
++                    }
++                    if(!done){ok=false;}
++                }
++            }
++            .ret=>|r|{
++                if(i+1!=f.body.len || r.has_expr==0){ok=false;}
++                else{switch(r.expr.*){.ilit=>|lit|{
++                    // Status must retain old integer semantics, not inferred rational.
++                    if(@strEq(lit.text,"0")){push[*Node](&body,item);}else{ok=false;}
++                }else=>{ok=false;}}}
++            }
++            else=>{ok=false;}
++        }
++        i=i+1;
++    }
++    free[XRBinding](&bs);
++    if(!ok || !seen_exact || body.len==0){free[*Node](&body);_zag_eprintln("experimental exact rational refused: unsupported/escaping/zero or out-of-bound arithmetic");err.*=err.*+1;return node;}
++    let lowered:FnDecl=f;lowered.body=body;
++    _zag_eprintln("Archimedes experimental_exact_rational=constant");
++    return new(Node{.fn_decl=lowered});
++}
++fn xr_marked(f:FnDecl)bool{
++    let i:i32=0;while(i<f.annots.len){if(@strEq(f.annots.data[i],"@exact_rational")){return true;}i=i+1;}return false;
++}
++fn xr_program(decls:ArrayList[*Node],enabled:bool,err:*i32)ArrayList[*Node]{
++    let i:i32=0;
++    while(i<decls.len){
++        switch(decls.data[i].*){
++            .fn_decl=>|f|{
++                if(xr_marked(f) || xrl_marked(f)){
++                    if(!enabled){_zag_eprintln("experimental exact rational requires ordinary edition-2027 x86-64 exact executable");err.*=err.*+1;}
++                    else if(xrl_marked(f)){decls.data[i]=xrl_function(decls.data[i],f,err);}
++                    else{decls.data[i]=xr_function(decls.data[i],f,err);}
++                }
++            }
++            else=>{}
++        }
++        i=i+1;
++    }
++    return decls;
++}
++
++// Research-only affine exact rational lattice for immutable signed i32 inputs.
++// Every accepted representation is (bias + sum(coeff[i]*arg[i]))/denom.
++// Coefficients/denominator are compile-time facts; no runtime gcd or pair.
++struct XRL {
++    c0:i64,c1:i64,c2:i64,c3:i64,c4:i64,c5:i64,c6:i64,c7:i64,
++    bias:i64, denom:i64, ok:bool
++}
++struct XRLBinding {name:[]u8, value:XRL}
++fn xrl_base(bias:i64,d:i64,ok:bool) XRL {
++    return XRL{.c0=0,.c1=0,.c2=0,.c3=0,.c4=0,.c5=0,.c6=0,.c7=0,.bias=bias,.denom=d,.ok=ok};
++}
++fn xrl_bad()XRL{return xrl_base(0,1,false);}
++fn xrl_get(v:XRL,i:i32)i64{
++    if(i==0){return v.c0;}if(i==1){return v.c1;}if(i==2){return v.c2;}if(i==3){return v.c3;}
++    if(i==4){return v.c4;}if(i==5){return v.c5;}if(i==6){return v.c6;}return v.c7;
++}
++fn xrl_set(v:*XRL,i:i32,x:i64)void{
++    if(i==0){v.*.c0=x;}else if(i==1){v.*.c1=x;}else if(i==2){v.*.c2=x;}else if(i==3){v.*.c3=x;}
++    else if(i==4){v.*.c4=x;}else if(i==5){v.*.c5=x;}else if(i==6){v.*.c6=x;}else{v.*.c7=x;}
++}
++fn xrl_norm(v:XRL)XRL{
++    if(!v.ok || v.denom==0){return xrl_bad();}
++    // Callers provide |raw coefficient|<=2e18, |raw denominator|<=1e18.
++    let x:XRL=v;
++    let g:i64=xr_gcd(x.bias,x.denom);
++    let i:i32=0;while(i<8){g=xr_gcd(g,xrl_get(x,i));i=i+1;}
++    if(x.denom<0){g=0-g;}
++    x.denom=x.denom/g;x.bias=x.bias/g;
++    if(x.denom>1000000000 || xr_abs(x.bias)>1000000000){return xrl_bad();}
++    let sum:i64=0;
++    i=0;while(i<8){
++        let c:i64=xrl_get(x,i)/g;
++        if(xr_abs(c)>1000000000){return xrl_bad();}
++        sum=sum+xr_abs(c);xrl_set(&x,i,c);i=i+1;
++    }
++    // |N|<=1e9*2^31+1e9 < 2.15e18, including every prefix.
++    if(sum>1000000000){return xrl_bad();}
++    return x;
++}
++fn xrl_const(v:XRL)bool{
++    let i:i32=0;while(i<8){if(xrl_get(v,i)!=0){return false;}i=i+1;}return v.ok;
++}
++fn xrl_scale(v:XRL,n:i64,d:i64)XRL{
++    // Both scalar fields and normalized coefficient/denom already <=1e9.
++    if(!v.ok || d==0 || xr_abs(n)>1000000000 || xr_abs(d)>1000000000){return xrl_bad();}
++    let x:XRL=v;x.bias=x.bias*n;x.denom=x.denom*d;
++    let i:i32=0;while(i<8){xrl_set(&x,i,xrl_get(v,i)*n);i=i+1;}
++    return xrl_norm(x);
++}
++fn xrl_sum(a:XRL,b:XRL,sub:bool)XRL{
++    if(!a.ok || !b.ok){return xrl_bad();}
++    let g:i64=xr_gcd(a.denom,b.denom);
++    let u:i64=b.denom/g;let v:i64=a.denom/g;
++    if(sub){v=0-v;}
++    let x:XRL=xrl_base(a.bias*u+b.bias*v,a.denom*u,true);
++    let i:i32=0;while(i<8){xrl_set(&x,i,xrl_get(a,i)*u+xrl_get(b,i)*v);i=i+1;}
++    return xrl_norm(x);
++}
++fn xrl_find(bs:ArrayList[XRLBinding],name:[]u8)i32{
++    let i:i32=0;while(i<bs.len){if(@strEq(bs.data[i].name,name)){return i;}i=i+1;}return 0-1;
++}
++fn xrl_eval(n:*Node,bs:ArrayList[XRLBinding],depth:i32)XRL{
++    if(n==null as *Node || depth>128){return xrl_bad();}
++    switch(n.*){
++        .ilit=>|x|{let c:XRValue=xr_literal(x.text);return xrl_base(c.n,c.d,c.ok);}
++        .id=>|x|{let i:i32=xrl_find(bs,x.name);if(i>=0){return bs.data[i].value;}}
++        .un=>|x|{if(@strEq(x.op,"-")){return xrl_scale(xrl_eval(x.e,bs,depth+1),0-1,1);}}
++        .bin=>|b|{
++            let a:XRL=xrl_eval(b.l,bs,depth+1);let z:XRL=xrl_eval(b.r,bs,depth+1);
++            if(!a.ok || !z.ok){return xrl_bad();}
++            if(@strEq(b.op,"+")){return xrl_sum(a,z,false);}
++            if(@strEq(b.op,"-")){return xrl_sum(a,z,true);}
++            if(@strEq(b.op,"*")){
++                if(xrl_const(a)){return xrl_scale(z,a.bias,a.denom);}
++                if(xrl_const(z)){return xrl_scale(a,z.bias,z.denom);}
++            }
++            if(@strEq(b.op,"/") && xrl_const(z)){return xrl_scale(a,z.denom,z.bias);}
++        }
++        else=>{}
++    }
++    return xrl_bad();
++}
++fn xrl_literal_i64(n:i64)*Node{
++    if(n<0){return mk_cast(mk_un("-",mk_int(_zag_i64_to_str(0-n))),"i64");}
++    return mk_cast(mk_int(_zag_i64_to_str(n)),"i64");
++}
++fn xrl_numerator(v:XRL,params:ArrayList[Param])*Node{
++    let result:*Node=xrl_literal_i64(v.bias);
++    let i:i32=0;
++    while(i<params.len){
++        let coeff:i64=xrl_get(v,i);
++        if(coeff!=0){
++            let value:*Node=mk_cast(mk_ident(params.data[i].name),"i64");
++            if(coeff!=1){value=mk_bin("*",xrl_literal_i64(coeff),value);}
++            result=mk_bin("+",result,value);
++        }
++        i=i+1;
++    }
++    return result;
++}
++// Private generated i64 numerator and quotient; no division until requested whole.
++// Q is native truncation toward zero. N > Q*D iff positive noninteger.
++fn xrl_emit(f:FnDecl,v:XRL)*Node{
++    let body:ArrayList[*Node]=make[*Node](4);
++    let n:[]u8="__xrl_numerator";let q:[]u8="__xrl_quotient";
++    push[*Node](&body,mk_let(n,"i64",1,1,xrl_numerator(v,f.params)));
++    if(v.denom==1){push[*Node](&body,mk_ret(1,mk_ident(n)));}
++    else {
++        push[*Node](&body,mk_let(q,"i64",1,1,mk_bin("/",mk_ident(n),xrl_literal_i64(v.denom))));
++        let yes:ArrayList[*Node]=make[*Node](1);let no:ArrayList[*Node]=make[*Node](0);
++        push[*Node](&yes,mk_ret(1,mk_bin("+",mk_ident(q),xrl_literal_i64(1))));
++        push[*Node](&body,mk_if(mk_bin(">",mk_ident(n),mk_bin("*",mk_ident(q),xrl_literal_i64(v.denom))),yes,no,0));
++        push[*Node](&body,mk_ret(1,mk_ident(q)));
++    }
++    let lowered:FnDecl=f;lowered.body=body;
++    return new(Node{.fn_decl=lowered});
++}
++fn xrl_source_name(name:[]u8)bool{
++    if(name.len>=6){if(@strEq(name[0..6],"__xrl_")){return false;}}
++    return name.len>0;
++}
++// Strict admission: immutable i32 params, inferred affine local equations,
++// final explicit i64 observation of a previously inferred local, then return.
++fn xrl_function(node:*Node,f:FnDecl,err:*i32)*Node{
++    let bindings:ArrayList[XRLBinding]=make[XRLBinding](8);
++    let ok:bool=f.params.len>0 && f.params.len<=8 && f.tparams.len==0 && f.caps==0 && f.is_extern==0 && f.annots.len==1 && @strEq(f.ret,"i64") && f.body.len>=3;
++    let i:i32=0;
++    while(i<f.params.len && ok){
++        let p:Param=f.params.data[i];
++        if(!@strEq(p.pty,"i32") || !xrl_source_name(p.name) || p.contract.len!=0 || p.eff.len!=0 || p.calign!=0 || xrl_find(bindings,p.name)>=0){ok=false;}
++        else{let v:XRL=xrl_base(0,1,true);xrl_set(&v,i,1);push[XRLBinding](&bindings,XRLBinding{.name=p.name,.value=v});}
++        i=i+1;
++    }
++    let observed:XRL=xrl_bad();let whole:[]u8="";
++    i=0;
++    while(i<f.body.len && ok){
++        switch(f.body.data[i].*){
++            .let_=>|l|{
++                if(l.has_init==0 || l.is_global!=0 || !xrl_source_name(l.name) || xrl_find(bindings,l.name)>=0 || l.calign!=0 || l.eff.len!=0){ok=false;}
++                else if(i<f.body.len-2 && l.has_dty==0){
++                    let v:XRL=xrl_eval(l.expr,bindings,0);
++                    if(!v.ok){ok=false;}
++                    else{push[XRLBinding](&bindings,XRLBinding{.name=l.name,.value=v});}
++                }else if(i==f.body.len-2 && l.has_dty!=0 && @strEq(l.dty,"i64")){
++                    switch(l.expr.*){.id=>|x|{
++                        let k:i32=xrl_find(bindings,x.name);
++                        // Explicitly observe inferred exact local, NOT typed param.
++                        if(k<f.params.len){ok=false;}
++                        else{observed=bindings.data[k].value;whole=l.name;}
++                    }else=>{ok=false;}}
++                }else{ok=false;}
++            }
++            .ret=>|r|{
++                if(i!=f.body.len-1 || r.has_expr==0 || !observed.ok || whole.len==0){ok=false;}
++                else{switch(r.expr.*){.id=>|x|{if(!@strEq(x.name,whole)){ok=false;}}else=>{ok=false;}}}
++            }
++            else=>{ok=false;}
++        }
++        i=i+1;
++    }
++    free[XRLBinding](&bindings);
++    if(!ok || !observed.ok){err.*=err.*+1;_zag_eprintln("experimental rational lattice refused: requires immutable i32 inputs, bounded affine exact locals, explicit i64 whole output");return node;}
++    _zag_eprintln(_zag_str_concat("Archimedes experimental_rational_lattice_denominator=",_zag_i64_to_str(observed.denom)));
++    return xrl_emit(f,observed);
++}
++fn xrl_marked(f:FnDecl)bool{
++    let i:i32=0;while(i<f.annots.len){if(@strEq(f.annots.data[i],"@exact_rational_runtime")){return true;}i=i+1;}return false;
++}

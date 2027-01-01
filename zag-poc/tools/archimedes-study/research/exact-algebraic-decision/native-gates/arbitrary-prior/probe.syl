@@ -1,0 +1,72 @@
+fn one(a:i32) i64 @exact_rational_runtime {
+    let value=a/3.0;
+    let whole:i64=value;
+    return whole;
+}
+fn negative(a:i32) i64 @exact_rational_runtime {
+    let value=a / -7.0;
+    let whole:i64=value;
+    return whole;
+}
+fn extreme(a:i32) i64 @exact_rational_runtime {
+    let value=a*1000000000.0+1000000000.0;
+    let whole:i64=value;
+    return whole;
+}
+fn cancelled(a:i32) i64 @exact_rational_runtime {
+    let value=a-a+7.0/3.0;
+    let whole:i64=value;
+    return whole;
+}
+fn zero_value(a:i32) i64 @exact_rational_runtime {
+    let value=a-a;
+    let whole:i64=value;
+    return whole;
+}
+fn repeated(a:i32,b:i32) i64 @exact_rational_runtime {
+    let value=a/17.0+a/17.0-b/17.0;
+    let whole:i64=value;
+    return whole;
+}
+fn six(a:i32,b:i32,c:i32,d:i32,e:i32,f:i32) i64 @exact_rational_runtime {
+    let value=(a+b*2.0-c*3.0+d*4.0-e*5.0+f*6.0+7.0)/13.0;
+    let whole:i64=value;
+    return whole;
+}
+fn seven(a:i32,b:i32,c:i32,d:i32,e:i32,f:i32,g:i32) i64 @exact_rational_runtime {
+    let value=g/7.0;
+    let whole:i64=value;
+    return whole;
+}
+fn eight(a:i32,b:i32,c:i32,d:i32,e:i32,f:i32,g:i32,h:i32) i64 @exact_rational_runtime {
+    let value=(a-b*2.0+c*3.0-d*4.0+e*5.0-f*6.0+g*7.0-h*8.0-9.0)/17.0;
+    let whole:i64=value;
+    return whole;
+}
+fn stack_tail(a:i32,b:i32,c:i32,d:i32,e:i32,f:i32,g:i32,h:i32) i64 @exact_rational_runtime {
+    let value=(g-h)/7.0;
+    let whole:i64=value;
+    return whole;
+}
+pub fn public_fallback(a:i32) i64 @exact_rational_runtime {
+    let value=a/11.0;
+    let whole:i64=value;
+    return whole;
+}
+fn ordinary(a:i32) i64 { return (a as i64)/3; }
+fn main() i32 {
+    if(_zag_argc()!=9){return 2;}
+    let a:i32=_zag_str_to_i64(_zag_arg(1)) as i32;
+    let b:i32=_zag_str_to_i64(_zag_arg(2)) as i32;
+    let c:i32=_zag_str_to_i64(_zag_arg(3)) as i32;
+    let d:i32=_zag_str_to_i64(_zag_arg(4)) as i32;
+    let e:i32=_zag_str_to_i64(_zag_arg(5)) as i32;
+    let f:i32=_zag_str_to_i64(_zag_arg(6)) as i32;
+    let g:i32=_zag_str_to_i64(_zag_arg(7)) as i32;
+    let h:i32=_zag_str_to_i64(_zag_arg(8)) as i32;
+    print_i64(one(a));print_i64(negative(a));print_i64(extreme(a));
+    print_i64(cancelled(a));print_i64(zero_value(a));print_i64(repeated(a,b));
+    print_i64(six(a,b,c,d,e,f));print_i64(seven(a,b,c,d,e,f,g));
+    print_i64(eight(a,b,c,d,e,f,g,h));print_i64(stack_tail(a,b,c,d,e,f,g,h));
+    print_i64(public_fallback(a));print_i64(ordinary(a));return 0;
+}

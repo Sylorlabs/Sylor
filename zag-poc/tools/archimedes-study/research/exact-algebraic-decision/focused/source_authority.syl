@@ -1,0 +1,43 @@
+// Source-only focused gate. Copy into candidate zag-poc root edition2026.
+@import("selfhost/parse.syl")
+@import("selfhost/native/xalgebraic_observer.syl")
+@import("selfhost/native/ncodegen.syl")
+@import("selfhost/native/wasm.syl")
+fn main()i32{
+    let src:[]u8="fn route(a:i16,b:i16,c:i16,d:i16,L:u16) bool @exact_algebraic_observer{return sqrt_exact((a as i64)*(a as i64)+(b as i64)*(b as i64))+sqrt_exact((c as i64)*(c as i64)+(d as i64)*(d as i64))<=L;} fn main()i32{return 0;}";
+    let original:ArrayList[*Node]=parse_program_dir(src,"");
+    if(!xao_program_has_marker(original) || xra_program_status(original)!=1){return 1;}
+    let old:*Node=original.data[0];let oldbody:*Node=null as *Node;
+    switch(old.*){.fn_decl=>|f|{if(!xao_match(f).ok){return 2;}oldbody=f.body.data[0];}else=>{return 3;}}
+    // Raw backend cannot treat the marker as ignorable ordinary metadata.
+    let data:ArrayList[u8]=make[u8](4);let error:i32=0;
+    let raw:ArrayList[Instr]=lower_x86_ast_mode(original,&error,&data,0,0,0,0,0,0,1,0,false);
+    if(error==0 || raw.len!=0){return 4;}
+    free[Instr](&raw);
+    let exports:ArrayList[[]u8]=make[[]u8](1);let wasm:WMod=wasm_module(original,exports);
+    let wb:ArrayList[u8]=wasm_finish_module(&wasm);if(wb.len!=0 || wasm.err==0){return 5;}
+    error=0;let lowered:ArrayList[*Node]=xao_prepare(original,&error);
+    if(error!=0 || lowered.data==original.data || original.data[0]!=old || lowered.data[0]==old ||
+        !xao_program_has_marker(original) || xao_program_has_marker(lowered)){return 6;}
+    switch(old.*){.fn_decl=>|f|{if(f.body.len!=1 || f.body.data[0]!=oldbody || !xao_marked(f)){return 7;}}else=>{return 8;}}
+    switch(lowered.data[0].*){.fn_decl=>|f|{if(f.body.len!=13 || f.annots.len!=0 || !@strEq(f.ret,"bool") || f.params.len!=5){return 9;}}else=>{return 10;}}
+    // Complete graph rejection before any rewritten node publication.
+    let other:ArrayList[*Node]=parse_program_dir("fn old()i32 @exact_rational{return 0;}","");
+    push[*Node](&original,other.data[0]);error=0;
+    let mixed:ArrayList[*Node]=xao_prepare(original,&error);
+    if(error==0 || mixed.data!=original.data || original.data[0]!=old || !xao_program_has_marker(original)){return 11;}
+    // Synthetic resolved graph controls, independent of parser's reserved-name
+    // handling. Existing source node and annotation survive every refusal.
+    original.len=original.len-1;
+    let names:ArrayList[[]u8]=make[[]u8](4);
+    push[[]u8](&names,"true");push[[]u8](&names,"false");push[[]u8](&names,"null");push[[]u8](&names,"_");
+    let j:i32=0;while(j<names.len){
+        let global:*Node=mk_let(names.data[j],"bool",1,0,mk_int("0"));
+        global.*.let_.is_global=1;push[*Node](&original,global);error=0;
+        let rejected:ArrayList[*Node]=xao_prepare(original,&error);
+        if(error==0 || rejected.data!=original.data || original.data[0]!=old || !xao_program_has_marker(original)){return 12;}
+        original.len=original.len-1;j=j+1;
+    }
+    free[[]u8](&names);
+    _zag_println("exact algebraic observer original authority, generated copy and raw routes checked");return 0;
+}

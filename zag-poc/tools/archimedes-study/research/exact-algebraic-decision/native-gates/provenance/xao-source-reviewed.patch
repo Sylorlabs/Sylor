@@ -1,0 +1,404 @@
+--- a/zag-poc/selfhost/ast.syl
++++ b/zag-poc/selfhost/ast.syl
+@@ -268,9 +268,29 @@
+     return new(Node{ .switch_ = Switch{ .subject = subject, .arms = arms, .els_body = els_body, .has_els = has_els } });
+ }
+ 
+-// Experimental rational markers are not ordinary ignorable metadata.
+-// Return 0 = absent, 1 = constant, 2 = runtime, 3 = parameterized/invalid.
++// The exact algebraic observer shares the experimental semantic authority
++// refusal across ALL parsed source routes, without a float builtin.
++fn xao_annotation_kind(text:[]u8)i32{
++    let marker:[]u8="@exact_algebraic_observer";
++    if(@strEq(text,marker)){return 1;}
++    if(text.len>marker.len && @strEq(text[0..marker.len],marker) && text[marker.len]=='('){return 2;}
++    return 0;
++}
++fn xao_annots_has_marker(annots:ArrayList[[]u8])bool{
++    let i:i32=0;while(i<annots.len){if(xao_annotation_kind(annots.data[i])!=0){return true;}i=i+1;}return false;
++}
++fn xao_program_has_marker(decls:ArrayList[*Node])bool{
++    let i:i32=0;while(i<decls.len){switch(decls.data[i].*){
++        .fn_decl=>|f|{if(xao_annots_has_marker(f.annots)){return true;}}
++        .struct_=>|s|{if(xao_annots_has_marker(s.annots)){return true;}}
++        .enum_=>|e|{if(xao_annots_has_marker(e.annots)){return true;}}
++        else=>{}
++    }i=i+1;}return false;
++}
++// Experimental exact markers are not ordinary ignorable metadata.
++// Return 0 = absent, 1 = constant, 2 = runtime, 3 = parameterized/invalid, 4 = algebraic observer.
+ fn xra_annotation_kind(text: []u8) i32 {
++    let xao:i32=xao_annotation_kind(text);if(xao==1){return 4;}if(xao==2){return 3;}
+     let constant: []u8 = "@exact_rational";
+     let runtime: []u8 = "@exact_rational_runtime";
+     if (@strEq(text,constant)) { return 1; }
+@@ -318,6 +338,7 @@
+ }
+ fn xra_refuse_unimplemented(decls: ArrayList[*Node]) i32 {
+     if (xra_program_status(decls) == 0) { return 0; }
++    if(xao_program_has_marker(decls)){_zag_eprintln("experimental exact algebraic observer: this route does not validate or lower its semantics; use the admitted edition-2027 fixed x86-64 build");return 1;}
+     _zag_eprintln("experimental exact rational: this route does not validate or lower its semantics; use the admitted edition-2027 fixed x86-64 build");
+     return 1;
+ }
+--- a/zag-poc/selfhost/cuda_ptx.syl
++++ b/zag-poc/selfhost/cuda_ptx.syl
+@@ -129,6 +129,7 @@
+ }
+ 
+ fn ptx_find_profile(decls: ArrayList[*Node]) i32 {
++    if(xao_program_has_marker(decls)){return 0;}
+     let found: i32 = 0;
+     let kernels: i32 = 0;
+     let i: i32 = 0;
+--- a/zag-poc/selfhost/gfx1010.syl
++++ b/zag-poc/selfhost/gfx1010.syl
+@@ -217,6 +217,7 @@
+ }
+ 
+ fn gfx_find_profile(decls: ArrayList[*Node]) i32 {
++    if(xao_program_has_marker(decls)){return 0;}
+     let found: i32 = 0;
+     let kernels: i32 = 0;
+     let i: i32 = 0;
+--- a/zag-poc/selfhost/glsl.syl
++++ b/zag-poc/selfhost/glsl.syl
+@@ -119,6 +119,7 @@
+ }
+ 
+ fn glsl_find_profile(decls: ArrayList[*Node]) i32 {
++    if(xao_program_has_marker(decls)){return 0;}
+     let found: i32 = 0;
+     let kernels: i32 = 0;
+     let i: i32 = 0;
+--- a/zag-poc/selfhost/mlir.syl
++++ b/zag-poc/selfhost/mlir.syl
+@@ -1566,6 +1566,7 @@
+ 
+ // ── module emission ──────────────────────────────────────────────────────────
+ fn emit_module(buf: *ArrayList[u8], c: *Ctx, dl: ArrayList[*Node]) void {
++    if(xao_program_has_marker(dl)){_zag_eprintln("experimental exact algebraic observer unsupported by MLIR");return;}
+     emit_header(buf, c.*.target);
+     emit(buf, "module attributes {gpu.container_module} {\n");
+     emit_runtime_decls(buf, dl);
+--- a/zag-poc/selfhost/msl.syl
++++ b/zag-poc/selfhost/msl.syl
+@@ -219,6 +219,7 @@
+ }
+ 
+ fn msl_find_profile(decls: ArrayList[*Node]) i32 {
++    if(xao_program_has_marker(decls)){return 0;}
+     let found: i32 = 0;
+     let kernels: i32 = 0;
+     let i: i32 = 0;
+--- a/zag-poc/selfhost/native/i386_codegen.syl
++++ b/zag-poc/selfhost/native/i386_codegen.syl
+@@ -877,6 +877,7 @@
+ }
+ 
+ fn lower_i386_i32_program(decls: ArrayList[*Node], out: *I386Lower) i32 {
++    if(xao_program_has_marker(decls)){i386_fail(out,"experimental exact algebraic observer unsupported");return 1;}
+     let found:i32=0;
+     // Declare every callable symbol first so forward calls are deterministic.
+     let i:i32=0;
+--- a/zag-poc/selfhost/native/ncodegen.syl
++++ b/zag-poc/selfhost/native/ncodegen.syl
+@@ -11384,6 +11384,7 @@
+ 
+ fn lower_x86_ast_mode(decls0in: ArrayList[*Node], errout: *i32, dataout: *ArrayList[u8], dynamic_mode: i32,allow_popcnt:i32,allow_bmi1:i32,allow_avx2:i32,safety_checked:i32,sanitize_memory:i32,v2_edition:i32,object_mode:i32, static_pie:bool) ArrayList[Instr] {
+     let marker: i32 = xra_program_status(decls0in);
++    if(marker!=0 && xao_program_has_marker(decls0in)){errout.*=errout.*+1;_zag_eprintln("experimental exact algebraic observer requires admitted source-proof rewrite");return make[Instr](1);}
+     if (marker == 2 || (marker == 1 && (v2_edition == 0 || static_pie ||
+         dynamic_mode != 0 || object_mode != 0 || safety_checked != 0 || sanitize_memory != 0 ||
+         inferred_decimal_selection() == 2))) {
+@@ -12238,6 +12239,7 @@
+     return 1;
+ }
+ fn zir_native_subset_supported(ir:ZirAuthority)i32{
++    if(xao_program_has_marker(ir.ast_bridge)){return 0;}
+     if(ir.valid==0||ir.coverage_complete==0||ir.module.funcs.len==0||
+        zir_native_ast_subset(ir.ast_bridge)==0||
+        zir_native_transform_selection_supported(ir)==0){return 0;}
+@@ -12679,6 +12681,7 @@
+     free[ZirNativeBind](&bs);
+ }
+ fn lower_zir_scalar_program_pie(ir:ZirAuthority,dataout:*ArrayList[u8],route:*i32,pie:bool)ArrayList[Instr]{
++    if(xao_program_has_marker(ir.ast_bridge)){route.*=0;_zag_eprintln("experimental exact algebraic observer is not supported by raw ZIR scalar emission");return make[Instr](1);}
+     let out:ArrayList[Instr]=make[Instr](128);let fs:ArrayList[ZirNativeFn]=make[ZirNativeFn](ir.module.funcs.len+1);
+     let i:i32=0;while(i<ir.module.funcs.len){let f:ZFunc=ir.module.funcs.data[i];
+         push[ZirNativeFn](&fs,ZirNativeFn{.name=f.name,.lbl=i+1,.ret=f.ret,.params=f.params});i=i+1;}
+@@ -12711,6 +12714,7 @@
+         return make[Instr](1);
+     }
+     let marker: i32 = xra_program_status(ir.ast_bridge);
++    if(marker!=0 && xao_program_has_marker(ir.ast_bridge)){errout.*=errout.*+1;_zag_eprintln("experimental exact algebraic observer requires admitted source-proof rewrite");return make[Instr](1);}
+     if (marker == 2 || (marker == 1 && (v2_edition == 0 || pie ||
+         dynamic_mode != 0 || object_mode != 0 || safety_checked != 0 || sanitize_memory != 0 ||
+         inferred_decimal_selection() == 2))) {
+--- a/zag-poc/selfhost/native/wasm.syl
++++ b/zag-poc/selfhost/native/wasm.syl
+@@ -2314,6 +2314,7 @@
+ }
+ 
+ fn wasm_finish_module(m: *WMod) ArrayList[u8] {
++    if(xao_program_has_marker(m.*.decls)){wm_err(m,"experimental exact algebraic observer unsupported");return make[u8](0);}
+     if (m.*.err == 0) { wm_collect_fns(m); }
+     if (m.*.has_memory == 1) {
+         let j: i32 = 0;
+--- /dev/null
++++ b/zag-poc/selfhost/native/xalgebraic_observer.syl
+@@ -0,0 +1,188 @@
++// Research-only exact algebraic observer: no float or runtime sqrt_exact is
++// introduced into the existing language. The admitted fixed-x86 driver
++// consumes a complete pure source proof before ordinary typed/effect checks.
++@import("../ast.syl")
++@import("../typed.syl")
++
++struct XAOPlan { ok:bool, x0:[]u8,y0:[]u8,x1:[]u8,y1:[]u8,limit:[]u8,op:[]u8 }
++struct XAORoot { x:[]u8,y:[]u8 }
++fn xao_marked(f:FnDecl)bool{
++    return f.annots.len==1 && @strEq(f.annots.data[0],"@exact_algebraic_observer");
++}
++fn xao_prefix(name:[]u8,prefix:[]u8)bool{
++    return name.len>=prefix.len && @strEq(name[0..prefix.len],prefix);
++}
++fn xao_name_ok(name:[]u8)bool{
++    return name.len>0 && !xao_prefix(name,"__xao_") && !@strEq(name,"sqrt_exact") &&
++        !@strEq(name,"null") && !@strEq(name,"true") && !@strEq(name,"false") && !@strEq(name,"_");
++}
++fn xao_id(n:*Node)[]u8{
++    switch(n.*){.id=>|x|{if(x.local_signature.len==0){return x.name;}}else=>{}}
++    return "";
++}
++fn xao_wide_id(n:*Node)[]u8{
++    switch(n.*){.cast_=>|c|{if(@strEq(c.target,"i64")){return xao_id(c.expr);}}else=>{}}
++    return "";
++}
++fn xao_square(n:*Node)[]u8{
++    switch(n.*){.bin=>|b|{if(@strEq(b.op,"*")){
++        let left:[]u8=xao_wide_id(b.l);let right:[]u8=xao_wide_id(b.r);
++        if(xao_name_ok(left) && @strEq(left,right)){return left;}
++    }}else=>{}}
++    return "";
++}
++fn xao_root(n:*Node)XAORoot{
++    switch(n.*){.call=>|c|{
++        if(c.args.len==1 && c.targs.len==0 && @strEq(xao_id(c.callee),"sqrt_exact")){
++            switch(c.args.data[0].*){.bin=>|b|{if(@strEq(b.op,"+")){
++                return XAORoot{.x=xao_square(b.l),.y=xao_square(b.r)};
++            }}else=>{}}
++        }
++    }else=>{}}
++    return XAORoot{};
++}
++fn xao_cmp_op(op:[]u8)bool{
++    return @strEq(op,"<") || @strEq(op,"<=") || @strEq(op,">") || @strEq(op,">=") || @strEq(op,"==") || @strEq(op,"!=");
++}
++fn xao_param(f:FnDecl,name:[]u8,ty:[]u8)bool{
++    let count:i32=0;let i:i32=0;
++    while(i<f.params.len){let p:Param=f.params.data[i];if(@strEq(p.name,name)){
++        if(!@strEq(p.pty,ty) || p.contract.len!=0 || p.eff.len!=0 || p.calign!=0){return false;}
++        count=count+1;
++    }i=i+1;}
++    return count==1;
++}
++// The only source fragment: a closed private non-generic function returning
++// one comparison of two exact Euclidean radicands with a u16 budget.
++// All coordinate multiplications are explicitly widened before computation.
++// No arbitrary floating-point cast, side effect, intermediate observer,
++// local function value, overloaded arithmetic, or escaping exact value.
++fn xao_match(f:FnDecl)XAOPlan{
++    let p:XAOPlan=XAOPlan{};
++    if(!xao_marked(f) || f.is_extern!=0 || f.is_pub!=0 || f.caps!=0 || f.cap_names.len!=0 || f.cap_types.len!=0 ||
++        f.tparams.len!=0 || f.ret_eff.len!=0 || !@strEq(f.ret,"bool") || f.params.len!=5 || f.body.len!=1 ||
++        zt_leaf_reserved(f.name) || xao_prefix(f.name,"rt___zag") || !xao_name_ok(f.name) || @strEq(f.name,"main")){return p;}
++    switch(f.body.data[0].*){.ret=>|r|{if(r.has_expr!=1){return p;}
++        switch(r.expr.*){.bin=>|cmp|{
++            if(!xao_cmp_op(cmp.op)){return p;}p.op=cmp.op;p.limit=xao_id(cmp.r);
++            switch(cmp.l.*){.bin=>|sum|{if(!@strEq(sum.op,"+")){return p;}
++                let a:XAORoot=xao_root(sum.l);let b:XAORoot=xao_root(sum.r);
++                p.x0=a.x;p.y0=a.y;p.x1=b.x;p.y1=b.y;
++            }else=>{return p;}}
++        }else=>{return p;}}
++    }else=>{return p;}}
++    if(!xao_name_ok(p.x0) || !xao_name_ok(p.y0) || !xao_name_ok(p.x1) || !xao_name_ok(p.y1) || !xao_name_ok(p.limit)){return p;}
++    if(@strEq(p.x0,p.y0) || @strEq(p.x0,p.x1) || @strEq(p.x0,p.y1) || @strEq(p.x0,p.limit) ||
++        @strEq(p.y0,p.x1) || @strEq(p.y0,p.y1) || @strEq(p.y0,p.limit) || @strEq(p.x1,p.y1) ||
++        @strEq(p.x1,p.limit) || @strEq(p.y1,p.limit)){return p;}
++    if(!xao_param(f,p.x0,"i16") || !xao_param(f,p.y0,"i16") || !xao_param(f,p.x1,"i16") ||
++        !xao_param(f,p.y1,"i16") || !xao_param(f,p.limit,"u16")){return p;}
++    p.ok=true;return p;
++}
++fn xao_truth(op:[]u8,order:i32)bool{
++    if(@strEq(op,"<")){return order<0;}if(@strEq(op,"<=")){return order<=0;}
++    if(@strEq(op,">")){return order>0;}if(@strEq(op,">=")){return order>=0;}
++    if(@strEq(op,"==")){return order==0;}return order!=0;
++}
++fn xao_ret(op:[]u8,order:i32)*Node{
++    if(xao_truth(op,order)){return mk_ret(1,mk_ident("true"));}
++    return mk_ret(1,mk_ident("false"));
++}
++fn xao_if_return(test:*Node,op:[]u8,order:i32)*Node{
++    let yes:ArrayList[*Node]=make[*Node](1);let no:ArrayList[*Node]=make[*Node](1);
++    push[*Node](&yes,xao_ret(op,order));return mk_if(test,yes,no,0);
++}
++fn xao_mul_square(name:[]u8)*Node{
++    return mk_bin("*",mk_cast(mk_ident(name),"i64"),mk_cast(mk_ident(name),"i64"));
++}
++fn xao_num(name:[]u8)*Node{return mk_ident(name);}
++fn xao_let(name:[]u8,expr:*Node)*Node{return mk_let(name,"i64",1,1,expr);}
++// Consume the pure proof immediately. The transformed ordinary function has
++// the original ABI and no algebraic marker; original source unit still has
++// the original node+marker and owns refusal of all other semantic authority.
++// A,B<=2^31; AB<=2^62, L^2<2^32, t can be negative and must be tested first.
++// For nonnegative t, h=t>>1, odd=t&1, q=h*h+h*odd=floor(t*t/4)<2^62.
++// Compare AB vs q, equality with odd t is strict less, even t is exact tie.
++fn xao_generate(f:FnDecl,p:XAOPlan)*Node{
++    let body:ArrayList[*Node]=make[*Node](12);
++    push[*Node](&body,xao_let("__xao_a",mk_bin("+",xao_mul_square(p.x0),xao_mul_square(p.y0))));
++    push[*Node](&body,xao_let("__xao_b",mk_bin("+",xao_mul_square(p.x1),xao_mul_square(p.y1))));
++    push[*Node](&body,xao_let("__xao_l",mk_cast(mk_ident(p.limit),"i64")));
++    push[*Node](&body,xao_let("__xao_t",mk_bin("-",mk_bin("-",mk_bin("*",xao_num("__xao_l"),xao_num("__xao_l")),xao_num("__xao_a")),xao_num("__xao_b"))));
++    push[*Node](&body,xao_if_return(mk_bin("<",xao_num("__xao_t"),mk_int("0")),p.op,1));
++    push[*Node](&body,xao_let("__xao_h",mk_bin(">>",xao_num("__xao_t"),mk_int("1"))));
++    push[*Node](&body,xao_let("__xao_odd",mk_bin("&",xao_num("__xao_t"),mk_int("1"))));
++    push[*Node](&body,xao_let("__xao_q",mk_bin("+",mk_bin("*",xao_num("__xao_h"),xao_num("__xao_h")),mk_bin("*",xao_num("__xao_h"),xao_num("__xao_odd")))));
++    push[*Node](&body,xao_let("__xao_ab",mk_bin("*",xao_num("__xao_a"),xao_num("__xao_b"))));
++    push[*Node](&body,xao_if_return(mk_bin("<",xao_num("__xao_ab"),xao_num("__xao_q")),p.op,0-1));
++    push[*Node](&body,xao_if_return(mk_bin(">",xao_num("__xao_ab"),xao_num("__xao_q")),p.op,1));
++    push[*Node](&body,xao_if_return(mk_bin("!=",xao_num("__xao_odd"),mk_int("0")),p.op,0-1));
++    push[*Node](&body,xao_ret(p.op,0));
++    let lowered:FnDecl=f;lowered.body=body;lowered.annots=make[[]u8](1);
++    return new(Node{.fn_decl=lowered});
++}
++fn xao_decl_name(n:*Node)[]u8{
++    switch(n.*){.fn_decl=>|f|{return f.name;}.let_=>|l|{return l.name;}.struct_=>|s|{return s.name;}.enum_=>|e|{return e.name;}.union_=>|u|{return u.name;}else=>{}}
++    return "";
++}
++fn xao_decl_unique(decls:ArrayList[*Node],name:[]u8)bool{
++    let i:i32=0;let count:i32=0;
++    while(i<decls.len){if(@strEq(xao_decl_name(decls.data[i]),name)){count=count+1;}i=i+1;}
++    return count==1;
++}
++fn xao_role_symbol_safe(decls:ArrayList[*Node],f:FnDecl)bool{
++    let i:i32=0;
++    while(i<decls.len){switch(decls.data[i].*){
++        .let_=>|g|{if(g.is_global!=0){let j:i32=0;while(j<f.params.len){if(@strEq(g.name,f.params.data[j].name)){return false;}j=j+1;}}}
++        .fn_decl=>|g|{
++            // A subsequent generic specialization uses g.name + "_" +
++            // normalized type arguments. Refuse every possible marked name
++            // collision before the later monomorphization can publish one.
++            if(g.tparams.len!=0 && f.name.len>g.name.len && xao_prefix(f.name,g.name) && f.name[g.name.len]=='_'){return false;}
++        }
++        else=>{}
++    }i=i+1;}
++    return true;
++}
++// Validate the entire resolved graph before publishing the new array. Any
++// declaration of the pseudo operation, reserved generated name, operator
++// contract or mixed experimental marker refuses the whole source. Bounded
++// plan count; no partial rewrite on failure. No effect or argument read is
++// moved across source calls. The generated primitives are typechecked again.
++fn xao_prepare(decls:ArrayList[*Node],err:*i32)ArrayList[*Node]{
++    if(!xao_program_has_marker(decls)){return decls;}
++    let count:i32=0;let i:i32=0;let ok:bool=xra_program_status(decls)==1;
++    while(i<decls.len && ok){
++        let n:*Node=decls.data[i];let name:[]u8=xao_decl_name(n);
++        // Native identifier lowering can resolve globals before ordinary
++        // literal spellings. Generated bool return nodes must never bind
++        // to user declarations named true/false/null (or wildcard name).
++        if(@strEq(name,"sqrt_exact") || xao_prefix(name,"__xao_") || xao_prefix(name,"__op_") ||
++            @strEq(name,"i16") || @strEq(name,"u16") || @strEq(name,"i64") || @strEq(name,"bool") ||
++            @strEq(name,"true") || @strEq(name,"false") || @strEq(name,"null") || @strEq(name,"_")){ok=false;}
++        switch(n.*){.fn_decl=>|f|{
++            if(xra_annotation_list_status(f.annots)!=0){
++                if(!xao_marked(f) || !xao_decl_unique(decls,f.name) || !xao_role_symbol_safe(decls,f)){ok=false;}
++                else{let p:XAOPlan=xao_match(f);if(!p.ok){ok=false;}count=count+1;if(count>64){ok=false;}}
++            }
++        }else=>{}}
++        i=i+1;
++    }
++    if(!ok || count==0){_zag_eprintln("experimental exact algebraic observer refused: require bounded pure i16 two-root comparison with u16 budget, unique names and no mixed/operator contracts");err.*=err.*+1;return decls;}
++    let out:ArrayList[*Node]=make[*Node](decls.len);i=0;
++    while(i<decls.len){
++        let n:*Node=decls.data[i];
++        switch(n.*){.fn_decl=>|f|{
++            if(xao_marked(f)){
++                // Immediate revalidation against the SAME original node; no
++                // deferred stale plan, no original AST mutation.
++                let p:XAOPlan=xao_match(f);
++                if(!p.ok){err.*=err.*+1;free[*Node](&out);return decls;}
++                n=xao_generate(f,p);
++                _zag_eprintln(_zag_str_concat("Archimedes experimental_exact_algebraic_observer_source_proof=",f.name));
++            }
++        }else=>{}}
++        push[*Node](&out,n);i=i+1;
++    }
++    return out;
++}
+--- a/zag-poc/selfhost/native/xrational.syl
++++ b/zag-poc/selfhost/native/xrational.syl
+@@ -175,7 +175,9 @@
+     let i:i32=0;while(i<f.annots.len){if(@strEq(f.annots.data[i],"@exact_rational")){return true;}i=i+1;}return false;
+ }
+ fn xr_program(decls:ArrayList[*Node],enabled:bool,err:*i32,plans:*ArrayList[XRLNativePlan])ArrayList[*Node]{
+-    if(xra_program_status(decls)==2){
++    let marker_status:i32=xra_program_status(decls);
++    if(marker_status!=0 && xao_program_has_marker(decls)){err.*=err.*+1;_zag_eprintln("experimental exact algebraic observer must be consumed before ordinary lowering");return decls;}
++    if(marker_status==2){
+         _zag_eprintln("experimental exact rational refused: invalid marker combination or declaration");err.*=err.*+1;return decls;
+     }
+     let i:i32=0;
+--- a/zag-poc/selfhost/native/znc.syl
++++ b/zag-poc/selfhost/native/znc.syl
+@@ -16,6 +16,7 @@
+ @import("optimize.syl")   // optimize(ArrayList[Instr]) -> ArrayList[Instr] (fold/stack-elim/DCE)
+ @import("peephole.syl")   // peephole(ArrayList[Instr]) -> ArrayList[Instr] (optimizer)
+ @import("ncodegen.syl")   // lower_program(decls, *errcount, *databuf) -> ArrayList[Instr]
++@import("xalgebraic_observer.syl") // admitted exact algebraic source proof
+ @import("process_script_authority.syl")
+ @import("../sema.syl")    // analyze(decls)->eff  report_violations(decls,eff)->i32
+ @import("../typed.syl")   // shared declared-type authority for every target
+@@ -7664,7 +7665,9 @@
+     // parse → apply configurable Script defaults → effect-check → lower → ELF
+     let unit: CompilationUnit = znc_parse_activated_script(path, src, original);
+     let xra_marked: bool = xra_program_status(unit.decls) != 0;
++    let xao_marked_source:bool=xra_marked && xao_program_has_marker(unit.decls);
+     if (xra_marked && !znc_xra_fixed_admitted(path,unit,layout)) {
++        if(xao_marked_source){znc_eprintln(" experimental exact algebraic observer requires one bare marker, edition 2027, --image-layout=fixed --no-zagd --no-foreground-cache, ordinary x86-64 exact executable");return 1;}
+         znc_eprintln(" experimental exact rational requires one bare marker on a non-generic function, edition 2027, --image-layout=fixed --no-zagd --no-foreground-cache, ordinary x86-64 exact executable");
+         return 1;
+     }
+@@ -7676,6 +7679,13 @@
+     if (znc_validate_script_capabilities(path, unit) != 0) { return 1; }
+     if (unit.profile==ModuleProfile.script && (znc_script_std_body_check(unit.decls)!=0 || znc_script_lifetime_check(unit.decls)!=0 || znc_script_unaccounted_root_make(unit.decls)!=0)) { return 1; }
+     let decls: ArrayList[*Node] = unit.decls;
++    if(xao_marked_source){
++        // Original marked unit stays authoritative for all ordinary semantic,
++        // cache and profile refusal. Only the generated copy is rechecked as
++        // an ordinary integer AST. No source marker is cleared in the original.
++        let xao_err:i32=0;decls=xao_prepare(unit.decls,&xao_err);
++        if(xao_err!=0 || xao_program_has_marker(decls)){return 1;}
++    }
+ 
+     // Lower operator contracts (x + y → big_add(x, y)) so sema sees the real calls.
+     lo_operators(decls);
+@@ -7708,7 +7718,8 @@
+     if (universal_prepare_active() == 0) { smt_report_proofs(decls, eff); }
+ 
+     // Leak + efficiency analysis (analyze.syl). On by default; --no-analyze to skip.
+-    if (run_analyzer(unit, path) != 0) { return 1; }
++    let analyzed_unit:CompilationUnit=unit;if(xao_marked_source){analyzed_unit.decls=decls;}
++    if (run_analyzer(analyzed_unit, path) != 0) { return 1; }
+     let published:i32=0;
+     if(!xra_marked){
+         published=znc_publish_semantics(path,src,unit,decls,eff);
+--- a/zag-poc/selfhost/spirv.syl
++++ b/zag-poc/selfhost/spirv.syl
+@@ -199,6 +199,7 @@
+ }
+ 
+ fn spv_find_profile(decls: ArrayList[*Node]) i32 {
++    if(xao_program_has_marker(decls)){return 0;}
+     let found: i32 = 0;
+     let kernels: i32 = 0;
+     let i: i32 = 0;

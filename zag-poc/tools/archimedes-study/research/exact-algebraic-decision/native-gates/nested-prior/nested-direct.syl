@@ -1,0 +1,28 @@
+fn eight(a:i32,b:i32,c:i32,d:i32,e:i32,f:i32,g:i32,h:i32) i64 @exact_rational_runtime {
+    let value=(a-b*2.0+c*3.0-d*4.0+e*5.0-f*6.0+g*7.0-h*8.0-9.0)/17.0;
+    let whole:i64=value;return whole;
+}
+fn seven(a:i32,b:i32,c:i32,d:i32,e:i32,f:i32,g:i32) i64 @exact_rational_runtime {
+    let value=a/11.0+g/7.0;
+    let whole:i64=value;return whole;
+}
+fn zero_then_negative(a:i32,b:i32,c:i32) i64 @exact_rational_runtime {
+    let value=a*0.0-b/5.0+c*0.0;
+    let whole:i64=value;return whole;
+}
+fn main() i32 {
+    if(_zag_argc()!=9){return 2;}
+    let a:i32=_zag_str_to_i64(_zag_arg(1)) as i32;
+    let b:i32=_zag_str_to_i64(_zag_arg(2)) as i32;
+    let c:i32=_zag_str_to_i64(_zag_arg(3)) as i32;
+    let d:i32=_zag_str_to_i64(_zag_arg(4)) as i32;
+    let e:i32=_zag_str_to_i64(_zag_arg(5)) as i32;
+    let f:i32=_zag_str_to_i64(_zag_arg(6)) as i32;
+    let g:i32=_zag_str_to_i64(_zag_arg(7)) as i32;
+    let h:i32=_zag_str_to_i64(_zag_arg(8)) as i32;
+    let lead:i64=(a as i64)*13+(h as i64);
+    let n:i64=1+eight(a,b,c,d,e,f,g,h);
+    let m:i64=lead+seven(a,b,c,d,e,f,g);
+    print_i64(n);print_i64(m);print_i64(zero_then_negative(a,b,c));
+    return 0;
+}

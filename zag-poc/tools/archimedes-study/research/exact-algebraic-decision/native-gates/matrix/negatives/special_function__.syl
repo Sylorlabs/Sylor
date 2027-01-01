@@ -1,0 +1,3 @@
+fn _()bool{return false;}
+fn observe(x:i16,y:i16,u:i16,v:i16,limit:u16) bool @exact_algebraic_observer {return sqrt_exact((x as i64)*(x as i64)+(y as i64)*(y as i64))+sqrt_exact((u as i64)*(u as i64)+(v as i64)*(v as i64))<limit;}
+fn main()i32{return 0;}

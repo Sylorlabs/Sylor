@@ -1,0 +1,20 @@
+fn route_lt(x:i16,y:i16,u:i16,v:i16,limit:u16) bool @exact_algebraic_observer {return sqrt_exact((x as i64)*(x as i64)+(y as i64)*(y as i64))+sqrt_exact((u as i64)*(u as i64)+(v as i64)*(v as i64)) < limit;}
+fn route_le(x:i16,y:i16,u:i16,v:i16,limit:u16) bool @exact_algebraic_observer {return sqrt_exact((x as i64)*(x as i64)+(y as i64)*(y as i64))+sqrt_exact((u as i64)*(u as i64)+(v as i64)*(v as i64)) <= limit;}
+fn route_gt(x:i16,y:i16,u:i16,v:i16,limit:u16) bool @exact_algebraic_observer {return sqrt_exact((x as i64)*(x as i64)+(y as i64)*(y as i64))+sqrt_exact((u as i64)*(u as i64)+(v as i64)*(v as i64)) > limit;}
+fn route_ge(x:i16,y:i16,u:i16,v:i16,limit:u16) bool @exact_algebraic_observer {return sqrt_exact((x as i64)*(x as i64)+(y as i64)*(y as i64))+sqrt_exact((u as i64)*(u as i64)+(v as i64)*(v as i64)) >= limit;}
+fn route_eq(x:i16,y:i16,u:i16,v:i16,limit:u16) bool @exact_algebraic_observer {return sqrt_exact((x as i64)*(x as i64)+(y as i64)*(y as i64))+sqrt_exact((u as i64)*(u as i64)+(v as i64)*(v as i64)) == limit;}
+fn route_ne(x:i16,y:i16,u:i16,v:i16,limit:u16) bool @exact_algebraic_observer {return sqrt_exact((x as i64)*(x as i64)+(y as i64)*(y as i64))+sqrt_exact((u as i64)*(u as i64)+(v as i64)*(v as i64)) != limit;}
+fn alternate(limit:u16,v:i16,x:i16,u:i16,y:i16) bool @exact_algebraic_observer {return sqrt_exact((u as i64)*(u as i64)+(v as i64)*(v as i64))+sqrt_exact((x as i64)*(x as i64)+(y as i64)*(y as i64)) <= limit;}
+fn main()i32{if(_zag_argc()!=6){return 2;}
+let x:i16=_zag_str_to_i64(_zag_arg(1)) as i16;
+let y:i16=_zag_str_to_i64(_zag_arg(2)) as i16;
+let u:i16=_zag_str_to_i64(_zag_arg(3)) as i16;
+let v:i16=_zag_str_to_i64(_zag_arg(4)) as i16;
+let limit:u16=_zag_str_to_i64(_zag_arg(5)) as u16;
+print_i32(route_lt(x,y,u,v,limit) as i32);
+print_i32(route_le(x,y,u,v,limit) as i32);
+print_i32(route_gt(x,y,u,v,limit) as i32);
+print_i32(route_ge(x,y,u,v,limit) as i32);
+print_i32(route_eq(x,y,u,v,limit) as i32);
+print_i32(route_ne(x,y,u,v,limit) as i32);
+print_i32(alternate(limit,v,x,u,y) as i32);return 0;}
