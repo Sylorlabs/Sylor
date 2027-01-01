@@ -177,7 +177,7 @@ fn az_int_text(n: *Node) []u8 {
         else  => "",
     };
 }
-// Parse a plain decimal literal to i64; -1 for anything non-decimal (hex, signs).
+// Parse a nonnegative decimal literal. Return -1 on invalid input or overflow.
 fn az_parse_dec(t: []u8) i64 {
     if (t.len == 0) { return 0 - 1; }
     if (t[0] == '-') { return 0 - 1; }
@@ -187,7 +187,9 @@ fn az_parse_dec(t: []u8) i64 {
         let c: u8 = t[i];
         if (c < '0') { return 0 - 1; }
         if (c > '9') { return 0 - 1; }
-        v = v * 10 + ((c - '0') as i64);
+        let digit: i64 = (c - '0') as i64;
+        if (v > 922337203685477580 || (v == 922337203685477580 && digit > 7)) { return -1; }
+        v = v * 10 + digit;
         i = i + 1;
     }
     return v;
@@ -2299,7 +2301,7 @@ fn az_agent_stmt(ctx: *AzCtx, n: *Node, fname: []u8, fline: i32, file: []u8, ped
         }
         .while_ => |w| {
             let c: i32 = az_agent_expr_cond(ctx, w.cond, fname, fline, file);
-            // A0107: dead loop (direction mismatch)
+            // A0107: possible loop direction mismatch (not a termination proof)
             c = c + az_agent_dead_loop(ctx, w, fname, fline, file);
             c = c + az_agent_block(ctx, w.body, fname, fline, file, pedantic);
             return c;
@@ -2335,6 +2337,18 @@ fn az_agent_dead_loop(ctx: *AzCtx, w: While, fname: []u8, fline: i32, file: []u8
                 }
             }
             if (loop_var.len == 0) { return 0; }
+            // A changing or opaque comparison operand cannot establish direction.
+            if (az_same_ident(b.l, b.r) == 1) { return 0; }
+            let bound: *Node = b.l;
+            switch (b.l.*) {
+                .id => |d| { if (@strEq(d.name, loop_var)) { bound = b.r; } }
+                else => { }
+            }
+            switch (bound.*) {
+                .id => |_d| { }
+                .ilit => |lit| { if (az_parse_dec(lit.text) < 0) { return 0; } }
+                else => { return 0; }
+            }
             let inc: i32 = az_agent_find_increment(w.body, loop_var);
             if (inc == 0) { return 0; }
             // Determine whether the loop var is on the left or right side
@@ -2343,28 +2357,28 @@ fn az_agent_dead_loop(ctx: *AzCtx, w: While, fname: []u8, fline: i32, file: []u8
                 .id => |d| { if (@strEq(d.name, loop_var)) { var_on_left = 1; } }
                 else => { }
             }
-            // For `i > N` (var on left): increment makes it more true → dead
-            // For `N < i` (var on right, op is `<`): increment makes it more true → dead
+            // For `i > N` (var on left), increment moves away from the exit
+            // absent overflow. Reversed operands express the same direction.
             if (var_on_left == 1) {
                 if ((@strEq(b.op, ">") || @strEq(b.op, ">=")) && inc > 0) {
-                    return azx_warn(ctx, "A0107", "dead loop — condition uses `>`/`>=` but body increments", file, fline,
+                    return azx_warn(ctx, "A0107", "possible loop direction mismatch — condition uses `>`/`>=` but body increments", file, fline,
                         _zag_str_concat("in function `", _zag_str_concat(fname, _zag_str_concat("`: the loop variable increases but the condition requires it to be greater", ""))),
                         "fix the condition to `<`/`<=`, or fix the increment to a decrement");
                 }
                 if ((@strEq(b.op, "<") || @strEq(b.op, "<=")) && inc < 0) {
-                    return azx_warn(ctx, "A0107", "dead loop — condition uses `<`/`<=` but body decrements", file, fline,
+                    return azx_warn(ctx, "A0107", "possible loop direction mismatch — condition uses `<`/`<=` but body decrements", file, fline,
                         _zag_str_concat("in function `", _zag_str_concat(fname, _zag_str_concat("`: the loop variable decreases but the condition requires it to be lesser", ""))),
                         "fix the condition to `>`/`>=`, or fix the decrement to an increment");
                 }
             } else {
                 // Var on right side: `N > i` means i < N, `N < i` means i > N
                 if ((@strEq(b.op, "<") || @strEq(b.op, "<=")) && inc > 0) {
-                    return azx_warn(ctx, "A0107", "dead loop — condition uses `>`/`>=` (reversed) but body increments", file, fline,
+                    return azx_warn(ctx, "A0107", "possible loop direction mismatch — condition uses `>`/`>=` (reversed) but body increments", file, fline,
                         _zag_str_concat("in function `", _zag_str_concat(fname, _zag_str_concat("`: the loop variable increases but the condition requires it to be greater", ""))),
                         "fix the condition to `<`/`<=`, or fix the increment to a decrement");
                 }
                 if ((@strEq(b.op, ">") || @strEq(b.op, ">=")) && inc < 0) {
-                    return azx_warn(ctx, "A0107", "dead loop — condition uses `<`/`<=` (reversed) but body decrements", file, fline,
+                    return azx_warn(ctx, "A0107", "possible loop direction mismatch — condition uses `<`/`<=` (reversed) but body decrements", file, fline,
                         _zag_str_concat("in function `", _zag_str_concat(fname, _zag_str_concat("`: the loop variable decreases but the condition requires it to be lesser", ""))),
                         "fix the condition to `>`/`>=`, or fix the decrement to an increment");
                 }
@@ -2376,13 +2390,24 @@ fn az_agent_dead_loop(ctx: *AzCtx, w: While, fname: []u8, fline: i32, file: []u8
 }
 
 fn az_agent_find_increment(body: ArrayList[*Node], var_name: []u8) i32 {
-    let i: i32 = 0;
-    while (i < len[*Node](body)) {
-        let inc: i32 = az_agent_stmt_increment(get[*Node](body, i), var_name);
-        if (inc != 0) { return inc; }
-        i = i + 1;
+    // No hidden writes, skipped updates, early exits, or shadowed bindings:
+    // certify only a single unconditional, direct update.
+    if (len[*Node](body) != 1) { return 0; }
+    return az_agent_stmt_increment(get[*Node](body, 0), var_name);
+}
+
+// A nonliteral, zero, or unrepresentable step does not establish a direction.
+fn az_agent_step_sign(n: *Node) i32 {
+    switch (n.*) {
+        .un => |u| {
+            if (@strEq(u.op, "-") && az_parse_dec(az_int_text(u.e)) > 0) { return -1; }
+            return 0;
+        }
+        else => {
+            if (az_parse_dec(az_int_text(n)) > 0) { return 1; }
+            return 0;
+        }
     }
-    return 0;
 }
 
 fn az_agent_stmt_increment(n: *Node, var_name: []u8) i32 {
@@ -2391,30 +2416,14 @@ fn az_agent_stmt_increment(n: *Node, var_name: []u8) i32 {
             switch (a.target.*) {
                 .id => |d| {
                     if (@strEq(d.name, var_name)) {
-                        // Check for i = i + 1 or i = i - 1
                         switch (a.expr.*) {
                             .bin => |b| {
-                                if (@strEq(b.op, "+")) {
-                                    if (azx_expr_has_read(b.l, var_name) == 1) {
-                                        let rlit: []u8 = az_int_text(b.r);
-                                        let rv: i64 = az_parse_dec(rlit);
-                                        if (rv > 0) { return 1; }
-                                        if (rv < 0) { return -1; }
-                                    }
-                                    if (azx_expr_has_read(b.r, var_name) == 1) {
-                                        let llit: []u8 = az_int_text(b.l);
-                                        let lv: i64 = az_parse_dec(llit);
-                                        if (lv > 0) { return 1; }
-                                        if (lv < 0) { return -1; }
-                                    }
-                                }
-                                if (@strEq(b.op, "-")) {
-                                    if (azx_expr_has_read(b.l, var_name) == 1) {
-                                        let rlit: []u8 = az_int_text(b.r);
-                                        let rv: i64 = az_parse_dec(rlit);
-                                        if (rv > 0) { return -1; }
-                                        if (rv < 0) { return 1; }
-                                    }
+                                // Reading i inside another expression does not make it i.
+                                if (az_same_ident(a.target, b.l) == 1) {
+                                    if (@strEq(b.op, "+")) { return az_agent_step_sign(b.r); }
+                                    if (@strEq(b.op, "-")) { return -az_agent_step_sign(b.r); }
+                                } else if (@strEq(b.op, "+") && az_same_ident(a.target, b.r) == 1) {
+                                    return az_agent_step_sign(b.l);
                                 }
                             }
                             else => { }
@@ -2425,13 +2434,6 @@ fn az_agent_stmt_increment(n: *Node, var_name: []u8) i32 {
             }
             return 0;
         }
-        .if_ => |x| {
-            let inc: i32 = az_agent_find_increment(x.then_body, var_name);
-            if (inc != 0) { return inc; }
-            return az_agent_find_increment(x.els_body, var_name);
-        }
-        .while_ => |w| { return az_agent_find_increment(w.body, var_name); }
-        .unsafe_ => |u| { return az_agent_find_increment(u.body, var_name); }
         else => { return 0; }
     }
 }

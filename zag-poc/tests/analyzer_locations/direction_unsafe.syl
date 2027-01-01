@@ -1,0 +1,25 @@
+fn positive_step(limit: i32) i32 {
+    let i: i32 = 100;
+    while (i > limit) { i = 2 + i; }
+    return i;
+}
+
+fn negative_step(limit: i32) i32 {
+    let i: i32 = 0;
+    while (i < limit) { i = i + -2; }
+    return i;
+}
+
+fn subtract_negative(limit: i32) i32 {
+    let i: i32 = 100;
+    while (i >= limit) { i = i - -2; }
+    return i;
+}
+
+fn reversed_decrement() i32 {
+    let i: i32 = 0;
+    while (100 >= i) { i = i - 2; }
+    return i;
+}
+
+fn main() i32 { return 0; }

@@ -75,6 +75,27 @@ mv bounds_dep.suppressed bounds_dep.syl
 succeed suppressed.log check bounds_entry.syl --analyze-strict --analyze-deps
 if grep -q '^warning\[' suppressed.log; then cat suppressed.log >&2; exit 1; fi
 
+succeed direction-safe.log direction_safe.syl --strict --analyze-strict -o direction-safe
+./direction-safe
+if grep -q '^warning\[A0107\]' direction-safe.log; then cat direction-safe.log >&2; exit 1; fi
+refuse direction-unsafe.log check direction_unsafe.syl --strict --analyze-strict
+test "$(grep -c '^warning\[A0107\]' direction-unsafe.log)" = 4
+for name in positive_step negative_step subtract_negative reversed_decrement; do
+    expected=$(printf 'in function `%s`:' "$name")
+    grep -Fq "$expected" direction-unsafe.log
+done
+
+succeed direction-same-operand.log check direction_same_operand.syl --strict
+test "$(grep -c '^warning\[B0110\]' direction-same-operand.log)" = 1
+if grep -q '^warning\[A0107\]' direction-same-operand.log; then cat direction-same-operand.log >&2; exit 1; fi
+
+# A wrong-direction arithmetic step is a lint, not a nontermination proof:
+# a defined i32 wrap can still exit. The advisory build must run successfully.
+succeed direction-wrap.log direction_wrap.syl --strict -o direction-wrap
+test "$(grep -c '^warning\[A0107\]' direction-wrap.log)" = 1
+grep -Fq 'possible loop direction mismatch' direction-wrap.log
+./direction-wrap
+
 mkdir subdir
 for newline in lf crlf; do
     if [[ $newline == crlf ]]; then
@@ -96,4 +117,4 @@ for newline in lf crlf; do
     grep -Fxq '   |             h' "$log"
     grep -Fxq '   |         ]' "$log"
 done
-echo 'Analyzer source locations, module scoping, and inclusive slice-loop bounds passed'
+echo 'Analyzer source locations, module scoping, loop bounds and loop directions passed'

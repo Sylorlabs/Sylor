@@ -1,0 +1,119 @@
+fn scan_up(stop: i32, stride: i32) i32 {
+    if (stride < 1 || stride > 8) { return 0; }
+    let i: i32 = 0;
+    while (i < stop) { i = i + stride; }
+    return i;
+}
+
+fn scan_down(start: i32, stride: i32) i32 {
+    if (stride < 1 || stride > 8) { return 0; }
+    let i: i32 = start;
+    while (i > 0) { i = i - stride; }
+    return i;
+}
+
+fn next_step(i: i32, stride: i32) i32 {
+    if (stride > 0) { return stride; }
+    return 1 - i;
+}
+
+fn computed_step(stop: i32, stride: i32) i32 {
+    let i: i32 = 0;
+    while (i < stop) { i = next_step(i, stride) + i; }
+    return i;
+}
+
+fn affine_update(start: i32) i32 {
+    let i: i32 = start;
+    while (i > 0) { i = (0 - i) + 1; }
+    return i;
+}
+
+fn signed_steps(start: i32) i32 {
+    let i: i32 = start;
+    while (i > 0) { i = i + -1; }
+    while (i < start) { i = i - -1; }
+    return i;
+}
+
+fn two_updates() i32 {
+    let i: i32 = 0;
+    while (i < 10) { i = i - 1; i = i + 2; }
+    return i;
+}
+
+fn contradictory_branches() i32 {
+    let i: i32 = 0;
+    while (i < 10) {
+        if (i > 1) { i = i - 1; } else { i = i + 10; }
+    }
+    return i;
+}
+
+fn early_break() i32 {
+    let i: i32 = 0;
+    while (i < 10) { i = i - 1; break; }
+    return i;
+}
+
+fn early_return() i32 {
+    let i: i32 = 0;
+    while (i < 10) { i = i - 1; return i; }
+    return i;
+}
+
+fn moving_bound() i32 {
+    let i: i32 = 0;
+    let limit: i32 = 10;
+    while (i < limit) { i = i - 1; limit = limit - 3; }
+    return i;
+}
+
+fn skipped_update() i32 {
+    let i: i32 = 0;
+    while (i < 10) {
+        if (i == 0) { i = i + 10; continue; }
+        i = i - 1;
+    }
+    return i;
+}
+
+fn shadowed_counter() i32 {
+    let i: i32 = 0;
+    while (i < 10) {
+        if (i < 5) {
+            let i: i32 = 4;
+            i = i - 1;
+            if (i != 3) { return 99; }
+        }
+        i = i + 1;
+    }
+    return i;
+}
+
+fn complex_bound() i32 {
+    let i: i32 = 0;
+    while (i < 4 + i * 2) { i = i - 1; }
+    return i;
+}
+
+fn escaped_bound() i32 {
+    let i: i32 = 0;
+    let limit: i32 = 10;
+    unsafe {
+        let p: *i32 = &limit;
+        while (i < limit) { i = i - 1; p.* = p.* - 3; }
+    }
+    return i;
+}
+
+fn main() i32 {
+    if (scan_up(10, 3) != 12 || scan_down(10, 3) != -2) { return 1; }
+    if (computed_step(10, 3) != 12 || affine_update(2) != -1) { return 2; }
+    if (signed_steps(4) != 4) { return 3; }
+    if (two_updates() != 10 || contradictory_branches() != 10) { return 4; }
+    if (early_break() != -1 || early_return() != -1 || moving_bound() != -5) { return 5; }
+    if (skipped_update() != 10 || shadowed_counter() != 10) { return 6; }
+    if (complex_bound() != -4 || escaped_bound() != -5) { return 7; }
+    return 0;
+}
