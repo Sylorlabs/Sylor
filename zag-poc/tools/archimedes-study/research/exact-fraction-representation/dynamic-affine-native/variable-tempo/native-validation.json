@@ -1,0 +1,127 @@
+{
+  "scope": "actual bounded correctness only; no timing, no new compiler build or production/default changes",
+  "source_parent": "3415e3d51d2584faf504527a6f6e99842859c659",
+  "v2_compiler_sha256": "2e10cc4e78aa07903a233b4375eb13eb43e6f31306dbf9c5883b04d5fe333b18",
+  "edition": "2027",
+  "target": "linux-x86_64 fixed image, analyzer enabled, no daemon or foreground cache",
+  "compile_args": "main.syl -o tempo-holdout --target linux-x86_64 --image-layout=fixed --no-zagd --no-foreground-cache --archimedes-report",
+  "fixture_sha256": {
+    "refuse-v2-large-bias.syl": "73b6c1144b07eae4e9b51a5f28dc1f69a9df2ef99e63db8a3551a766525b4e59",
+    "main.syl": "b804cfcbc4c668aa1b92af46f17fa399cfca061156fab0fefbf85f83c9f508c2"
+  },
+  "manifest_sha256": "f433bda635c84329c89655612bd4316c3e53a429b02c3ac26c987f244e4d1917",
+  "runtime_std_manifest_sha256": "ff2ddb24f48cc34f478ef0806ce413436ac255de30d09909e3b923cf361711de",
+  "initial_setup_failure": {
+    "exit": 1,
+    "diagnostic": "zag: error: @import cannot read '../std/rt.syl'",
+    "correction": "use fixture/ with sibling std copied from exact V2 source; no source change"
+  },
+  "native": {
+    "scope": "actual full native oracle",
+    "rows": 33605,
+    "scalar_fields": 403260,
+    "sha256": "50896b30fdbc2b250afba381d3c4ca97716ec1be735fb17e80ee23355b9a678a",
+    "approx_ceil_wrong": 4,
+    "elf_sha256": "9a3117aafc44f297c7c682df66121ee4feb3e9b3d25ef0377939dd010effccc2",
+    "build_exit": 0,
+    "run_exit": 0,
+    "oracle_exit": 0,
+    "stderr_empty": true,
+    "native_leaf_markers": [
+      "frame_0_0",
+      "frame_0_1",
+      "frame_0_2",
+      "frame_2_0",
+      "frame_2_1",
+      "frame_2_2",
+      "frame_2_3"
+    ],
+    "denominators": [
+      164,
+      508,
+      8,
+      328,
+      16,
+      64,
+      2032
+    ]
+  },
+  "refusal": {
+    "exit": 1,
+    "artifact": false,
+    "diagnostic": "experimental rational lattice refused: requires immutable i32 inputs, bounded affine exact locals, explicit i64 whole output; native mixed int/float arithmetic rejected",
+    "source_sha256": "73b6c1144b07eae4e9b51a5f28dc1f69a9df2ef99e63db8a3551a766525b4e59"
+  },
+  "control": {
+    "c_compiler": "cc (Debian 14.2.0-19) 14.2.0",
+    "cpp_compiler": "c++ (Debian 14.2.0-19) 14.2.0",
+    "c_args": "-std=c17 -O3 -march=native -ffp-contract=off -fno-fast-math",
+    "cpp_args": "-x c++ -std=c++20 -O3 -march=native -ffp-contract=off -fno-fast-math",
+    "c_binary_sha256": "195770f4bad395d554ae03ceaf05c29a4618a57dd97dc0a20f2ce8ca1f1c0dce",
+    "cpp_binary_sha256": "4e6a1d016d5c2e13e8d4ade293f29935c2b7fdab1f899225877bf40c35459518",
+    "source_sha256": "239dbb53f8a698de6a615d8d174f3c27b2751312e54074955b20e4e34c550019",
+    "exact_rows_each": 71052,
+    "cases": {
+      "coarse-A": {
+        "rows": 1638,
+        "model_rows": 1638,
+        "c_exit": 0,
+        "cpp_exit": 0,
+        "sha256": "01e63c0fa9e2a0cff9f14ac5cf77233b18520293427015a2a031aff048779aff",
+        "expected_sha256": "01e63c0fa9e2a0cff9f14ac5cf77233b18520293427015a2a031aff048779aff",
+        "c_control": "direct_divrem=1495 phase_divrem=0 phase_pair_comp=1498 phase_doubling=0 approx_floor_wrong=36 approx_ceil_wrong=0",
+        "cpp_control": "direct_divrem=1495 phase_divrem=0 phase_pair_comp=1498 phase_doubling=0 approx_floor_wrong=36 approx_ceil_wrong=0"
+      },
+      "coarse-B-edited": {
+        "rows": 1638,
+        "model_rows": 1638,
+        "c_exit": 0,
+        "cpp_exit": 0,
+        "sha256": "32ceb981637d3fb84f0c50fff2960c566ba581ce4a428892b1e56e8b0ce9d93f",
+        "expected_sha256": "32ceb981637d3fb84f0c50fff2960c566ba581ce4a428892b1e56e8b0ce9d93f",
+        "c_control": "direct_divrem=1495 phase_divrem=0 phase_pair_comp=1498 phase_doubling=0 approx_floor_wrong=1 approx_ceil_wrong=0",
+        "cpp_control": "direct_divrem=1495 phase_divrem=0 phase_pair_comp=1498 phase_doubling=0 approx_floor_wrong=1 approx_ceil_wrong=0"
+      },
+      "dense-A": {
+        "rows": 30329,
+        "model_rows": 30329,
+        "c_exit": 0,
+        "cpp_exit": 0,
+        "sha256": "9e4cc1d243a93a6c93a8d09863f43fbd645b3f56269449fd0e7e6a425c75a08d",
+        "expected_sha256": "9e4cc1d243a93a6c93a8d09863f43fbd645b3f56269449fd0e7e6a425c75a08d",
+        "c_control": "direct_divrem=27793 phase_divrem=0 phase_pair_comp=27797 phase_doubling=0 approx_floor_wrong=118 approx_ceil_wrong=4",
+        "cpp_control": "direct_divrem=27793 phase_divrem=0 phase_pair_comp=27797 phase_doubling=0 approx_floor_wrong=118 approx_ceil_wrong=4"
+      },
+      "root-64": {
+        "rows": 37439,
+        "model_rows": 37439,
+        "c_exit": 0,
+        "cpp_exit": 0,
+        "sha256": "46140fb5cfd89d5348ed34309dafa0128bdd66749aa6769a20d4d198f4fe9737",
+        "expected_sha256": "46140fb5cfd89d5348ed34309dafa0128bdd66749aa6769a20d4d198f4fe9737",
+        "c_control": "direct_divrem=28350 phase_divrem=28346 phase_pair_comp=73 phase_doubling=0 approx_floor_wrong=0 approx_ceil_wrong=0",
+        "cpp_control": "direct_divrem=28350 phase_divrem=28346 phase_pair_comp=73 phase_doubling=0 approx_floor_wrong=0 approx_ceil_wrong=0"
+      },
+      "large-basis": {
+        "rows": 0,
+        "model_rows": 48,
+        "c_exit": 4,
+        "cpp_exit": 4,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "expected_sha256": "56baea4489a0d5bb5969d6cd57d5a57e50b77ccb79da371f33c11a588ed0ce65",
+        "c_control": "exact bounded pair plan refused; no approximate fallback",
+        "cpp_control": "exact bounded pair plan refused; no approximate fallback"
+      },
+      "scaled-prefix-overflow": {
+        "rows": 8,
+        "model_rows": 8,
+        "c_exit": 0,
+        "cpp_exit": 0,
+        "sha256": "c789f9ccedc7ed2ff3605e321d52895b98928f0853bd24a136c871ed9b52adaa",
+        "expected_sha256": "c789f9ccedc7ed2ff3605e321d52895b98928f0853bd24a136c871ed9b52adaa",
+        "c_control": "direct_divrem=6 phase_divrem=3 phase_pair_comp=4 phase_doubling=0 approx_floor_wrong=3 approx_ceil_wrong=3",
+        "cpp_control": "direct_divrem=6 phase_divrem=3 phase_pair_comp=4 phase_doubling=0 approx_floor_wrong=3 approx_ceil_wrong=3"
+      }
+    }
+  }
+}
