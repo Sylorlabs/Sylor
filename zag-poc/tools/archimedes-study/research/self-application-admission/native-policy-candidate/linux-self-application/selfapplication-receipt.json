@@ -1,0 +1,561 @@
+{
+  "scope": "Path-redacted compact actual Linux native fixed-layout self-application evidence, not a measurement or an attestation of process identity.",
+  "research_parent": "e7b54c844680f21a3926dd33115f5786064e21b7",
+  "production_source_git_identities": {
+    "zag-poc/selfhost": "e3963149c3e82ecd12678a745518a7595b185659",
+    "zag-poc/std": "e06a57b0c1a03c8208d19945f5440c1ce5ffec0f",
+    "zag-poc/tests": "8e5fbbd32653af1f14a6617d5be48f4787f00782",
+    "zag-poc/sylor.mod": "5026b738631d6ee16ad58cbb0e1356841f0aebdb",
+    "zag-poc/bootstrap.sh": "3e65f35ef0574dc6b9370d51b1ab2134640e1e89"
+  },
+  "source_graph": {
+    "file_count": 1677,
+    "all_git_bytes_verified_except_exact_research_patch": true,
+    "patch_sha256": "f16066f8ae0eee60761cc0f5e2ab7331a2eaa72caf9653ba173a87acc7684863",
+    "producer_postimage_sha256": "1c157e7951e6c3f26919aa911f43c83aea67e5239a8fa8add3d0a7e1d6edaafc",
+    "syl_source_file_count": 321,
+    "syl_source_fingerprint": "2c594a0e26a6b7ad77a73577792f3661fba7abfadd8f1e5cd9513899083f76ed",
+    "source_manifest_sha256": "e7ac4bbb5bf689ba25e4fa280a58a489bbb327dca082bb88f18559281e1becd1",
+    "root_edition": "2026",
+    "root_manifest_compiler_pin_absent": true,
+    "physical_copies_read_only_input_trees_at_one_canonical_path": true,
+    "actual_cfg_absence_each_stage_before_after": true,
+    "actual_metadata_writes_observed": true
+  },
+  "G0": {
+    "image_sha256": "f45ad2877cc48a80266f79a7cfeaa4814e33388f3a1a7efbc1ff9869822d0eea",
+    "verified_prior_stage1_receipt_checkpoint": "e7b54c844680f21a3926dd33115f5786064e21b7",
+    "prior_verified_stage1_raw_archive_sha256": "630ec8baec8516b4c60012e994b95e3428dbdce042b7c9f66eb7ba04ee0d7b6b"
+  },
+  "independent_closure": {
+    "collector_actual_argv": [
+      "$G0",
+      "--emit-closure",
+      "$RESEARCH_ROOT/source-root/selfhost/native/znc.syl",
+      "-o",
+      "$RESEARCH_ROOT/closure-collector/expected-closure"
+    ],
+    "collector_exit": 0,
+    "bytes": 115225,
+    "import_edges": 333,
+    "label": "independent-closure",
+    "manifest_rows": 1,
+    "metadata": {},
+    "pin_rows": 1,
+    "resource_rows": 10,
+    "sha256": "fe8de84b74245f7be495eaf46b50a752577910014fde21bccaccc764e8d50892",
+    "source_rows": 137,
+    "all_rows_bound_to_exact_source_data": true
+  },
+  "schedule": [
+    [
+      "off",
+      1
+    ],
+    [
+      "on",
+      1
+    ],
+    [
+      "off",
+      2
+    ],
+    [
+      "on",
+      2
+    ],
+    [
+      "off",
+      3
+    ],
+    [
+      "on",
+      3
+    ]
+  ],
+  "stages": [
+    {
+      "closure_sha256": "fe8de84b74245f7be495eaf46b50a752577910014fde21bccaccc764e8d50892",
+      "elf_type": 2,
+      "input_sha256": "c6a2d14c5e24844ee4c0511063acdeb7b352a4be8c0c560a52a6bf2a01327e56",
+      "label": "stage-verified",
+      "math_permission": 0,
+      "metadata": {
+        ".zag-cache/zagd/semantic.record": "805325d3a3a3fb7d798dcd5d1939ba935c391739c064cc99e1f11d07879bc631",
+        ".zagd.semantic-ready": "ed1a545bb85e55816bbf9566b028b2a0bc456b88f49f6f266c0401048824194b"
+      },
+      "pins": {
+        "artifact": "f45ad2877cc48a80266f79a7cfeaa4814e33388f3a1a7efbc1ff9869822d0eea",
+        "compiler": "f45ad2877cc48a80266f79a7cfeaa4814e33388f3a1a7efbc1ff9869822d0eea",
+        "provenance": "ddbc86c9b40ee7f6015e04e953cd1b6e68888b0bf058ae2d0ecd1611dc23c4e4",
+        "receipt": "a13296b3499871f90bf95375df3cf402a8e69b4d2c6c52add0eec4ea222eb5f5"
+      },
+      "source_fingerprint": "2c594a0e26a6b7ad77a73577792f3661fba7abfadd8f1e5cd9513899083f76ed",
+      "stage": "off1",
+      "predecessor_stage": "G0",
+      "actual_invoked_image_path": "$G0",
+      "actual_argv": [
+        "$RESEARCH_ROOT/source-root/selfhost/native/znc.syl",
+        "-o",
+        "$RESEARCH_ROOT/off1/compiler",
+        "--build-receipt",
+        "$RESEARCH_ROOT/off1/receipt.ev",
+        "--compiler-pin",
+        "f45ad2877cc48a80266f79a7cfeaa4814e33388f3a1a7efbc1ff9869822d0eea",
+        "--content-store",
+        "$RESEARCH_ROOT/off1/store",
+        "--target",
+        "x86-64",
+        "--no-zagd",
+        "--no-foreground-cache",
+        "--no-zagd-profile",
+        "--archimedes-math=off"
+      ],
+      "compile_exit": 0,
+      "inner_field_count": 33,
+      "expected_effective_policy": {
+        "mode_selection": 0,
+        "level_getter": 2,
+        "mode_axis": "no-explicit-mode",
+        "math_selection": 1,
+        "math_permission": 0,
+        "recurrence": 1,
+        "reachability": 1,
+        "library_loops": 1,
+        "data": 1,
+        "inferred_exact": 1,
+        "decimal_digits": 4096
+      },
+      "raw_archive_file_sha256": {
+        "expected_fields": "41d4da5b957bce843828fe8ac4833f73a3a27cc8158fce056df56b628fd07b5e",
+        "compile_stdout": "af33570d50b404bd8108a427dda887e77c7f7a66c057c840b6a14160371b8492",
+        "compile_stderr": "49f1de40b0c3c022412b17a3ac98c1a3503aedc43d59787946eff660325e8028",
+        "compile_exit": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa"
+      }
+    },
+    {
+      "closure_sha256": "fe8de84b74245f7be495eaf46b50a752577910014fde21bccaccc764e8d50892",
+      "elf_type": 2,
+      "input_sha256": "fdd4fc07469a0e8591599ebc7f72fc32804ef5223c3eff9be570b473de68c1fa",
+      "label": "stage-verified",
+      "math_permission": 1,
+      "metadata": {
+        ".zag-cache/zagd/semantic.record": "805325d3a3a3fb7d798dcd5d1939ba935c391739c064cc99e1f11d07879bc631",
+        ".zagd.semantic-ready": "ed1a545bb85e55816bbf9566b028b2a0bc456b88f49f6f266c0401048824194b"
+      },
+      "pins": {
+        "artifact": "f45ad2877cc48a80266f79a7cfeaa4814e33388f3a1a7efbc1ff9869822d0eea",
+        "compiler": "f45ad2877cc48a80266f79a7cfeaa4814e33388f3a1a7efbc1ff9869822d0eea",
+        "provenance": "c38dc7fdd4b8608902aafc16aded607836cf1136c3b24c702d877cbd55b05bb1",
+        "receipt": "6c29cf72b988ae6d0c8d02979189f6d65ddf978c86de405752b600556e7b52a8"
+      },
+      "source_fingerprint": "2c594a0e26a6b7ad77a73577792f3661fba7abfadd8f1e5cd9513899083f76ed",
+      "stage": "on1",
+      "predecessor_stage": "G0",
+      "actual_invoked_image_path": "$G0",
+      "actual_argv": [
+        "$RESEARCH_ROOT/source-root/selfhost/native/znc.syl",
+        "-o",
+        "$RESEARCH_ROOT/on1/compiler",
+        "--build-receipt",
+        "$RESEARCH_ROOT/on1/receipt.ev",
+        "--compiler-pin",
+        "f45ad2877cc48a80266f79a7cfeaa4814e33388f3a1a7efbc1ff9869822d0eea",
+        "--content-store",
+        "$RESEARCH_ROOT/on1/store",
+        "--target",
+        "x86-64",
+        "--no-zagd",
+        "--no-foreground-cache",
+        "--no-zagd-profile",
+        "--archimedes-math=on"
+      ],
+      "compile_exit": 0,
+      "inner_field_count": 33,
+      "expected_effective_policy": {
+        "mode_selection": 0,
+        "level_getter": 2,
+        "mode_axis": "no-explicit-mode",
+        "math_selection": 2,
+        "math_permission": 1,
+        "recurrence": 1,
+        "reachability": 1,
+        "library_loops": 1,
+        "data": 1,
+        "inferred_exact": 1,
+        "decimal_digits": 4096
+      },
+      "raw_archive_file_sha256": {
+        "expected_fields": "adf69be058242392a3ed2ae35409aa44bf211f8de983bd98fa5c98dbc8614b0b",
+        "compile_stdout": "038d189313c800fa07ef41197327fc1287121c5df5fb96c2bf5daa503fa1576b",
+        "compile_stderr": "49f1de40b0c3c022412b17a3ac98c1a3503aedc43d59787946eff660325e8028",
+        "compile_exit": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa"
+      }
+    },
+    {
+      "closure_sha256": "fe8de84b74245f7be495eaf46b50a752577910014fde21bccaccc764e8d50892",
+      "elf_type": 2,
+      "input_sha256": "c4bc8626afaec5e12584d822f2e71b67bc8e87079df36df433c8dba1564d1246",
+      "label": "stage-verified",
+      "math_permission": 0,
+      "metadata": {
+        ".zag-cache/zagd/semantic.record": "805325d3a3a3fb7d798dcd5d1939ba935c391739c064cc99e1f11d07879bc631",
+        ".zagd.semantic-ready": "ed1a545bb85e55816bbf9566b028b2a0bc456b88f49f6f266c0401048824194b"
+      },
+      "pins": {
+        "artifact": "f45ad2877cc48a80266f79a7cfeaa4814e33388f3a1a7efbc1ff9869822d0eea",
+        "compiler": "f45ad2877cc48a80266f79a7cfeaa4814e33388f3a1a7efbc1ff9869822d0eea",
+        "provenance": "a983040cfa0c7e0691ca7ce45823a6a5623875fd8a9dd9cd56ddcd26c67c7405",
+        "receipt": "9343983d504f847162fb54d561fe14d594e08ae03025cf209377cd1e1a39078b"
+      },
+      "source_fingerprint": "2c594a0e26a6b7ad77a73577792f3661fba7abfadd8f1e5cd9513899083f76ed",
+      "stage": "off2",
+      "predecessor_stage": "off1",
+      "actual_invoked_image_path": "$RESEARCH_ROOT/off1/compiler",
+      "actual_argv": [
+        "$RESEARCH_ROOT/source-root/selfhost/native/znc.syl",
+        "-o",
+        "$RESEARCH_ROOT/off2/compiler",
+        "--build-receipt",
+        "$RESEARCH_ROOT/off2/receipt.ev",
+        "--compiler-pin",
+        "f45ad2877cc48a80266f79a7cfeaa4814e33388f3a1a7efbc1ff9869822d0eea",
+        "--content-store",
+        "$RESEARCH_ROOT/off2/store",
+        "--target",
+        "x86-64",
+        "--no-zagd",
+        "--no-foreground-cache",
+        "--no-zagd-profile",
+        "--archimedes-math=off"
+      ],
+      "compile_exit": 0,
+      "inner_field_count": 33,
+      "expected_effective_policy": {
+        "mode_selection": 0,
+        "level_getter": 2,
+        "mode_axis": "no-explicit-mode",
+        "math_selection": 1,
+        "math_permission": 0,
+        "recurrence": 1,
+        "reachability": 1,
+        "library_loops": 1,
+        "data": 1,
+        "inferred_exact": 1,
+        "decimal_digits": 4096
+      },
+      "raw_archive_file_sha256": {
+        "expected_fields": "e442282ba8a8d4d763fb5c2a98820bf557d6f5a7069c712d1b884ea229a371b3",
+        "compile_stdout": "2ef93819e02fe86c407b857661c951b92003fee61a839b91bf3d28bc5385b776",
+        "compile_stderr": "49f1de40b0c3c022412b17a3ac98c1a3503aedc43d59787946eff660325e8028",
+        "compile_exit": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa"
+      }
+    },
+    {
+      "closure_sha256": "fe8de84b74245f7be495eaf46b50a752577910014fde21bccaccc764e8d50892",
+      "elf_type": 2,
+      "input_sha256": "47ab31374599b0003cf7ca86f3ac8ee246b4c2659c4bba3c30bb612268fe9ac3",
+      "label": "stage-verified",
+      "math_permission": 1,
+      "metadata": {
+        ".zag-cache/zagd/semantic.record": "805325d3a3a3fb7d798dcd5d1939ba935c391739c064cc99e1f11d07879bc631",
+        ".zagd.semantic-ready": "ed1a545bb85e55816bbf9566b028b2a0bc456b88f49f6f266c0401048824194b"
+      },
+      "pins": {
+        "artifact": "f45ad2877cc48a80266f79a7cfeaa4814e33388f3a1a7efbc1ff9869822d0eea",
+        "compiler": "f45ad2877cc48a80266f79a7cfeaa4814e33388f3a1a7efbc1ff9869822d0eea",
+        "provenance": "c63b3e4c4154464553646dae2a57c69cdb0f9143d9deec3650c12014817f3998",
+        "receipt": "bd42b258191d80fe4fa85a12d3e7df4af4746f9919daac5a45e0d03978d98870"
+      },
+      "source_fingerprint": "2c594a0e26a6b7ad77a73577792f3661fba7abfadd8f1e5cd9513899083f76ed",
+      "stage": "on2",
+      "predecessor_stage": "on1",
+      "actual_invoked_image_path": "$RESEARCH_ROOT/on1/compiler",
+      "actual_argv": [
+        "$RESEARCH_ROOT/source-root/selfhost/native/znc.syl",
+        "-o",
+        "$RESEARCH_ROOT/on2/compiler",
+        "--build-receipt",
+        "$RESEARCH_ROOT/on2/receipt.ev",
+        "--compiler-pin",
+        "f45ad2877cc48a80266f79a7cfeaa4814e33388f3a1a7efbc1ff9869822d0eea",
+        "--content-store",
+        "$RESEARCH_ROOT/on2/store",
+        "--target",
+        "x86-64",
+        "--no-zagd",
+        "--no-foreground-cache",
+        "--no-zagd-profile",
+        "--archimedes-math=on"
+      ],
+      "compile_exit": 0,
+      "inner_field_count": 33,
+      "expected_effective_policy": {
+        "mode_selection": 0,
+        "level_getter": 2,
+        "mode_axis": "no-explicit-mode",
+        "math_selection": 2,
+        "math_permission": 1,
+        "recurrence": 1,
+        "reachability": 1,
+        "library_loops": 1,
+        "data": 1,
+        "inferred_exact": 1,
+        "decimal_digits": 4096
+      },
+      "raw_archive_file_sha256": {
+        "expected_fields": "c8beffc381c660b2d8c55f19f9bd97105608d7cfcf3f0cd65e38369906741dd1",
+        "compile_stdout": "bbc4b4ef1536d4afb4687a006fd7d099da4f9cfce5ad3a2c865ad7df71817118",
+        "compile_stderr": "49f1de40b0c3c022412b17a3ac98c1a3503aedc43d59787946eff660325e8028",
+        "compile_exit": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa"
+      }
+    },
+    {
+      "closure_sha256": "fe8de84b74245f7be495eaf46b50a752577910014fde21bccaccc764e8d50892",
+      "elf_type": 2,
+      "input_sha256": "7a22a2075d2852d5ee451b88686b5dc8de2770a9e2ef0ba39d30c9a3863fdfe1",
+      "label": "stage-verified",
+      "math_permission": 0,
+      "metadata": {
+        ".zag-cache/zagd/semantic.record": "805325d3a3a3fb7d798dcd5d1939ba935c391739c064cc99e1f11d07879bc631",
+        ".zagd.semantic-ready": "ed1a545bb85e55816bbf9566b028b2a0bc456b88f49f6f266c0401048824194b"
+      },
+      "pins": {
+        "artifact": "f45ad2877cc48a80266f79a7cfeaa4814e33388f3a1a7efbc1ff9869822d0eea",
+        "compiler": "f45ad2877cc48a80266f79a7cfeaa4814e33388f3a1a7efbc1ff9869822d0eea",
+        "provenance": "3f72814b2ce1f722a20ca14d9bb92355d52f0ef6e3cf886233335772661aa797",
+        "receipt": "2c7680060a2683f2c6a41ec6b21928ec6fe186e8951d1396b8eabbcd4beb7107"
+      },
+      "source_fingerprint": "2c594a0e26a6b7ad77a73577792f3661fba7abfadd8f1e5cd9513899083f76ed",
+      "stage": "off3",
+      "predecessor_stage": "off2",
+      "actual_invoked_image_path": "$RESEARCH_ROOT/off2/compiler",
+      "actual_argv": [
+        "$RESEARCH_ROOT/source-root/selfhost/native/znc.syl",
+        "-o",
+        "$RESEARCH_ROOT/off3/compiler",
+        "--build-receipt",
+        "$RESEARCH_ROOT/off3/receipt.ev",
+        "--compiler-pin",
+        "f45ad2877cc48a80266f79a7cfeaa4814e33388f3a1a7efbc1ff9869822d0eea",
+        "--content-store",
+        "$RESEARCH_ROOT/off3/store",
+        "--target",
+        "x86-64",
+        "--no-zagd",
+        "--no-foreground-cache",
+        "--no-zagd-profile",
+        "--archimedes-math=off"
+      ],
+      "compile_exit": 0,
+      "inner_field_count": 33,
+      "expected_effective_policy": {
+        "mode_selection": 0,
+        "level_getter": 2,
+        "mode_axis": "no-explicit-mode",
+        "math_selection": 1,
+        "math_permission": 0,
+        "recurrence": 1,
+        "reachability": 1,
+        "library_loops": 1,
+        "data": 1,
+        "inferred_exact": 1,
+        "decimal_digits": 4096
+      },
+      "raw_archive_file_sha256": {
+        "expected_fields": "e64251cc77e28e7ad853e86b451a1ef19e6a0580f6ed20e4701be449c4f17e79",
+        "compile_stdout": "df0170c0ded19bb743ecc9baf7c9c62b3cb761e6e63ed81867b92e9092936523",
+        "compile_stderr": "49f1de40b0c3c022412b17a3ac98c1a3503aedc43d59787946eff660325e8028",
+        "compile_exit": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa"
+      }
+    },
+    {
+      "closure_sha256": "fe8de84b74245f7be495eaf46b50a752577910014fde21bccaccc764e8d50892",
+      "elf_type": 2,
+      "input_sha256": "333a5de4688e0824cfc48c1decdb4f6b4ad6d9a284118dd11ae6bcbf3b78c9b3",
+      "label": "stage-verified",
+      "math_permission": 1,
+      "metadata": {
+        ".zag-cache/zagd/semantic.record": "805325d3a3a3fb7d798dcd5d1939ba935c391739c064cc99e1f11d07879bc631",
+        ".zagd.semantic-ready": "ed1a545bb85e55816bbf9566b028b2a0bc456b88f49f6f266c0401048824194b"
+      },
+      "pins": {
+        "artifact": "f45ad2877cc48a80266f79a7cfeaa4814e33388f3a1a7efbc1ff9869822d0eea",
+        "compiler": "f45ad2877cc48a80266f79a7cfeaa4814e33388f3a1a7efbc1ff9869822d0eea",
+        "provenance": "78e8c6ab97c367bee4d5c8b63113e627a1b8786b3b4adb54414e437b855b4cea",
+        "receipt": "a01f02be9408296a33608a8f3f9ed18a972bfffccc8658681b31fe6e9a04d68e"
+      },
+      "source_fingerprint": "2c594a0e26a6b7ad77a73577792f3661fba7abfadd8f1e5cd9513899083f76ed",
+      "stage": "on3",
+      "predecessor_stage": "on2",
+      "actual_invoked_image_path": "$RESEARCH_ROOT/on2/compiler",
+      "actual_argv": [
+        "$RESEARCH_ROOT/source-root/selfhost/native/znc.syl",
+        "-o",
+        "$RESEARCH_ROOT/on3/compiler",
+        "--build-receipt",
+        "$RESEARCH_ROOT/on3/receipt.ev",
+        "--compiler-pin",
+        "f45ad2877cc48a80266f79a7cfeaa4814e33388f3a1a7efbc1ff9869822d0eea",
+        "--content-store",
+        "$RESEARCH_ROOT/on3/store",
+        "--target",
+        "x86-64",
+        "--no-zagd",
+        "--no-foreground-cache",
+        "--no-zagd-profile",
+        "--archimedes-math=on"
+      ],
+      "compile_exit": 0,
+      "inner_field_count": 33,
+      "expected_effective_policy": {
+        "mode_selection": 0,
+        "level_getter": 2,
+        "mode_axis": "no-explicit-mode",
+        "math_selection": 2,
+        "math_permission": 1,
+        "recurrence": 1,
+        "reachability": 1,
+        "library_loops": 1,
+        "data": 1,
+        "inferred_exact": 1,
+        "decimal_digits": 4096
+      },
+      "raw_archive_file_sha256": {
+        "expected_fields": "f9f6511f32f1ae89e039557042814f7caf4b012c09ab1300be84ec9d16e16942",
+        "compile_stdout": "eac6eb46127f39195bb81fcf51e773427e9cba2362ecd73e50fcbeeaa2877356",
+        "compile_stderr": "49f1de40b0c3c022412b17a3ac98c1a3503aedc43d59787946eff660325e8028",
+        "compile_exit": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa"
+      }
+    }
+  ],
+  "fixedpoints": [
+    {
+      "arm": "off",
+      "label": "fixed-point",
+      "stage2": "f45ad2877cc48a80266f79a7cfeaa4814e33388f3a1a7efbc1ff9869822d0eea",
+      "stage2_equals_stage3": true,
+      "stage3": "f45ad2877cc48a80266f79a7cfeaa4814e33388f3a1a7efbc1ff9869822d0eea"
+    },
+    {
+      "arm": "on",
+      "label": "fixed-point",
+      "stage2": "f45ad2877cc48a80266f79a7cfeaa4814e33388f3a1a7efbc1ff9869822d0eea",
+      "stage2_equals_stage3": true,
+      "stage3": "f45ad2877cc48a80266f79a7cfeaa4814e33388f3a1a7efbc1ff9869822d0eea"
+    }
+  ],
+  "oracle": [
+    {
+      "arm": "off",
+      "artifact": "b7410c578e09d6bdfcb391c282915ed01a1396011811740d517940576aede5ff",
+      "compiler": "f45ad2877cc48a80266f79a7cfeaa4814e33388f3a1a7efbc1ff9869822d0eea",
+      "label": "oracle-verified",
+      "actual_compile": {
+        "actual": 0,
+        "argv": [
+          "$RESEARCH_ROOT/off3/compiler",
+          "$RESEARCH_ROOT/source-root/main.syl",
+          "-o",
+          "$RESEARCH_ROOT/off-oracle/program",
+          "--target",
+          "x86-64",
+          "--no-zagd",
+          "--no-foreground-cache",
+          "--no-zagd-profile",
+          "--archimedes-math=off"
+        ],
+        "expected": 0,
+        "label": "compile",
+        "stage": "off-oracle"
+      },
+      "actual_run": {
+        "actual": 42,
+        "argv": [
+          "$RESEARCH_ROOT/off-oracle/program"
+        ],
+        "expected": 42,
+        "label": "run",
+        "stage": "off-oracle"
+      },
+      "source_sha256": "49150ac44004c43f607444d16bb62db2d147f06ebd2a475f4691aa430696cb8c",
+      "source_edition": "2027",
+      "receipt_writer_equivalence_claim": false
+    },
+    {
+      "arm": "on",
+      "artifact": "b7410c578e09d6bdfcb391c282915ed01a1396011811740d517940576aede5ff",
+      "compiler": "f45ad2877cc48a80266f79a7cfeaa4814e33388f3a1a7efbc1ff9869822d0eea",
+      "label": "oracle-verified",
+      "actual_compile": {
+        "actual": 0,
+        "argv": [
+          "$RESEARCH_ROOT/on3/compiler",
+          "$RESEARCH_ROOT/source-root/main.syl",
+          "-o",
+          "$RESEARCH_ROOT/on-oracle/program",
+          "--target",
+          "x86-64",
+          "--no-zagd",
+          "--no-foreground-cache",
+          "--no-zagd-profile",
+          "--archimedes-math=on"
+        ],
+        "expected": 0,
+        "label": "compile",
+        "stage": "on-oracle"
+      },
+      "actual_run": {
+        "actual": 42,
+        "argv": [
+          "$RESEARCH_ROOT/on-oracle/program"
+        ],
+        "expected": 42,
+        "label": "run",
+        "stage": "on-oracle"
+      },
+      "source_sha256": "49150ac44004c43f607444d16bb62db2d147f06ebd2a475f4691aa430696cb8c",
+      "source_edition": "2027",
+      "receipt_writer_equivalence_claim": false
+    }
+  ],
+  "actual_result": {
+    "fixed_point_each_arm": true,
+    "label": "PASS",
+    "no_timing": true,
+    "same_G0": true,
+    "same_closure": true
+  },
+  "actual_exit": 0,
+  "actual_run_log": "PASS: each arm reaches exact G2/G3 identity; every receipt independently verified",
+  "raw_evidence_sha256": {
+    "run_selfapplication.py": "751d471a8d43b54563ac7422e4f9e22a25b9ae649c4fc05e5510428fa81a91c2",
+    "verify_policy_wire.py": "0665e5c342da30520da1c0bcc8b89f61f2fe9f804aea02f0dfa72a0abb0186df",
+    "run-command.txt": "6af5546f72e087f66b0ffd59caa2e9a0eb93a980f1ea69d6dcae94e853fcff4c",
+    "source-manifest.json": "e7ac4bbb5bf689ba25e4fa280a58a489bbb327dca082bb88f18559281e1becd1",
+    "plan.json": "6aabbd0c5e203bae2f0a425b4f195b9876d71234410acb394c26b08a97385c06",
+    "results.jsonl": "169b6797b5a39e714c7dfa27b4162f34777ccde450809002e063b01c6528a86d",
+    "postflight.json": "f3814cfdbb6c49968c6df296544cc9d2c730505181ef85f16ee6699013e460e9",
+    "run.log": "b83b82af263ede5a1c7a539755767c59e135da6f3b9b40ac3e2edd33c3b192cc",
+    "run.exit": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+    "closure-collector/expected-closure": "fe8de84b74245f7be495eaf46b50a752577910014fde21bccaccc764e8d50892",
+    "complete-evidence-sha256.txt": "e4c53ffd610a9d9777585dc52ef8900f1f3e40f4fc7d002840a6309edcbbe267"
+  },
+  "archive_recovery": {
+    "all_91_manifest_entries_verified": true,
+    "six_actual_archived_compilers_equal_full_bytes": true,
+    "archive_sha256": "0334a9f663bea21bfdb5a863a35184e97fac3f8898ea5dbbf7b34e06b78eb4ee",
+    "archive_size": 16931190
+  },
+  "limitations": {
+    "no_timing": true,
+    "no_performance_claim": true,
+    "no_explicit_Linux_mode_axis": true,
+    "ordinary_PIE_equivalence_not_claimed": true,
+    "mac_unverified": true,
+    "no_production_default_or_release": true,
+    "not_process_attestation": true,
+    "metadata_writes_not_absence": true,
+    "planner_generation_or_stage_chain_not_attempted": true
+  }
+}

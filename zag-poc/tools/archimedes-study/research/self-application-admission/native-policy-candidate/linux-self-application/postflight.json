@@ -1,0 +1,106 @@
+{
+  "scope": "post-run independent byte and wire readback, no compiler subprocess",
+  "verified_stages": [
+    {
+      "stage": "off1",
+      "compiler_bytes": 12338896,
+      "G0_equal_full_bytes": true,
+      "CAS_equal_full_bytes": true,
+      "verified_wire": true,
+      "hashes": {
+        "compiler": "f45ad2877cc48a80266f79a7cfeaa4814e33388f3a1a7efbc1ff9869822d0eea",
+        "receipt": "a13296b3499871f90bf95375df3cf402a8e69b4d2c6c52add0eec4ea222eb5f5",
+        "inputs": "c6a2d14c5e24844ee4c0511063acdeb7b352a4be8c0c560a52a6bf2a01327e56",
+        "provenance": "ddbc86c9b40ee7f6015e04e953cd1b6e68888b0bf058ae2d0ecd1611dc23c4e4"
+      },
+      "same_source_manifest": true
+    },
+    {
+      "stage": "on1",
+      "compiler_bytes": 12338896,
+      "G0_equal_full_bytes": true,
+      "CAS_equal_full_bytes": true,
+      "verified_wire": true,
+      "hashes": {
+        "compiler": "f45ad2877cc48a80266f79a7cfeaa4814e33388f3a1a7efbc1ff9869822d0eea",
+        "receipt": "6c29cf72b988ae6d0c8d02979189f6d65ddf978c86de405752b600556e7b52a8",
+        "inputs": "fdd4fc07469a0e8591599ebc7f72fc32804ef5223c3eff9be570b473de68c1fa",
+        "provenance": "c38dc7fdd4b8608902aafc16aded607836cf1136c3b24c702d877cbd55b05bb1"
+      },
+      "same_source_manifest": true
+    },
+    {
+      "stage": "off2",
+      "compiler_bytes": 12338896,
+      "G0_equal_full_bytes": true,
+      "CAS_equal_full_bytes": true,
+      "verified_wire": true,
+      "hashes": {
+        "compiler": "f45ad2877cc48a80266f79a7cfeaa4814e33388f3a1a7efbc1ff9869822d0eea",
+        "receipt": "9343983d504f847162fb54d561fe14d594e08ae03025cf209377cd1e1a39078b",
+        "inputs": "c4bc8626afaec5e12584d822f2e71b67bc8e87079df36df433c8dba1564d1246",
+        "provenance": "a983040cfa0c7e0691ca7ce45823a6a5623875fd8a9dd9cd56ddcd26c67c7405"
+      },
+      "same_source_manifest": true
+    },
+    {
+      "stage": "on2",
+      "compiler_bytes": 12338896,
+      "G0_equal_full_bytes": true,
+      "CAS_equal_full_bytes": true,
+      "verified_wire": true,
+      "hashes": {
+        "compiler": "f45ad2877cc48a80266f79a7cfeaa4814e33388f3a1a7efbc1ff9869822d0eea",
+        "receipt": "bd42b258191d80fe4fa85a12d3e7df4af4746f9919daac5a45e0d03978d98870",
+        "inputs": "47ab31374599b0003cf7ca86f3ac8ee246b4c2659c4bba3c30bb612268fe9ac3",
+        "provenance": "c63b3e4c4154464553646dae2a57c69cdb0f9143d9deec3650c12014817f3998"
+      },
+      "same_source_manifest": true
+    },
+    {
+      "stage": "off3",
+      "compiler_bytes": 12338896,
+      "G0_equal_full_bytes": true,
+      "CAS_equal_full_bytes": true,
+      "verified_wire": true,
+      "hashes": {
+        "compiler": "f45ad2877cc48a80266f79a7cfeaa4814e33388f3a1a7efbc1ff9869822d0eea",
+        "receipt": "2c7680060a2683f2c6a41ec6b21928ec6fe186e8951d1396b8eabbcd4beb7107",
+        "inputs": "7a22a2075d2852d5ee451b88686b5dc8de2770a9e2ef0ba39d30c9a3863fdfe1",
+        "provenance": "3f72814b2ce1f722a20ca14d9bb92355d52f0ef6e3cf886233335772661aa797"
+      },
+      "same_source_manifest": true
+    },
+    {
+      "stage": "on3",
+      "compiler_bytes": 12338896,
+      "G0_equal_full_bytes": true,
+      "CAS_equal_full_bytes": true,
+      "verified_wire": true,
+      "hashes": {
+        "compiler": "f45ad2877cc48a80266f79a7cfeaa4814e33388f3a1a7efbc1ff9869822d0eea",
+        "receipt": "a01f02be9408296a33608a8f3f9ed18a972bfffccc8658681b31fe6e9a04d68e",
+        "inputs": "333a5de4688e0824cfc48c1decdb4f6b4ad6d9a284118dd11ae6bcbf3b78c9b3",
+        "provenance": "78e8c6ab97c367bee4d5c8b63113e627a1b8786b3b4adb54414e437b855b4cea"
+      },
+      "same_source_manifest": true
+    }
+  ],
+  "closure_sha256": "fe8de84b74245f7be495eaf46b50a752577910014fde21bccaccc764e8d50892",
+  "oracle": [
+    {
+      "arm": "off",
+      "artifact_sha256": "b7410c578e09d6bdfcb391c282915ed01a1396011811740d517940576aede5ff",
+      "exit": 42,
+      "source_sha256": "49150ac44004c43f607444d16bb62db2d147f06ebd2a475f4691aa430696cb8c"
+    },
+    {
+      "arm": "on",
+      "artifact_sha256": "b7410c578e09d6bdfcb391c282915ed01a1396011811740d517940576aede5ff",
+      "exit": 42,
+      "source_sha256": "49150ac44004c43f607444d16bb62db2d147f06ebd2a475f4691aa430696cb8c"
+    }
+  ],
+  "full_G0_equals_all_6": true,
+  "both_G2_equals_G3": true
+}

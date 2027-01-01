@@ -1,0 +1,49 @@
+{
+  "scope": "single Linux fixed-layout x86-64 self-application feasibility; no timing, no Performance-Efficiency comparison",
+  "raw_plan_sha256": "6aabbd0c5e203bae2f0a425b4f195b9876d71234410acb394c26b08a97385c06",
+  "G0": "$G0",
+  "G0_sha256": "f45ad2877cc48a80266f79a7cfeaa4814e33388f3a1a7efbc1ff9869822d0eea",
+  "analyzer_enabled": true,
+  "candidate_fixed_point_requires": "G2 full bytes == G3 full bytes for both arms",
+  "closure_cap_seconds": 120,
+  "ordinary_PIE_parity": false,
+  "overall_cap_seconds": 900,
+  "per_stage_cap_seconds": 240,
+  "schedule": [
+    [
+      "off",
+      1
+    ],
+    [
+      "on",
+      1
+    ],
+    [
+      "off",
+      2
+    ],
+    [
+      "on",
+      2
+    ],
+    [
+      "off",
+      3
+    ],
+    [
+      "on",
+      3
+    ]
+  ],
+  "source_blob_count": 1677,
+  "source_fingerprint": "2c594a0e26a6b7ad77a73577792f3661fba7abfadd8f1e5cd9513899083f76ed",
+  "stop_on_first_failure": true,
+  "suppression": [
+    "--no-zagd",
+    "--no-foreground-cache",
+    "--no-zagd-profile"
+  ],
+  "target_canonical": "linux-x86_64",
+  "target_cli": "x86-64",
+  "work_canonical_path": "$RESEARCH_ROOT/source-root"
+}
