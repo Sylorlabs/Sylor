@@ -1,0 +1,91 @@
+{
+  "scope": "hosted abstract def/use model; no compiler/native/timing/default",
+  "pinned_source": "0c131757448ee21b0b1fd12d9f838ec3c0494cf4",
+  "source_gate_checkpoint": "300f6ebe017013a53d28667dd951b9de8e1a19ff",
+  "actual_output": {
+    "cases": 4309,
+    "queries": 4322,
+    "selected": 1601,
+    "refused": 2721,
+    "selectedWrong": 0,
+    "removedByVersion": 1052,
+    "removedByOwner": 553,
+    "removedByRegion": 1103,
+    "removedByEscape": 0,
+    "naiveWrong": {
+      "name": 1023,
+      "slot": 1023,
+      "owner": 750,
+      "noBarrier": 238
+    },
+    "witness": {
+      "name": {
+        "label": "stale x assignment",
+        "x": "256",
+        "b": "255",
+        "original": "0",
+        "rewritten": "1"
+      },
+      "slot": {
+        "label": "stale x assignment",
+        "x": "256",
+        "b": "255",
+        "original": "0",
+        "rewritten": "1"
+      },
+      "owner": {
+        "label": "stale x assignment",
+        "x": "256",
+        "b": "255",
+        "original": "0",
+        "rewritten": "1"
+      },
+      "noBarrier": {
+        "label": "unknown changes x",
+        "x": "256",
+        "b": "255",
+        "original": "0",
+        "rewritten": "1"
+      }
+    },
+    "isolatedFalsifiers": {
+      "stale b assignment": {
+        "owner": true,
+        "version": false,
+        "scope": false,
+        "slot": true,
+        "name": true,
+        "original": "0",
+        "rewritten": "1"
+      },
+      "same slot relet different value": {
+        "owner": false,
+        "version": false,
+        "scope": false,
+        "slot": true,
+        "name": true,
+        "original": "0",
+        "rewritten": "1"
+      },
+      "unknown changes x": {
+        "owner": true,
+        "version": true,
+        "scope": false,
+        "slot": true,
+        "name": true,
+        "original": "0",
+        "rewritten": "1"
+      }
+    }
+  },
+  "independent_review": {
+    "exact_authored_rerun_equal": true,
+    "independent_euclidean_oracle_checks": 84992,
+    "mismatches": 0,
+    "signed64_underflow": 0,
+    "physical_slot_alias_proof_required": true,
+    "signed_narrow_refusal_is_checker_only": true,
+    "notes": "Independent model aggregate only; source not included. No production or performance claim."
+  },
+  "checkpoint_rerun_equal": true
+}
