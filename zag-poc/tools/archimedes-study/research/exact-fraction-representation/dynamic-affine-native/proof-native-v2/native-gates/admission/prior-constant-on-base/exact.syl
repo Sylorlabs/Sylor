@@ -1,0 +1,19 @@
+fn main() i32 @exact_rational {
+    let tenth = 0.1 * 3.0;
+    _zag_println(tenth);
+    let third = 1 / 3;
+    _zag_println(third);
+    _zag_println(third * 3);
+    _zag_println(third * 3 == 1);
+    let eighth = 1.0 / 8.0;
+    _zag_println(eighth);
+    let seventh = 1 / 7;
+    _zag_println((seventh / 7) * 49);
+    let charge = 10 / 3;
+    let whole: i32 = charge;
+    _zag_println(whole);
+    let neg = -10 / 3;
+    let negative_whole: i32 = neg;
+    _zag_println(negative_whole);
+    return 0;
+}

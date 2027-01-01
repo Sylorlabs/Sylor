@@ -1,0 +1,241 @@
+diff --git a/zag-poc/selfhost/native/xrational.syl b/zag-poc/selfhost/native/xrational.syl
+--- a/zag-poc/selfhost/native/xrational.syl
++++ b/zag-poc/selfhost/native/xrational.syl
+@@ -206,10 +206,18 @@
+ // Owning list belongs to this compiler lowering invocation; all AST and
+ // parameter pointers borrow live nodes. The source node is the admitted
+ // pre-rewrite declaration, lowered is precisely the generated fallback.
++// Exact, owned source transcript. Node pointers are borrowed and never
++// dereferenced during cleanup. The source text bytes and proof values are
++// copied into compiler-owned backing, not borrowed or represented by a hash.
++struct XRLSourceSeal { bytes:ArrayList[u8], nodes:ArrayList[*Node] }
++struct XRLSealCursor {
++    seal:*XRLSourceSeal, byte_cursor:i32, node_cursor:i32,
++    read:bool, ok:bool,
++}
+ struct XRLNativePlan {
+     source:*Node, lowered:*Node, params:ArrayList[Param],
+     original_body:ArrayList[*Node], fallback_body:ArrayList[*Node],
+-    value:XRL, consumed:bool,
++    seal:*XRLSourceSeal, value:XRL, consumed:bool,
+ }
+ fn xrl_base(bias:i64,d:i64,ok:bool) XRL {
+     return XRL{.c0=0,.c1=0,.c2=0,.c3=0,.c4=0,.c5=0,.c6=0,.c7=0,.bias=bias,.denom=d,.ok=ok};
+@@ -366,12 +374,22 @@
+     free[XRLBinding](&bindings);
+     if(!ok || !observed.ok){err.*=err.*+1;_zag_eprintln("experimental rational lattice refused: requires immutable i32 inputs, bounded affine exact locals, explicit i64 whole output");return node;}
+     _zag_eprintln(_zag_str_concat("Archimedes experimental_rational_lattice_denominator=",_zag_i64_to_str(observed.denom)));
++    // Capture the exact proven source and proof value BEFORE generating the
++    // fallback. If any source fact exceeds the seal budget, no native plan
++    // is published; return the existing exact AST lowering as before.
++    // Bound retained sidecar backing across the entire lowering invocation,
++    // not just one function: at most 64 seals, each at most 65536 bytes and
++    // 4096 node references. Later valid marked functions keep exact fallback.
++    let seal:*XRLSourceSeal=null as *XRLSourceSeal;
++    if(plans.*.len<64){seal=xrl_source_seal_capture(node,observed);}
+     let lowered:*Node=xrl_emit(f,observed);
+-    switch(lowered.*){.fn_decl=>|generated|{
+-        if(plans.*.cap==0){plans.*=make[XRLNativePlan](1);}
+-        push[XRLNativePlan](plans,XRLNativePlan{.source=node,.lowered=lowered,.params=f.params,
+-            .original_body=f.body,.fallback_body=generated.body,.value=observed,.consumed=false});
+-    }else=>{}}
++    if(seal!=null as *XRLSourceSeal){
++        switch(lowered.*){.fn_decl=>|generated|{
++            if(plans.*.cap==0){plans.*=make[XRLNativePlan](1);}
++            push[XRLNativePlan](plans,XRLNativePlan{.source=node,.lowered=lowered,.params=f.params,
++                .original_body=f.body,.fallback_body=generated.body,.seal=seal,.value=observed,.consumed=false});
++        }else=>{xrl_source_seal_release(seal);}}
++    }
+     return lowered;
+ }
+ fn xrl_marked(f:FnDecl)bool{
+@@ -528,6 +546,7 @@
+         f.cap_names.len!=0 || f.cap_types.len!=0 || f.ret_eff.len!=0 ||
+         f.annots.len!=1 || !xrl_marked(f) || !@strEq(f.ret,"i64") ||
+         !xrl_native_name(f.name) || !xrl_native_bounded(p.value,f.params.len)){return false;}
++    if(!xrl_source_seal_matches(p.seal,p.source,p.value)){return false;}
+     switch(p.source.*){
+         .fn_decl=>|old|{
+             if(!@strEq(old.name,f.name) || old.params.data!=p.params.data ||
+@@ -554,3 +573,160 @@
+         xrl_native_ceil_branch(f.body.data[2],p.value.denom) &&
+         xrl_native_id(xrl_native_ret(f.body.data[3]),"__xrl_quotient");
+ }
++
++
++// Source ownership seal: one bounded capture, then one allocation-free
++// streaming exact match, with identical traversal/tag/length encoding.
++// This is not a probabilistic digest and does not rerun the affine algebra.
++fn xrl_seal_byte(c:*XRLSealCursor,b:u8)void{
++    if(!c.*.ok){return;}
++    if(c.*.byte_cursor<0 || c.*.byte_cursor>=65536){c.*.ok=false;return;}
++    if(c.*.read){
++        if(c.*.byte_cursor>=c.*.seal.*.bytes.len ||
++            c.*.seal.*.bytes.data[c.*.byte_cursor]!=b){c.*.ok=false;return;}
++    }else{push[u8](&c.*.seal.*.bytes,b);}
++    c.*.byte_cursor=c.*.byte_cursor+1;
++}
++fn xrl_seal_i32(c:*XRLSealCursor,n:i32)void{
++    let v:i32=n;let i:i32=0;
++    while(i<4 && c.*.ok){xrl_seal_byte(c,(v&255) as u8);v=v>>8;i=i+1;}
++}
++fn xrl_seal_i64(c:*XRLSealCursor,n:i64)void{
++    let v:i64=n;let i:i32=0;
++    while(i<8 && c.*.ok){xrl_seal_byte(c,(v&255) as u8);v=v>>8;i=i+1;}
++}
++fn xrl_seal_text(c:*XRLSealCursor,s:[]u8)void{
++    if(!c.*.ok){return;}
++    // Length prefix disambiguates every text boundary, including NUL bytes.
++    if(s.len<0 || s.len>65536-4-c.*.byte_cursor){c.*.ok=false;return;}
++    xrl_seal_i32(c,s.len);
++    let i:i32=0;while(i<s.len && c.*.ok){xrl_seal_byte(c,s[i]);i=i+1;}
++}
++fn xrl_seal_node(c:*XRLSealCursor,n:*Node)bool{
++    if(!c.*.ok || n==null as *Node || c.*.node_cursor<0 ||
++        c.*.node_cursor>=4096){c.*.ok=false;return false;}
++    if(c.*.read){
++        if(c.*.node_cursor>=c.*.seal.*.nodes.len ||
++            c.*.seal.*.nodes.data[c.*.node_cursor]!=n){c.*.ok=false;return false;}
++    }else{push[*Node](&c.*.seal.*.nodes,n);}
++    c.*.node_cursor=c.*.node_cursor+1;
++    return true;
++}
++fn xrl_seal_expr(c:*XRLSealCursor,n:*Node,depth:i32)void{
++    if(depth>128){c.*.ok=false;return;}
++    if(!xrl_seal_node(c,n)){return;}
++    switch(n.*){
++        .ilit=>|x|{xrl_seal_byte(c,1);xrl_seal_text(c,x.text);}
++        .id=>|x|{xrl_seal_byte(c,2);xrl_seal_text(c,x.name);xrl_seal_text(c,x.local_signature);}
++        .un=>|x|{
++            xrl_seal_byte(c,3);xrl_seal_text(c,x.op);xrl_seal_expr(c,x.e,depth+1);
++        }
++        .bin=>|x|{
++            xrl_seal_byte(c,4);xrl_seal_text(c,x.op);
++            xrl_seal_expr(c,x.l,depth+1);xrl_seal_expr(c,x.r,depth+1);
++        }
++        else=>{c.*.ok=false;}
++    }
++}
++fn xrl_seal_stmt(c:*XRLSealCursor,n:*Node)void{
++    if(!xrl_seal_node(c,n)){return;}
++    switch(n.*){
++        .let_=>|l|{
++            xrl_seal_byte(c,16);
++            xrl_seal_text(c,l.name);xrl_seal_text(c,l.dty);xrl_seal_text(c,l.eff);
++            xrl_seal_i32(c,l.has_dty);xrl_seal_i32(c,l.has_init);
++            xrl_seal_i32(c,l.calign);xrl_seal_i32(c,l.is_global);xrl_seal_i32(c,l.range_arg);
++            // A compact range has an independent hidden source body. It is
++            // outside this straight-line source proof and cannot be sealed.
++            if(l.compact_range!=null as *CompactRange || l.range_arg!=0 ||
++                l.has_init!=1){c.*.ok=false;return;}
++            xrl_seal_expr(c,l.expr,0);
++        }
++        .ret=>|r|{
++            xrl_seal_byte(c,17);xrl_seal_i32(c,r.has_expr);
++            if(r.has_expr!=1){c.*.ok=false;return;}
++            xrl_seal_expr(c,r.expr,0);
++        }
++        else=>{c.*.ok=false;}
++    }
++}
++fn xrl_seal_decl(c:*XRLSealCursor,n:*Node)void{
++    if(!xrl_seal_node(c,n)){return;}
++    switch(n.*){
++        .fn_decl=>|f|{
++            xrl_seal_byte(c,32);
++            xrl_seal_text(c,f.name);xrl_seal_text(c,f.ret);xrl_seal_text(c,f.ret_eff);
++            xrl_seal_text(c,f.cap_names);xrl_seal_text(c,f.cap_types);xrl_seal_text(c,f.origin);
++            xrl_seal_i32(c,f.is_extern);xrl_seal_i32(c,f.caps);
++            xrl_seal_i32(c,f.line);xrl_seal_i32(c,f.is_pub);
++            xrl_seal_i32(c,f.tparams.len);xrl_seal_i32(c,f.annots.len);
++            xrl_seal_i32(c,f.params.len);xrl_seal_i32(c,f.body.len);
++            if(f.tparams.len!=0 || f.annots.len!=1 || f.params.len<=0 ||
++                f.params.len>8 || f.body.len<3 || f.body.len>4096){
++                c.*.ok=false;return;
++            }
++            xrl_seal_text(c,f.annots.data[0]);
++            let i:i32=0;
++            while(i<f.params.len && c.*.ok){
++                let p:Param=f.params.data[i];
++                xrl_seal_text(c,p.name);xrl_seal_text(c,p.pty);xrl_seal_text(c,p.eff);
++                xrl_seal_text(c,p.contract);xrl_seal_i32(c,p.calign);i=i+1;
++            }
++            i=0;
++            while(i<f.body.len && c.*.ok){xrl_seal_stmt(c,f.body.data[i]);i=i+1;}
++        }
++        else=>{c.*.ok=false;}
++    }
++}
++// Versioned header and exact normalized proof representation are sealed
++// together with the source. Changing both a plan value and fallback shape
++// cannot attach that different proof to the original source.
++fn xrl_seal_plan(c:*XRLSealCursor,n:*Node,v:XRL)void{
++    xrl_seal_i32(c,2);
++    xrl_seal_i32(c,v.ok as i32);xrl_seal_i64(c,v.bias);xrl_seal_i64(c,v.denom);
++    let i:i32=0;while(i<8 && c.*.ok){xrl_seal_i64(c,xrl_get(v,i));i=i+1;}
++    xrl_seal_decl(c,n);
++}
++fn xrl_source_seal_release(seal:*XRLSourceSeal)void{
++    if(seal==null as *XRLSourceSeal){return;}
++    free[u8](&seal.*.bytes);free[*Node](&seal.*.nodes);
++    _zag_free(seal as *i8);
++}
++fn xrl_source_seal_capture(n:*Node,v:XRL)*XRLSourceSeal{
++    let seal:*XRLSourceSeal=new(XRLSourceSeal{.bytes=make[u8](128),.nodes=make[*Node](16)});
++    let cursor:XRLSealCursor=XRLSealCursor{.seal=seal,.byte_cursor=0,.node_cursor=0,.read=false,.ok=true};
++    xrl_seal_plan(&cursor,n,v);
++    if(!cursor.ok || cursor.byte_cursor!=seal.*.bytes.len || cursor.node_cursor!=seal.*.nodes.len){
++        xrl_source_seal_release(seal);return null as *XRLSourceSeal;
++    }
++    return seal;
++}
++fn xrl_source_seal_matches(seal:*XRLSourceSeal,n:*Node,v:XRL)bool{
++    if(seal==null as *XRLSourceSeal || seal.*.bytes.len<=0 || seal.*.bytes.len>65536 ||
++        seal.*.nodes.len<=0 || seal.*.nodes.len>4096){return false;}
++    let cursor:XRLSealCursor=XRLSealCursor{.seal=seal,.byte_cursor=0,.node_cursor=0,.read=true,.ok=true};
++    // This mode only reads the owned arrays and the original live AST.
++    xrl_seal_plan(&cursor,n,v);
++    return cursor.ok && cursor.byte_cursor==seal.*.bytes.len && cursor.node_cursor==seal.*.nodes.len;
++}
++fn xrl_native_release_plans(plans:*ArrayList[XRLNativePlan])void{
++    // The sidecar owns each unique seal pointer, not the source/prepared AST.
++    let i:i32=0;while(i<plans.*.len){
++        let seal:*XRLSourceSeal=plans.*.data[i].seal;
++        if(seal!=null as *XRLSourceSeal){
++            // The normal producer publishes a fresh seal per plan. Defensive
++            // cleanup also handles synthetic duplicate ownership without
++            // double-free: erase all aliased entries BEFORE the sole free.
++            let j:i32=i+1;
++            while(j<plans.*.len){
++                if(plans.*.data[j].seal==seal){plans.*.data[j].seal=null as *XRLSourceSeal;}
++                j=j+1;
++            }
++            plans.*.data[i].seal=null as *XRLSourceSeal;
++            xrl_source_seal_release(seal);
++        }
++        i=i+1;
++    }
++    if(plans.*.cap!=0){free[XRLNativePlan](plans);}
++    plans.*.data=null as *XRLNativePlan;plans.*.len=0;plans.*.cap=0;
++}
+diff --git a/zag-poc/selfhost/native/ncodegen.syl b/zag-poc/selfhost/native/ncodegen.syl
+--- a/zag-poc/selfhost/native/ncodegen.syl
++++ b/zag-poc/selfhost/native/ncodegen.syl
+@@ -11654,7 +11654,7 @@
+         push[Instr](&out, i_syscall());
+         cg_release_program_indexes(&syms,&rt_used,&dynamic_names,declarations,&cg.fn_index);
+         free[GlobalSym](&globals);
+-        if(xrl_plans.cap!=0){free[XRLNativePlan](&xrl_plans);}
++        xrl_native_release_plans(&xrl_plans);
+         return out;
+     }
+     push[Instr](&out, i_mov_rr(15, R_RSP()));   // r15 = initial rsp (argc/argv base)
+@@ -11746,7 +11746,7 @@
+     errout.* = cg.err;
+     cg_release_program_indexes(&syms,&rt_used,&dynamic_names,declarations,&cg.fn_index);
+     free[GlobalSym](&globals);
+-    if(xrl_plans.cap!=0){free[XRLNativePlan](&xrl_plans);}
++    xrl_native_release_plans(&xrl_plans);
+     return out;
+ }
+ 

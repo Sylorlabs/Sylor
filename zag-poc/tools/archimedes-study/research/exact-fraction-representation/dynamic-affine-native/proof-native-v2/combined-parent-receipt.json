@@ -1,0 +1,82 @@
+{
+  "source_commit": "768af7d24da6fb2282701101172373f09bc0f145",
+  "runtime_patch_sha256": "a8799f78f55cf439bb69e096bd4260313a56a527a850f8893ce05e5792aac5f0",
+  "admission_delta_sha256": "1d14341c26770d713e3123ba9e397766564cf52f5263499cc91156ac24aae7ec",
+  "proof_native_delta_sha256": "efb1f7a328ef910464cec50b607f497ba58550791586bda0fb8d455c5b1d94d0",
+  "combined_delta_sha256": "25c7aa19239cb51a5adefae79bc31a71fc1d3a8cc563c740b113179203958c61",
+  "source_count": 321,
+  "source_manifest_sha256": "b3eaf3d38809cecb6a01839b8b99cb7177e885c4537960210c5d88fcd954eb97",
+  "three_way": [
+    {
+      "file": "zag-poc/selfhost/native/ncodegen.syl",
+      "merge_code": 0,
+      "resolution": "automatic clean three-way merge"
+    },
+    {
+      "file": "zag-poc/selfhost/native/xrational.syl",
+      "merge_code": 1,
+      "resolution": "proof signature + identical admission guard; single conflict"
+    },
+    {
+      "file": "zag-poc/selfhost/native/znc.syl",
+      "merge_code": 0,
+      "resolution": "automatic clean three-way merge"
+    }
+  ],
+  "files": {
+    "zag-poc/selfhost/ast.syl": {
+      "before_sha256": "96ccc42e5d7520567d2d64a5d217c56c60fcd4742df6c30f0b43abb1fe2399e6",
+      "combined_sha256": "b002960846b73a1361f1a30a570e570d2c39a5f1b9e1e42d083e81fe4bbea4bf"
+    },
+    "zag-poc/selfhost/native/acodegen.syl": {
+      "before_sha256": "3d26917b3c0dd4b21a155b3424bb57ee4349094c296da53e1c4610e43e424293",
+      "combined_sha256": "48b5cfb1843eeb3f06f6beb02233c909725c24a401e387d00fc1e037b81680f7"
+    },
+    "zag-poc/selfhost/native/isa.syl": {
+      "before_sha256": "1bbef5e27271a3aabeaeacbd5a027d0c6a003649f0ef85adb4fca8004d508693",
+      "combined_sha256": "e02847e9f2109841eb936b817682284667ba6d835b82a7ff5bc9eb26635af15e"
+    },
+    "zag-poc/selfhost/native/ncodegen.syl": {
+      "before_sha256": "10c25527a50c2a810872206c63300014e0c2114dcbfe15a74f6313c628af542b",
+      "combined_sha256": "1c790a365ae355a1e72af309485b0e1a13b74f7664f3f26054e674ad17227b43"
+    },
+    "zag-poc/selfhost/native/optimize.syl": {
+      "before_sha256": "7caefc024d83acf2226211054cef54bb5144b200eaee92f97c2ca85ce7736c31",
+      "combined_sha256": "f31d52536d9193627218537cdd1eceede6fa70ba43c6868fff3787c0dcf97537"
+    },
+    "zag-poc/selfhost/native/regalloc.syl": {
+      "before_sha256": "eb2a024c384078dfa7f85f77520b3ddde4d0068279d0b8c01f8e99702fee5ddd",
+      "combined_sha256": "754cfddca648ced496dbf32f26b060faa31b7c61eb66f666a9758c4953ca1c6c"
+    },
+    "zag-poc/selfhost/native/vregalloc.syl": {
+      "before_sha256": "ec7bbb4505b17639a4d56f52f744e01ab5154d86bd7fcb1a729437f30ee8f23b",
+      "combined_sha256": "28e043fed708aed642a275a4a1f94b2e2eec67472efce05357c978381dd4df84"
+    },
+    "zag-poc/selfhost/native/x86.syl": {
+      "before_sha256": "9276c3438887654cc6204b308989ca248d5a5c8b3368465455201fe2b7d7b1bb",
+      "combined_sha256": "8d29fbc8787184d3296d9921a124ed431a9efbe73ba587fb059a7e7600d8a0fd"
+    },
+    "zag-poc/selfhost/native/xrational.syl": {
+      "before_sha256": "72f1be9b2e9f923e85b54a6404789f82fed25f5b40555ef27a6903eab1309b19",
+      "combined_sha256": "b5f2bf4e710bd2b204faabc5688c24952f86a36d22b3ed6c378fc25e7ff2abc9"
+    },
+    "zag-poc/selfhost/native/znc.syl": {
+      "before_sha256": "78e8c810a3589bf10594e5bdd0970f3662f5fea22c740ff9813c92406e1d8bef",
+      "combined_sha256": "58231bfe942288448f522a3516d55a98abe7a5d4182ce7a2e79df86ac7160880"
+    },
+    "zag-poc/selfhost/semantic_manifest.syl": {
+      "before_sha256": "693129015b09efbe793676194331cda781b9b5ac1b52a67cd68924db0fab8f46",
+      "combined_sha256": "c9c7beca85fe70f34ac24a4ded4482a2990f972f584e1614a6c395cf80b95ace"
+    },
+    "zag-poc/selfhost/semantic_manifest_publish.syl": {
+      "before_sha256": "a7f0580ebe5f1bc4825b6b13cf967fd38f0a33e35820cefd51191eeead983257",
+      "combined_sha256": "03449df2a453cf0380914ca7127d8017fd1535afb0bdb21c7a81da53f1ce15a6"
+    },
+    "zag-poc/selfhost/typed.syl": {
+      "before_sha256": "2536b161693f4b90a26bdea9d3db8b5524077b7dd6d2b073657469cf5c5d2d52",
+      "combined_sha256": "f96e1407717768761c0a18f20a21fdfd2beaa71d496c4ad1c3f8909cbd1b628e"
+    }
+  },
+  "source_checks": "both apply checks PASS; all saved exact dependency hashes; all 13 postimages match; proof tail and native leaf byte-identical; admission znc unchanged except movsxd display; no conflict markers",
+  "status": "source-only integrated experiment; no build, no native or timing claims"
+}

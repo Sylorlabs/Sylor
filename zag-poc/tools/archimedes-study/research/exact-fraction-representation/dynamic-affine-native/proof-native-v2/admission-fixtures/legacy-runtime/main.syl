@@ -1,0 +1,1 @@
+fn c(a:i32) i64 @exact_rational_runtime {let x=a/3;let y:i64=x;return y;} fn main() i32 {return c(4) as i32;}

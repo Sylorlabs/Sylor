@@ -1,0 +1,142 @@
+// Compile/run only with an authorized combined V2 compiler source.
+@import("selfhost/parse.syl")
+@import("selfhost/native/xrational.syl")
+fn seal_limits()bool{
+    let seal:*XRLSourceSeal=new(XRLSourceSeal{.bytes=make[u8](128),.nodes=make[*Node](16)});
+    let c:XRLSealCursor=XRLSealCursor{.seal=seal,.byte_cursor=0,.node_cursor=0,.read=false,.ok=true};
+    let i:i32=0;while(i<65536){xrl_seal_byte(&c,0 as u8);i=i+1;}
+    if(!c.ok || seal.*.bytes.len!=65536){xrl_source_seal_release(seal);return false;}
+    xrl_seal_byte(&c,1 as u8);
+    if(c.ok || seal.*.bytes.len!=65536){xrl_source_seal_release(seal);return false;}
+    // Independent exact node-reference boundary. No source mutation required.
+    c.ok=true;let leaf:*Node=mk_int("1");i=0;
+    while(i<4096){if(!xrl_seal_node(&c,leaf)){xrl_source_seal_release(seal);return false;}i=i+1;}
+    if(xrl_seal_node(&c,leaf) || c.ok || seal.*.nodes.len!=4096){
+        xrl_source_seal_release(seal);return false;
+    }
+    xrl_source_seal_release(seal);
+    let depth:*Node=leaf;i=0;while(i<128){depth=mk_un("-",depth);i=i+1;}
+    let ds:*XRLSourceSeal=new(XRLSourceSeal{.bytes=make[u8](32),.nodes=make[*Node](16)});
+    c=XRLSealCursor{.seal=ds,.byte_cursor=0,.node_cursor=0,.read=false,.ok=true};
+    xrl_seal_expr(&c,depth,0);let accepted:bool=c.ok;
+    xrl_source_seal_release(ds);
+    if(!accepted){return false;}
+    let more:*Node=mk_un("-",depth);
+    ds=new(XRLSourceSeal{.bytes=make[u8](32),.nodes=make[*Node](16)});
+    c=XRLSealCursor{.seal=ds,.byte_cursor=0,.node_cursor=0,.read=false,.ok=true};
+    xrl_seal_expr(&c,more,0);let denied:bool=!c.ok;xrl_source_seal_release(ds);
+    return denied;
+}
+fn main()i32{
+    if(!seal_limits()){return 30;}
+    let decls:ArrayList[*Node]=parse_program_dir("fn affine(a:i32) i64 @exact_rational_runtime { let x=a/3.0; let y:i64=x; return y; }","");
+    let plans:ArrayList[XRLNativePlan]=ArrayList[XRLNativePlan]{.data=null as *XRLNativePlan,.len=0,.cap=0};
+    let err:i32=0;decls=xr_program(decls,true,&err,&plans);
+    if(err!=0 || plans.len!=1){return 1;}
+    let p:XRLNativePlan=plans.data[0];
+    switch(p.lowered.*){.fn_decl=>|f|{
+        if(!xrl_native_shape(p,p.lowered,f) || !xrl_source_seal_matches(p.seal,p.source,p.value)){return 2;}
+        switch(p.source.*){.fn_decl=>|origin|{
+            switch(origin.body.data[0].*){.let_=>|l|{
+                let prior:Node=l.expr.*;
+                // Real V1 counterexample: same expression pointer, changed payload.
+                let changed:*Node=mk_bin("/",mk_ident("a"),mk_int("7.0"));
+                l.expr.*=changed.*;
+                if(xrl_native_shape(p,p.lowered,f)){return 3;}
+                l.expr.*=prior;
+                if(!xrl_native_shape(p,p.lowered,f)){return 4;}
+                // Same expression text, different child node identity.
+                let same:*Node=mk_bin("/",mk_ident("a"),mk_int("3.0"));
+                l.expr.*=same.*;
+                if(xrl_source_seal_matches(p.seal,p.source,p.value)){return 5;}
+                l.expr.*=prior;
+                // Same child pointer, numerically same but textually different literal.
+                switch(l.expr.*){.bin=>|b|{
+                    let lit:Node=b.r.*;
+                    let other:*Node=mk_int("03.0");
+                    b.r.*=other.*;
+                    if(xrl_source_seal_matches(p.seal,p.source,p.value)){return 6;}
+                    b.r.*=lit;
+                    // Independently sealed owned mutable token backing, then
+                    // alter the exact first character in the SAME buffer.
+                    let mutable:ArrayList[u8]=make[u8](3);
+                    push[u8](&mutable,51 as u8);push[u8](&mutable,46 as u8);push[u8](&mutable,48 as u8);
+                    b.r.*=Node{.ilit=IntLit{.text=mutable.data[0..3]}};
+                    let token_seal:*XRLSourceSeal=xrl_source_seal_capture(p.source,p.value);
+                    if(!xrl_source_seal_matches(token_seal,p.source,p.value)){return 31;}
+                    mutable.data[0]=55 as u8;
+                    if(xrl_source_seal_matches(token_seal,p.source,p.value)){return 32;}
+                    mutable.data[0]=51 as u8;
+                    if(!xrl_source_seal_matches(token_seal,p.source,p.value)){return 33;}
+                    xrl_source_seal_release(token_seal);b.r.*=lit;free[u8](&mutable);
+                }else=>{return 7;}}
+                // Same statement pointer and children, different metadata.
+                let stmt:*Node=origin.body.data[0];let saved:Node=stmt.*;
+                let modified:Let=l;modified.calign=8;stmt.*=Node{.let_=modified};
+                if(xrl_source_seal_matches(p.seal,p.source,p.value)){return 8;}
+                stmt.*=saved;
+                modified=l;modified.has_dty=1;stmt.*=Node{.let_=modified};
+                if(xrl_source_seal_matches(p.seal,p.source,p.value)){return 34;}
+                stmt.*=saved;
+            }else=>{return 9;}}
+            let param:Param=origin.params.data[0];
+            origin.params.data[0].contract="@borrows";
+            if(xrl_source_seal_matches(p.seal,p.source,p.value)){return 10;}
+            origin.params.data[0]=param;
+            origin.params.data[0].name="different";
+            if(xrl_source_seal_matches(p.seal,p.source,p.value)){return 35;}
+            origin.params.data[0]=param;
+            let first:*Node=origin.body.data[0];let second:*Node=origin.body.data[1];
+            origin.body.data[0]=second;origin.body.data[1]=first;
+            if(xrl_source_seal_matches(p.seal,p.source,p.value)){return 36;}
+            origin.body.data[0]=first;origin.body.data[1]=second;
+            let original_fn:Node=p.source.*;
+            let modified_fn:FnDecl=origin;modified_fn.origin="different-owner.syl";
+            p.source.*=Node{.fn_decl=modified_fn};
+            if(xrl_source_seal_matches(p.seal,p.source,p.value)){return 11;}
+            p.source.*=original_fn;
+            modified_fn=origin;modified_fn.name="different";
+            p.source.*=Node{.fn_decl=modified_fn};
+            if(xrl_source_seal_matches(p.seal,p.source,p.value)){return 37;}
+            p.source.*=original_fn;
+            // Exact transcript budget refusal: a huge owner string fails
+            // capture without publishing a partial sidecar.
+            let large:ArrayList[u8]=make[u8](65537);
+            let i:i32=0;while(i<65537){push[u8](&large,65 as u8);i=i+1;}
+            modified_fn=origin;modified_fn.origin=large.data[0..large.len];
+            p.source.*=Node{.fn_decl=modified_fn};
+            let rejected:*XRLSourceSeal=xrl_source_seal_capture(p.source,p.value);
+            p.source.*=original_fn;
+            free[u8](&large);
+            if(rejected!=null as *XRLSourceSeal){xrl_source_seal_release(rejected);return 12;}
+        }else=>{return 13;}}
+        let forged:XRL=p.value;forged.bias=1;
+        if(xrl_source_seal_matches(p.seal,p.source,forged)){return 14;}
+        // Forge a matching replacement fallback for a changed affine proof.
+        // The original source + stored proof seal must still refuse.
+        let fake:*Node=xrl_emit(f,forged);
+        switch(fake.*){.fn_decl=>|fresh|{
+            let attack:XRLNativePlan=p;attack.value=forged;attack.lowered=fake;attack.fallback_body=fresh.body;
+            if(xrl_native_shape(attack,fake,fresh)){return 38;}
+        }else=>{return 39;}}
+        if(!xrl_native_shape(p,p.lowered,f)){return 15;}
+    }else=>{return 16;}}
+    // Synthetic alias of the same owned seal is invalid for consumption,
+    // but cleanup must still release one allocation exactly once.
+    let duplicate:XRLNativePlan=plans.data[0];
+    let i:i32=1;while(i<64){push[XRLNativePlan](&plans,duplicate);i=i+1;}
+    if(plans.len!=64 || plans.data[0].seal!=plans.data[63].seal){return 17;}
+    // A valid marked function with the full program plan budget still gets
+    // the old exact AST fallback and does not retain another source seal.
+    switch(p.source.*){.fn_decl=>|orig|{
+        let fallback:*Node=xrl_function(p.source,orig,&err,&plans);
+        if(err!=0 || plans.len!=64 || fallback==p.source){return 40;}
+    }else=>{return 41;}}
+
+    xrl_native_release_plans(&plans);
+    if(plans.cap!=0 || plans.len!=0 || plans.data!=null as *XRLNativePlan){return 18;}
+    xrl_native_release_plans(&plans);
+    if(plans.cap!=0 || plans.len!=0 || plans.data!=null as *XRLNativePlan){return 19;}
+    _zag_println("V2 source seal stale contents, node identity, metadata, proof value, limits and cleanup refused");
+    return 0;
+}
