@@ -1,0 +1,9 @@
+Pinned source commit 768af7d24da6fb2282701101172373f09bc0f145.
+Source-only patch prototype.patch applied to fresh git archive, original checkout unmodified.
+Current recovered baseline compiler SHA-256 93e912c887bd84fd8fe145a1c97e689443864c79fac2968d5a078b043d9595c6.
+Stage1 built with baseline on CPU2, timeout 240s, target linux-x86_64, --no-analyze --no-zagd --no-foreground-cache.
+Stage1 compiler SHA-256 98bd3cee1d769838b2b3b6ffc6f9b6f9a2ac88dee58633a6ad02d655bf8ac933.
+One stage1 build only; no selfhost fixpoint or ARM proof.
+run-gates.sh uses ordinary CLI fixed image layout, exact decimal settings. 8 directed outputs, 160 independent Fraction output checks, untouched ordinary ELF byte identity, 9 expected no-artifact diagnostic refusals.
+First gate run stopped at incorrect hardcoded expected binary32 display; actual baseline and experimental ELF were already byte-identical. Corrected expected from 0.333333 to actual 0.33333334 via _zag_println. No code change/rebuild.
+Closed constant opt-in only; does not establish arbitrary runtime rationals, performance, default semantics, checked safety, static PIE, or general production support. No repo push.
