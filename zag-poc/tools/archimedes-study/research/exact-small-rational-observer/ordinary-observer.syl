@@ -1,0 +1,81 @@
+extern fn _zag_allocator_allocation_count() i64
+// Isolated bounded direct binary observer; not a compiler integration.
+// Prerequisites are checked by caller: scale 0..18, precision 24 or 53.
+// Full signed coefficient, including INT64_MIN, via unsigned magnitude.
+fn observer_bits(value:i64, places:i32, precision:i32)u64 @noalloc {
+    if(value==0){return 0 as u64;}
+    let magnitude:u64=value as u64;
+    if(value<0){magnitude=(0 as u64)-magnitude;}
+    let divisor:u64=1 as u64;
+    let i:i32=0;
+    while(i<places){divisor=divisor*(10 as u64);i=i+1;}
+    let exponent:i64=0;
+    while(magnitude<divisor){
+        magnitude=magnitude*(2 as u64);exponent=exponent-1;
+    }
+    // Compare against floor(magnitude/2), not divisor*2 (which could overflow).
+    let half:u64=magnitude/(2 as u64);
+    while(divisor<=half){
+        divisor=divisor*(2 as u64);exponent=exponent+1;
+    }
+    let remainder:u64=magnitude-divisor;
+    let significand:u64=1 as u64;
+    i=1;
+    while(i<precision){
+        remainder=remainder*(2 as u64);
+        significand=significand*(2 as u64);
+        if(remainder>=divisor){remainder=remainder-divisor;significand=significand+(1 as u64);}
+        i=i+1;
+    }
+    let other:u64=divisor-remainder;
+    if(remainder>other || (remainder==other && (significand&(1 as u64))!=0)){
+        significand=significand+(1 as u64);
+    }
+    let unit:u64=8388608 as u64;
+    let bias:i64=127;
+    let sign:u64=2147483648 as u64;
+    if(precision==53){
+        unit=4503599627370496 as u64;
+        bias=1023;sign=(9223372036854775807 as u64)+(1 as u64);
+    }
+    if(significand==unit*(2 as u64)){significand=unit;exponent=exponent+1;}
+    let encoded:u64=((exponent+bias) as u64)*unit+(significand-unit);
+    if(value<0){encoded=encoded|sign;}
+    return encoded;
+}
+fn main()i32 {
+    // Ordinary inferred decimal, runtime branch, explicitly typed IEEE observations.
+    let exact=50000000000000000.00;
+    let coefficient:i64=5000000000000000000;
+    if(_zag_argc()==2) {
+        exact=exact+0.25;
+        coefficient=coefficient+25;
+    } else {
+        exact=exact-0.25;
+        coefficient=coefficient-25;
+    }
+    let start:i64=_zag_allocator_allocation_count();
+    let f:f64=exact;
+    let generic_count:i64=_zag_allocator_allocation_count()-start;
+    let dstart:i64=_zag_allocator_allocation_count();
+    let direct:u64=observer_bits(coefficient,2,53);
+    let direct_count:i64=_zag_allocator_allocation_count()-dstart;
+    let raw:u64=0 as u64;
+    unsafe{let p:*u64=(&f) as *u64;raw=p.*;}
+    if(raw!=direct){return 9;}
+    let start32:i64=_zag_allocator_allocation_count();
+    let f32_observed:f32=exact;
+    let generic32_count:i64=_zag_allocator_allocation_count()-start32;
+    let dstart32:i64=_zag_allocator_allocation_count();
+    let direct32:u64=observer_bits(coefficient,2,24);
+    let direct32_count:i64=_zag_allocator_allocation_count()-dstart32;
+    let raw32:u64=0 as u64;
+    unsafe{let p:*u32=(&f32_observed) as *u32;raw32=p.* as u64;}
+    if(raw32!=direct32){return 10;}
+    print_i64(generic_count);
+    print_i64(direct_count);
+    print_i64(generic32_count);
+    print_i64(direct32_count);
+    _zag_println(exact);
+    return 0;
+}
