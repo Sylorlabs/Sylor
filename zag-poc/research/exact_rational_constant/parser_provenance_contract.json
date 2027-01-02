@@ -1,0 +1,418 @@
+{
+  "schema": "sylor.research.rational-parser-provenance-shadow-v3",
+  "status": "DESIGN_ONLY_NO_EXECUTABLE_AUTHORITY",
+  "pinned_source": {
+    "repository": "Sylorlabs/Sylor",
+    "commit": "f9e4c532dcd6298b70b24fff69fad2df44684897",
+    "admission_shadow_blob": "7d75327e65acc93d5b4ab26a27146392d37fefb5",
+    "ast_blob": "66c2c625cb3c01ad6b692c6dc2337df8cd5e0a0f",
+    "parser_blob": "1a58c7cf1c6c0b9221453503eb5b62582a14f884",
+    "typed_blob": "a541476efef1d759069cc8b29e371f9b3126d787",
+    "analyzer_blob": "ed4ec18b9b7e0f129d9623d09563854183f1d56f",
+    "driver_blob": "790dce7459d2764ae3909925b01fca01c733396b",
+    "script_context_blob": "54d71fd08da32663d88abc3801c6f4c361a0ae2a",
+    "edition_blob": "df068468f2d5882b9278774b7b13ba8a926a2032",
+    "archimedes_options_blob": "e333f233acfbfd49f1e60bbe14054737edacebe8"
+  },
+  "scope": {
+    "first_lane": "Separate research-only observer. Root ordinary strict edition-2027 direct plain source, direct statement of named top-level parameterless nongeneric nonextern nonmethod nonclosure function without annotations; initialized unannotated closed literal tree admitted by existing shadow shape contract.",
+    "excludes": [
+      "imported/qualified owners",
+      "Script and virtual prefix",
+      "legacy",
+      "normalization or mapped-only origin",
+      "global or generated range let",
+      "nested block/closure let",
+      "generic and interface/overload pseudo-owner",
+      "explicit typed destinations",
+      "bound or incomplete shape",
+      "initial token other than literal KwLet before optional alignment prefix consumption",
+      "any active, invalid, duplicate or otherwise nonzero inferred-decimal or inferred-decimal-digits selection in actual existing selectors before capture"
+    ],
+    "edition_authority": "Use actual validated edition resolver result for actual resolved root path. Capture selected nearest normalized sylor.mod path, exact validated manifest bytes and returned value/line/error-free result in the same authoritative read; compare every later actual authoritative read for this same root input in the live session (not imported-module lookups). Final strict profile and explicit research-only marker required. ZsScriptContext.edition2027 is Script-specific, not ordinary edition authority. Existing v2_project_edition returns only the value and successful v2_find_project_edition frees manifest path/bytes, so cannot establish this identity without a new optional observer at that exact resolver boundary.",
+    "trust_boundary": "Single live compiler-owned capture session, no authority from source-defined data, NodeOrigin records, cloned stable_id, advisory manifests, serialized IDs, user flags or arbitrary test context. This is trusted-process sequencing and current-value validation, not cryptographic defense against compromised compiler memory.",
+    "experiment_marker": "Private live observer_shape_enabled marker set only when an explicit separate research driver opens this bounded source observer. This is not a source/user flag, edition choice, inferred-decimal mode, type policy, optimization or authority. Adapter maps it to the existing fixture's synthetic RSContext.exact_policy=1 only inside the private shape call; direct_authored=1 only after complete direct syntax event proof. No normal driver/default activation; marker off means no allocation, capture or scan.",
+    "pre_capture_selection_gate": "Before arming research capture or validating any edition witness, require inferred_decimal_selection()==0 AND inferred_decimal_digits_selection()==0 using the actual existing selectors. archimedes_options.syl:7-25 returns0 only for absent selection before --, positive for explicit valid, -1 for invalid/duplicates; 143-151 defines both selectors. Explicit exact/default-digit spellings are still excluded in this narrow lane; do not turn the observer marker into a numeric policy. Native znc_validate_decimal_source:3204-3209 performs an earlier v2_project_edition(path) read if inferred_decimal_digits_selection()>0, before v2_validate_source:516. Therefore only the zero-selection lane may use the latter as initial manifest witness. Do not start capture on excluded paths or claim their earlier authority reads cannot drift. If any other earlier relevant authority read preceded the private witness, no ticket; leave normal compilation/checks unchanged."
+  },
+  "limits": {
+    "per_candidate_ast_nodes": 256,
+    "per_candidate_depth_root_zero": 64,
+    "per_candidate_raw_bytes": 4096,
+    "per_candidate_local_plus_expr_witnesses": 257,
+    "proposed_session_candidate_max": 64,
+    "proposed_session_copied_raw_bytes_max": 65536,
+    "proposed_session_expr_event_max": 4096,
+    "overflow": "No authority. In an experimental observer report incomplete/referral only; dispose scratch, stop capture once session cap is reached. No changes to ordinary compiler results. Off by default, no allocation or scan in normal mode.",
+    "proposed_per_manifest_copy_bytes_max": 65536,
+    "proposed_per_owner_body_entries_max": 256,
+    "proposed_per_owner_metadata_bytes_max": 4096,
+    "proposed_session_snapshot_payload_bytes_max": 131072,
+    "preallocation_rule": "Check source/span lengths, token/event count, recursion, owner slice lengths, copied bytes and checked aggregate session allocation bound before allocation, vector reserve/growth, copy, event emission or ticket sealing. Proposed caps include vector storage and metadata, not just payload text; if actual storage cannot be bounded, no capture. Normal authoritative manifest read already exists; do not copy beyond observer cap."
+  },
+  "construction_events": [
+    {
+      "id": "root_session",
+      "anchor": "native/znc.syl:2926-2935,7621-7629; parse.syl:3482-3502,3931-3949; script_2027.syl:13-20; v2_edition.syl:155-160; archimedes_options.syl:7-25,143-151; native/znc.syl:3204-3209",
+      "rule": "First require both actual inferred-decimal selectors exactly zero before arming observer or edition capture; any nonzero (including invalid) is ABSENT, no capture/authority reconstruction. Explicit separate research driver alone owns observer_shape_enabled and original exact input bytes, resolved root path/config and nonreusable in-process session. Begin only gated first lane with active==original bytes, identity_tokens=true, no virtual prefix and matching validated edition-config witness. Provisional until final root profile strict. Session never exported or rebuilt from origins."
+    },
+    {
+      "id": "edition_config_witness",
+      "anchor": "v2_edition.syl:23-28,65-114,118-160,502-522; native/znc.syl:3204-3209,7626-7629; archimedes_options.syl:7-25,143-151",
+      "rule": "Only the pre-gated zero/zero selector lane can use initial v2_validate_source resolver witness; positive explicit digits would read edition at znc3205 first and is excluded, not assumed equivalent or immutable. If any relevant earlier root authority read preceded the private witness, no ticket. Initial normal v2_validate_source invokes v2_find_project_edition at516. In a future private observer only, capture resolver-chosen nearest normalized manifest path and exact bytes before line140 free and line143 path free; record v2_manifest_edition value 2027, line>0 and empty error as provisional, then retain only after the actual initial normal v2_validate_source returns success. Capture actual resolved root source path/base, immutable original source and ordinary validated selection context. Do not reconstruct successful path from v2_project_edition string or do a second independent lookup as authority. On every subsequent actual resolver authority call for this same root input in live session (not imported-module edition lookups) compare exact chosen path, bytes, value/line/error status and authoritative root/config identity; same edition with a different manifest/path or any bytes drift rejects. Missing/unreadable/invalid or unbounded witness, different nearest boundary, config drift, no trustworthy compare or ordinary validation failure means no final receipt. No default edition hook changes in this contract."
+    },
+    {
+      "id": "named_owner",
+      "anchor": "parse.syl:3586,3605; parse_fn:1471-1550",
+      "rule": "Root resolver opens private scratch transaction only at direct named parse_fn branches, excludes method, generic, extern, annotated/unsafe, parameterized, captured or hoisted closure owner using actual parser state. Record raw name token span/spelling at parse_fn:1506 (ordinary nonmethod only); owner pointer becomes available after parse_block returns, not inferred from spelling. Only direct body statement ordinals eligible; future parser-local depth tracking balances on all exits. Capture full exact FnDecl payload and ordered slices before any transformation, as specified below."
+    },
+    {
+      "id": "authored_local",
+      "anchor": "parse.syl:983-998,1314-1347,1563-1572",
+      "rule": "At direct body parse_stmt ENTRY (start cursor1315, BEFORE cache_align_opt1325) require actual initial lexer token Tk.KwLet. An annotated/aligned prefix never becomes qualifying just because cache_align_opt consumed it or calign is zero. Begin local capture for initialized unannotated Let before parse_expr; after eat_semi and actual new Let, record node, exact token interval, initializer pointer and full Let payload. Do not stamp lowered parse_for/mk_let, globals, or recursive closure/block parse_stmt. Abort/poison any reentrant incompatible parse. Bounds checked before scratch growth/events; scratch destroyed on refusal."
+    },
+    {
+      "id": "literal",
+      "anchor": "parse.syl:852-853",
+      "rule": "Record completed direct Tk.Int construction in active local transaction only: exact token kind, raw token span and AST node pointer. Tk.Float and normalized character spelling cannot qualify through existing raw shape gate. No other mk_int caller emits this event."
+    },
+    {
+      "id": "unary",
+      "anchor": "parse.syl:631-634",
+      "rule": "Record direct unary '-' token and span, returned node pointer and operand pointer at this actual syntax constructor; no generic parser_mark or AST factory stamping."
+    },
+    {
+      "id": "binary",
+      "anchor": "parse.syl:562-579,525",
+      "rule": "Record direct '*' or '/' token/span, returned node pointer and ordered left/right child pointers from parse_bin. No stamp for synthesized or rewritten AST. Capture cursor spans from identity lexer input, not NodeOrigin stable IDs."
+    },
+    {
+      "id": "seal_local",
+      "anchor": "parse.syl:1347,1548-1550; admission_shadow.syl:16-34,184-255; parse.syl:3918-3927",
+      "rule": "Before resolver alias/qualification, require every reachable candidate tree node has exactly one matching direct lexical event in same transaction; no extra/duplicated event identities or shared subtree nodes. Temporary raw-span witness adapter is produced solely inside private research observer. Set RSContext.exact_policy=1 as synthetic shape-only mapping of observer_shape_enabled, not policy authority; direct_authored=1 only after direct event proof. For legacy V2 shape record fields use per-transaction positive event ordinal as shape-only stable_id, and source_line from exact raw identity lexer token with zero prefix; exact=1 only for verified direct token-cursor span, node/module from same live parser session. Never read, clone or re-derive trusted authority from NodeOrigin. Existing rs_probe status1 only provisional snapshot of exact raw bytes, ordered transcript and Let payload; 2 literal-bound referral, 3 incomplete referral, 0 absent. Copy needed text, spans, position and event metadata before parser token/CST teardown. No token/CST pointers survive. No arithmetic evaluation."
+    },
+    {
+      "id": "seal_owner",
+      "anchor": "parse.syl:3586,3605,3660-3666,3940-3949",
+      "rule": "After actual root named function returns, bind local to exact declaration pointer and declaration/body slot; verify unique membership and full owner payload including exact source name spelling consistency, not name as identity. Snapshot ordered body pointers before mutation. Final root profile other than strict discards any provisional ticket if capture occurred; nonidentity or Script-specific context may already preclude capture. Do not export or recapture after rewrites."
+    }
+  ],
+  "private_snapshot": {
+    "lifetime": "Single compiler-owned live session; original AST node identities and immutable original source buffer remain live through observation. Copy required raw statement/manifest bytes, token cursor spans, exact raw source line/position, literals/operators and owner string/slice values before parser frees tokens, normalized origin and CST arrays (parse.syl:3918-3927) or resolver frees manifest path/bytes (v2_edition.syl:140-143). No borrowed token/CST pointer or resolver buffer survives teardown. No cache or serialized authority. Destroy on parse failure, stale/referral, ordinary invocation failure, or session end. After one-shot observation keep only private provisional outcome until terminal ordinary invocation success; retire ticket and discard outcome on any later failure or cancellation.",
+    "owner": [
+      "session identity and immutable original source owner, exact root resolved path/base and validated authoritative edition/config snapshot; actual zero/zero inferred-decimal selector gate bound to same ordinary invocation",
+      "selected nearest normalized edition manifest path, exact validated bytes (not hash-only), edition value/line/error-free and normal validation result, same authoritative read identity; compare later actual resolver reads",
+      "exact .fn_decl node pointer and declaration ordinal; exact direct body local pointer and ordinal",
+      "full FnDecl payload in ast.syl:70-85, copied values: name (also exact raw named-fn source token consistency), ret, is_extern, ret_eff, caps, cap_names, cap_types, line, is_pub, origin; exact equality at observation, no rename/visibility/effect/capture/path drift",
+      "ordered tparams and annots string slices (empty for first lane), ordered params each full Param.name/pty/eff/contract/calign values (empty for first lane), exact ordered body node-pointer sequence and lengths. Compare logical slice values/order, not uninitialized padding or allocator capacity; unrelated body statements are not deep-attested. Check body slots/count and copy/storage caps before allocation. Any owner payload or ordered slice change rejects.",
+      "method/closure/generic/unsafe/annotation/parameter exclusion from actual parser path/state, not inferred from name spelling"
+    ],
+    "local": [
+      "full Let payload values in ast.syl:97: name, dty, has_dty, has_init, expr pointer, eff, calign, is_global, range_arg, compact_range pointer; compare exact values and source name spelling as consistency only",
+      "exact source span and copied raw statement bytes; actual initial KwLet token before optional prefix"
+    ],
+    "transcript": [
+      "ordered postorder private direct syntax events, with source stage and actual token kind",
+      "for every event: unique live node pointer, kind, copied raw operator/literal token span, exact parser cursor span, token line/column, ordered child pointers, copied raw literal text or operator byte",
+      "temporary shape adapter ordinal/source_line/exact derived solely from direct identity lexer event proof; no NodeOrigin/stable_id semantic authority",
+      "compare exact bytes and current payload/child identity; no hash-only or borrowed parser token/CST metadata"
+    ],
+    "provenance_rule": "NodeOrigin used for diagnostics only. Even a perfect copied origin or exact span cannot create a ticket. Known no-op alias visitation need not invalidate an identical snapshot; this proves equality at observation, not that no transient mutation ever occurred."
+  },
+  "typed_handoff": {
+    "parser_rewrite_anchor": "parse.syl:2177-2186,2268-2274,2519-2537,2693,2716-2726,2767-2769,3943",
+    "driver_rewrite_anchor": "native/znc.syl:121-135,155-161,1655,1668,7640,7656",
+    "checker_anchor": "typed.syl:7151,2836-2853,2735-2766,7273",
+    "steps": [
+      "After resolver rewrite and at shared checker entry after lo_operators, require live private research session, immutable root input, unchanged actual zero/zero selector gate and validated same edition/config witness from actual authority calls, exact unique owner/local slots and full owner/Let/ordered-slice payload snapshot; reject unmatched clones including new owner sharing body.",
+      "Compare every current AST event kind/raw text/ordered child identity and source bytes against frozen private snapshot. No refresh/reattest from NodeOrigin or transformed AST. Revalidation bounded to candidate, not analyzer whole-module lookup. Any missing or drifting manifest witness, validated root/config/source mode, owner or transcript invalidates the pending ticket/outcome.",
+      "At direct body .let_ observation before existing expression typing, pass only internal observer ticket from same compilation unit and known owner slot, not a caller boolean. One bounded equality observation is internal OBSERVED_SHADOW (provisional only) and consumes/retires ticket. Type checking/normal diagnostics continue unchanged; no codegen, effects, conversion, defaults or optimization use.",
+      "Retain any provisional observation solely in live session until entire ordinary research check/compile invocation reaches terminal success with required authoritative edition/config comparisons and all normal source/type/effect/analyzer and any later invoked ordinary phases successful. Only then report FINAL_SHADOW_MATCH as a provenance observation, not rational type/output/performance proof. On any later failure, cancellation, missing terminal outcome or missing required authoritative comparison discard provisional positive; no irreversible success receipt or replay."
+    ],
+    "analyzer_non_authority": "analyze.syl:947-980 indexes latest pointer origin for warning locations; parse.syl:329-333 clones span/stable_id. Neither can attest constructor, owner, current AST, source buffer or current session.",
+    "implementation_hold": "Current typed_check_program_with_origins(decls0,file,origins) at 7151 and nested zt_check_expressions_in at 7273 do not receive a real unit ticket or have an exact rational type/consumer fact. Source contract only. Independent review and separate actual parser fixtures needed before any integration."
+  },
+  "expected_statuses": {
+    "ABSENT": "No qualifying direct capture or context. No inferred semantics.",
+    "REFER_LITERAL_BOUND": "Full existing shape status 2, no ticket; no mathematical-overflow claim.",
+    "REFER_INCOMPLETE": "Shape status 3 or session budget; no proof or ticket.",
+    "SEALED_PROVISIONAL": "Private direct event snapshot and owner bind, before rewrites; not semantic authority.",
+    "STALE_DROP": "Previously sealed or provisionally observed but source/session, validated root edition/config witness, owner/local slot, full payload/context or exact transcript disagrees. Drop any provisional outcome; no recapture.",
+    "OBSERVED_SHADOW": "Internal provisional one-shot bounded matching ticket at typed observation; consumes ticket, no positive receipt, semantic authority or compiled result.",
+    "RETIRED": "Ticket already consumed or session ended; no replay.",
+    "FINAL_SHADOW_MATCH": "Only terminal ordinary invocation success plus unchanged validated edition/config and private provisional observation; provenance-only receipt, not language support or benchmark.",
+    "CHECK_FAILED": "Ordinary invocation fails (including after provisional match), is canceled or lacks terminal success/required validated authority comparison; no positive receipt, provisional outcome discarded."
+  },
+  "future_mutation_fixture": [
+    [
+      "direct-root-success",
+      "actual direct parser Let q=1/3*3 in plain fn sample() i32 { ... return 0; }",
+      "seal; no-op rewrite; observe provisionally; all ordinary invocation checks/required config comparisons succeed at terminal outcome",
+      "FINAL_SHADOW_MATCH"
+    ],
+    [
+      "diagnostic-only",
+      "same source",
+      "construct exact NodeOrigin/stable_id for a manufactured local without private lexical events",
+      "ABSENT"
+    ],
+    [
+      "cloned-span",
+      "same source",
+      "clone a sealed let to another node and copy diagnostic origin, same raw span",
+      "STALE_DROP"
+    ],
+    [
+      "cloned-owner",
+      "same source",
+      "new FnDecl pointer sharing original body and cloned owner origin",
+      "STALE_DROP"
+    ],
+    [
+      "in-place-op",
+      "same source",
+      "change '*' payload to '/' at original pointer between capture and typed observation",
+      "STALE_DROP"
+    ],
+    [
+      "lowered-call",
+      "same source",
+      "replace original binary with call at original pointer; leave origin record",
+      "STALE_DROP"
+    ],
+    [
+      "replaced-child",
+      "same source",
+      "replace leaf by fresh node with same literal spelling and copy origin; root pointer unchanged",
+      "STALE_DROP"
+    ],
+    [
+      "swapped-equal-leaves",
+      "same source",
+      "swap two distinct '3' operand node pointers without modifying raw text identity",
+      "STALE_DROP"
+    ],
+    [
+      "source-drift",
+      "same source",
+      "change sealed source bytes to same-length 1/2*2; reuse spans/stable_id",
+      "STALE_DROP"
+    ],
+    [
+      "new-session",
+      "same source exact bytes",
+      "reparse under new live session, pass old ticket even if an address is reused",
+      "STALE_DROP"
+    ],
+    [
+      "duplicate-membership",
+      "same source",
+      "attach same local pointer at another direct body ordinal or repeat owner in declaration list",
+      "STALE_DROP"
+    ],
+    [
+      "owner-shift",
+      "same source",
+      "insert another statement before sealed local; old ordinal no longer matches",
+      "STALE_DROP"
+    ],
+    [
+      "owner-context-drift",
+      "same source",
+      "replace explicit owner signature context, local flags or owner kind without changing local pointer",
+      "STALE_DROP"
+    ],
+    [
+      "generated-range",
+      "actual lowered for operand with source-like span",
+      "lowered mk_let lacks direct KwLet event",
+      "ABSENT"
+    ],
+    [
+      "closure-body",
+      "authored literal local in nested closure/unsafe/block",
+      "not direct named root body membership",
+      "ABSENT"
+    ],
+    [
+      "import-qualified",
+      "actual imported function receiving qualify_decl and cloned diagnostic origin",
+      "outside root-only capture",
+      "ABSENT"
+    ],
+    [
+      "late-script",
+      "root function parsed before final script profile discovered",
+      "pre-reject Script/nonidentity at session gate when detectable; if provisional capture occurred before final profile detection, discard then. Do not claim both paths actually occur.",
+      "ABSENT"
+    ],
+    [
+      "legacy",
+      "same source under pre-2027 project",
+      "authoritative edition excludes",
+      "ABSENT"
+    ],
+    [
+      "projected-origin",
+      "nonidentity source normalized to exact enclosing NodeOrigin",
+      "no raw identity lexer session",
+      "ABSENT"
+    ],
+    [
+      "typed-local",
+      "explicit i64/f64 declaration",
+      "actual has_dty excludes",
+      "ABSENT"
+    ],
+    [
+      "generic-owner",
+      "actual fn type parameters or operator pseudo-owner",
+      "owner gate excludes",
+      "ABSENT"
+    ],
+    [
+      "oversized-literal",
+      "actual eligible slash tree with oversized magnitude",
+      "existing shape status2, no value evaluation",
+      "REFER_LITERAL_BOUND"
+    ],
+    [
+      "budget-cut",
+      "actual eligible-looking tree exceeds capture limit before full proof",
+      "no ticket, no ordinary error",
+      "REFER_INCOMPLETE"
+    ],
+    [
+      "replay",
+      "already observed matching ticket",
+      "attempt second observation or reuse after session end",
+      "RETIRED"
+    ],
+    [
+      "research-marker-off",
+      "same source/config with actual edition2027",
+      "no private observer_shape_enabled session; arbitrary synthetic exact_policy/direct_authored bits or exact origins cannot activate it",
+      "ABSENT"
+    ],
+    [
+      "initial-align-prefix",
+      "actual optional @cacheAlign(0) prefix before local let",
+      "initial parse_stmt token is annotation before cache_align_opt; exclude even if returned calign=0",
+      "ABSENT"
+    ],
+    [
+      "owner-rename",
+      "same direct source and owner pointer",
+      "mutate FnDecl.name after seal, or mismatch raw name token consistency",
+      "STALE_DROP"
+    ],
+    [
+      "owner-visibility",
+      "same direct source and owner pointer",
+      "toggle FnDecl.is_pub after seal",
+      "STALE_DROP"
+    ],
+    [
+      "owner-ret-effect",
+      "same direct source and owner pointer",
+      "change ret or ret_eff after seal",
+      "STALE_DROP"
+    ],
+    [
+      "owner-origin",
+      "same direct source and owner pointer",
+      "change FnDecl.origin while retaining diagnostic stable_id",
+      "STALE_DROP"
+    ],
+    [
+      "owner-capture-payload",
+      "same direct source and owner pointer",
+      "change caps, cap_names or cap_types independently",
+      "STALE_DROP"
+    ],
+    [
+      "owner-ordered-body",
+      "same direct source and owner pointer, candidate stays at same slot",
+      "swap two other direct body node pointers or change ordered body count",
+      "STALE_DROP"
+    ],
+    [
+      "owner-other-slices",
+      "same direct source and owner pointer",
+      "change ordered tparams/params/annots or any Param field, including previously empty first-lane slice",
+      "STALE_DROP"
+    ],
+    [
+      "manifest-path-drift",
+      "same root source, both manifests valid edition2027 with identical full bytes",
+      "actual later nearest manifest resolver chooses different normalized path",
+      "STALE_DROP"
+    ],
+    [
+      "manifest-byte-drift",
+      "same root and same selected manifest path still valid edition2027",
+      "change other manifest bytes before actual authoritative reread even when edition line/value unchanged",
+      "STALE_DROP"
+    ],
+    [
+      "manifest-edition-drift",
+      "same root and selected manifest",
+      "later actual resolver sees valid edition2026 or different validated root/config identity",
+      "STALE_DROP"
+    ],
+    [
+      "config-witness-missing",
+      "same source and provisional typed match",
+      "required authoritative edition comparison missing through terminal outcome",
+      "CHECK_FAILED"
+    ],
+    [
+      "provisional-later-failure",
+      "same source/direct ticket and matching typed observation",
+      "normal effect/analyzer/later invocation fails after provisional OBSERVED_SHADOW",
+      "CHECK_FAILED"
+    ],
+    [
+      "provisional-canceled",
+      "matching typed observation",
+      "ordinary invocation canceled/no terminal successful receipt",
+      "CHECK_FAILED"
+    ],
+    [
+      "owner-line-extern",
+      "same direct source and owner pointer",
+      "change FnDecl.line or is_extern independently after sealing",
+      "STALE_DROP"
+    ],
+    [
+      "explicit-digit-default-pre-read",
+      "same eligible direct source, project edition2027, ordinary invocation with --inferred-decimal-digits=4096",
+      "actual inferred_decimal_digits_selection returns1; znc3205 would perform earlier root edition authority read. Observer remains unarmed before that path, no late reconstruction",
+      "ABSENT"
+    ],
+    [
+      "explicit-digit-wide-pre-read",
+      "same source/invocation with --inferred-decimal-digits=16384",
+      "actual inferred_decimal_digits_selection returns2; same excluded earlier authority path",
+      "ABSENT"
+    ],
+    [
+      "explicit-decimal-selection",
+      "same source/invocation, --inferred-decimal=exact or independently --inferred-decimal=binary",
+      "actual inferred_decimal_selection returns1 or2 respectively; even explicit default exact is excluded in this first observer lane",
+      "ABSENT"
+    ],
+    [
+      "invalid-decimal-selection",
+      "same source with invalid or duplicated inferred-decimal or digit option",
+      "actual selector returns-1; exclude observer before capture; retain whatever ordinary option validation reports",
+      "ABSENT"
+    ],
+    [
+      "prior-unknown-authority",
+      "otherwise eligible zero/zero invocation with relevant root edition read before private initial witness",
+      "no reconstructing older authority from later manifest read; no ticket",
+      "ABSENT"
+    ]
+  ],
+  "fixture_evidence": "The mutation rows are future tests with expected outcomes only, not a runner or observed results. Actual direct parser provenance and ordinary typed path must be exercised later under separate approval. No default or compiler source changes."
+}
