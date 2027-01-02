@@ -1,0 +1,45 @@
+diff --git a/zag-poc/selfhost/exact_decimal.syl b/zag-poc/selfhost/exact_decimal.syl
+--- a/zag-poc/selfhost/exact_decimal.syl
++++ b/zag-poc/selfhost/exact_decimal.syl
+@@ -191,6 +191,41 @@
+         decimal_free(&value);
+         return decimal_empty(decimal_allocation_failed());
+     }
++    // An admitted positive mantissa is already canonical numeric digits.
++    // Preserve both original allocation events and their exact order/size;
++    // replace only the machine-generated ASCII expansion and reparse.
++    if (value.sign == 1 && length > 0) {
++        let zero_prefix: i32 = 0;
++        if (places < 0) { zero_prefix = 0 - places; }
++        let result_length: i32 = length + zero_prefix;
++        let result_scale: i32 = places;
++        if (result_scale < 0) { result_scale = 0; }
++        if (result_length > 0 && result_length <= count && result_scale <= limit) {
++            i = 0;
++            while (i < zero_prefix) { buf[i] = 0 as u8; i = i + 1; }
++            while (i < result_length) {
++                buf[i] = value.digits[i - zero_prefix + skip];
++                i = i + 1;
++            }
++            decimal_free(&value);
++            let digits: *u8 = _zag_malloc(result_length) as *u8;
++            if (digits == null as *u8) {
++                let failed: Decimal = decimal_empty(decimal_allocation_failed());
++                _zag_free(buf as *i8);
++                return failed;
++            }
++            i = 0;
++            while (i < result_length) {
++                digits[i] = buf[i];
++                i = i + 1;
++            }
++            _zag_free(buf as *i8);
++            return Decimal{
++                .digits = digits, .length = result_length, .scale = result_scale,
++                .sign = 1, .status = decimal_ok(),
++            };
++        }
++    }
+     let written: i32 = 0;
+     i = high;
+     while (i >= low) {
