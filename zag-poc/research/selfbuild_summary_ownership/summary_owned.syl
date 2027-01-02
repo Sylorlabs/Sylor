@@ -1,0 +1,28 @@
+// Source-only isolated summary ownership fixture; no compiler policy change.
+fn znc_command() []u8 { return "archimedes"; }
+fn summary_fixture(issues: i32, strict_mode: i32) i32 {
+    if (issues > 0) {
+        let n: []u8 = _zag_i64_to_str(issues as i64);
+        let ending: []u8 = " issue(s) (warnings above; use --analyze-strict to fail the build, --no-analyze to silence)";
+        if (strict_mode == 1) {
+            ending = " issue(s) — build FAILED (--analyze-strict)";
+        }
+        let count_tail: []u8 = _zag_str_concat(n, ending);
+        _zag_str_free(n);
+        let suffix: []u8 = _zag_str_concat(": analyzer found ", count_tail);
+        _zag_str_free(count_tail);
+        let command: []u8 = znc_command();
+        let whole: []u8 = _zag_str_concat(command, suffix);
+        _zag_str_free(suffix);
+        _zag_eprintln(whole);
+        _zag_str_free(whole);
+        if (strict_mode == 1) { return 1; }
+    }
+    return 0;
+}
+fn main() i32 {
+    if (summary_fixture(0, 1) != 0) { return 2; }
+    if (summary_fixture(1, 0) != 0) { return 3; }
+    if (summary_fixture(427, 1) != 1) { return 4; }
+    return 0;
+}
