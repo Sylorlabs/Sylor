@@ -1,0 +1,315 @@
+{
+  "schema": "sylor.research.selfbuild-plain-field-prefix-fixture@1",
+  "status": "INERT_SOURCE_SPEC_ONLY_UNEXECUTED",
+  "pin": {
+    "repository": "Sylorlabs/Sylor",
+    "commit": "5d1c0f5c3968f4a36727990fd8070edf7801a15b",
+    "tree": "c70f5d9fabac691058d08073687ecdaa6dd92000",
+    "sourceBlobs": {
+      "zag-poc/selfhost/native/ncodegen.syl": "a176bb7e925302a13c2841138d3615a11028f22e",
+      "zag-poc/selfhost/native/ncodegen_layout.syl": "41d116d8b481f987e66a87bd8a480caf3c1644b9",
+      "zag-poc/selfhost/native/ncodegen_env.syl": "6ffbd76f88581f568aabfa3ff85edf8dcc7a2f5f",
+      "zag-poc/selfhost/native/ncodegen_types.syl": "0eed3c8063e4903c96f40d1a6e043942a7982aa9",
+      "zag-poc/selfhost/decl_lookup.syl": "72ff68f4673b17074e88708a9386ee32dfce28d4",
+      "zag-poc/selfhost/ast.syl": "66c2c625cb3c01ad6b692c6dc2337df8cd5e0a0f",
+      "zag-poc/selfhost/parse.syl": "1a58c7cf1c6c0b9221453503eb5b62582a14f884",
+      "zag-poc/selfhost/typed.syl": "a541476efef1d759069cc8b29e371f9b3126d787",
+      "zag-poc/tests/differential/t59_decl_lookup.syl": "69bf987d5d815972cfdaa02ad091dca9345ffe37",
+      "zag-poc/tests/differential/t14_ret_struct_chain.syl": "4ce65119a41fd8142d2ec0f800ec7b4e0cfe79b9"
+    }
+  },
+  "source_input": {
+    "path": "zag-poc/research/selfbuild_field_prefix/plain_local_chain_input.syl",
+    "bytes": 815,
+    "sha256": "88bd862a31d31a7de2ca409b337cae2de2d9b8f108e47ed7a1ed025116dc889c",
+    "ordinary_root_only": "No imports, script marker, generic declarations, pointer types, unions, optional fields, attributes or target-specific directives. The source is intentionally not wired into the existing test suite, compiler driver or default optimizer. Its intended ordinary program exit is 42, stderr empty; this has not been compiled or run.",
+    "unique_target": {
+      "fn": "probe_chain",
+      "sourceText": "a.b.c.value",
+      "sourceByteStart": 435,
+      "sourceByteEndExclusive": 446,
+      "line": 12,
+      "column": 12,
+      "coordinateMeaning": "0-based half-open ASCII bytes, 1-based line and column. Not a claim of a parsed exact NodeOrigin."
+    }
+  },
+  "scope": {
+    "primary": "One actual full query cg_expr_type(n,env,syms,cg) from ordinary scalar field-result lookup at ncodegen.syl:1975, while lowering probe_chain(a:A) and its one return expr. Prior cg_lower_fn installs a normalized parameter type in env (8210–8230); bind identity to actual parameter slot. Select the exact outer Node pointer already available in the existing return/lowering traversal (ret.expr); never scan AST as part of the candidate.",
+    "not_measured": "Do not combine frame scan, surrounding return/field-lowering/address/storage-width queries, fixture decoy reads, setup, actual compiler self-build, or whole-program compilation time with the isolated count. This value field differs from the prior compiler .len site; 40→16 full read count from previous work is not imported here.",
+    "authority": "Future native run through normal existing exact toolchain/driver source gates on same ordinary source, target, validated project/edition/config, unchanged typed authority, no explicit script activation or forcing of fallback. Prove this actual AST field branch executes; if path normalized, inlined, disappeared, no normal compiler image, target or edition ambiguity, typed rejection, or cannot tie physical AST pointer to actual selected return, HOLD. Normal parser wrapper (parse.syl3952–3960) is only separate ordinary geometry, never evidence of actual selected edition. Trace current Cg.v2_edition from real path, not filename or assumption.",
+    "invariant": "Candidate diagnostic traversal is not connected to normal compiler/default optimizer and is applicable only in an explicitly isolated future experiment with the exact validated fixture and selected query. No global cache, declaration index/symbol rebuild, changed AST, extra traversal, pointer ownership, layout/storage, safety check, emitted instruction, scope or permission change."
+  },
+  "event_schema": {
+    "queryEntry": "Record invocation ID, parent invocation ID (null only full tagged query), event index, in-process Node identity mapped to depth label, node tag, same-run actual local Env identity/current observed slot witness and Cg declaration snapshot identity. No assumed Env generation or new Env field. Never compare raw process addresses between images; normalize identities by observed structure and actual same-run witness.",
+    "localRead": "On existing cg_slot_type success at ncodegen.syl770–773, record actual reverse-selected binding name/index/displacement/type bytes/byref if available from same existing lookup, not an additional scan. Record existing cg_slot_find result separately at line984. No local shadow switch or global/closure/fn fallback permitted.",
+    "fieldVisit": "On actual existing cg_find_struct (ncodegen_layout.syl42–56) and field loop (ncodegen.syl997–1007), record full candidate decl row/tag/name bytes as encountered, first accepted decl physical index, the existing field-loop ordinal/name/raw pty, number of comparisons, and returned normalized bytes; no second lookup or copy of decl list in the candidate.",
+    "queryExit": "Record exact type bytes, cg.err before/after, and query-local reused-child witness provenance if candidate. Record pointer/slice lifetime separately; do not claim identity of addresses across independent processes.",
+    "proofOnly": "Separate offline oracle over an independently captured immutable observer snapshot and trace (not inside timed/scored query) checks physical declaration-row order, exact field equality and selected first indices. It may scan that snapshot once to establish correctness but is not part of candidate or compiler work counts. No per-field AST walk, extra type call, repeated uniqueness or layout lookup for admission. No evidence of runtime if actual future instrumentation cannot observe these facts without changing authority."
+  },
+  "actual_nodes": [
+    {
+      "depth": 0,
+      "label": "D0",
+      "src": "a",
+      "tag": ".id",
+      "payload": {
+        "Ident": {
+          "name": "a"
+        }
+      },
+      "expectedType": "A"
+    },
+    {
+      "depth": 1,
+      "label": "D1",
+      "src": "a.b",
+      "tag": ".fld",
+      "payload": {
+        "Field": {
+          "base": "D0",
+          "fname": "b"
+        }
+      },
+      "expectedType": "B"
+    },
+    {
+      "depth": 2,
+      "label": "D2",
+      "src": "a.b.c",
+      "tag": ".fld",
+      "payload": {
+        "Field": {
+          "base": "D1",
+          "fname": "c"
+        }
+      },
+      "expectedType": "C"
+    },
+    {
+      "depth": 3,
+      "label": "D3",
+      "src": "a.b.c.value",
+      "tag": ".fld",
+      "payload": {
+        "Field": {
+          "base": "D2",
+          "fname": "value"
+        }
+      },
+      "expectedType": "i32"
+    }
+  ],
+  "ordinary_first_match": {
+    "note": "Lexical declarations are not asserted to be actual physical Cg.decls row IDs; record those from existing loop. Exact StructDecl .tparams.len=0, repr_c=0 and no annots; raw and normalized types identical in the plain fixture. The active lookup first chooses actual exact-name .struct_ in existing source-ordered bucket traversal, then first exact name in declared fields.",
+    "fields": [
+      {
+        "node": "D1",
+        "declName": "A",
+        "field": "b",
+        "ordinalZeroBased": 1,
+        "precedingFieldNames": [
+          "lead"
+        ],
+        "rawType": "B",
+        "result": "B",
+        "comparisonsPerVisit": 2,
+        "prefixOffsetBytes": 8
+      },
+      {
+        "node": "D2",
+        "declName": "B",
+        "field": "c",
+        "ordinalZeroBased": 2,
+        "precedingFieldNames": [
+          "lead",
+          "second"
+        ],
+        "rawType": "C",
+        "result": "C",
+        "comparisonsPerVisit": 3,
+        "prefixOffsetBytes": 16
+      },
+      {
+        "node": "D3",
+        "declName": "C",
+        "field": "value",
+        "ordinalZeroBased": 3,
+        "precedingFieldNames": [
+          "lead",
+          "second",
+          "third"
+        ],
+        "rawType": "i32",
+        "result": "i32",
+        "comparisonsPerVisit": 4,
+        "prefixOffsetBytes": 24
+      }
+    ],
+    "existing_normal_layout": "Prefix sums round8(cg_type_size) for preceding ordinary scalar fields (ncodegen_layout.syl285–307); offsets 8+16+24=48 in both ordinary storage editions given actual plain unnamed attributes. Do not change address computation. Existing cg_field_storage_width ncodegen.syl2731–2738 returns ordinary cg_compact_width: v2_edition=0 -> 0 word sentinel, v2_edition=1 -> width4 for i32; compare actual source-selected mode, same before/after. No cross-edition comparison as same configuration.",
+    "decoy_names": [
+      {
+        "wanted": "A",
+        "decoy": "Q",
+        "sameField": "b",
+        "decoyRawType": "i64",
+        "computedBucketAtMask15": 4
+      },
+      {
+        "wanted": "B",
+        "decoy": "R",
+        "sameField": "c",
+        "decoyRawType": "i64",
+        "computedBucketAtMask15": 5
+      },
+      {
+        "wanted": "C",
+        "decoy": "S",
+        "sameField": "value",
+        "decoyRawType": "i64",
+        "computedBucketAtMask15": 6
+      }
+    ],
+    "collision_contract": "Actual decl_bucket length seed and rolling formula (h*131+byte)&mask give same buckets for these one-byte names at mask 15; this is source-derived arithmetic only. All decoys precede actual targets lexically and are used in ordinary main. Real compiler may have extra/prepended/transformed declarations or a different table size. For a genuine collision claim explicitly record actual mask/candidate visitation and verify each decoy is earlier and rejected for full-name mismatch. If not present, hold only collision coverage; the correct exact-name/first-field witness is still necessary. Separate isolated ordinary parsed decl list may be used for baseline index-order observation, never used as authoritative current native graph or as candidate prepass. Compare to first matching source-order row in offline oracle. Do not fabricate physical indices or assume hash identity.",
+    "duplicate_control": "Do not assume the pinned language rejects duplicates. A separate source-negative duplicate struct/field test must exercise normal typed authority. If rejected, unchanged diagnostic and no candidate; if accepted by baseline, record its actual first-match semantics without admitting it to this fixture's reuse witness. Ambiguous or unproved declaration/field identity remains baseline, not a new rejection grammar."
+  },
+  "recurrence": {
+    "units": "Actual recursive entries into cg_expr_type only, all invocations in one tagged query. Count loop starts (named field scans), actual @strEq field-name comparisons and successful cg_slot_type queries separately; other helper/decl probe costs, setup and all native runtime work excluded.",
+    "formulaBaseline": "T(0)=1; T(d)=1+2*T(d-1)=2^(d+1)-1",
+    "formulaCandidate": "T'(0)=1; T'(d)=1+T'(d-1)=d+1, only if first result reusable and second same call actually skipped at each ordinary field",
+    "prefixControls": [
+      {
+        "depth": 0,
+        "baseline": {
+          "entries": 1,
+          "fieldScans": 0,
+          "fieldNameComparisons": 0,
+          "localTypeReads": 1,
+          "slotFindEnumGuards": 0
+        },
+        "candidate": {
+          "entries": 1,
+          "fieldScans": 0,
+          "fieldNameComparisons": 0,
+          "localTypeReads": 1,
+          "slotFindEnumGuards": 0
+        },
+        "expectedType": "A"
+      },
+      {
+        "depth": 1,
+        "baseline": {
+          "entries": 3,
+          "fieldScans": 1,
+          "fieldNameComparisons": 2,
+          "localTypeReads": 2,
+          "slotFindEnumGuards": 1
+        },
+        "candidate": {
+          "entries": 2,
+          "fieldScans": 1,
+          "fieldNameComparisons": 2,
+          "localTypeReads": 1,
+          "slotFindEnumGuards": 1
+        },
+        "expectedType": "B"
+      },
+      {
+        "depth": 2,
+        "baseline": {
+          "entries": 7,
+          "fieldScans": 3,
+          "fieldNameComparisons": 7,
+          "localTypeReads": 4,
+          "slotFindEnumGuards": 2
+        },
+        "candidate": {
+          "entries": 3,
+          "fieldScans": 2,
+          "fieldNameComparisons": 5,
+          "localTypeReads": 1,
+          "slotFindEnumGuards": 1
+        },
+        "expectedType": "C"
+      },
+      {
+        "depth": 3,
+        "baseline": {
+          "entries": 15,
+          "fieldScans": 7,
+          "fieldNameComparisons": 18,
+          "localTypeReads": 8,
+          "slotFindEnumGuards": 4
+        },
+        "candidate": {
+          "entries": 4,
+          "fieldScans": 3,
+          "fieldNameComparisons": 9,
+          "localTypeReads": 1,
+          "slotFindEnumGuards": 1
+        },
+        "expectedType": "i32"
+      }
+    ],
+    "fullBaselineEntries": [
+      "D3",
+      "D2",
+      "D1",
+      "D0",
+      "D0",
+      "D1",
+      "D0",
+      "D0",
+      "D2",
+      "D1",
+      "D0",
+      "D0",
+      "D1",
+      "D0",
+      "D0"
+    ],
+    "fullBaselineNamedFieldReturns": [
+      "D1",
+      "D1",
+      "D2",
+      "D1",
+      "D1",
+      "D2",
+      "D3"
+    ],
+    "fullCandidateEntries": [
+      "D3",
+      "D2",
+      "D1",
+      "D0"
+    ],
+    "fullCandidateNamedFieldReturns": [
+      "D1",
+      "D2",
+      "D3"
+    ],
+    "guardExpected": "Each D1 actual local slot is known so enum member lookup not reached; no optional/dereference/pseudo branches taken. Existing guards still execute once per remaining actual visit. No claim of exact other lookup comparisons, since actual decl-index size/collisions may vary.",
+    "offScopeControls": "Prefix D0/D1/D2 are separate tagged invocations on existing observed pointers or actual ordinary subquery paths, counted individually, never an extra traversal during the primary query. Their prospective counts are conditional expected results, not emitted observations."
+  },
+  "reuse_witness": {
+    "proposed": "Future opt-in diagnostic only after the exact fixture, ordinary typed authority and actual target query identity already agree: carry a type plus query-local provenance produced within existing recursion. At .id return sty only when actual current local slot is known, nonempty and plain A type. At each ordinary .fld, evaluate child once at line970; keep existing optional and enum guard checks at 971–990. At existing second-query line991, consume the first child's admitted result only when the exact outer tagged fixture query is authorized, child witness complete, current node an expected ordinary fixture field, env/decl/target/edition unchanged, with no pointer or pseudo field. Then execute the original current field's cg_find_struct and field loop once, exactly in original order (997–1007). Its actual first match and unchanged plain normalized pty must be observed before propagating a reusable result to the next parent. Never pretend the current field's first match is known before line991, nor pre-scan to obtain it. If any fixture proof fails, reject the diagnostic candidate and retain baseline behavior in a separate genuine baseline run; negative/unsupported source shapes never enter this exact-fixture lane. Borrow the result only until current query returns; no stored address/global cache. This is not a production patch.",
+    "no_extra_work": "No separate recursive eligibility walk of f.base to certify child chain; witness generated on existing current node return and consumed by parent. No extra declaration/name/type scan; original exact first-match loops retained for each remaining visit. Use actual existing validated context, not newly inferred qualifier. Candidate allocation/trace overhead must be separately recorded later, not disguised as performance. No active optimizer, implementation or native execution here. In particular no second current-field lookup merely to authorize line991; exact fixture admission and typed authority are external to the measured invocation, and the current-field match is witnessed only in the original forward loop.",
+    "refusal": [
+      "Unknown/empty local, missing slot, shadowed/rebound binding or global/enum/function/closure/capture fallback: unchanged original path, no reuse across queries.",
+      "Optional .has/.val/.?, pointer/deref p.*, method/call/temporary/struct literal root, indexed or slice base, union/enum/error payload, dynamic or unsupported node: hold and keep baseline.",
+      "Generic declaration or generic/mangled type normalization, unusual type aliases, packed/repr(C)/explicit alignment, ambiguous field/declaration or unknown identity: hold unless separate future validated proof. This fixture does not generalize these.",
+      "Source/target/edition/graph/Env changed, allocation lifetime unproven, original error state/diagnostic differs, or child fact incomplete: no reuse. If already in isolated candidate and actual witness unexpectedly diverges, fail the diagnostic candidate; preserve and report independently obtained baseline. No safety or type-check bypass.",
+      "Negative malformed/unknown-field and duplicate-name controls run authoritative pipeline unchanged; no new candidate acceptance or rejection behavior."
+    ]
+  },
+  "future_required_actual_evidence": [
+    "Exact source image/toolchain/input/target/settings/validated graph hashes and real admission. Collect real baseline trace with only instrumentation (not candidate), then isolated candidate trace and independent oracle, same exact ordinary fixture; compare actual source paths executed, transcript and all counts. Inconsistent or unavailable evidence is HOLD.",
+    "Independent oracle compares per-node local type bytes, actual ordered declaration visitation/first exact row, field ordinal/raw and normalized type bytes, expected offsets and storage-width from unchanged authoritative path; record exact normalized outputs across runs, not process addresses. Assert identical selected declared fields even when decoys precede them.",
+    "Compare compiler diagnostics/exit and emitted actual target code/instruction trace (including normal address, load and safety path), same artifact/runtime exit42 and no stderr where actual execution authorized. A count reduction cannot excuse changed output or verification; no timing claims.",
+    "Run actual unchanged negative and fallback controls, both ordinary storage modes independently when legitimate project configuration available, no forced edition or target. Include unknown fields/locals, shadow/rebind, duplicate names, optional/deref/call/generic/attribute controls. Prove unchanged result/diagnostic and no admitted witness. Hold unproven scope.",
+    "Only after primary fixture passes, trace prior exact compiler self-source ir.module.funcs.len sites separately under genuine self-build; those are generic ArrayList after expansion and not admitted by this plain fixture. Full self-build G0/G1/G2, output parity and wall-time/allocation measurements remain future separate work. No C/C++ or speed claim."
+  ],
+  "nonclaims": [
+    "No code generation modification, source admission, test runner registration, benchmark, compile, runtime evidence, speedup, self-host proof, default activation or branch write.",
+    "15→4 is mathematically predicted node entry difference for one tiny query, not measured runtime or compiler wall time. Source fixture is not Archimedes self-improvement completed."
+  ]
+}

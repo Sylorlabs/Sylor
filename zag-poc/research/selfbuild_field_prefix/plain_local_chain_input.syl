@@ -1,0 +1,24 @@
+// Inert ordinary-source fixture for compiler type-query research, not a benchmark.
+// Q/R/S are distinct declarations with intentionally conflicting field spellings.
+struct Q { b: i64 }
+struct R { c: i64 }
+struct S { value: i64 }
+
+struct C { lead: i32, second: i32, third: i32, value: i32, tail: i32 }
+struct B { lead: i32, second: i32, c: C, tail: i32 }
+struct A { lead: i32, b: B, tail: i32 }
+
+fn probe_chain(a: A) i32 {
+    return a.b.c.value;
+}
+
+fn main() i32 {
+    let q: Q = Q{.b=11};
+    let r: R = R{.c=12};
+    let s: S = S{.value=13};
+    if (q.b != 11) { return 1; }
+    if (r.c != 12) { return 2; }
+    if (s.value != 13) { return 3; }
+    let sample: A = A{.lead=1, .b=B{.lead=2, .second=3, .c=C{.lead=4, .second=5, .third=6, .value=42, .tail=7}, .tail=8}, .tail=9};
+    return probe_chain(sample);
+}
