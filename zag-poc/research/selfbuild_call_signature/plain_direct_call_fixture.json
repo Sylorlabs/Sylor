@@ -1,0 +1,121 @@
+{
+  "schema": "sylor.research.typed-call-signature-source-order-witness@1",
+  "status": "INERT_SOURCE_SPEC_ONLY_UNEXECUTED",
+  "pin": {
+    "repo": "Sylorlabs/Sylor",
+    "commit": "76c1232ab109b538ba54921cfecfa114dbab6ff0",
+    "tree": "adfcb135b09a353bd31a1b41abba9356190322bc",
+    "sourceBlobs": {
+      "zag-poc/selfhost/typed.syl": "a541476efef1d759069cc8b29e371f9b3126d787",
+      "zag-poc/selfhost/decl_lookup.syl": "72ff68f4673b17074e88708a9386ee32dfce28d4",
+      "zag-poc/selfhost/native/znc.syl": "790dce7459d2764ae3909925b01fca01c733396b",
+      "zag-poc/selfhost/ast.syl": "66c2c625cb3c01ad6b692c6dc2337df8cd5e0a0f",
+      "zag-poc/tests/typed_lookup/check.syl": "9a1a0e42530ae545e4267e5e009ab293c1855b26",
+      "zag-poc/tests/run_typed_lookup.sh": "956653ab3c56ba02c1f5cf6b71acf6de2a1e01a8",
+      "zag-poc/tests/typed_lookup/audit.sh": "8ca28b1411a8b0f8b23b0309c4756d503da762e0"
+    }
+  },
+  "source_input": {
+    "path": "zag-poc/research/selfbuild_call_signature/plain_direct_call_input.syl",
+    "bytes": 570,
+    "sha256": "3b6fa869a002fb5981c4db68e81c15bca7a8811abb402ab522683e0af05444b1",
+    "profile": "Ordinary, no imports, generic params, script marker, fn-pointer callbacks or special annotations. No runtime test registered. Intended normal target artifact exit55 from 1+2*2+3*3+4*4+5*5. Compile/execute not done.",
+    "selectedCall": {
+      "owner": "probe_call",
+      "text": "read5(a,b,c,d,e)",
+      "line": 17,
+      "column": 12,
+      "byteStart": 455,
+      "byteEndExclusive": 471,
+      "coordinateMeaning": "ASCII 0-based half-open bytes, 1-based line/column; not an asserted parsed origin ID."
+    }
+  },
+  "authority": {
+    "normal": "Actual same ordinary resolved root, project manifest/edition and strict typed authority from normal driver (znc imports typed.syl L21 and calls typed_check_program_with_origins at1295/1668/3848/7040/7656). Actual typed_check_program... expressions gate typed.syl7273 consumes its decl index; zt_check_expressions_in2836–2860 walks function bodies in declaration order and builds Env. Never force edition, suppress analyzer or bypass typed ownership/machine/contract/region checks. If unresolved or refused, preserve exact baseline and mark HOLD.",
+    "target": "Actual existing zt_expr_type_in .call reached after all built-in/script special branches (typed.syl2330–2523). Observe actual current .call Node pointer from existing traversal in probe_call and exact resolved direct name. zt_resolve_callee2138–2147 may rewrite local fn signature; do not infer identity from displayed spelling. Candidate only exact prequalified isolated fixture and verified direct non-generic name; no source or active pass change."
+  },
+  "exact_baseline": {
+    "tparams": "typed.syl2524 invokes zt_fn_tparams_in750–764. That helper scans source-ordered indexed candidates from decl_lookup_first and returns tparams from the first exact-name .fn_decl, irrespective of later rows, or caller fallback if no hit.",
+    "arg": "typed.syl2526–2547 recursively checks each argument once, including errors, repr(C), callback, record-pointer and compatibility checks. At2532 each argument calls zt_fn_param_in801–837 (first exact row with matching name and valid index, else separate generated-name fallback), then zt_subst_type with the existing tparams/targs. Preserve each operation, diagnostic ordering, returned type bytes and allocation/lifetime.",
+    "return": "typed.syl2548 calls zt_instantiated_call_ret_in620–645; exact source-ordered rows, remembers fallback return, first matching targs arity with nonempty non-type-param resolved return. Generic/indirect/fallback behavior is distinct from simple parameter scan. Preserve same substitution and returned type semantics.",
+    "not_contracts": "zt_fn_param_contract_in841–890 merges every exact valid-index witness, may return @conflict; it does NOT have same first-match behavior and remains unchanged, as do all ownership, capability, safety, pointer and effect checks."
+  },
+  "sufficient_condition": {
+    "proof": "Let row r be actual first exact-name .fn_decl observed by existing tparams lookup, with no generic tparams/targs, actual argument count q exactly matches params.len, each i in [0,q) is valid; row and graph state are stable through the same query. Every zt_fn_param_in scan necessarily reaches r first and succeeds at i; no prefix fallback can precede it. If first row's own normal ret substitution passes nonempty/non-type-param check, return helper also stops at r. Thus first-name equality, source order and valid-index predicate make a local sufficient condition even if a later same-name declaration exists; no uniqueness scan and no global assumption. This initial fixture deliberately has unique valid target, and unknown/ambiguous authority is baseline-only.",
+    "candidate": "Future isolated driver could capture the exact physical row index when tparams helper already hits (same lookup traversal, no second declaration search). Return the original tparams slice as before. At each original argument position after its SAME ordinary type check, read raw f.params.data[i].pty from same witnessed row instead of re-running declaration lookup. Keep zt_subst_type exactly at original position; do not memoize or skip normalizing type spellings. At original return step only if first row witness still valid and plain raw return type known resolves to a valid concrete result under existing empty-substitution rule, call same zt_subst_type(f.ret, f.tparams, c.targs), preserve final zt_is_type_param condition. Otherwise use untouched old return helper; no claim of eliminating that return search. Not an actual compiler implementation.",
+    "scope": "No persistent table, hash, copied signature, new type ownership, array cache, AST scan/prepass, new selector/lookup precedence or permission/default. Keep row ordinal query-local and observe physical current row/node identity, exact complete name bytes, original array lifetime and in-bounds access. Do not retain a pointer into writable/growing array or assume null index equals indexed path. Actual decl_lookup.syl comments require immutable declaration list; this alone does not prove signatures cannot change. Require independent source mutation/lifetime review.",
+    "argument_boundary": "Initial reuse diagnostic only ordinary simple argument tags .id/.ilit/.slit/.embed (zt_expr_type_in2263–2276 reads known value or local type; no graph mutation there). Check each tag already present in forward argument loop; no recursive AST prepass. If unexpected expression or graph state, invalidate witness before unsafe reuse and retain baseline path. Source functions can rewrite Script/callback AST elsewhere; do not infer whole checker purity. Preserve zt_check_callback_in, zt_is_repr_c_type_in, zt_compatible, all diagnostics. For initial positive fixture all parameters plain i32, return i32, c.targs empty; no contracted callback or pointer merge. Actual self-source signature with pointers/arrays may be separately observed after proving exact same substitution/lifetime, not admitted from this scalar fixture alone."
+  },
+  "count_contract": {
+    "units": "Only declaration index lookups, full candidate rows visited and exact-name comparisons for these three per-call signature queries. Exclude other declaration/type checks, codegen, argument evaluation, allocation, proof overhead and program runtime. No dynamic count claimed.",
+    "formula": "For q actual args and immutable first-match bucket prefix P candidate rows, baseline (q+2) initial same-name probes each traverses P rows; prospective 1 initial probe and P rows plus q direct parameter projections and one existing ret substitution. Baseline name hashing iterates |name| bytes per index first lookup: (q+2)*|name| vs |name| for these signature probes, if normal table exists. All other helpers remain. With P=1/q=5: 7→1 row visits; P=2/q=5: 14→2 row visits; index starts7→1, and next steps7*(P−1)→P−1.",
+    "fixture": {
+      "q": 5,
+      "expectedFirstMatch": "read5",
+      "expectedArgumentTypeBytes": [
+        "i32",
+        "i32",
+        "i32",
+        "i32",
+        "i32"
+      ],
+      "expectedReturnType": "i32",
+      "expectedTypeParamCount": 0,
+      "expectedActualGenericArgCount": 0,
+      "baselineSequence": [
+        "tparams",
+        "param0",
+        "param1",
+        "param2",
+        "param3",
+        "param4",
+        "instantiated-return"
+      ],
+      "candidateSequence": [
+        "tparams+witness",
+        "param0:direct",
+        "param1:direct",
+        "param2:direct",
+        "param3:direct",
+        "param4:direct",
+        "return:existing substitution"
+      ],
+      "nameBytes": 5,
+      "predictedNameHashByteSteps": [
+        35,
+        5
+      ]
+    },
+    "collision": "Compute source-derived decl_bucket from actual len-seeded rolling hash. At isolated mask15, bead5 and read5 both bucket2; bead5 declared first (different full name, parameters []u8, return bool); probe_call bucket11, main bucket5. With exactly these four named source-order rows and ordinary index min16, expected visited `[bead5 (reject exact name), read5 (accept)]` per original query, P=2, so conditional row visits14→2 and next steps7→1. Actual resolved/expanded graph may include more rows or another mask; only record collision if observed real prefix and current first exact row. No assumed physical indices or actual collision count.",
+    "actual_self_source": "Exact typed.syl lexical scanner ignoring comments and strings counts 73 direct calls to zt_expr_type_in (one declaration2262 excluded), all five arguments, 13 simple identifier-only argument tuples; independent comment/string-masked raw regex minus one definition agrees 73, simple tuple regex agrees 13. Actual source sites2343,2653,2656 use scope_index, local argument/base/key, env, decls, context. Function declaration at2262 has five formal params and no generic params; literal ret ZTExpr is named result. This is static own-compiler source; actual graph declaration identity, source path, valid argument typing, arity and lifetime/normalization must be witnessed. No claim all 13 admitted dynamically, no extrapolation to compile time. If all13 independently admitted, signature index starts alone would be conditional91→13."
+  },
+  "future_trace": {
+    "keys": [
+      "same run actual query Node identity and source owner, selected direct resolved name exact bytes, source/edition/target/config and graph pin",
+      "each actual helper entry tparams/param/index/ret, ordered candidate row physical index/tag/name and accept/reject reason, index mask/table identity",
+      "first exact row current FnDecl identity, tparams/actual targs/params count, each actual param ordinal raw spelling and normalized result, return resolved bytes",
+      "each original argument evaluation/errors and original callback/repr(C)/compatibility/record-pointer diagnostic call and order, scope identity stable",
+      "actual baseline and candidate count events, extra guard/projection work, no other type checker stats attributed; same normal emitted artifact/diagnostic parity"
+    ],
+    "oracle": "Existing tests/typed_lookup/check.syl compares shared index to independent source-order scan; includes exact vs generated prefix, @conflict, unknown/qualified/empty names. Keep untouched, plus same normal actual typed gate and independently captured immutable source-order graph witness outside measured query. Do not use helper-only result as a whole compiler proof or inherit unrelated --no-analyze harness flags."
+  },
+  "negative_controls": [
+    "Earlier colliding wrong full name or wrong declaration kind, and exact namespace tail collision: full-name and original kind check unchanged.",
+    "Duplicate exact name, first row lacks valid index/arity or generic tparam arity differs, first ret unresolved/empty/single-uppercase: actual baseline may continue to later exact or fallback, candidate must refuse; no assumption language always rejects duplicate declarations.",
+    "Generated specialization prefix fallback, unknown exact name, local fn(...) callback/signature rewriting or indirect call: baseline unchanged, no row witness reused.",
+    "Contract conflicts across duplicate explicit witnesses must still yield existing @conflict and same ownership/callback checks. This lane never consolidates zt_fn_param_contract_in.",
+    "Wrong argument string for concrete integer, incompatible callback or pointer/record ABI, repr(C) by-value diagnostic: preserve exact ordered type errors and refusal; not hide errors because same row is known.",
+    "Optional/error/generic normalization, complex nested arguments (calls/casts/index/field), AST rewrites and mutation/rebind, null or mismatched scope table, changed declaration arrays/ownership lifetime: hold initial reuse or fallback with existing semantics. No extra AST scan to justify admission.",
+    "Zero/one argument controls, exact valid five-arg fixture, larger ordinary valid arity and wrong actual arg count; verify one-time witness only removes signature scans, no new grammar/arity checks."
+  ],
+  "required_actual_gate": [
+    "Strict actual normal baseline and future candidate images for exact ordinary root and selected target/mode; same actual source and config/edition/instruction closure, unchanged safety checks. If baseline fails, compare real ordered diagnostics and no candidate promotion.",
+    "Count actual baseline and candidate signature probes/row visits and compare every raw parameter/return value, first-row identity, errors and normal source authority, independent source-order oracle separate from candidate. Do not claim count until observed.",
+    "Compile and execute actual output when authorized, identical ordinary target behavior (fixture intended exit55, empty stderr), normalized/full image byte parity when same deterministic toolchain, no hidden error/status changes. Negative controls keep exact diagnostics/exit and all existing tests.",
+    "Only after isolated actual proof, trace real typed phase of compiler's own source on shared backend targets; independent G0/G1/G2, same complete diagnostic/output parity and actual phase work/time/allocation evidence. No claim of C/C++ speedup; same lookup algorithm has same mathematical work count in C/C++. No active defaults."
+  ],
+  "nonclaims": [
+    "No source implementation, normal compiler change, optimizer, native execution, benchmark, recursive self-improvement, or branch write. This is mathematically predicted work elimination, not measured speed.",
+    "Independent of prior 45-field layout prefix diagnostic, recursive field expression base witness, lexical Env name ordinal and effect graph dirty replay. Does not replace contract merge or existing scalar/owner/index memoization."
+  ]
+}
