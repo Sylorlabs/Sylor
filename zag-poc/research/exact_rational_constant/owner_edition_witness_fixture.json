@@ -1,0 +1,117 @@
+{
+  "schema": "sylor.research.owner-edition-read-witness-diagnostic@1",
+  "status": "SOURCE_SPEC_ONLY_NO_EXECUTABLE_OBSERVER_NO_RUN",
+  "pin": {
+    "repository": "Sylorlabs/Sylor",
+    "commit": "5d1c0f5c3968f4a36727990fd8070edf7801a15b",
+    "sourceBlobs": {
+      "zag-poc/research/exact_rational_constant/owner_payload_snapshot_fixture.json": "ccd13970c32626ef142b004042685b39b5089a98",
+      "zag-poc/research/exact_rational_constant/owner_physical_slot_input.syl": "d1a62de9f9a250b9305024379f8194ac7640e87e",
+      "zag-poc/selfhost/v2_edition.syl": "df068468f2d5882b9278774b7b13ba8a926a2032",
+      "zag-poc/selfhost/native/znc.syl": "790dce7459d2764ae3909925b01fca01c733396b",
+      "zag-poc/selfhost/typed.syl": "a541476efef1d759069cc8b29e371f9b3126d787",
+      "zag-poc/selfhost/parse.syl": "1a58c7cf1c6c0b9221453503eb5b62582a14f884",
+      "zag-poc/selfhost/script_2027.syl": "54d71fd08da32663d88abc3801c6f4c361a0ae2a",
+      "zag-poc/selfhost/native/archimedes_options.syl": "e333f233acfbfd49f1e60bbe14054737edacebe8"
+    }
+  },
+  "fixtureRoot": "One fresh disposable absolute directory per case; token $ROOT is descriptive and resolves to real normalized root chosen by future fixture, never an actual path in this JSON.",
+  "source": {
+    "relativePath": "src/owner_physical_slot_input.syl",
+    "copyExactPinnedFile": "zag-poc/research/exact_rational_constant/owner_physical_slot_input.syl",
+    "bytes": 128,
+    "sha256": "798857fb0df60e4c12d3fb3b0d006a9bdef9e62be387e91fa3532eef1fa6d0c2",
+    "mode": "ordinary strict source, unchanged bytes; no Script/virtual prefix."
+  },
+  "manifests": {
+    "A": {
+      "relativePath": "sylor.mod",
+      "text": "name = \"owner_witness\"\nversion = \"0\"\nedition = \"2027\"\n# witness A\n",
+      "bytes": 66,
+      "sha256": "34594e5759248bd8dc1fe85ebca3ca3bbd9294cf1883d6522b2aacb785b26fe9",
+      "expectedEdition": "2027",
+      "expectedEditionLine": 3
+    },
+    "B": {
+      "relativePath": "sylor.mod",
+      "text": "name = \"owner_witness\"\nversion = \"0\"\nedition = \"2027\"\n# witness B\n",
+      "bytes": 66,
+      "sha256": "88675960337996a927939878d0a3a417b6e37277532e5627057a482ccf0ce8d7",
+      "expectedEdition": "2027",
+      "expectedEditionLine": 3
+    },
+    "DEFAULT": {
+      "relativePath": "sylor.mod",
+      "text": "name = \"owner_witness\"\nversion = \"0\"\n# no explicit edition\n",
+      "bytes": 59,
+      "sha256": "d8526378d8ce4a510f42b6b8e3d81e62a1f7bb65958340a0e51605ad54cf2b7e",
+      "expectedEdition": "2026",
+      "expectedEditionLine": 0
+    }
+  },
+  "preconditions": [
+    "Fresh private research observer off by default, explicitly attached only to one actual ordinary root check. No source flags create authority. Existing actual inferred_decimal_selection()==0 AND inferred_decimal_digits_selection()==0; any explicit/nonzero/invalid selector refuses observation before capture.",
+    "Actual root path absolute, same source bytes/identity, no import/Script activation or virtual prefix. Real toolchain/options and all ordinary validation remain intact; if earlier root edition authority read, cached/advisory-only path, malformed manifest, or absent hook occurs, observation is unavailable/refused.",
+    "No compiler or program execution in this source specification. Later fixture mutates only its own disposable synthetic manifest at a private deterministic boundary after initial validator returns, not an external race."
+  ],
+  "probe": [
+    {
+      "phase": "INITIAL",
+      "anchor": "v2_find_project_edition v2_edition.syl:134-143, actual v2_validate_source:516",
+      "event": "Record actual selected normalized manifest path and exact raw bytes from the same read, value/line/error result while allocations live, before existing free. Candidate only when value 2027, line>0, error empty, initial actual validation returns 0."
+    },
+    {
+      "phase": "AFTER_VALIDATION",
+      "anchor": "native/znc.syl:3796 before :3797",
+      "event": "Initial witness is validated only if actual validator succeeded. Optional deterministic synthetic case mutation after return, before later real resolver authority; no relookup as source of initial proof."
+    },
+    {
+      "phase": "REAL_CHECK",
+      "anchor": "native/znc.syl:3797,3839-3848; typed.syl:7158",
+      "event": "Run the real ordinary activated parser and existing lo_operators then typed checker in a future supported test. Compare every actual root edition read through same resolver hook; report at least first typed root lookup, never add an extra FS read to establish evidence."
+    },
+    {
+      "phase": "TERMINAL",
+      "anchor": "native/znc.syl:3849-3861",
+      "event": "Normal semantics/diagnostics run unchanged. Only record actual performed comparisons and terminal status; no provenance ticket or rational category. Any mismatch irrevocably refuses the research observation even if ordinary check succeeds or later bytes restore."
+    }
+  ],
+  "controls": [
+    {
+      "id": "unchanged",
+      "setup": "Only $ROOT/sylor.mod uses A; no $ROOT/src/sylor.mod. No mutation.",
+      "expectedInitial": "A selected, 2027, line3, actual source validation result must be observed",
+      "expectedLater": "same selected path and exact A bytes",
+      "expectedObservation": "MATCH_RESOLVER_DIAGNOSTIC_ONLY if actual lifecycle complete; owner/type/compiler admission still absent"
+    },
+    {
+      "id": "same-edition-byte-drift",
+      "setup": "A initially; after real validator success replace only fixture root sylor.mod with B.",
+      "expectedInitial": "A, 2027, line3",
+      "expectedLater": "same path, different exact bytes; 2027 and line3 unchanged",
+      "expectedObservation": "REFUSE_BYTES_DRIFT before positive owner or typed authority, independent of ordinary check result"
+    },
+    {
+      "id": "same-bytes-nearer-boundary",
+      "setup": "A in $ROOT/sylor.mod initially; after real validator success create $ROOT/src/sylor.mod with exact A bytes.",
+      "expectedInitial": "$ROOT/sylor.mod, A, 2027, line3",
+      "expectedLater": "$ROOT/src/sylor.mod, exact same A bytes/value/line",
+      "expectedObservation": "REFUSE_SELECTED_MANIFEST_PATH_DRIFT; nearest boundary is actual resolver output"
+    },
+    {
+      "id": "default-edition-no-authority",
+      "setup": "Only $ROOT/sylor.mod uses DEFAULT; no mutation.",
+      "expectedInitial": "ordinary v2_validate_source can return0 because no v2-only syntax; actual observation required, selected edition 2026 and line0",
+      "expectedLater": "same default result if called",
+      "expectedObservation": "ABSENT_EXPLICIT_2027_WITNESS; strict parser profile and ordinary check success never create authority"
+    }
+  ],
+  "ownerGeometry": "Prior owner_payload_snapshot_fixture oracle remains separate: actual root owner decl0, q physical body2 (not lexical index1), nested/direct/generated distinction. No geometry is executed or asserted observed by this diagnostic.",
+  "typeBoundary": "If a later separate typed direct-owner observation exists, current ordinary q initializer expected e.ty i32/e.known1/e.literal1 and inferred ty i32 from actual existing result (typed2264-2266,2554-2601,2746,2762). This would prove current behavior, not exact rational support.",
+  "noClaims": [
+    "No actual observer implemented",
+    "No source/manifest reads on disk or test execution",
+    "No genuine parser/owner/type/lifetime witness",
+    "No compiler default, codegen, performance, self-host, exact rational, or release claim"
+  ]
+}
