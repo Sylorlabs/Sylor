@@ -1,0 +1,23 @@
+{
+  "status": "Source-only research. Not a compiler change or an execution receipt. Strict compile, original refusal controls and exact output required before adoption.",
+  "path": "zag-poc/selfhost/analyze.syl",
+  "pre": {
+    "bytes": 129672,
+    "sha256": "57779b196180c61b603519aec82150bb62e141add7bb7e0488d6eba3457efd84",
+    "gitBlob": "ed4ec18b9b7e0f129d9623d09563854183f1d56f"
+  },
+  "post": {
+    "bytes": 130821,
+    "sha256": "5d57002e58f7ab4fe99f6f0bbd987256766b191abd8899bca082f9a4bc7de015"
+  },
+  "changes": [
+    [
+      "        _zag_eprintln(_zag_str_concat(prefix, excerpt[start..end]));",
+      "        let rendered_line: []u8 = _zag_str_concat(prefix, excerpt[start..end]);\n        _zag_eprintln(rendered_line);\n        _zag_str_free(rendered_line);"
+    ],
+    [
+      "    _zag_eprintln(_zag_str_concat(\"warning[\", _zag_str_concat(code, _zag_str_concat(\"]: \", msg))));\n    let location: []u8 = _zag_str_concat(file, _zag_str_concat(\":\", _zag_i64_to_str(line as i64)));\n    if (col > 0) { location = _zag_str_concat(location,_zag_str_concat(\":\",_zag_i64_to_str(col as i64))); }\n    _zag_eprintln(_zag_str_concat(\"  --> \",location));\n    if (excerpt.len > 0) { az_warn_excerpt(excerpt); }\n    if (note.len > 0) { _zag_eprintln(_zag_str_concat(\"   = note: \", note)); }\n    if (hint.len > 0) { _zag_eprintln(_zag_str_concat(\"   = hint: \", hint)); }",
+      "    let header_tail: []u8 = _zag_str_concat(\"]: \", msg);\n    let header_body: []u8 = _zag_str_concat(code, header_tail);\n    _zag_str_free(header_tail);\n    let header: []u8 = _zag_str_concat(\"warning[\", header_body);\n    _zag_str_free(header_body);\n    _zag_eprintln(header);\n    _zag_str_free(header);\n\n    let line_text: []u8 = _zag_i64_to_str(line as i64);\n    let line_part: []u8 = _zag_str_concat(\":\", line_text);\n    _zag_str_free(line_text);\n    let location: []u8 = _zag_str_concat(file, line_part);\n    _zag_str_free(line_part);\n    if (col > 0) {\n        let col_text: []u8 = _zag_i64_to_str(col as i64);\n        let col_part: []u8 = _zag_str_concat(\":\", col_text);\n        _zag_str_free(col_text);\n        let full_location: []u8 = _zag_str_concat(location, col_part);\n        _zag_str_free(col_part);\n        _zag_str_free(location);\n        let arrow_with_col: []u8 = _zag_str_concat(\"  --> \", full_location);\n        _zag_str_free(full_location);\n        _zag_eprintln(arrow_with_col);\n        _zag_str_free(arrow_with_col);\n    } else {\n        let arrow_without_col: []u8 = _zag_str_concat(\"  --> \", location);\n        _zag_str_free(location);\n        _zag_eprintln(arrow_without_col);\n        _zag_str_free(arrow_without_col);\n    }\n    if (excerpt.len > 0) { az_warn_excerpt(excerpt); }\n    if (note.len > 0) {\n        let note_line: []u8 = _zag_str_concat(\"   = note: \", note);\n        _zag_eprintln(note_line);\n        _zag_str_free(note_line);\n    }\n    if (hint.len > 0) {\n        let hint_line: []u8 = _zag_str_concat(\"   = hint: \", hint);\n        _zag_eprintln(hint_line);\n        _zag_str_free(hint_line);\n    }"
+    ]
+  ]
+}

@@ -1,0 +1,117 @@
+// Inert research module: one owned byte scratch for admitted analyzer warnings.
+// No raw memcpy, unsafe block, compiler-wide exception or retained borrow.
+@import("std:list")
+
+fn azw_max(a: i64, b: i64) i64 {
+    if (a > b) { return a; }
+    return b;
+}
+fn azw_length_ok(n: i64) bool { return n >= 0 && n <= 4096; }
+
+// Every accepted length is bounded before arithmetic or narrowing.
+// Use a lower bound on the old requested concat payload bytes; numeric
+// conversion allocations are unchanged and need not enter the comparison.
+fn azw_capacity(code: @borrows []u8, msg: @borrows []u8,
+                file: @borrows []u8, col: i32, excerpt: @borrows []u8,
+                note: @borrows []u8, hint: @borrows []u8) i32 {
+    if (@sizeOf[u8]() != 1) { return 0; }
+    let c: i64 = code.len as i64;
+    let m: i64 = msg.len as i64;
+    let f: i64 = file.len as i64;
+    let e: i64 = excerpt.len as i64;
+    let n: i64 = note.len as i64;
+    let h: i64 = hint.len as i64;
+    if (!azw_length_ok(c) || !azw_length_ok(m) || !azw_length_ok(f) ||
+        e < 0 || e > 160 || !azw_length_ok(n) || !azw_length_ok(h)) { return 0; }
+    let cap: i64 = azw_max(11 + c + m, 18 + f);
+    let lower: i64 = 17 + 2 * c + 3 * m + 12 + 2 * f;
+    if (col > 0) {
+        cap = azw_max(cap, 29 + f);
+        lower = 17 + 2 * c + 3 * m + 20 + 3 * f;
+    }
+    if (e > 0) { cap = azw_max(cap, 17 + e); }
+    if (n > 0) { cap = azw_max(cap, 11 + n); lower = lower + 11 + n; }
+    if (h > 0) { cap = azw_max(cap, 11 + h); lower = lower + 11 + h; }
+    if (cap > 4096 || cap >= lower) { return 0; }
+    return cap as i32;
+}
+
+fn azw_append(dst: @borrows_mut *ArrayList[u8], part: @borrows []u8) void {
+    let i: i32 = 0;
+    while (i < part.len) {
+        push[u8](dst, part[i]);
+        i = i + 1;
+    }
+}
+
+// The byte view exists only for this synchronous diagnostic call.
+fn azw_flush(dst: @borrows_mut *ArrayList[u8]) void {
+    _zag_eprintln(dst.*.data[0..dst.*.len]);
+    dst.*.len = 0;
+}
+
+fn azw_excerpt(dst: @borrows_mut *ArrayList[u8], excerpt: @borrows []u8) void {
+    let start: i32 = 0;
+    let lines: i32 = 0;
+    while (start < excerpt.len && lines < 6) {
+        let end: i32 = start;
+        while (end < excerpt.len && excerpt[end] != 10 && excerpt[end] != 13) {
+            end = end + 1;
+        }
+        let prefix: []u8 = "   | ";
+        if (lines == 0) { prefix = "   = expression: "; }
+        azw_append(dst, prefix);
+        azw_append(dst, excerpt[start..end]);
+        azw_flush(dst);
+        lines = lines + 1;
+        start = end + 1;
+        if (end < excerpt.len && excerpt[end] == 13 &&
+            start < excerpt.len && excerpt[start] == 10) {
+            start = start + 1;
+        }
+    }
+    if (start < excerpt.len) { _zag_eprintln("   | ..."); }
+}
+
+// 0 means no allocation, no output, and unchanged caller fallback.
+pub fn azw_try_warning(code: @borrows []u8, msg: @borrows []u8, file: @borrows []u8,
+                       line: i32, col: i32, excerpt: @borrows []u8,
+                       note: @borrows []u8, hint: @borrows []u8) i32 {
+    let cap: i32 = azw_capacity(code, msg, file, col, excerpt, note, hint);
+    if (cap <= 0) { return 0; }
+    let scratch: ArrayList[u8] = make[u8](cap);
+
+    azw_append(&scratch, "warning[");
+    azw_append(&scratch, code);
+    azw_append(&scratch, "]: ");
+    azw_append(&scratch, msg);
+    azw_flush(&scratch);
+
+    azw_append(&scratch, "  --> ");
+    azw_append(&scratch, file);
+    azw_append(&scratch, ":");
+    let line_text: []u8 = _zag_i64_to_str(line as i64);
+    azw_append(&scratch, line_text);
+    _zag_str_free(line_text);
+    if (col > 0) {
+        azw_append(&scratch, ":");
+        let col_text: []u8 = _zag_i64_to_str(col as i64);
+        azw_append(&scratch, col_text);
+        _zag_str_free(col_text);
+    }
+    azw_flush(&scratch);
+
+    if (excerpt.len > 0) { azw_excerpt(&scratch, excerpt); }
+    if (note.len > 0) {
+        azw_append(&scratch, "   = note: ");
+        azw_append(&scratch, note);
+        azw_flush(&scratch);
+    }
+    if (hint.len > 0) {
+        azw_append(&scratch, "   = hint: ");
+        azw_append(&scratch, hint);
+        azw_flush(&scratch);
+    }
+    free[u8](&scratch);
+    return 1;
+}

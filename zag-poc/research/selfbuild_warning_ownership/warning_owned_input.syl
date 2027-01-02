@@ -1,0 +1,77 @@
+// Inert ordinary diagnostic ownership fixture; source only until verified.
+fn az_warn_excerpt(excerpt: []u8) void {
+    let start: i32 = 0;
+    let lines: i32 = 0;
+    while (start < excerpt.len && lines < 6) {
+        let end: i32 = start;
+        while (end < excerpt.len && excerpt[end] != 10 && excerpt[end] != 13) {
+            end = end + 1;
+        }
+        let prefix: []u8 = "   | ";
+        if (lines == 0) { prefix = "   = expression: "; }
+        let rendered_line: []u8 = _zag_str_concat(prefix, excerpt[start..end]);
+        _zag_eprintln(rendered_line);
+        _zag_str_free(rendered_line);
+        lines = lines + 1;
+        start = end + 1;
+        if (end < excerpt.len && excerpt[end] == 13 &&
+            start < excerpt.len && excerpt[start] == 10) {
+            start = start + 1;
+        }
+    }
+    if (start < excerpt.len) { _zag_eprintln("   | ..."); }
+}
+
+fn az_warn_location(code: []u8, msg: []u8, file: []u8, line: i32, col: i32,
+                    excerpt: []u8, note: []u8, hint: []u8) void {
+    let header_tail: []u8 = _zag_str_concat("]: ", msg);
+    let header_body: []u8 = _zag_str_concat(code, header_tail);
+    _zag_str_free(header_tail);
+    let header: []u8 = _zag_str_concat("warning[", header_body);
+    _zag_str_free(header_body);
+    _zag_eprintln(header);
+    _zag_str_free(header);
+
+    let line_text: []u8 = _zag_i64_to_str(line as i64);
+    let line_part: []u8 = _zag_str_concat(":", line_text);
+    _zag_str_free(line_text);
+    let location: []u8 = _zag_str_concat(file, line_part);
+    _zag_str_free(line_part);
+    if (col > 0) {
+        let col_text: []u8 = _zag_i64_to_str(col as i64);
+        let col_part: []u8 = _zag_str_concat(":", col_text);
+        _zag_str_free(col_text);
+        let full_location: []u8 = _zag_str_concat(location, col_part);
+        _zag_str_free(col_part);
+        _zag_str_free(location);
+        let arrow_with_col: []u8 = _zag_str_concat("  --> ", full_location);
+        _zag_str_free(full_location);
+        _zag_eprintln(arrow_with_col);
+        _zag_str_free(arrow_with_col);
+    } else {
+        let arrow_without_col: []u8 = _zag_str_concat("  --> ", location);
+        _zag_str_free(location);
+        _zag_eprintln(arrow_without_col);
+        _zag_str_free(arrow_without_col);
+    }
+    if (excerpt.len > 0) { az_warn_excerpt(excerpt); }
+    if (note.len > 0) {
+        let note_line: []u8 = _zag_str_concat("   = note: ", note);
+        _zag_eprintln(note_line);
+        _zag_str_free(note_line);
+    }
+    if (hint.len > 0) {
+        let hint_line: []u8 = _zag_str_concat("   = hint: ", hint);
+        _zag_eprintln(hint_line);
+        _zag_str_free(hint_line);
+    }
+}
+
+fn main() i32 {
+    az_warn_location("E0101", "adding 0 has no effect", "root.syl", 4, 12,
+                     "second + 0", "note", "hint");
+    az_warn_location("X", "", "", -1, 0, "", "", "");
+    az_warn_location("A0101", "source span", "subdir/multiline_dep.syl", 5, 25,
+                     "a\r\nb\n\nc\rd\r\ne\nf\nlast", "", "");
+    return 0;
+}
