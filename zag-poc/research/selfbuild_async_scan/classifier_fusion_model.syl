@@ -1,0 +1,180 @@
+// Inert structural classifier model. No compiler imports or real tasks.
+// Tests statement coverage vs a frame walk that also sees expression bodies.
+// Tags: 0=other,1=let,2=if,3=while,4=unsafe,5=two-arm switch.
+// -1 denotes no sibling/body. The fixtures are closed acyclic graphs.
+struct ProbeNode {
+    tag: i32, initialized: i32, direct_call: i32, callee: []u8,
+    first: i32, second: i32, third: i32, has_els: i32, expr: i32, next: i32
+}
+struct Counts { visits: i32, predicates: i32, hit: i32, invalid: i32 }
+
+fn other(tag:i32, first:i32, second:i32, third:i32, els:i32,
+         expr:i32, next:i32) ProbeNode {
+    return ProbeNode{ .tag=tag, .initialized=0, .direct_call=0, .callee="",
+        .first=first, .second=second, .third=third, .has_els=els,
+        .expr=expr, .next=next };
+}
+fn binding(init:i32, direct:i32, name:[]u8, expr:i32, next:i32) ProbeNode {
+    return ProbeNode{ .tag=1, .initialized=init, .direct_call=direct, .callee=name,
+        .first=-1, .second=-1, .third=-1, .has_els=0, .expr=expr, .next=next };
+}
+fn ordinary(next:i32) ProbeNode { return other(0,-1,-1,-1,0,-1,next); }
+fn task(next:i32) ProbeNode { return binding(1,1,"@asyncSpawn",-1,next); }
+
+fn node_at(case_id:i32, id:i32) ProbeNode {
+    if (case_id == 2) {
+        if (id == 0) { return task(1); }
+        if (id == 1) { return ordinary(-1); }
+    }
+    if (case_id == 3) {
+        // A syntactically present then arm, regardless of runtime condition.
+        if (id == 0) { return other(2,1,-1,-1,0,-1,-1); }
+        if (id == 1) { return task(-1); }
+    }
+    if (case_id == 4) {
+        // while -> unsafe -> two statement switch arms -> active else.
+        if (id == 0) { return other(3,1,-1,-1,0,-1,-1); }
+        if (id == 1) { return other(4,2,-1,-1,0,-1,-1); }
+        if (id == 2) { return other(5,3,4,5,1,-1,-1); }
+        if (id == 3) { return ordinary(-1); }
+        if (id == 4) { return binding(1,1,"@threadSpawn",-1,-1); }
+        if (id == 5) { return task(-1); }
+    }
+    if (case_id == 5) {
+        // Expression switch arm only. Not a statement-walk descendant.
+        if (id == 0) { return other(0,-1,-1,-1,0,1,-1); }
+        if (id == 1) { return task(2); }
+        if (id == 2) { return ordinary(-1); }
+    }
+    if (case_id == 6) {
+        // A non-direct initializer has an expression arm with a deeper
+        // statement subtree. It must not claim authority for that subtree.
+        if (id == 0) { return binding(1,0,"@asyncSpawn",1,3); }
+        if (id == 1) { return other(2,2,-1,-1,0,-1,-1); }
+        if (id == 2) { return task(-1); }
+        if (id == 3) { return task(-1); }
+    }
+    if (case_id == 7) {
+        // Dormant else storage: model-only, no claim parser produces it.
+        if (id == 0) { return other(2,1,2,-1,0,-1,3); }
+        if (id == 1) { return ordinary(-1); }
+        if (id == 2) { return task(-1); }
+        if (id == 3) { return other(5,4,5,6,0,-1,-1); }
+        if (id == 4 || id == 5) { return ordinary(-1); }
+        if (id == 6) { return task(-1); }
+    }
+    if (case_id == 8) {
+        // Literal spelling and direct initialized call shape are separate.
+        if (id == 0) { return binding(0,1,"@asyncSpawn",-1,1); }
+        if (id == 1) { return binding(1,0,"@asyncSpawn",-1,2); }
+        if (id == 2) { return binding(1,1,"asyncSpawn",-1,3); }
+        if (id == 3) { return binding(1,1,"@threadSpawn",-1,4); }
+        if (id == 4) { return binding(1,1,"@asyncSpawnx",-1,5); }
+        if (id == 5) { return task(-1); }
+    }
+    if (case_id == 9) {
+        // First positive latches; the frame traversal must still continue.
+        if (id == 0) { return other(2,1,2,-1,1,-1,3); }
+        if (id == 1 || id == 2 || id == 3) { return task(-1); }
+    }
+    if (case_id == 10) {
+        // Final all-negative control, including the case-sensitive name.
+        if (id == 0) { return binding(1,1,"@asyncspawn",-1,1); }
+        if (id == 1) { return binding(1,0,"@asyncSpawn",-1,2); }
+        if (id == 2) { return binding(0,1,"@asyncSpawn",-1,-1); }
+    }
+    return other(-1,-1,-1,-1,0,-1,-1);
+}
+
+// Legacy model sees only the statement tree and stops at first match.
+// This is a separate walker, not implemented using the fused walk.
+fn legacy(case_id:i32, start:i32, c:*Counts) i32 {
+    let i:i32 = start;
+    while (i >= 0) {
+        let n:ProbeNode = node_at(case_id,i);
+        if (n.tag < 0) { c.*.invalid=1; return -1; }
+        c.*.visits = c.*.visits+1;
+        if (n.tag == 1) {
+            if (n.initialized == 1) {
+                c.*.predicates = c.*.predicates+1;
+                if (n.direct_call == 1 && @strEq(n.callee,"@asyncSpawn")) { return i; }
+            }
+        } else if (n.tag == 2) {
+            let h:i32 = legacy(case_id,n.first,c);
+            if (h >= 0) { return h; }
+            if (n.has_els == 1) {
+                h = legacy(case_id,n.second,c);
+                if (h >= 0) { return h; }
+            }
+        } else if (n.tag == 3 || n.tag == 4) {
+            let h:i32 = legacy(case_id,n.first,c);
+            if (h >= 0) { return h; }
+        } else if (n.tag == 5) {
+            let h:i32 = legacy(case_id,n.first,c);
+            if (h >= 0) { return h; }
+            h = legacy(case_id,n.second,c);
+            if (h >= 0) { return h; }
+            if (n.has_els == 1) {
+                h = legacy(case_id,n.third,c);
+                if (h >= 0) { return h; }
+            }
+        }
+        i = n.next;
+    }
+    return -1;
+}
+
+// Model of a frame walk: all live statement and expression body edges are
+// traversed even after a hit, but expression descendants are not classifier
+// authority. The frame visit counter abstracts these graph events only.
+fn fused(case_id:i32, start:i32, eligible:i32, c:*Counts) void {
+    let i:i32 = start;
+    while (i >= 0) {
+        let n:ProbeNode = node_at(case_id,i);
+        if (n.tag < 0) { c.*.invalid=1; return; }
+        c.*.visits = c.*.visits+1;
+        if (eligible == 1 && c.*.hit < 0 && n.tag == 1 && n.initialized == 1) {
+            c.*.predicates = c.*.predicates+1;
+            if (n.direct_call == 1 && @strEq(n.callee,"@asyncSpawn")) { c.*.hit=i; }
+        }
+        if (n.expr >= 0) { fused(case_id,n.expr,0,c); }
+        if (n.tag == 2 || n.tag == 3 || n.tag == 4 || n.tag == 5) {
+            fused(case_id,n.first,eligible,c);
+        }
+        if (n.tag == 2 && n.has_els == 1) { fused(case_id,n.second,eligible,c); }
+        if (n.tag == 5) {
+            fused(case_id,n.second,eligible,c);
+            if (n.has_els == 1) { fused(case_id,n.third,eligible,c); }
+        }
+        i = n.next;
+    }
+}
+
+fn check(case_id:i32, root:i32, expected:i32, old_visits:i32,
+         frame_visits:i32, predicates:i32) i32 {
+    let old:Counts = Counts{ .visits=0,.predicates=0,.hit=-1,.invalid=0 };
+    let shadow:Counts = Counts{ .visits=0,.predicates=0,.hit=-1,.invalid=0 };
+    let h:i32 = legacy(case_id,root,&old);
+    fused(case_id,root,1,&shadow);
+    if (old.invalid != 0 || shadow.invalid != 0) { return 1; }
+    if (h != expected || shadow.hit != expected) { return 2; }
+    if (old.visits != old_visits || shadow.visits != frame_visits) { return 3; }
+    if (old.predicates != predicates || shadow.predicates != predicates) { return 4; }
+    return 0;
+}
+fn main() i32 {
+    // Expected counts manually fixed from the explicit graphs.
+    if (check(1,-1,-1,0,0,0) != 0) { return 11; }
+    if (check(2,0,0,1,2,1) != 0) { return 12; }
+    if (check(3,0,1,2,2,1) != 0) { return 13; }
+    if (check(4,0,5,6,6,2) != 0) { return 14; }
+    if (check(5,0,-1,1,3,0) != 0) { return 15; }
+    if (check(6,0,3,2,4,2) != 0) { return 16; }
+    if (check(7,0,-1,5,5,0) != 0) { return 17; }
+    if (check(8,0,5,6,6,5) != 0) { return 18; }
+    if (check(9,0,1,2,4,1) != 0) { return 19; }
+    if (check(10,0,-1,3,3,2) != 0) { return 20; }
+    // Run again after positive tests with fresh state.
+    if (check(5,0,-1,1,3,0) != 0) { return 21; }
+    return 0;
+}
