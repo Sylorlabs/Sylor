@@ -1,0 +1,165 @@
+// Inert source model. No compiler imports or activation.
+// Stipulated type observations and fixed synthetic union/enum metadata.
+struct SsObs { raw: []u8, norm: []u8 }
+struct SsClass { kind: i32, name: []u8 }
+struct SsCounts { roots: i32, nodes: i32, kinds: i32, layouts: i32 }
+struct SsInput {
+    shape: i32, stable: bool, before: SsObs, after: SsObs,
+    has_tag: bool, tag: []u8, prior: i32, result_words: i32, capture_words: i32,
+}
+struct SsOutcome {
+    capture: SsClass, reserve: SsClass, subject_words: i32, frame_words: i32,
+    admitted: bool, counts: SsCounts,
+}
+
+fn ss_obs(raw: []u8, norm: []u8) SsObs { return SsObs{.raw=raw,.norm=norm}; }
+fn ss_class(kind: i32, name: []u8) SsClass { return SsClass{.kind=kind,.name=name}; }
+fn ss_same(a: SsClass, b: SsClass) bool {
+    return a.kind == b.kind && @strEq(a.name,b.name);
+}
+fn ss_observe(input: SsInput, second: bool, counts: *SsCounts) SsObs {
+    counts.*.roots = counts.*.roots + 1;
+    // Only the admitted source AST shapes imply exact node counts.
+    if (input.shape == 1) { counts.*.nodes = counts.*.nodes + 1; }
+    if (input.shape == 2) { counts.*.nodes = counts.*.nodes + 2; }
+    if (second) { return input.after; }
+    return input.before;
+}
+fn ss_kind(obs: SsObs, has_tag: bool, tag: []u8, counts: *SsCounts) SsClass {
+    counts.*.kinds = counts.*.kinds + 1;
+    // The normalizer result is supplied by the fixture, NOT reimplemented.
+    let t: []u8 = obs.norm;
+    if (t.len > 1 && t[0] == '*') { t = t[1..]; }
+    if (@strEq(t,"UFirst") || @strEq(t,"USecond") || @strEq(t,"Tiny")) {
+        return ss_class(2,t);
+    }
+    if (@strEq(t,"EFirst") || @strEq(t,"ESecond")) { return ss_class(1,t); }
+    if (!has_tag) { return ss_class(0,""); }
+    // Deliberately ambiguous first tag: union/source order wins fallback.
+    if (@strEq(tag,"shared")) { return ss_class(2,"UFirst"); }
+    if (@strEq(tag,"second-only")) { return ss_class(2,"USecond"); }
+    if (@strEq(tag,"enum-only")) { return ss_class(1,"EFirst"); }
+    // Adversarial stipulated declaration set: normalized alias names absent,
+    // but an old first-tag fallback finds a union named the raw alias.
+    if (@strEq(tag,"raw-rns")) { return ss_class(2,"rns_3"); }
+    if (@strEq(tag,"raw-quire")) { return ss_class(2,"quire"); }
+    if (@strEq(tag,"raw-bool")) { return ss_class(2,"bool"); }
+    return ss_class(0,"");
+}
+fn ss_words(classified: SsClass, counts: *SsCounts) i32 {
+    if (classified.kind == 2) {
+        counts.*.layouts = counts.*.layouts + 1;
+        let w: i32 = 1;
+        if (@strEq(classified.name,"UFirst")) { w = 4; }
+        if (@strEq(classified.name,"USecond")) { w = 5; }
+        if (w < 2) { return 2; }
+        return w;
+    }
+    // IMPORTANT: pre-scan default is 2, unlike lowering subject helper (1).
+    return 2;
+}
+fn ss_finish(input: SsInput, capture: SsClass, reserve: SsClass,
+             admitted: bool, counts: *SsCounts) SsOutcome {
+    let words: i32 = ss_words(reserve,counts);
+    return SsOutcome{.capture=capture,.reserve=reserve,.subject_words=words,
+        .frame_words=input.prior+words+input.result_words+input.capture_words,
+        .admitted=admitted,.counts=counts.*};
+}
+fn ss_old(input: SsInput) SsOutcome {
+    let counts: SsCounts = SsCounts{};
+    let first: SsObs = ss_observe(input,false,&counts);
+    let capture: SsClass = ss_kind(first,input.has_tag,input.tag,&counts);
+    let second: SsObs = ss_observe(input,true,&counts);
+    let reserve: SsClass = ss_kind(second,input.has_tag,input.tag,&counts);
+    return ss_finish(input,capture,reserve,false,&counts);
+}
+fn ss_admit(input: SsInput, observed: SsObs, capture: SsClass) bool {
+    // stable is a deliberately stipulated model premise. Active source must
+    // establish the immediate no-mutation window, not accept an input flag.
+    if (!input.stable || (input.shape != 1 && input.shape != 2)) { return false; }
+    let t: []u8 = observed.raw;
+    if (t.len == 0 || t[0] == '*' || t[t.len-1] == ']') { return false; }
+    // Actual cg_norm_type has these three static rewrites. Same raw classifier
+    // name alone cannot distinguish a typed hit from an alias-named fallback.
+    if (@strEq(t,"rns_3") || @strEq(t,"quire") || @strEq(t,"bool")) { return false; }
+    if (capture.kind != 1 && capture.kind != 2) { return false; }
+    return @strEq(capture.name,t);
+}
+fn ss_shadow(input: SsInput) SsOutcome {
+    let counts: SsCounts = SsCounts{};
+    let first: SsObs = ss_observe(input,false,&counts);
+    let capture: SsClass = ss_kind(first,input.has_tag,input.tag,&counts);
+    if (ss_admit(input,first,capture)) {
+        return ss_finish(input,capture,capture,true,&counts);
+    }
+    let second: SsObs = ss_observe(input,true,&counts);
+    let reserve: SsClass = ss_kind(second,input.has_tag,input.tag,&counts);
+    return ss_finish(input,capture,reserve,false,&counts);
+}
+fn ss_case(shape: i32, stable: bool, before: SsObs, after: SsObs, tag: []u8,
+           prior: i32, result: i32, captures: i32) SsInput {
+    return SsInput{.shape=shape,.stable=stable,.before=before,.after=after,
+        .has_tag=tag.len>0,.tag=tag,.prior=prior,.result_words=result,.capture_words=captures};
+}
+fn ss_check(input: SsInput, admit: bool, capture: SsClass, reserve: SsClass,
+             words: i32, frame: i32, layout_calls: i32) bool {
+    let old: SsOutcome = ss_old(input);
+    let next: SsOutcome = ss_shadow(input);
+    if (!ss_same(old.capture,capture) || !ss_same(old.reserve,reserve) ||
+        !ss_same(next.capture,capture) || !ss_same(next.reserve,reserve)) { return false; }
+    if (old.subject_words != words || next.subject_words != words ||
+        old.frame_words != frame || next.frame_words != frame ||
+        old.admitted || next.admitted != admit) { return false; }
+    let expected: i32 = 2;
+    if (admit) { expected = 1; }
+    if (old.counts.roots != 2 || old.counts.kinds != 2 ||
+        next.counts.roots != expected || next.counts.kinds != expected ||
+        old.counts.layouts != layout_calls || next.counts.layouts != layout_calls) { return false; }
+    if (input.shape == 1 || input.shape == 2) {
+        if (old.counts.nodes != 2*input.shape || next.counts.nodes != expected*input.shape) {
+            return false;
+        }
+    }
+    return true;
+}
+pub fn main() i32 {
+    let u1: SsObs = ss_obs("UFirst","UFirst");
+    let u2: SsObs = ss_obs("USecond","USecond");
+    let tiny: SsObs = ss_obs("Tiny","Tiny");
+    let enum2: SsObs = ss_obs("ESecond","ESecond");
+    let scalar: SsObs = ss_obs("i64","i64");
+    let missing: SsObs = ss_obs("","");
+    let ptr: SsObs = ss_obs("*USecond","*USecond");
+    // Stipulated generic normalization, not a claim of actual mangled spelling.
+    let generic: SsObs = ss_obs("Example[u8]","USecond");
+    let c1: SsClass = ss_class(2,"UFirst");
+    let c2: SsClass = ss_class(2,"USecond");
+    let ct: SsClass = ss_class(2,"Tiny");
+    let ce: SsClass = ss_class(1,"ESecond");
+    let cv: SsClass = ss_class(0,"");
+    if (!ss_check(ss_case(1,true,u2,u2,"shared",10,2,1),true,c2,c2,5,18,1)) { return 1; }
+    if (!ss_check(ss_case(2,true,u1,u1,"shared",7,0,2),true,c1,c1,4,13,1)) { return 2; }
+    if (!ss_check(ss_case(2,true,tiny,tiny,"shared",1,0,0),true,ct,ct,2,3,1)) { return 3; }
+    if (!ss_check(ss_case(1,true,enum2,enum2,"shared",3,2,1),true,ce,ce,2,8,0)) { return 4; }
+    if (!ss_check(ss_case(1,true,scalar,scalar,"14",4,0,0),false,cv,cv,2,6,0)) { return 5; }
+    if (!ss_check(ss_case(1,true,missing,missing,"shared",5,0,1),false,c1,c1,4,10,1)) { return 6; }
+    if (!ss_check(ss_case(1,true,missing,missing,"",5,0,0),false,cv,cv,2,7,0)) { return 7; }
+    if (!ss_check(ss_case(1,true,ptr,ptr,"shared",2,0,0),false,c2,c2,5,7,1)) { return 8; }
+    if (!ss_check(ss_case(1,true,generic,generic,"shared",2,0,0),false,c2,c2,5,7,1)) { return 9; }
+    if (!ss_check(ss_case(3,true,u2,u2,"shared",2,0,0),false,c2,c2,5,7,1)) { return 10; }
+    // Countermodel for illicit reuse across a rebind: first and second differ.
+    if (!ss_check(ss_case(2,false,u1,u2,"shared",1,0,0),false,c1,c2,5,6,1)) { return 11; }
+    // All three normalized names are absent in this stipulated table.
+    // Old fallback finds exact RAW alias name; admissibility still refuses.
+    let ar: SsObs = ss_obs("rns_3","ZnrtRns");
+    let aq: SsObs = ss_obs("quire","ZnrtQuire");
+    let ab: SsObs = ss_obs("bool","i32");
+    let car: SsClass = ss_class(2,"rns_3");
+    let caq: SsClass = ss_class(2,"quire");
+    let cab: SsClass = ss_class(2,"bool");
+    if (!ss_check(ss_case(1,true,ar,ar,"raw-rns",2,0,0),false,car,car,2,4,1)) { return 12; }
+    if (!ss_check(ss_case(1,true,aq,aq,"raw-quire",3,0,0),false,caq,caq,2,5,1)) { return 13; }
+    if (!ss_check(ss_case(1,true,ab,ab,"raw-bool",4,0,0),false,cab,cab,2,6,1)) { return 14; }
+    _zag_println("switch scan subject witness ok");
+    return 0;
+}
