@@ -1,0 +1,32 @@
+{
+  "base": "bcc3b3cba13a8da6139ea3fbc34e0927236e562a",
+  "path": "zag-poc/selfhost/native/ncodegen.syl",
+  "preBlob": "a176bb7e925302a13c2841138d3615a11028f22e",
+  "scope": "inert successful bounded AST-only witness; do not apply without strict ownership/failure equivalence",
+  "changes": [
+    {
+      "line": 1830,
+      "before": "            let dlen: i32 = cg_decoded_len(sl.text);",
+      "previous": "            let off: i32 = cg_intern_str(cg, sl.text, 0);",
+      "after": "            let dlen: i32 = len[u8](cg.*.data.*) - off;"
+    },
+    {
+      "line": 2101,
+      "before": "            let dlen: i32 = cg_decoded_len(str.text);",
+      "previous": "            let off: i32 = cg_intern_str(cg, str.text, 0);",
+      "after": "            let dlen: i32 = len[u8](cg.*.data.*) - off;"
+    },
+    {
+      "line": 2269,
+      "before": "                let dlen: i32 = cg_decoded_len(sl.text);",
+      "previous": "                let soff: i32 = cg_intern_str(cg, sl.text, 0);",
+      "after": "                let dlen: i32 = len[u8](cg.*.data.*) - soff;"
+    },
+    {
+      "line": 7386,
+      "before": "                        let dlen: i32 = cg_decoded_len(sl.text);",
+      "previous": "                        let off: i32 = cg_intern_str(cg, sl.text, 0);",
+      "after": "                        let dlen: i32 = len[u8](cg.*.data.*) - off;"
+    }
+  ]
+}
