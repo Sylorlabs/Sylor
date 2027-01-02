@@ -1,0 +1,462 @@
+// Source-only shadow recognizer. Actual AST types, synthetic witness controls.
+// No evaluation, AST mutation by the recognizer, type lowering or feature gate.
+@import("../../selfhost/ast.syl")
+
+// 0 NOT_ADMITTED, 1 CLOSED_SHAPE, 2 LITERAL_BOUND, 3 INCOMPLETE_REFERRAL.
+// CLOSED_SHAPE is not a type fact or evidence that a denominator is nonzero.
+struct RSContext {
+    profile: ModuleProfile, edition: i32, exact_policy: i32,
+    direct_authored: i32, module: []u8, source: []u8,
+    origins: ArrayList[NodeOrigin],
+}
+struct RSCensus {
+    nodes: i32, chars: i32, slash: i32, bad: i32, wide: i32, incomplete: i32,
+}
+
+fn rs_witness(c: @borrows *RSContext, n: *Node) NodeOrigin {
+    // Caller supplies a bounded, statement-local witness list, not all modules.
+    let found: NodeOrigin = NodeOrigin{};
+    let count: i32 = 0;
+    let i: i32 = 0;
+    while (i < c.*.origins.len) {
+        let o: NodeOrigin = c.*.origins.data[i];
+        if (o.node == n) { found = o; count = count + 1; }
+        i = i + 1;
+    }
+    if (count != 1 || !@strEq(found.module, c.*.module) ||
+        found.exact != 1 || found.stable_id <= 0 || found.source_line <= 0 ||
+        found.byte_start < 0 || found.byte_end <= found.byte_start ||
+        found.byte_end > c.*.source.len) { return NodeOrigin{}; }
+    return found;
+}
+
+fn rs_ws(ch: u8) bool {
+    return ch == ' ' || ch == 9 || ch == 10 || ch == 13;
+}
+// Charge each disjoint raw interval exactly once. Partial proof is referral.
+fn rs_charge(c: @borrows *RSContext, lo: i32, hi: i32,
+             s: @borrows_mut *RSCensus) bool {
+    if (lo < 0 || hi < lo || hi > c.*.source.len) { s.*.bad=1; return false; }
+    if (hi-lo > 4096-s.*.chars) { s.*.incomplete=1; return false; }
+    s.*.chars=s.*.chars+(hi-lo);
+    return true;
+}
+fn rs_wrappers(c: @borrows *RSContext, lo: i32, hi: i32, wanted: u8,
+               s: @borrows_mut *RSCensus) i32 {
+    if (!rs_charge(c,lo,hi,s)) { return -1; }
+    let count: i32=0;
+    let i: i32=lo;
+    while (i<hi) {
+        let ch: u8=c.*.source[i];
+        if (ch==wanted) { count=count+1; }
+        else if (!rs_ws(ch)) { s.*.bad=1; return -1; }
+        i=i+1;
+    }
+    return count;
+}
+fn rs_is_bin(n: *Node) bool {
+    if (n==null as *Node) { return false; }
+    return switch(n.*) { .bin=>|_| true, else=>false };
+}
+// Parenthesized parse_primary returns the inner node. Require each omitted
+// wrapper to balance at this AST edge. No comment or unknown token accepted.
+fn rs_binary_raw(c: @borrows *RSContext, o: NodeOrigin, left: NodeOrigin,
+                 right: NodeOrigin, op: u8, s: @borrows_mut *RSCensus) i32 {
+    let opens: i32=rs_wrappers(c,o.byte_start,left.byte_start,'(',s);
+    if (opens<0) { return -1; }
+    let closes: i32=rs_wrappers(c,right.byte_end,o.byte_end,')',s);
+    if (closes<0) { return -1; }
+    if (!rs_charge(c,left.byte_end,right.byte_start,s)) { return -1; }
+    let left_closes: i32=0; let right_opens: i32=0;
+    let seen: bool=false;
+    let i: i32=left.byte_end;
+    while (i<right.byte_start) {
+        let ch: u8=c.*.source[i];
+        if (!rs_ws(ch)) {
+            if (!seen && ch==')') { left_closes=left_closes+1; }
+            else if (!seen && ch==op) { seen=true; }
+            else if (seen && ch=='(') { right_opens=right_opens+1; }
+            else { s.*.bad=1; return -1; }
+        }
+        i=i+1;
+    }
+    if (!seen || opens!=left_closes || closes!=right_opens) { s.*.bad=1; return -1; }
+    return right_opens;
+}
+fn rs_unary_raw(c: @borrows *RSContext, o: NodeOrigin, child: NodeOrigin,
+                s: @borrows_mut *RSCensus) i32 {
+    if (!rs_charge(c,o.byte_start,child.byte_start,s)) { return -1; }
+    let opens: i32=0; let seen: bool=false;
+    let i: i32=o.byte_start;
+    while (i<child.byte_start) {
+        let ch: u8=c.*.source[i];
+        if (!rs_ws(ch)) {
+            if (!seen && ch=='-') { seen=true; }
+            else if (seen && ch=='(') { opens=opens+1; }
+            else { s.*.bad=1; return -1; }
+        }
+        i=i+1;
+    }
+    let closes: i32=rs_wrappers(c,child.byte_end,o.byte_end,')',s);
+    if (closes<0) { return -1; }
+    if (!seen || opens!=closes) { s.*.bad=1; return -1; }
+    return opens;
+}
+// Narrow raw verification of the plain let owner boundary. No inferred owner
+// identity from spelling: the pointer/exact origin and actual Let flags remain
+// mandatory. This gate does not implement the parser's full declaration syntax.
+fn rs_name_head(ch: u8) bool {
+    return (ch>='a' && ch<='z') || (ch>='A' && ch<='Z') || ch=='_';
+}
+fn rs_owner_raw(c: @borrows *RSContext, o: NodeOrigin, expr: NodeOrigin,
+                name: []u8, s: @borrows_mut *RSCensus) void {
+    if (!rs_charge(c,o.byte_start,expr.byte_start,s) ||
+        !rs_charge(c,expr.byte_end,o.byte_end,s)) { return; }
+    let i: i32=o.byte_start;
+    let end: i32=expr.byte_start;
+    while (i<end && rs_ws(c.*.source[i])) { i=i+1; }
+    if (end-i<4 || !@strEq(c.*.source[i..i+3],"let") ||
+        !rs_ws(c.*.source[i+3])) { s.*.bad=1; return; }
+    i=i+3;
+    while (i<end && rs_ws(c.*.source[i])) { i=i+1; }
+    if (name.len==0 || name.len>end-i ||
+        !@strEq(c.*.source[i..i+name.len],name)) { s.*.bad=1; return; }
+    let n: i32=0;
+    while (n<name.len) {
+        let ch: u8=name[n];
+        if (!rs_name_head(ch) && !(n>0 && ch>='0' && ch<='9')) { s.*.bad=1; return; }
+        n=n+1;
+    }
+    i=i+name.len;
+    while (i<end && rs_ws(c.*.source[i])) { i=i+1; }
+    if (i>=end || c.*.source[i]!='=') { s.*.bad=1; return; }
+    i=i+1;
+    let opens: i32=0;
+    while (i<end) {
+        let ch: u8=c.*.source[i];
+        if (ch=='(') { opens=opens+1; }
+        else if (!rs_ws(ch)) { s.*.bad=1; return; }
+        i=i+1;
+    }
+    i=expr.byte_end;
+    let closes: i32=0; let semicolon: bool=false;
+    while (i<o.byte_end) {
+        let ch: u8=c.*.source[i];
+        if (!rs_ws(ch)) {
+            if (!semicolon && ch==')') { closes=closes+1; }
+            else if (!semicolon && ch==';') { semicolon=true; }
+            else { s.*.bad=1; return; }
+        }
+        i=i+1;
+    }
+    if (opens!=closes) { s.*.bad=1; }
+}
+
+fn rs_literal(c: @borrows *RSContext, o: NodeOrigin, text: []u8,
+              s: @borrows_mut *RSCensus) void {
+    let count: i32 = o.byte_end - o.byte_start;
+    if (count != text.len || count == 0) { s.*.bad = 1; return; }
+    if (!rs_charge(c,o.byte_start,o.byte_end,s)) { return; }
+    // Character literals can be normalized to digit AST text by the lexer.
+    // Raw source equality is required, not just the .ilit tag.
+    let raw: []u8 = c.*.source[o.byte_start..o.byte_end];
+    if (!@strEq(raw, text)) { s.*.bad = 1; return; }
+    let first: i32 = 0;
+    let i: i32 = 0;
+    while (i < count) {
+        if (raw[i] < '0' || raw[i] > '9') { s.*.bad = 1; return; }
+        i = i + 1;
+    }
+    while (first < count && raw[first] == '0') { first = first + 1; }
+    let significant: i32 = count - first;
+    if (significant > 19) { s.*.wide = 1; return; }
+    if (significant == 19) {
+        let max: []u8 = "9223372036854775807";
+        let j: i32 = 0;
+        while (j < 19) {
+            if (raw[first+j] > max[j]) { s.*.wide = 1; return; }
+            if (raw[first+j] < max[j]) { return; }
+            j = j + 1;
+        }
+    }
+}
+
+fn rs_scan(c: @borrows *RSContext, n: *Node, lo: i32, hi: i32,
+           depth: i32, s: @borrows_mut *RSCensus) void {
+    if (s.*.bad != 0 || s.*.incomplete != 0) { return; }
+    if (depth > 64 || s.*.nodes >= 256) { s.*.incomplete = 1; return; }
+    if (n == null as *Node) { s.*.bad = 1; return; }
+    s.*.nodes = s.*.nodes + 1;
+    let o: NodeOrigin = rs_witness(c, n);
+    if (o.exact != 1 || o.byte_start < lo || o.byte_end > hi) {
+        s.*.bad = 1; return;
+    }
+    switch (n.*) {
+        .ilit => |lit| { rs_literal(c, o, lit.text, s); }
+        .un => |u| {
+            if (!@strEq(u.op, "-")) { s.*.bad = 1; return; }
+            let child: NodeOrigin = rs_witness(c, u.e);
+            if (child.exact != 1 || child.byte_start <= o.byte_start ||
+                child.byte_end > o.byte_end) { s.*.bad=1; return; }
+            let wrapped: i32=rs_unary_raw(c,o,child,s);
+            if (wrapped<0) { return; }
+            if (rs_is_bin(u.e) && wrapped==0) { s.*.bad=1; return; }
+            rs_scan(c, u.e, o.byte_start, o.byte_end, depth+1, s);
+        }
+        .bin => |b| {
+            if (!@strEq(b.op, "*") && !@strEq(b.op, "/")) { s.*.bad = 1; return; }
+            let left: NodeOrigin = rs_witness(c, b.l);
+            let right: NodeOrigin = rs_witness(c, b.r);
+            if (left.exact != 1 || right.exact != 1 ||
+                left.byte_start < o.byte_start || right.byte_end > o.byte_end ||
+                left.byte_end >= right.byte_start) { s.*.bad=1; return; }
+            let op: u8='*';
+            if (@strEq(b.op,"/")) { op='/'; }
+            let wrapped: i32=rs_binary_raw(c,o,left,right,op,s);
+            if (wrapped<0) { return; }
+            // * and / share precedence and are left-associative in parse_bin.
+            if (rs_is_bin(b.r) && wrapped==0) { s.*.bad=1; return; }
+            if (op=='/') { s.*.slash=1; }
+            rs_scan(c, b.l, o.byte_start, o.byte_end, depth+1, s);
+            rs_scan(c, b.r, o.byte_start, o.byte_end, depth+1, s);
+        }
+        else => { s.*.bad = 1; }
+    }
+}
+
+fn rs_probe(c: @borrows *RSContext, local: *Node) i32 {
+    // These context flags are synthetic in this fixture. In a real compiler
+    // the typed owner must derive them before destructive transformations.
+    if (c.*.profile != ModuleProfile.strict || c.*.edition != 2027 ||
+        c.*.exact_policy != 1 || c.*.direct_authored != 1 ||
+        c.*.module.len == 0 || local == null as *Node) { return 0; }
+    switch (local.*) {
+        .let_ => |l| {
+            if (l.has_init != 1 || l.has_dty != 0 || l.dty.len != 0 ||
+                l.is_global != 0 || l.range_arg != 0 ||
+                l.compact_range != null as *CompactRange ||
+                l.eff.len != 0 || l.calign != 0) { return 0; }
+            if (c.*.origins.len > 257) { return 3; }
+            let owner: NodeOrigin = rs_witness(c, local);
+            if (owner.exact != 1) { return 0; }
+            let init: NodeOrigin=rs_witness(c,l.expr);
+            if (init.exact!=1 || init.byte_start<owner.byte_start ||
+                init.byte_end>owner.byte_end) { return 0; }
+            let scan: RSCensus = RSCensus{};
+            rs_owner_raw(c,owner,init,l.name,&scan);
+            rs_scan(c, l.expr, owner.byte_start, owner.byte_end, 0, &scan);
+            if (scan.bad != 0) { return 0; }
+            // A limit before complete shape proof does not authorize semantics.
+            if (scan.incomplete != 0) { return 3; }
+            if (scan.slash == 0) { return 0; }
+            if (scan.wide != 0) { return 2; }
+            return 1;
+        }
+        else => { return 0; }
+    }
+}
+
+// Synthetic witness builder, not a parser or trusted compiler provenance.
+// Each case supplies its exact raw source span and pointer identity.
+fn rs_context(raw: []u8) RSContext {
+    return RSContext{.profile=ModuleProfile.strict,.edition=2027,.exact_policy=1,
+        .direct_authored=1,.module="fixture.syl",.source=raw,
+        .origins=make[NodeOrigin](8)};
+}
+fn rs_add(c: @borrows_mut *RSContext, n: *Node, lo: i32, hi: i32) void {
+    push[NodeOrigin](&c.*.origins, NodeOrigin{.node=n,.module="fixture.syl",
+        .line=1,.col=lo+1,.source_line=1,.byte_start=lo,.byte_end=hi,
+        .stable_id=(c.*.origins.len as i64)+1,.exact=1});
+}
+fn rs_pair_spans(raw: []u8, left: []u8, op: []u8, right: []u8,
+                 a0: i32, a1: i32, b0: i32, b1: i32, e0: i32, e1: i32) i32 {
+    let c: RSContext = rs_context(raw);
+    let a: *Node = mk_int(left);
+    let b: *Node = mk_int(right);
+    let e: *Node = mk_bin(op,a,b);
+    let local: *Node = mk_let("q","",0,1,e);
+    rs_add(&c,local,0,raw.len); rs_add(&c,e,e0,e1);
+    rs_add(&c,a,a0,a1); rs_add(&c,b,b0,b1);
+    let result: i32 = rs_probe(&c,local);
+    free[NodeOrigin](&c.origins);
+    return result;
+}
+
+fn rs_pair(raw: []u8, left: []u8, op: []u8, right: []u8, split: i32) i32 {
+    let end: i32=raw.len-1;
+    return rs_pair_spans(raw,left,op,right,6,split,split+1,end,6,end);
+}
+fn rs_right_tree(raw: []u8, left: []u8, a1: i32, b0: i32, b1: i32,
+                 d0: i32, d1: i32, e1: i32) i32 {
+    let c: RSContext=rs_context(raw);
+    let a: *Node=mk_int(left); let b: *Node=mk_int("3"); let d: *Node=mk_int("3");
+    // Both branches are synthetic witnesses; source may intentionally disagree.
+    let inner: *Node=mk_bin("*",b,d);
+    let e: *Node=mk_bin("/",a,inner);
+    let local: *Node=mk_let("q","",0,1,e);
+    rs_add(&c,local,0,raw.len); rs_add(&c,e,6,e1); rs_add(&c,a,6,a1);
+    rs_add(&c,inner,b0,d1); rs_add(&c,b,b0,b1); rs_add(&c,d,d0,d1);
+    let result: i32=rs_probe(&c,local);
+    free[NodeOrigin](&c.origins);
+    return result;
+}
+fn rs_unary_tree(raw: []u8, u0: i32, u1: i32, a0: i32, a1: i32,
+                 b0: i32, b1: i32) i32 {
+    let c: RSContext=rs_context(raw);
+    let a: *Node=mk_int("1"); let b: *Node=mk_int("3");
+    let divide: *Node=mk_bin("/",a,b);
+    let u: *Node=mk_un("-",divide);
+    let local: *Node=mk_let("q","",0,1,u);
+    rs_add(&c,local,0,raw.len); rs_add(&c,u,u0,u1); rs_add(&c,divide,a0,b1);
+    rs_add(&c,a,a0,a1); rs_add(&c,b,b0,b1);
+    let result: i32=rs_probe(&c,local);
+    free[NodeOrigin](&c.origins);
+    return result;
+}
+fn rs_context_cases() i32 {
+    let c: RSContext = rs_context("let q=1/3*3;");
+    let a: *Node = mk_int("1"); let b: *Node = mk_int("3");
+    let d: *Node = mk_int("3");
+    let divide: *Node = mk_bin("/",a,b);
+    let e: *Node = mk_bin("*",divide,d);
+    let local: *Node = mk_let("q","",0,1,e);
+    rs_add(&c,local,0,12); rs_add(&c,e,6,11);
+    rs_add(&c,divide,6,9); rs_add(&c,a,6,7);
+    rs_add(&c,b,8,9); rs_add(&c,d,10,11);
+    let failure: i32 = 0;
+    if (rs_probe(&c,local) != 1) { failure = 20; }
+    c.edition = 2026;
+    if (failure == 0 && rs_probe(&c,local) != 0) { failure = 21; }
+    c.edition = 2027; c.profile = ModuleProfile.script;
+    if (failure == 0 && rs_probe(&c,local) != 0) { failure = 22; }
+    c.profile = ModuleProfile.strict; c.exact_policy = 0;
+    if (failure == 0 && rs_probe(&c,local) != 0) { failure = 23; }
+    c.exact_policy = 1; c.direct_authored = 0;
+    if (failure == 0 && rs_probe(&c,local) != 0) { failure = 24; }
+    c.direct_authored = 1;
+    switch (local.*) {
+        .let_ => |l| {
+            let original: Let = l;
+            let m: Let = original;
+            m.has_dty=1; m.dty="i64"; local.*=Node{.let_=m};
+            if (failure==0 && rs_probe(&c,local)!=0) { failure=25; }
+            m.dty="f64"; local.*=Node{.let_=m};
+            if (failure==0 && rs_probe(&c,local)!=0) { failure=26; }
+            m.has_dty=0; m.dty=""; m.range_arg=1; local.*=Node{.let_=m};
+            if (failure==0 && rs_probe(&c,local)!=0) { failure=27; }
+            m.range_arg=0; m.is_global=1; local.*=Node{.let_=m};
+            if (failure==0 && rs_probe(&c,local)!=0) { failure=28; }
+            m.is_global=0; m.has_init=0; local.*=Node{.let_=m};
+            if (failure==0 && rs_probe(&c,local)!=0) { failure=29; }
+            m.has_init=1; m.compact_range=new(CompactRange{}); local.*=Node{.let_=m};
+            if (failure==0 && rs_probe(&c,local)!=0) { failure=34; }
+            m.compact_range=null as *CompactRange; m.eff="effect"; local.*=Node{.let_=m};
+            if (failure==0 && rs_probe(&c,local)!=0) { failure=38; }
+            m.eff=""; m.calign=16; local.*=Node{.let_=m};
+            if (failure==0 && rs_probe(&c,local)!=0) { failure=39; }
+            local.*=Node{.let_=original};
+        }
+        else => { failure=30; }
+    }
+    c.origins.data[3].exact=0;
+    if (failure==0 && rs_probe(&c,local)!=0) { failure=31; }
+    c.origins.data[3].exact=1;
+    c.origins.data[3].node=b; // wrong pointer / duplicate witness
+    if (failure==0 && rs_probe(&c,local)!=0) { failure=32; }
+    c.origins.data[3].node=a;
+    if (failure==0 && rs_probe(&c,local)!=1) { failure=33; }
+    c.origins.data[3].module="other.syl";
+    if (failure==0 && rs_probe(&c,local)!=0) { failure=40; }
+    c.origins.data[3].module="fixture.syl"; c.origins.data[3].source_line=0;
+    if (failure==0 && rs_probe(&c,local)!=0) { failure=41; }
+    c.origins.data[3].source_line=1; c.origins.data[3].stable_id=0;
+    if (failure==0 && rs_probe(&c,local)!=0) { failure=42; }
+    c.origins.data[3].stable_id=4; c.origins.data[3].byte_end=99;
+    if (failure==0 && rs_probe(&c,local)!=0) { failure=43; }
+    c.origins.data[3].byte_end=7;
+    if (failure==0 && rs_probe(&c,local)!=1) { failure=44; }
+    let budget: RSCensus=RSCensus{.chars=4096};
+    if (rs_charge(&c,6,7,&budget) || budget.incomplete!=1 || budget.bad!=0) {
+        if (failure==0) { failure=45; }
+    }
+    let saved: Node = e.*;
+    e.*=Node{.id=Ident{.name="q",.local_signature=""}};
+    if (failure==0 && rs_probe(&c,local)!=0) { failure=35; }
+    e.*=Node{.cast_=Cast{.expr=divide,.target="i64"}};
+    if (failure==0 && rs_probe(&c,local)!=0) { failure=36; }
+    e.*=saved;
+    if (failure==0 && rs_probe(&c,local)!=1) { failure=37; }
+    free[NodeOrigin](&c.origins);
+    return failure;
+}
+fn rs_unary(raw: []u8, magnitude: []u8, split: i32) i32 {
+    let c: RSContext = rs_context(raw);
+    let a: *Node = mk_int(magnitude); let b: *Node = mk_int("3");
+    let u: *Node = mk_un("-",a); let e: *Node = mk_bin("/",u,b);
+    let local: *Node = mk_let("q","",0,1,e);
+    rs_add(&c,local,0,raw.len); rs_add(&c,e,6,raw.len-1); rs_add(&c,u,6,split);
+    rs_add(&c,a,7,split); rs_add(&c,b,split+1,raw.len-1);
+    let result: i32 = rs_probe(&c,local);
+    free[NodeOrigin](&c.origins);
+    return result;
+}
+fn rs_depth() i32 {
+    let raw: []u8 = "let q=- - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - 1/3;";
+    let c: RSContext = rs_context(raw);
+    let a: *Node = mk_int("1"); let b: *Node = mk_int("3");
+    let chain: *Node = a;
+    rs_add(&c,a,136,137); rs_add(&c,b,138,139);
+    let i: i32 = 65;
+    while (i > 0) {
+        chain = mk_un("-",chain);
+        rs_add(&c,chain,6+2*(i-1),137);
+        i = i - 1;
+    }
+    let e: *Node = mk_bin("/",chain,b);
+    let local: *Node = mk_let("q","",0,1,e);
+    rs_add(&c,e,6,139); rs_add(&c,local,0,140);
+    let result: i32 = rs_probe(&c,local);
+    free[NodeOrigin](&c.origins);
+    return result;
+}
+fn main() i32 {
+    if (rs_pair("let q=1/3;","1","/","3",7)!=1) { return 1; }
+    if (rs_pair("let q=0/0;","0","/","0",7)!=1) { return 2; } // shape only
+    if (rs_pair("let q=1*3;","1","*","3",7)!=0) { return 3; }
+    if (rs_pair("let q=1+3;","1","+","3",7)!=0) { return 4; }
+    if (rs_pair("let q=1%3;","1","%","3",7)!=0) { return 5; }
+    if (rs_pair("let q=0.3/1;","0.3","/","1",9)!=0) { return 6; }
+    if (rs_pair("let q=1e3/1;","1e3","/","1",9)!=0) { return 7; }
+    if (rs_pair("let q=9223372036854775807/1;","9223372036854775807","/","1",25)!=1) { return 8; }
+    if (rs_pair("let q=9223372036854775808/1;","9223372036854775808","/","1",25)!=2) { return 9; }
+    if (rs_pair("let q=9223372036854775808*1;","9223372036854775808","*","1",25)!=0) { return 10; }
+    if (rs_pair("let q=9223372036854775808/1e3;","9223372036854775808","/","1e3",25)!=0) { return 11; }
+    if (rs_pair("let q='A'/3;","65","/","3",9)!=0) { return 12; }
+    if (rs_pair("let q=0000000000000000000000000001/2;","0000000000000000000000000001","/","2",34)!=1) { return 13; }
+    if (rs_unary("let q=-1/3;","1",8)!=1) { return 14; }
+    if (rs_depth()!=3) { return 15; }
+    if (rs_pair("let q='d'/3;","100","/","3",9)!=0) { return 16; }
+    if (rs_unary("let q=-9223372036854775808/3;","9223372036854775808",26)!=2) { return 17; }
+    // Forged AST operators must not admit conflicting raw source.
+    if (rs_pair("let q=1+3;","1","/","3",7)!=0) { return 46; }
+    if (rs_pair("let q=1*3;","1","/","3",7)!=0) { return 47; }
+    if (rs_unary("let q=+1/3;","1",8)!=0) { return 48; }
+    if (rs_unary("let q=!1/3;","1",8)!=0) { return 49; }
+    if (rs_pair_spans("let q=1//3;","1","/","3",6,7,9,10,6,10)!=0) { return 50; }
+    // Wrappers omitted by parse_primary: accept correct raw spacing/parentheses.
+    if (rs_pair_spans("let q = ( 1 ) / ( 3 ) ;","1","/","3",10,11,18,19,8,21)!=1) { return 51; }
+    if (rs_pair_spans("let q=(1 / 3;","1","/","3",7,8,11,12,7,12)!=0) { return 52; }
+    if (rs_pair_spans("let q=1 / 3);","1","/","3",6,7,10,11,6,12)!=0) { return 53; }
+    if (rs_pair_spans("let q=7 + 1/3;","1","/","3",10,11,12,13,10,13)!=0) { return 54; }
+    if (rs_pair_spans("let q=1/3*3 + 2;","1","/","3",6,7,8,9,6,9)!=0) { return 55; }
+    if (rs_right_tree("let q=1 / (3*3);","1",7,11,12,13,14,15)!=1) { return 56; }
+    if (rs_right_tree("let q=1 / 3*3;","1",7,10,11,12,13,13)!=0) { return 57; }
+    if (rs_unary_tree("let q = ( - (1 / 3) ) ;",10,19,13,14,17,18)!=1) { return 58; }
+    if (rs_unary_tree("let q=-1/3;",6,10,7,8,9,10)!=0) { return 59; }
+    // A fully visited forbidden raw operation wins over a wide left literal.
+    if (rs_right_tree("let q=9223372036854775808/(3+3);","9223372036854775808",25,27,28,29,30,31)!=0) { return 60; }
+    if (rs_right_tree("let q=9223372036854775808/(3*3);","9223372036854775808",25,27,28,29,30,31)!=2) { return 61; }
+    if (rs_pair_spans("let q=\t(1)\n/\t(3);","1","/","3",8,9,14,15,7,16)!=1) { return 62; }
+    if (rs_pair_spans("let q=1 /*x*/ / 3;","1","/","3",6,7,16,17,6,17)!=0) { return 63; }
+    return rs_context_cases();
+}
