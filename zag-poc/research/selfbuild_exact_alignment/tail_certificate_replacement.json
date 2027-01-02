@@ -1,0 +1,7 @@
+[
+  {
+    "before": "    let index: i32 = span - 1;\n    while (index >= 0) {",
+    "after": "    let index: i32 = span - 1;\n    // When aligned high endpoints coincide, compare their real common prefix\n    // first. A nonzero coefficient digit below the other operand's shifted\n    // start is an exact certificate against that operand's virtual zero tail.\n    if (left_shift != right_shift && left_shift >= 0 && right_shift >= 0 &&\n        left_shift < span && right_shift < span &&\n        (left_shift == 0 || right_shift == 0)) {\n        if (left.*.length == span - left_shift && right.*.length == span - right_shift) {\n            let floor: i32 = decimal_max(left_shift, right_shift);\n            while (index >= floor) {\n                let a: i32 = decimal_digit(left, index - left_shift);\n                let b: i32 = decimal_digit(right, index - right_shift);\n                if (a < b) { return 0 - 1; }\n                if (a > b) { return 1; }\n                index = index - 1;\n            }\n            if (left_shift < right_shift) {\n                if (decimal_digit(left, 0) != 0) { return 1; }\n            } else {\n                if (decimal_digit(right, 0) != 0) { return 0 - 1; }\n            }\n            // Missing witness: the original scan resumes exactly at its next\n            // unexamined aligned position, not from the high endpoint again.\n        }\n    }\n    while (index >= 0) {",
+    "count": 1
+  }
+]

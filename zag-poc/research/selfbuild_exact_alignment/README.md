@@ -1,0 +1,9 @@
+# Exact aligned decimal comparison: low-tail nonzero certificate
+
+Source anchor cc6cb32731c86938cb9ce27351a4f513d141d2fa. This is an unapplied source replacement recipe, not active compiler or runtime code.
+
+The existing aligned high-to-low comparison reads both coefficients at every position, including a residual range where one side contains only virtual zeros. For validated equal-high-endpoint coefficients with distinct nonnegative shifts and one shift zero, the proposed comparison performs the original common-prefix checks in order. Only after these all agree may an actual nonzero stored low digit certify the residual ordering against virtual zeros. A zero witness resumes the original remaining comparison exactly where it stopped. Different widths, same scale, empty or uncertain shapes keep the original path. Caller sign, status, scale, ownership, allocation, cancellation, and error policies remain unchanged.
+
+An independent finite mathematical model checked 234,256 small aligned coefficient cases with no order mismatches. In a proposed near-equal 4,096-digit stress case the count of digit-helper calls falls from 8,192 to 3, conditional on the source shape; this is not native performance or whole subtraction work. The missing witness adds one read and the runtime subtraction still has linear output cost. Existing public decimal comparison and opposite-sign merge controls must be protected.
+
+Before activation: verify actual strict/native ownership and canonical result behavior, complete source-level positive/negative and capacity controls, complete optimized exact C17 and C++20 equivalent comparisons, and protected performance-first then efficiency-afterward metrics. The unchanged official research-checkout purity gate prevents current native verification; no exception or projection is proposed.
