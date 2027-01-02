@@ -1,0 +1,135 @@
+// Inert owner/direct-local identity subcomponent. No parser or typed import.
+// Supplied snapshot is private caller-owned storage, not an authority ticket.
+@import("../../selfhost/ast.syl")
+
+// 0 mismatch/malformed; 1 membership match; 2 bounded referral.
+struct OSSlot {
+    owner:*Node, local:*Node, initializer:*Node,
+    decl_slot:i32, body_slot:i32, body_count:i32,
+}
+fn os_match(decls:@borrows *ArrayList[*Node], h:OSSlot,
+            saved:@borrows *ArrayList[*Node]) i32 {
+    if(decls==null as *ArrayList[*Node] || saved==null as *ArrayList[*Node]){
+        return 0;
+    }
+    if(decls.*.len<=0 || saved.*.len<=0 || h.body_count<=0){return 0;}
+    if(decls.*.len>512 || saved.*.len>256 || h.body_count>256){return 2;}
+    if(decls.*.data as *i8==null as *i8 || decls.*.cap<decls.*.len ||
+       saved.*.data as *i8==null as *i8 || saved.*.cap!=saved.*.len ||
+       saved.*.len!=h.body_count || h.decl_slot<0 || h.decl_slot>=decls.*.len ||
+       h.body_slot<0 || h.body_slot>=h.body_count){return 0;}
+    // Dereference only the present owner after equality at its live slot.
+    let owner:*Node=decls.*.data[h.decl_slot];
+    if(owner==null as *Node || owner!=h.owner){return 0;}
+    let hits:i32=0; let i:i32=0;
+    while(i<decls.*.len){if(decls.*.data[i]==owner){hits=hits+1;} i=i+1;}
+    if(hits!=1){return 0;}
+    switch(owner.*) {
+        .fn_decl=>|f| {
+            if(f.body.len>256){return 2;}
+            if(f.is_extern!=0 || f.tparams.len!=0 || f.params.len!=0 ||
+               f.annots.len!=0 || f.caps!=0 || f.cap_names.len!=0 ||
+               f.cap_types.len!=0 || f.name.len<=0 || f.line<=0 ||
+               f.body.len!=h.body_count || f.body.cap<f.body.len ||
+               f.body.data as *i8==null as *i8){return 0;}
+            let local:*Node=f.body.data[h.body_slot];
+            if(local==null as *Node || local!=h.local){return 0;}
+            hits=0; i=0;
+            while(i<f.body.len){
+                if(f.body.data[i]==null as *Node){return 0;}
+                if(f.body.data[i]==local){hits=hits+1;}
+                i=i+1;
+            }
+            if(hits!=1){return 0;}
+            i=0;
+            while(i<f.body.len){
+                // The saved identities are deliberately never dereferenced.
+                if(f.body.data[i]!=saved.*.data[i]){return 0;}
+                i=i+1;
+            }
+            return switch(local.*) {
+                .let_=>|l| (l.name.len>0 && l.has_dty==0 && l.dty.len==0 &&
+                    l.has_init==1 && l.expr!=null as *Node && l.expr==h.initializer &&
+                    l.eff.len==0 && l.calign==0 && l.is_global==0 &&
+                    l.range_arg==0 && l.compact_range==null as *CompactRange) as i32,
+                else=>0,
+            };
+        }
+        else=>{return 0;}
+    }
+}
+// Test-only actual FnDecl with an independently allocated ordered body.
+// Empty lists have no backing allocations in this synthetic fixture.
+fn os_test_owner(body:@consumes ArrayList[*Node]) Node {
+    return Node{.fn_decl=FnDecl{.name="sample",.tparams=ArrayList[[]u8]{},
+        .params=ArrayList[Param]{},.ret="void",.annots=ArrayList[[]u8]{},
+        .body=body,.is_extern=0,.ret_eff="",.caps=0,.cap_names="",
+        .cap_types="",.line=1,.is_pub=0,.origin="<root>"}};
+}
+fn os_test_set_body(owner:*Node, index:i32, n:*Node) void {
+    switch(owner.*) {
+        .fn_decl=>|f|{f.body.data[index]=n;}
+        else=>{}
+    }
+}
+fn os_test_release_body(owner:*Node) void {
+    // Fixture owns the body and never uses the owner after release.
+    switch(owner.*) {
+        .fn_decl=>|f|{free[*Node](&f.body);}
+        else=>{}
+    }
+}
+fn main() i32 {
+    let nil:*Node=null as *Node;
+    let value:Node=Node{.ilit=IntLit{.text="1"}};
+    let changed:Node=Node{.ilit=IntLit{.text="1"}};
+    let v:*Node=&value; let w:*Node=&changed;
+    let m:Let=Let{.name="q",.dty="",.has_dty=0,.has_init=1,.expr=v,
+        .eff="",.calign=0,.is_global=0,.range_arg=0,.compact_range=null as *CompactRange};
+    let stmt:Node=Node{.let_=m};
+    let before:Node=Node{.ret=Return{.has_expr=0,.expr=nil}};
+    let after:Node=Node{.ret=Return{.has_expr=0,.expr=nil}};
+    let local:*Node=&stmt; let a:*Node=&before; let b:*Node=&after;
+    let body:ArrayList[*Node]=make[*Node](3);
+    push[*Node](&body,a); push[*Node](&body,local); push[*Node](&body,b);
+    let clone_body:ArrayList[*Node]=make[*Node](3);
+    push[*Node](&clone_body,a); push[*Node](&clone_body,local); push[*Node](&clone_body,b);
+    let owner_node:Node=os_test_owner(body);
+    let clone_node:Node=os_test_owner(clone_body);
+    let owner:*Node=&owner_node; let clone:*Node=&clone_node;
+    let decls:ArrayList[*Node]=make[*Node](2);
+    push[*Node](&decls,owner); push[*Node](&decls,clone);
+    let saved:ArrayList[*Node]=make[*Node](3);
+    push[*Node](&saved,a); push[*Node](&saved,local); push[*Node](&saved,b);
+    let h:OSSlot=OSSlot{.owner=owner,.local=local,.initializer=v,
+        .decl_slot=0,.body_slot=1,.body_count=3};
+    let fail:i32=0;
+    if(os_match(&decls,h,&saved)!=1){fail=1;}
+    // Same-name clone with identical ordered body identities is not the owner.
+    decls.data[0]=clone; decls.data[1]=owner;
+    if(fail==0 && os_match(&decls,h,&saved)!=0){fail=2;}
+    decls.data[0]=owner; decls.data[1]=owner;
+    if(fail==0 && os_match(&decls,h,&saved)!=0){fail=3;}
+    decls.data[1]=clone;
+    // Candidate slot itself did not move; the other statements changed order.
+    os_test_set_body(owner,0,b); os_test_set_body(owner,2,a);
+    if(fail==0 && os_match(&decls,h,&saved)!=0){fail=4;}
+    os_test_set_body(owner,0,a); os_test_set_body(owner,2,b);
+    // Even a synthetic matching saved order cannot admit a repeated local.
+    os_test_set_body(owner,0,local); saved.data[0]=local;
+    if(fail==0 && os_match(&decls,h,&saved)!=0){fail=5;}
+    os_test_set_body(owner,0,a); saved.data[0]=a;
+    // Equal spelling at a distinct initializer identity is not a match.
+    m.expr=w; stmt=Node{.let_=m};
+    if(fail==0 && os_match(&decls,h,&saved)!=0){fail=6;}
+    m.expr=v; m.has_dty=1; m.dty="i64"; stmt=Node{.let_=m};
+    if(fail==0 && os_match(&decls,h,&saved)!=0){fail=7;}
+    m.has_dty=0; m.dty=""; stmt=Node{.let_=m};
+    saved.len=2;
+    if(fail==0 && os_match(&decls,h,&saved)!=0){fail=8;}
+    saved.len=3;
+    if(fail==0 && os_match(&decls,h,&saved)!=1){fail=9;}
+    free[*Node](&saved); free[*Node](&decls);
+    os_test_release_body(clone); os_test_release_body(owner);
+    return fail;
+}
