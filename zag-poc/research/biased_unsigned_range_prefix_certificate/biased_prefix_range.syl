@@ -1,0 +1,195 @@
+// Inert research specimen. No compiler imports, rewrites or activation.
+struct UrMagnitude { proved: bool, negative: bool, mag: u64 }
+struct UrCertificate { proved: bool, count: i64, need_neg: u64, need_pos: u64, delta: UrMagnitude }
+struct UrResult { proved: bool, value: i64 }
+
+fn ur_min() i64 { return 0 - 9223372036854775807 - 1; }
+fn ur_max() i64 { return 9223372036854775807; }
+fn ur_half() u64 { return 0x8000000000000000 as u64; }
+fn ur_width() u64 { return 0xffffffffffffffff as u64; }
+fn ur_short(x: i64) bool { return x >= 0 - 999999999999999999 && x <= 999999999999999999; }
+fn ur_none() UrResult { return UrResult{.proved=false,.value=0}; }
+fn ur_mag_none() UrMagnitude { return UrMagnitude{.proved=false,.negative=false,.mag=0}; }
+fn ur_zero() UrMagnitude { return UrMagnitude{.proved=true,.negative=false,.mag=0}; }
+fn ur_no_cert() UrCertificate {
+    return UrCertificate{.proved=false,.count=0,.need_neg=0,.need_pos=0,.delta=ur_mag_none()};
+}
+
+// Both endpoints have bounded decimal magnitude; pair and its absolute value
+// fit signed i64. Halving is exact; the product uses checked u64 magnitude.
+fn ur_same_sign(first: i64, last: i64, count: i64) UrMagnitude {
+    if (count < 0 || !ur_short(first) || !ur_short(last)) { return ur_mag_none(); }
+    if (count == 0) { return ur_zero(); }
+    if ((first < 0 && last > 0) || (first > 0 && last < 0)) { return ur_mag_none(); }
+    let pair: i64 = first + last;
+    let factor: i64 = count;
+    if ((factor & 1) == 0) { factor = factor / 2; }
+    else {
+        if (pair % 2 != 0) { return ur_mag_none(); }
+        pair = pair / 2;
+    }
+    let negative: bool = pair < 0;
+    let absolute: i64 = pair;
+    if (negative) { absolute = 0 - pair; }
+    let a: u64 = absolute as u64;
+    let f: u64 = factor as u64;
+    if (a != 0 && f > ur_width() / a) { return ur_mag_none(); }
+    let product: u64 = f * a;
+    return UrMagnitude{.proved=true,.negative=negative && product != 0,.mag=product};
+}
+
+// The two parts of a crossing range have opposite signs (zero permitted).
+fn ur_opposite(a: UrMagnitude, b: UrMagnitude) UrMagnitude {
+    if (!a.proved || !b.proved) { return ur_mag_none(); }
+    if (a.mag == 0) { return b; }
+    if (b.mag == 0) { return a; }
+    if (a.negative == b.negative) { return ur_mag_none(); }
+    if (a.mag == b.mag) { return ur_zero(); }
+    if (a.mag > b.mag) {
+        return UrMagnitude{.proved=true,.negative=a.negative,.mag=a.mag-b.mag};
+    }
+    return UrMagnitude{.proved=true,.negative=b.negative,.mag=b.mag-a.mag};
+}
+
+fn ur_cert(count: i64, turn: UrMagnitude, total: UrMagnitude) UrCertificate {
+    if (count < 0 || !turn.proved || !total.proved) { return ur_no_cert(); }
+    let neg: u64 = 0;
+    let pos: u64 = 0;
+    if (turn.negative) { neg = turn.mag; } else { pos = turn.mag; }
+    if (total.negative) {
+        if (total.mag > neg) { neg = total.mag; }
+    } else {
+        if (total.mag > pos) { pos = total.mag; }
+    }
+    if (neg > ur_width() - pos) { return ur_no_cert(); }
+    return UrCertificate{.proved=true,.count=count,.need_neg=neg,.need_pos=pos,.delta=total};
+}
+
+// Same endpoint domain, half-open direction and last-point arithmetic as
+// actual asum_prefix_range. This specimen does not parse or approve syntax.
+fn ur_prove(first: i64, stop: i64, step: i64) UrCertificate {
+    if (!ur_short(first) || !ur_short(stop) || !ur_short(step) || step == 0) { return ur_no_cert(); }
+    if ((step > 0 && first >= stop) || (step < 0 && first <= stop)) {
+        return ur_cert(0,ur_zero(),ur_zero());
+    }
+    let distance: i64 = stop - first;
+    let stride: i64 = step;
+    if (step < 0) { distance = 0 - distance; stride = 0 - step; }
+    let hops: i64 = (distance - 1) / stride;
+    let last: i64 = first + hops * step;
+    let count: i64 = hops + 1;
+    if ((first >= 0 && last >= 0) || (first <= 0 && last <= 0)) {
+        return ur_cert(count,ur_zero(),ur_same_sign(first,last,count));
+    }
+    let magnitude: i64 = first;
+    if (first < 0) { magnitude = 0 - first; }
+    let cut: i64 = 1 + (magnitude - 1) / stride;
+    let second: i64 = first + cut * step;
+    let prefix: UrMagnitude = ur_same_sign(first,second-step,cut);
+    let suffix: UrMagnitude = ur_same_sign(second,last,count-cut);
+    return ur_cert(count,prefix,ur_opposite(prefix,suffix));
+}
+
+// The casts are value preserving in each branch; no negation of signed MIN,
+// no conversion of an out-of-range u64 to i64, no signed wrap dependence.
+fn ur_bias(seed: i64) u64 {
+    if (seed < 0) { return (seed - ur_min()) as u64; }
+    return ur_half() + (seed as u64);
+}
+fn ur_unbias(value: u64) i64 {
+    if (value < ur_half()) { return ur_min() + (value as i64); }
+    return (value - ur_half()) as i64;
+}
+
+fn ur_apply(seed: i64, cert: UrCertificate) UrResult {
+    if (!cert.proved || !cert.delta.proved || cert.need_neg > ur_width() - cert.need_pos) {
+        return ur_none();
+    }
+    if ((cert.delta.negative && cert.delta.mag > cert.need_neg) ||
+        (!cert.delta.negative && cert.delta.mag > cert.need_pos)) { return ur_none(); }
+    let position: u64 = ur_bias(seed);
+    if (position < cert.need_neg || position > ur_width() - cert.need_pos) { return ur_none(); }
+    if (cert.delta.negative) { position = position - cert.delta.mag; }
+    else { position = position + cert.delta.mag; }
+    return UrResult{.proved=true,.value=ur_unbias(position)};
+}
+
+// Proposed first admission boundary: the actual parser separately requires
+// an ordinary short literal seed and bounds, not a dynamic/guarded seed.
+fn ur_literal(seed: i64, first: i64, stop: i64, step: i64) UrResult {
+    if (!ur_short(seed)) { return ur_none(); }
+    return ur_apply(seed,ur_prove(first,stop,step));
+}
+
+// Independent bounded sequential checked model. Never take a huge loop here.
+// Test-only domain permits any signed seed but only short endpoints/stride.
+fn ur_brute(seed: i64, first: i64, stop: i64, step: i64) UrResult {
+    if (!ur_short(first) || !ur_short(stop) || !ur_short(step) || step == 0) { return ur_none(); }
+    let value: i64 = seed;
+    let item: i64 = first;
+    let count: i64 = 0;
+    while ((step > 0 && item < stop) || (step < 0 && item > stop)) {
+        if (count == 512) { return ur_none(); }
+        if ((item > 0 && value > ur_max()-item) ||
+            (item < 0 && value < ur_min()-item)) { return ur_none(); }
+        value = value + item;
+        item = item + step;
+        count = count + 1;
+    }
+    return UrResult{.proved=true,.value=value};
+}
+
+fn ur_control(seed: i64, first: i64, stop: i64, step: i64, safe: bool, answer: i64, literal: bool) bool {
+    let actual: UrResult = ur_apply(seed,ur_prove(first,stop,step));
+    let oracle: UrResult = ur_brute(seed,first,stop,step);
+    if (actual.proved != safe || oracle.proved != safe) { return false; }
+    if (safe && (actual.value != answer || oracle.value != answer)) { return false; }
+    let admitted: UrResult = ur_literal(seed,first,stop,step);
+    if (admitted.proved != literal) { return false; }
+    return !literal || admitted.value == answer;
+}
+
+pub fn main() i32 {
+    if (ur_bias(ur_min()) != 0 || ur_bias(0 - 1) != ur_half() - 1 ||
+        ur_bias(0) != ur_half() || ur_bias(ur_max()) != ur_width()) { return 1; }
+    if (ur_unbias(0) != ur_min() || ur_unbias(ur_half()-1) != 0-1 ||
+        ur_unbias(ur_half()) != 0 || ur_unbias(ur_width()) != ur_max()) { return 2; }
+    if (!ur_control(0 - 1,576460752303423473,576460752303423505,2,true,ur_max(),true)) { return 3; }
+    if (!ur_control(0,576460752303423473,576460752303423505,2,false,0,false)) { return 4; }
+    if (!ur_control(0,0 - 576460752303423473,0 - 576460752303423505,0 - 2,true,ur_min(),true)) { return 5; }
+    if (!ur_control(0 - 1,0 - 576460752303423473,0 - 576460752303423505,0 - 2,false,0,false)) { return 6; }
+    if (!ur_control(500000000000000000,0 - 950000000000000000,950000000000000001,50000000000000000,true,500000000000000000,true)) { return 7; }
+    if (!ur_control(0,0 - 950000000000000000,950000000000000001,50000000000000000,false,0,false)) { return 8; }
+    if (!ur_control(0 - 500000000000000000,950000000000000000,0 - 950000000000000001,0 - 50000000000000000,true,0 - 500000000000000000,true)) { return 9; }
+    if (!ur_control(0,950000000000000000,0 - 950000000000000001,0 - 50000000000000000,false,0,false)) { return 10; }
+    if (!ur_control(ur_min(),72340172838076546,72340172838076801,1,true,ur_max(),false)) { return 11; }
+    if (!ur_control(0 - 9223372036854775807,72340172838076546,72340172838076801,1,false,0,false)) { return 12; }
+    if (!ur_control(ur_max(),0 - 72340172838076546,0 - 72340172838076801,0 - 1,true,ur_min(),false)) { return 13; }
+    if (!ur_control(9223372036854775806,0 - 72340172838076546,0 - 72340172838076801,0 - 1,false,0,false)) { return 14; }
+    if (!ur_control(ur_min(),999999999999999900,999999999999999920,1,false,0,false)) { return 15; }
+    if (!ur_control(0,0 - 5,6,2,true,0,true)) { return 16; }
+    if (!ur_control(7,10,0,1,true,7,true)) { return 17; }
+    // Long positive range: exact arithmetic certificate only, NO brute loop.
+    let long_cert: UrCertificate = ur_prove(0,4400000000,1);
+    let result: UrResult = ur_literal(0-500000000000000000,0,4400000000,1);
+    if (!long_cert.proved || long_cert.count != 4400000000 || long_cert.need_neg != 0 ||
+        long_cert.need_pos != (0x865644b60ea6aa00 as u64) ||
+        !result.proved || result.value != 9179999997800000000) { return 18; }
+
+    if (ur_literal(0,0,10,0).proved || ur_literal(0,0,1000000000000000000,1).proved ||
+        ur_same_sign(1,2,3).proved) { return 19; }
+    let bad: UrCertificate = ur_cert(2,
+        UrMagnitude{.proved=true,.negative=true,.mag=ur_width()},
+        UrMagnitude{.proved=true,.negative=false,.mag=1});
+    if (bad.proved) { return 20; }
+    let forged: UrCertificate = UrCertificate{.proved=true,.count=1,.need_neg=0,.need_pos=0,
+        .delta=UrMagnitude{.proved=true,.negative=false,.mag=1}};
+    if (ur_apply(0,forged).proved) { return 21; }
+    // Both opposing segments exceed the entire signed range, although net is zero.
+    if (ur_prove(0 - 950000000000000000,950000000000000001,25000000000000000).proved) { return 22; }
+    if (!ur_control(ur_min(),0 - 950000000000000000,950000000000000001,25000000000000000,false,0,false)) { return 23; }
+    if (!ur_control(0,0 - 950000000000000000,950000000000000001,25000000000000000,false,0,false)) { return 24; }
+    if (!ur_control(ur_max(),0 - 950000000000000000,950000000000000001,25000000000000000,false,0,false)) { return 25; }
+    _zag_println("biased prefix range witness ok");
+    return 0;
+}
