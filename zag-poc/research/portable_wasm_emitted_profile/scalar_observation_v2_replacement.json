@@ -1,0 +1,44 @@
+[
+  {
+    "path": "zag-poc/selfhost/native/universal_wasm.syl",
+    "pre": {
+      "bytes": 16059,
+      "sha256": "cbc5c3b13ac70fe280c58ccef9e03f1f73a18dca2bbbc5bcc51adaafef4747c9",
+      "gitBlob": "3de9ce2774cb3360a615152db234ddfd2145a286"
+    },
+    "post": {
+      "bytes": 17670,
+      "sha256": "d6bb4fd5fed9c9ead69b36af658ca680e63eeeb0b2414aa94ea15a6afd5f3049",
+      "gitBlob": "5dbbcb4ff33b7701b11c0040318c484be75c9f88"
+    },
+    "changes": [
+      [
+        "fn universal_wasm_check(unit: CompilationUnit, path: []u8, exports: *ArrayList[[]u8]) bool {",
+        "// Portable scalar publication checks the actual emitter's completed metadata.\n// This is not an external Wasm verifier or an OS-native executable check.\nfn universal_wasm_emitted_profile(unit: *CompilationUnit, m: *WMod,\n    admitted_decls: i32, admitted_exports: i32) bool {\n    if (admitted_decls <= 0 || admitted_exports <= 0 ||\n        unit.*.decls.len != admitted_decls || m.*.decls.len != admitted_decls ||\n        m.*.err != 0 || m.*.import_count != 0 || m.*.has_memory != 0 ||\n        m.*.syms.len != admitted_decls || m.*.code_fns.len != admitted_decls ||\n        m.*.type_count <= 0 || m.*.exports.len != admitted_exports) {\n        return false;\n    }\n    let i: i32 = 0;\n    let exported: i32 = 0;\n    while (i < admitted_decls) {\n        let symbol: WFnSym = m.*.syms.data[i];\n        let code_len: i32 = m.*.code_fns.data[i].len;\n        if (symbol.is_import != 0 || symbol.idx != i || symbol.type_idx < 0 ||\n            symbol.type_idx >= m.*.type_count || code_len <= 0) {\n            return false;\n        }\n        switch (unit.*.decls.data[i].*) {\n            .fn_decl => |f| {\n                if (!@strEq(symbol.name, f.name)) { return false; }\n                if (f.is_pub == 1 && !@strEq(f.name, \"main\")) {\n                    if (exported >= admitted_exports ||\n                        !@strEq(m.*.exports.data[exported], f.name)) {\n                        return false;\n                    }\n                    exported = exported + 1;\n                }\n            }\n            else => { return false; }\n        }\n        i = i + 1;\n    }\n    return exported == admitted_exports;\n}\n\nfn universal_wasm_check(unit: CompilationUnit, path: []u8, exports: *ArrayList[[]u8]) bool {"
+      ]
+    ]
+  },
+  {
+    "path": "zag-poc/selfhost/native/universal.syl",
+    "pre": {
+      "bytes": 30760,
+      "sha256": "0a7e72260e48366f7c096e13b8a4c2a8e100da7c95bb67e3e6d3e14149df95c8",
+      "gitBlob": "28709a4de2fb08ddaa4ebbb5d4a6a3a465b3466c"
+    },
+    "post": {
+      "bytes": 31079,
+      "sha256": "fe67e8a41d4a1d493595d095a5eeb193fad363733b89f43a0c5b37d17d004122",
+      "gitBlob": "56ffda23d882bd1ab6c1120c935fdf2d4ac2d1b0"
+    },
+    "changes": [
+      [
+        "    if (!universal_wasm_check(unit, entry.path, &exports)) { free[[]u8](&exports); return 0; }\n    let published: i32 = 0;",
+        "    if (!universal_wasm_check(unit, entry.path, &exports)) { free[[]u8](&exports); return 0; }\n    let admitted_decls: i32 = unit.decls.len;\n    let admitted_exports: i32 = exports.len;\n    let published: i32 = 0;"
+      ],
+      [
+        "    if (bytes.len > 0) {\n        ok = universal_write_new(output, bytes.data[0..bytes.len], 384);\n        if (ok == 0) { universal_report(\"cannot publish prepared Wasm module\", output); }\n    }",
+        "    if (bytes.len > 0) {\n        if (!universal_wasm_emitted_profile(&unit, &module, admitted_decls, admitted_exports)) {\n            universal_report(\"prepared Wasm failed the portable emission profile\", entry.path);\n        } else {\n            ok = universal_write_new(output, bytes.data[0..bytes.len], 384);\n            if (ok == 0) { universal_report(\"cannot publish prepared Wasm module\", output); }\n        }\n    }"
+      ]
+    ]
+  }
+]
