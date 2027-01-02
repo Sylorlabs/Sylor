@@ -1,0 +1,16 @@
+fn one(x: i32) i32 { return x + 1; }
+fn add(x: i32, y: i32) i32 { return x + y; }
+fn choose(flag: bool, x: i32) i32 {
+    if (flag) { return x; }
+    return one(x);
+}
+fn twice(x: f64) f64 { return x + x; }
+pub fn combine(x: i32) i32 { return add(one(x), choose(false, x)); }
+pub fn gate(x: i32, flag: bool) i32 { return choose(flag, x); }
+pub fn scale(x: f64) f64 { return twice(x); }
+fn main() i32 {
+    if (combine(3) != 8) { return 1; }
+    if (gate(5, true) != 5) { return 2; }
+    if (gate(5, false) != 6) { return 3; }
+    return 0;
+}
