@@ -1,0 +1,178 @@
+// Source-only correctness specimen. Numeric trace, not a benchmark.
+@import("std:list")
+
+struct Pair { num: i64, den: i64 }
+struct Result {
+    status: i64, reason: i64, row: i64, done: i64,
+    read_x: i64, read_b: i64, has_mean: i64, num: i64, den: i64
+}
+
+fn OK() i64 { return 0; }
+fn E_EMPTY() i64 { return 1; }
+fn E_RANGE() i64 { return 2; }
+
+fn canonical(n: i64, d: i64) Pair {
+    if (n == 0) { return Pair{ .num = 0, .den = 1 }; }
+    if (d == 1) { return Pair{ .num = n, .den = 1 }; }
+    // Caller proved d>0 and n != INT64_MIN.
+    let a: i64 = n;
+    if (a < 0) { a = 0 - a; }
+    let z: i64 = d;
+    while (z != 0) {
+        let t: i64 = a % z;
+        a = z; z = t;
+    }
+    return Pair{ .num = n / a, .den = d / a };
+}
+
+fn wants(k: i64, n: i64, w: i64) bool {
+    return w == 2 || (w == 1 && (k == 1 || k == 3 || k == 7 || k == n));
+}
+
+fn run(n: i64, x: @borrows []i64, b: @borrows []i64,
+       bits: @borrows_mut []i64, wn: @borrows_mut []i64,
+       wd: @borrows_mut []i64, w: i64, direct: bool) Result {
+    let r: Result = Result{ .status = E_RANGE(), .reason = 0, .row = 0, .done = 0,
+        .read_x = 0, .read_b = 0, .has_mean = 0, .num = 0, .den = 0 };
+    if (n < 0 || n > 65536) { r.reason = 1; return r; }
+    if (x.len != n) { r.reason = 2; return r; }
+    if (b.len != n) { r.reason = 3; return r; }
+    if (bits.len != n || wn.len != n || wd.len != n) { r.reason = 4; return r; }
+    if (w < 0 || w > 2) { r.reason = 5; return r; }
+    if (n == 0) { r.status = E_EMPTY(); return r; }
+
+    let mean: Pair = Pair{ .num = 0, .den = 1 };
+    let sum: i64 = 0;
+    let i: i64 = 0;
+    while (i < n) {
+        let k: i64 = i + 1;
+        let xv: i64 = x[i];
+        r.read_x = r.read_x + 1;
+        if (xv < -1000000 || xv > 1000000) { r.reason = 6; r.row = k; return r; }
+        let bv: i64 = b[i];
+        r.read_b = r.read_b + 1;
+        if (bv < -7000000 || bv > 7000000) { r.reason = 7; r.row = k; return r; }
+
+        let witness: bool = wants(k, n, w);
+        let obs: Pair = Pair{ .num = 0, .den = 0 };
+        let pass: bool = false;
+        if (direct) {
+            sum = sum + xv;
+            pass = 7 * sum <= bv * k;
+            if (witness || k == n) { obs = canonical(sum, k); }
+        } else {
+            // Strong canonical baseline: mean.den divides k-1 exactly.
+            let prior: i64 = ((k - 1) / mean.den) * mean.num;
+            mean = canonical(prior + xv, k);
+            pass = 7 * mean.num <= bv * mean.den;
+            if (witness || k == n) { obs = mean; }
+        }
+        let bit: i64 = 0;
+        if (pass) { bit = 1; }
+        bits[i] = bit;
+        if (witness) { wn[i] = obs.num; wd[i] = obs.den; }
+        // Reuse final witness rather than canonicalizing twice.
+        if (k == n) { r.has_mean = 1; r.num = obs.num; r.den = obs.den; }
+        r.done = k;
+        i = i + 1;
+    }
+    r.status = OK();
+    return r;
+}
+
+fn reading(i: i64, p: i64) i64 {
+    if (p == 0) {
+        let j: i64 = i % 6;
+        if (j == 0) { return 1; }
+        if (j == 3) { return -2; }
+        if (j == 4) { return 6; }
+        return 0;
+    }
+    if (p == 1) { return 1000000; }
+    if (p == 2) { return -1000000; }
+    if (p == 3) { if (i % 2 == 0) { return 1000000; } return -1000000; }
+    if (p == 4) { return (i * 7919 + i * i * 17) % 2000001 - 1000000; }
+    if (p == 6 && i == 0) { return 1; }
+    return 0;
+}
+
+fn threshold(i: i64, p: i64) i64 {
+    if (p == 0) {
+        let j: i64 = i % 6;
+        if (j == 0) { return 7; }
+        if (j == 1) { return 3; }
+        if (j == 2) { return 2; }
+        if (j == 3) { return -2; }
+        if (j == 4) { return 7; }
+        return 6;
+    }
+    if (p == 1) { return 7000000 - i % 2; }
+    if (p == 2) { return -7000000 + i % 2; }
+    if (p == 3) { return 0; }
+    if (p == 4) { return (i * 104729 + i * i * 31) % 14000001 - 7000000; }
+    if (p == 6) { return 2; }
+    return i % 3 - 1;
+}
+
+fn invalid(bound: i64, kind: i64) i64 {
+    if (kind == 1) { return bound + 1; }
+    if (kind == 2) { return 0 - bound - 1; }
+    if (kind == 3) { let lo: i64 = -9223372036854775807; return lo - 1; }
+    return 9223372036854775807;
+}
+
+fn main() i32 {
+    // Arguments are canonical small signed decimal integers supplied by the
+    // test driver. This is not an arbitrary-input CLI parser.
+    if (_zag_argc() != 12) { return 2; }
+    let mode: i64 = _zag_str_to_i64(_zag_arg(1));
+    let n: i64 = _zag_str_to_i64(_zag_arg(2));
+    let nx: i64 = _zag_str_to_i64(_zag_arg(3));
+    let nb: i64 = _zag_str_to_i64(_zag_arg(4));
+    let cap: i64 = _zag_str_to_i64(_zag_arg(5));
+    let w: i64 = _zag_str_to_i64(_zag_arg(6));
+    let p: i64 = _zag_str_to_i64(_zag_arg(7));
+    let xr: i64 = _zag_str_to_i64(_zag_arg(8));
+    let xk: i64 = _zag_str_to_i64(_zag_arg(9));
+    let br: i64 = _zag_str_to_i64(_zag_arg(10));
+    let bk: i64 = _zag_str_to_i64(_zag_arg(11));
+    if (mode < 0 || mode > 1 || nx < 0 || nx > 65536 || nb < 0 || nb > 65536 ||
+        cap < 0 || cap > 65536 || p < 0 || p > 6 ||
+        xr < 0 || xr > nx || br < 0 || br > nb || xk < 1 || xk > 4 || bk < 1 || bk > 4) { return 2; }
+    let x: ArrayList[i64] = make[i64](nx as i32);
+    let b: ArrayList[i64] = make[i64](nb as i32);
+    let bits: ArrayList[i64] = make[i64](cap as i32);
+    let wn: ArrayList[i64] = make[i64](cap as i32);
+    let wd: ArrayList[i64] = make[i64](cap as i32);
+    let i: i64 = 0;
+    while (i < nx) {
+        let v: i64 = reading(i, p);
+        if (i + 1 == xr) { v = invalid(1000000, xk); }
+        push[i64](&x, v);
+        i = i + 1;
+    }
+    i = 0;
+    while (i < nb) {
+        let v: i64 = threshold(i, p);
+        if (i + 1 == br) { v = invalid(7000000, bk); }
+        push[i64](&b, v);
+        i = i + 1;
+    }
+    i = 0;
+    while (i < cap) {
+        push[i64](&bits, -1); push[i64](&wn, 0); push[i64](&wd, 0);
+        i = i + 1;
+    }
+    let r: Result = run(n, x.data[0..x.len], b.data[0..b.len],
+        bits.data[0..bits.len], wn.data[0..wn.len], wd.data[0..wd.len], w, mode == 1);
+    print_i64(r.status); print_i64(r.reason); print_i64(r.row); print_i64(r.done);
+    print_i64(r.read_x); print_i64(r.read_b); print_i64(r.has_mean);
+    print_i64(r.num); print_i64(r.den); print_i64(cap);
+    i = 0;
+    while (i < cap) {
+        print_i64(bits.data[i]); print_i64(wn.data[i]); print_i64(wd.data[i]);
+        i = i + 1;
+    }
+    free[i64](&wd); free[i64](&wn); free[i64](&bits); free[i64](&b); free[i64](&x);
+    return 0;
+}
