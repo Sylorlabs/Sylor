@@ -1,0 +1,13 @@
+struct Inner {
+    op: fn(i32) i32 @realtime,
+    mark: i32
+}
+struct Outer {
+    prefix: i32,
+    child: Inner
+}
+fn quiet(x: i32) i32 @realtime { return x + 1; }
+fn main() i32 {
+    let v: Outer = Outer{ .prefix = 7, .child = Inner{ .mark = 4, .op = quiet } };
+    return v.prefix;
+}
