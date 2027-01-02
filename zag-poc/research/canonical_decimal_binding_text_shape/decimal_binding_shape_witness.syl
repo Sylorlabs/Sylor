@@ -1,0 +1,199 @@
+// Inert canonical text shape model, not active compiler integration.
+// Uses the actual existing Decimal parser, formatter and release functions.
+@import("../../selfhost/exact_decimal.syl")
+@import("std:rt")
+
+struct DbShape {
+    valid: bool, length: i32, scale: i32, sign: i32,
+    numeric_digits: i32, effective_len: i32, stored_len: i32,
+}
+fn db_none() DbShape { return DbShape{}; }
+
+fn db_max(a: i32, b: i32) i32 {
+    if (a>b) { return a; }
+    return b;
+}
+// Model producer verifies the actual generated text once against owned value.
+// The future real compiler must establish immutable exact fact ownership.
+fn db_seal(value: @borrows *Decimal, text: @borrows []u8) DbShape {
+    if (value.*.status != decimal_ok()) { return db_none(); }
+    let length: i32 = value.*.length;
+    let scale: i32 = value.*.scale;
+    let sign: i32 = value.*.sign;
+    if (sign == 0) {
+        if (length != 0 || scale != 0 || !@strEq(text,"0.0")) { return db_none(); }
+        return DbShape{.valid=true,.length=0,.scale=0,.sign=0,
+            .numeric_digits=1,.effective_len=1,.stored_len=3};
+    }
+    if ((sign != 1 && sign != 0-1) || length <= 0 || length > 16384 ||
+        scale < 0 || scale > 16384) { return db_none(); }
+    if (decimal_digit(value,length-1) == 0 ||
+        (scale > 0 && decimal_digit(value,0) == 0)) { return db_none(); }
+    let d: i32 = db_max(length,scale+1);
+    let effective: i32 = d;
+    if (scale > 0) { effective = effective+1; }
+    if (sign < 0) { effective = effective+1; }
+    let stored: i32 = effective;
+    if (scale == 0) { stored = stored+2; }
+    if (text.len != stored) { return db_none(); }
+    let pos: i32 = 0;
+    if (sign < 0) {
+        if (text[0] != '-') { return db_none(); }
+        pos = 1;
+    }
+    let k: i32 = db_max(length-1,scale);
+    while (k >= 0) {
+        if (k == scale-1) {
+            if (pos >= effective || text[pos] != '.') { return db_none(); }
+            pos = pos+1;
+        }
+        let digit: i32 = decimal_digit(value,k);
+        if (digit < 0 || digit > 9 || pos >= effective ||
+            (text[pos] as i32) != 48+digit) { return db_none(); }
+        pos = pos+1;
+        k = k-1;
+    }
+    if (pos != effective) { return db_none(); }
+    if (scale == 0 && (text[effective] != '.' || text[effective+1] != '0')) {
+        return db_none();
+    }
+    return DbShape{.valid=true,.length=length,.scale=scale,.sign=sign,
+        .numeric_digits=d,.effective_len=effective,.stored_len=stored};
+}
+fn db_old(text: @borrows []u8, limit: i32, expanded: bool) Decimal {
+    let effective: []u8 = text;
+    if (text.len >= 3 && text[text.len-2] == '.' && text[text.len-1] == '0') {
+        effective = text[0..text.len-2];
+    }
+    return decimal_parse_capacity(effective,limit,expanded);
+}
+fn db_structural(shape: DbShape, size: i32) bool {
+    if (!shape.valid || size != shape.stored_len) { return false; }
+    if (shape.sign == 0) {
+        return shape.length == 0 && shape.scale == 0 && shape.numeric_digits == 1 &&
+            shape.effective_len == 1 && shape.stored_len == 3;
+    }
+    if ((shape.sign != 1 && shape.sign != 0-1) || shape.length <= 0 ||
+        shape.length > 16384 || shape.scale < 0 || shape.scale > 16384) { return false; }
+    let d: i32 = db_max(shape.length,shape.scale+1);
+    let e: i32 = d;
+    if (shape.scale > 0) { e = e+1; }
+    if (shape.sign < 0) { e = e+1; }
+    let f: i32 = e;
+    if (shape.scale == 0) { f = f+2; }
+    return d == shape.numeric_digits && e == shape.effective_len && f == shape.stored_len;
+}
+// same_owner is ONLY a stipulated premise of the standalone model.
+// It is not a proof token or runtime-supplied authority in the compiler.
+fn db_read(text: @borrows []u8, shape: DbShape, same_owner: bool,
+           limit: i32, expanded: bool, used: @borrows_mut *bool) Decimal {
+    used.* = false;
+    if (!same_owner || !db_structural(shape,text.len)) { return db_old(text,limit,expanded); }
+    used.* = true;
+    if (limit < 1 || limit > decimal_capacity(expanded) ||
+        shape.effective_len > limit+2 || shape.numeric_digits > limit) {
+        return decimal_empty(decimal_limit());
+    }
+    if (shape.sign == 0) { return decimal_empty(decimal_ok()); }
+    unsafe {
+        // Preserve the exact old fresh allocation and failure/status order.
+        let digits: *u8 = _zag_malloc(shape.length) as *u8;
+        if (digits == null as *u8) { return decimal_empty(decimal_allocation_failed()); }
+        let k: i32 = 0;
+        while (k < shape.length) {
+            let i: i32 = shape.effective_len-1-k;
+            if (shape.scale > 0 && k >= shape.scale) { i = i-1; }
+            digits[k] = ((text[i] as i32)-48) as u8;
+            k = k+1;
+        }
+        return Decimal{.digits=digits,.length=shape.length,.scale=shape.scale,
+            .sign=shape.sign,.status=decimal_ok()};
+    }
+}
+fn db_equal(a: @borrows *Decimal, b: @borrows *Decimal) bool {
+    if (a.*.status != b.*.status || a.*.length != b.*.length ||
+        a.*.scale != b.*.scale || a.*.sign != b.*.sign) { return false; }
+    let i: i32 = 0;
+    while (i < a.*.length) {
+        if (decimal_digit(a,i) != decimal_digit(b,i)) { return false; }
+        i = i+1;
+    }
+    return true;
+}
+fn db_case(source: @borrows []u8, create_limit: i32, read_limit: i32,
+           expanded: bool, status: i32, length: i32, scale: i32, sign: i32) bool {
+    let v: Decimal = decimal_parse_capacity(source,create_limit,true);
+    if (v.status != decimal_ok()) { decimal_free(&v); return false; }
+    let text: []u8 = exact_decimal_text(&v);
+    if (text.len == 0) { decimal_free(&v); return false; }
+    let shape: DbShape = db_seal(&v,text);
+    let first_used: bool = false;
+    let later_used: bool = false;
+    let a: Decimal = db_old(text,read_limit,expanded);
+    let b: Decimal = db_read(text,shape,true,read_limit,expanded,&first_used);
+    let c: Decimal = db_read(text,shape,true,read_limit,expanded,&later_used);
+    let ok: bool = first_used && later_used && db_equal(&a,&b) && db_equal(&a,&c) &&
+        b.status == status && b.length == length && b.scale == scale && b.sign == sign;
+    if (status == decimal_ok() && length > 0) {
+        if (a.digits == b.digits || a.digits == c.digits || b.digits == c.digits ||
+            b.digits == v.digits || c.digits == v.digits) { ok = false; }
+    }
+    decimal_free(&a); decimal_free(&b); decimal_free(&c);
+    _zag_free(_zag_slice_ptr(text));
+    decimal_free(&v);
+    return ok;
+}
+fn db_foreign_owner() bool {
+    let v: Decimal = decimal_parse_capacity("12.3",4,true);
+    if (v.status != decimal_ok()) { decimal_free(&v); return false; }
+    let text: []u8 = exact_decimal_text(&v);
+    if (text.len == 0) { decimal_free(&v); return false; }
+    let shape: DbShape = db_seal(&v,text);
+    if (!shape.valid) {
+        _zag_free(_zag_slice_ptr(text)); decimal_free(&v);
+        return false;
+    }
+    let used: bool = true;
+    // Same length, entirely different owner and invalid character.
+    let a: Decimal = db_read("1x.3",shape,false,8,true,&used);
+    let ok: bool = !used && a.status == decimal_invalid();
+    decimal_free(&a);
+    // Same length but newly introduced leading zero changes coefficient width.
+    let b: Decimal = db_read("02.3",shape,false,8,true,&used);
+    if (used || b.status != decimal_ok() || b.length != 2 ||
+        b.scale != 1 || b.sign != 1 || decimal_digit(&b,0)!=3 ||
+        decimal_digit(&b,1)!=2) { ok = false; }
+    decimal_free(&b);
+    _zag_free(_zag_slice_ptr(text)); decimal_free(&v);
+    return ok;
+}
+fn db_large() bool {
+    let length: i32 = 4097;
+    let buf: *u8 = _zag_malloc(length) as *u8;
+    if (buf == null as *u8) { return false; }
+    unsafe {
+        let i: i32 = 0;
+        while (i < length) { buf[i] = '9'; i = i+1; }
+    }
+    let ok: bool = db_case(buf[0..length],4097,4097,true,0,4097,0,1) &&
+        db_case(buf[0..length],4097,4097,false,2,0,0,0);
+    _zag_free(buf as *i8);
+    return ok;
+}
+pub fn main() i32 {
+    if (!db_case("0",1,1,true,0,0,0,0)) { return 1; }
+    if (!db_case("-000.00",5,1,true,0,0,0,0)) { return 2; }
+    if (!db_case(".00001",5,5,true,2,0,0,0)) { return 3; }
+    if (!db_case(".00001",5,6,true,0,1,5,1)) { return 4; }
+    if (!db_case("-99999",5,5,true,0,5,0,0-1)) { return 5; }
+    if (!db_case("12000",5,5,true,0,5,0,1)) { return 6; }
+    if (!db_case("-123.4500",7,5,true,0,5,2,0-1)) { return 7; }
+    if (!db_case("00012.3400",9,4,true,0,4,2,1)) { return 8; }
+    if (!db_case("123.00",5,3,true,0,3,0,1)) { return 9; }
+    if (!db_case("1.25",3,0,true,2,0,0,0)) { return 10; }
+    if (!db_case("1.25",3,16385,true,2,0,0,0)) { return 11; }
+    if (!db_foreign_owner()) { return 12; }
+    if (!db_large()) { return 13; }
+    _zag_println("decimal binding text shape witness ok");
+    return 0;
+}
