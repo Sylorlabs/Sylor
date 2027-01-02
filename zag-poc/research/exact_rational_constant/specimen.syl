@@ -1,0 +1,115 @@
+// Source-only specimen: bounded rational constant arithmetic.
+// Not a compiler pass, language feature, benchmark, or proof of execution.
+// Internal valid values have |n| <= MAX, 1 <= d <= MAX, gcd(|n|,d)=1.
+// 0=OK, 1=DIV_ZERO, 2=BOUND. Invalid results always carry (0,1).
+struct RWord { status: i32, n: i64, d: i64 }
+struct RWhole { status: i32, value: i64 }
+
+fn rw_max() i64 { return 9223372036854775807; }
+fn rw_min() i64 {
+    let z: i64 = 0;
+    return z - rw_max() - 1;
+}
+fn rw_bad(s: i32) RWord { return RWord{ .status = s, .n = 0, .d = 1 }; }
+fn rw_abs(n: i64) i64 {
+    // Callers must establish n != MIN before calling.
+    if (n < 0) { return 0 - n; }
+    return n;
+}
+fn rw_gcd(a: i64, b: i64) i64 {
+    // Positive domain; zero first argument is permitted.
+    let u: i64 = a;
+    let v: i64 = b;
+    while (v != 0) {
+        let r: i64 = u % v;
+        u = v;
+        v = r;
+    }
+    return u;
+}
+fn rw_make(n: i64, d: i64) RWord {
+    if (d == 0) { return rw_bad(1); }
+    if (n == rw_min() || d == rw_min()) { return rw_bad(2); }
+    if (n == 0) { return RWord{ .status = 0, .n = 0, .d = 1 }; }
+    let a: i64 = n;
+    let b: i64 = d;
+    if (b < 0) { a = 0 - a; b = 0 - b; }
+    let g: i64 = rw_gcd(rw_abs(a), b);
+    return RWord{ .status = 0, .n = a / g, .d = b / g };
+}
+fn rw_mul(a: RWord, b: RWord) RWord {
+    if (a.status != 0) { return a; }
+    if (b.status != 0) { return b; }
+    if (a.n == 0 || b.n == 0) { return rw_make(0, 1); }
+    let g1: i64 = rw_gcd(rw_abs(a.n), b.d);
+    let g2: i64 = rw_gcd(rw_abs(b.n), a.d);
+    let x: i64 = a.n / g1;
+    let y: i64 = b.n / g2;
+    let p: i64 = a.d / g2;
+    let q: i64 = b.d / g1;
+    // x and y are both nonzero; p and q are positive.
+    if (rw_abs(x) > rw_max() / rw_abs(y)) { return rw_bad(2); }
+    if (p > rw_max() / q) { return rw_bad(2); }
+    return RWord{ .status = 0, .n = x * y, .d = p * q };
+}
+fn rw_div(a: RWord, b: RWord) RWord {
+    if (a.status != 0) { return a; }
+    if (b.status != 0) { return b; }
+    if (b.n == 0) { return rw_bad(1); }
+    // A valid input is already reduced. No reciprocal GCD is needed.
+    let n: i64 = b.d;
+    let d: i64 = b.n;
+    if (d < 0) { n = 0 - n; d = 0 - d; }
+    let inverse: RWord = RWord{ .status = 0, .n = n, .d = d };
+    return rw_mul(a, inverse);
+}
+fn rw_ceil(a: RWord) RWhole {
+    if (a.status != 0) { return RWhole{ .status = a.status, .value = 0 }; }
+    let q: i64 = a.n / a.d;
+    if (a.n > 0 && a.n % a.d != 0) {
+        // Positive remainder proves a.d >= 2, hence q < MAX.
+        q = q + 1;
+    }
+    return RWhole{ .status = 0, .value = q };
+}
+fn rw_is(a: RWord, s: i32, n: i64, d: i64) bool {
+    return a.status == s && a.n == n && a.d == d;
+}
+fn whole_is(a: RWhole, s: i32, n: i64) bool {
+    return a.status == s && a.value == n;
+}
+fn main() i32 {
+    let one: RWord = rw_make(1, 1);
+    let two: RWord = rw_make(2, 1);
+    let three: RWord = rw_make(3, 1);
+    let zero: RWord = rw_make(0, 9);
+    let max: RWord = rw_make(rw_max(), 1);
+    let third: RWord = rw_div(one, three);
+    if (!rw_is(third, 0, 1, 3)) { return 1; }
+    if (!rw_is(rw_mul(third, three), 0, 1, 1)) { return 2; }
+    if (!rw_is(rw_make(1, -3), 0, -1, 3)) { return 3; }
+    if (!rw_is(rw_make(-2, -6), 0, 1, 3)) { return 4; }
+    if (!rw_is(rw_mul(third, zero), 0, 0, 1)) { return 5; }
+    if (!rw_is(rw_div(zero, zero), 1, 0, 1)) { return 6; }
+    if (!rw_is(rw_mul(rw_div(one, zero), zero), 1, 0, 1)) { return 7; }
+    if (!rw_is(rw_div(one, rw_mul(zero, three)), 1, 0, 1)) { return 8; }
+    if (!rw_is(rw_mul(rw_div(max, three), three), 0, rw_max(), 1)) { return 9; }
+    if (!rw_is(rw_mul(rw_make(rw_max(), 2), rw_make(2, rw_max())), 0, 1, 1)) { return 10; }
+    if (!rw_is(rw_mul(max, two), 2, 0, 1)) { return 11; }
+    if (!rw_is(rw_div(rw_mul(max, two), two), 2, 0, 1)) { return 12; }
+    if (!rw_is(rw_make(rw_min(), 1), 2, 0, 1)) { return 13; }
+    if (!rw_is(rw_make(0, rw_max()), 0, 0, 1)) { return 14; }
+    if (!rw_is(rw_mul(rw_make(1, rw_max()), rw_make(1, 2)), 2, 0, 1)) { return 15; }
+    if (!rw_is(rw_mul(rw_make(rw_min(), 1), rw_div(one, zero)), 2, 0, 1)) { return 16; }
+    if (!rw_is(rw_mul(rw_div(one, zero), rw_make(rw_min(), 1)), 1, 0, 1)) { return 17; }
+    if (!whole_is(rw_ceil(third), 0, 1)) { return 18; }
+    if (!whole_is(rw_ceil(rw_make(-1, 3)), 0, 0)) { return 19; }
+    if (!whole_is(rw_ceil(rw_make(-4, 3)), 0, -1)) { return 20; }
+    if (!whole_is(rw_ceil(max), 0, rw_max())) { return 21; }
+    if (!whole_is(rw_ceil(rw_div(one, zero)), 1, 0)) { return 22; }
+    // Literal 0.3 is three tenths, not one third: manual pair only.
+    if (!rw_is(rw_mul(rw_make(3, 10), three), 0, 9, 10)) { return 23; }
+    if (!rw_is(rw_div(one, rw_make(-2, 3)), 0, -3, 2)) { return 24; }
+    if (!rw_is(rw_div(rw_make(-1, 3), rw_make(-2, 3)), 0, 1, 2)) { return 25; }
+    return 0;
+}
