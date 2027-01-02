@@ -1,0 +1,375 @@
+// Inert source-only copy/compare specimen; no parser or compiler integration.
+// Caller owns fresh bounded output lists and keeps the live AST in scope.
+@import("../../selfhost/ast.syl")
+@import("../../selfhost/lex.syl")
+
+// 0 malformed/mismatch; 1 copied/match; 2 bounded refusal.
+struct TSStamp {
+    node: *Node, left: *Node, right: *Node, tag: i32,
+    token: Token, n0: i32, n1: i32,
+}
+// No token/slice borrowed from the lexer or source survives in a saved row.
+struct TSRecord {
+    node: *Node, left: *Node, right: *Node, tag: i32, kind: Tk,
+    t0: i32, t1: i32, n0: i32, n1: i32, line: i32, col: i32,
+}
+struct TSHeader { status: i32, start: i32, bytes: i32, count: i32, root: *Node }
+
+fn ts_bad(status: i32) TSHeader {
+    return TSHeader{.status=status,.start=0,.bytes=0,.count=0,.root=null as *Node};
+}
+fn ts_record(e: TSStamp) TSRecord {
+    return TSRecord{.node=e.node,.left=e.left,.right=e.right,.tag=e.tag,
+        .kind=e.token.kind,.t0=e.token.byte_start,.t1=e.token.byte_end,
+        .n0=e.n0,.n1=e.n1,.line=e.token.line,.col=e.token.col};
+}
+fn ts_lengths(raw: i32, count: i32, start: i32) i32 {
+    if (raw<=0 || count<=0 || start<0) { return 0; }
+    if (raw>4096 || count>256) { return 2; }
+    if (start>2147483647-raw) { return 0; }
+    let width: i32=@sizeOf[TSRecord]();
+    let input_width: i32=@sizeOf[TSStamp]();
+    if (width<=0 || width>512 || input_width<=0 || input_width>512) { return 2; }
+    // All products are bounded before multiplication. This is per candidate,
+    // not the session-wide allocation gate of the separate provenance contract.
+    if (raw+count*width>32768) { return 2; }
+    return 1;
+}
+fn ts_span(r: TSRecord, start: i32, end: i32) bool {
+    return r.node!=null as *Node && r.line>0 && r.col>0 &&
+        r.n0>=start && r.n1>r.n0 && r.n1<=end &&
+        r.t0>=r.n0 && r.t1>r.t0 && r.t1<=r.n1;
+}
+fn ts_bytes_equal(a: @borrows []u8, b: @borrows []u8) bool {
+    if(a.len!=b.len || a.len<0 || a.len>4096){return false;}
+    if(a.len>0 && (_zag_slice_ptr(a)==null as *i8 || _zag_slice_ptr(b)==null as *i8)){
+        return false;
+    }
+    let i:i32=0;
+    while(i<a.len){if(a[i]!=b[i]){return false;} i=i+1;}
+    return true;
+}
+fn ts_payload(r: TSRecord, raw: @borrows []u8, start: i32) bool {
+    if(raw.len<=0 || raw.len>4096 || start<0 || start>2147483647-raw.len){return false;}
+    if (!ts_span(r,start,start+raw.len)) { return false; }
+    let text: []u8=raw[r.t0-start..r.t1-start];
+    switch(r.node.*) {
+        .ilit=>|x| {
+            return r.tag==1 && r.kind==Tk.Int && r.left==null as *Node &&
+                r.right==null as *Node && ts_bytes_equal(x.text,text);
+        }
+        .un=>|u| {
+            return r.tag==2 && r.kind==Tk.Op && ts_bytes_equal(u.op,"-") &&
+                ts_bytes_equal(u.op,text) && r.left==u.e && r.right==null as *Node;
+        }
+        .bin=>|b| {
+            return r.tag==3 && r.kind==Tk.Op &&
+                (ts_bytes_equal(b.op,"*") || ts_bytes_equal(b.op,"/")) &&
+                ts_bytes_equal(b.op,text) && r.left==b.l && r.right==b.r;
+        }
+        else=>{return false;}
+    }
+}
+// Postorder identity check follows only the actual live tree, not any
+// unvalidated saved pointer. Depth/visits are bounded before dereference.
+fn ts_input_walk(n: *Node, es: @borrows *ArrayList[TSStamp],
+                 pos: @borrows_mut *i32, visits: @borrows_mut *i32, depth: i32) i32 {
+    if (depth>64 || visits.*>=256) {return 2;}
+    if (n==null as *Node) {return 0;}
+    visits.*=visits.*+1;
+    switch(n.*) {
+        .ilit=>|_| {}
+        .un=>|u| {
+            let st:i32=ts_input_walk(u.e,es,pos,visits,depth+1);
+            if(st!=1){return st;}
+        }
+        .bin=>|b| {
+            let l:i32=ts_input_walk(b.l,es,pos,visits,depth+1);
+            if(l!=1){return l;}
+            let r:i32=ts_input_walk(b.r,es,pos,visits,depth+1);
+            if(r!=1){return r;}
+        }
+        else=>{return 0;}
+    }
+    if(pos.*>=es.*.len || es.*.data[pos.*].node!=n){return 0;}
+    pos.*=pos.*+1;
+    return 1;
+}
+fn ts_saved_walk(n: *Node, es: @borrows *ArrayList[TSRecord],
+                 pos: @borrows_mut *i32, visits: @borrows_mut *i32, depth: i32) i32 {
+    if(depth>64 || visits.*>=256){return 2;}
+    if(n==null as *Node){return 0;}
+    visits.*=visits.*+1;
+    switch(n.*) {
+        .ilit=>|_| {}
+        .un=>|u| {
+            let st:i32=ts_saved_walk(u.e,es,pos,visits,depth+1);
+            if(st!=1){return st;}
+        }
+        .bin=>|b| {
+            let l:i32=ts_saved_walk(b.l,es,pos,visits,depth+1);
+            if(l!=1){return l;}
+            let r:i32=ts_saved_walk(b.r,es,pos,visits,depth+1);
+            if(r!=1){return r;}
+        }
+        else=>{return 0;}
+    }
+    if(pos.*>=es.*.len || es.*.data[pos.*].node!=n){return 0;}
+    pos.*=pos.*+1;
+    return 1;
+}
+fn ts_preflight(raw: @borrows []u8, start: i32, root: *Node,
+                es: @borrows *ArrayList[TSStamp]) i32 {
+    if(es==null as *ArrayList[TSStamp]){return 0;}
+    let bound:i32=ts_lengths(raw.len,es.*.len,start);
+    if(bound!=1){return bound;}
+    if(_zag_slice_ptr(raw)==null as *i8 || es.*.data==null as *TSStamp ||
+       es.*.cap<es.*.len){return 0;}
+    let pos:i32=0; let visits:i32=0;
+    let shape:i32=ts_input_walk(root,es,&pos,&visits,0);
+    if(shape!=1){return shape;}
+    if(pos!=es.*.len){return 0;}
+    let i:i32=0;
+    while(i<pos){
+        let stamp:TSStamp=es.*.data[i];
+        let r:TSRecord=ts_record(stamp);
+        // No repeated node identity: bounded pairwise check for this specimen.
+        let j:i32=0;
+        while(j<i){if(es.*.data[j].node==r.node){return 0;} j=j+1;}
+        if(!ts_payload(r,raw,start)){return 0;}
+        if(!ts_bytes_equal(stamp.token.val,raw[r.t0-start..r.t1-start])){return 0;}
+        i=i+1;
+    }
+    return 1;
+}
+// Compare disjoint live address intervals without unchecked addition.
+// Lengths are checked small positive sizes by the caller.
+fn ts_disjoint(a: i64, an: i64, b: i64, bn: i64) bool {
+    if(a<=0 || b<=0 || an<=0 || bn<=0){return false;}
+    let max:i64=9223372036854775807;
+    if(an>max-a || bn>max-b){return false;}
+    if(a<=b){return b-a>=an;}
+    return a-b>=bn;
+}
+fn ts_copy(raw: @borrows []u8, start: i32, root: *Node,
+           es: @borrows *ArrayList[TSStamp],
+           bytes: @borrows_mut *ArrayList[u8],
+           saved: @borrows_mut *ArrayList[TSRecord]) TSHeader {
+    let st:i32=ts_preflight(raw,start,root,es);
+    if(st!=1){return ts_bad(st);}
+    if(bytes==null as *ArrayList[u8] || saved==null as *ArrayList[TSRecord]){
+        return ts_bad(0);
+    }
+    if(bytes.*.len!=0 || saved.*.len!=0){return ts_bad(0);}
+    // Exact caller capacity, checked before any write; push cannot grow.
+    if(bytes.*.cap!=raw.len || saved.*.cap!=es.*.len){return ts_bad(2);}
+    // Conservative signed address domain; out-of-domain addresses refuse.
+    let src:i64=_zag_slice_ptr(raw) as i64;
+    let events:i64=es.*.data as i64;
+    let out:i64=bytes.*.data as i64;
+    let out_events:i64=saved.*.data as i64;
+    let n:i64=raw.len as i64;
+    let en:i64=(es.*.len*@sizeOf[TSStamp]()) as i64;
+    let sn:i64=(saved.*.cap*@sizeOf[TSRecord]()) as i64;
+    if(!ts_disjoint(out,n,src,n) || !ts_disjoint(out,n,events,en) ||
+       !ts_disjoint(out_events,sn,src,n) || !ts_disjoint(out_events,sn,events,en) ||
+       !ts_disjoint(out,n,out_events,sn)){return ts_bad(0);}
+    // Caller guarantees live and unchanged inputs for this bounded synchronous
+    // copy. No allocations, growth, token borrows or output mutation on refusal.
+    let i:i32=0;
+    while(i<raw.len){push[u8](bytes,raw[i]); i=i+1;}
+    i=0;
+    while(i<es.*.len){push[TSRecord](saved,ts_record(es.*.data[i])); i=i+1;}
+    return TSHeader{.status=1,.start=start,.bytes=raw.len,.count=es.*.len,.root=root};
+}
+fn ts_match(h: TSHeader, raw: @borrows []u8, start: i32, root: *Node,
+            bytes: @borrows *ArrayList[u8], saved: @borrows *ArrayList[TSRecord]) i32 {
+    if(h.status!=1 || h.start!=start || h.root!=root ||
+       bytes==null as *ArrayList[u8] || saved==null as *ArrayList[TSRecord]){
+        return 0;
+    }
+    let bound:i32=ts_lengths(raw.len,saved.*.len,start);
+    if(bound!=1){return bound;}
+    if(h.bytes!=raw.len || h.bytes!=bytes.*.len || h.count!=saved.*.len ||
+       _zag_slice_ptr(raw)==null as *i8 || bytes.*.data==null as *u8 ||
+       saved.*.data==null as *TSRecord ||
+       bytes.*.cap!=bytes.*.len || saved.*.cap!=saved.*.len){return 0;}
+    let frozen:[]u8=bytes.*.data[0..bytes.*.len];
+    if(!ts_bytes_equal(frozen,raw)){return 0;}
+    let pos:i32=0; let visits:i32=0;
+    let order:i32=ts_saved_walk(root,saved,&pos,&visits,0);
+    if(order!=1){return order;}
+    if(pos!=saved.*.len){return 0;}
+    // Saved pointers are now known reachable in the live tree. Compare
+    // actual payload and ordered child identity against the owned raw copy.
+    let i:i32=0;
+    while(i<pos){
+        let j:i32=0;
+        while(j<i){if(saved.*.data[j].node==saved.*.data[i].node){return 0;} j=j+1;}
+        if(!ts_payload(saved.*.data[i],frozen,start)){return 0;}
+        i=i+1;
+    }
+    return 1;
+}
+fn ts_stamp(node:*Node,left:*Node,right:*Node,tag:i32,kind:Tk,
+            text:@retained_by_return []u8,
+            t0:i32,t1:i32,n0:i32,n1:i32) TSStamp {
+    return TSStamp{.node=node,.left=left,.right=right,.tag=tag,.n0=n0,.n1=n1,
+        .token=Token{.kind=kind,.val=text,.line=1,.col=t0+1,.byte_start=t0,.byte_end=t1}};
+}
+// Test-only shared-node graph: the live postorder matches every supplied
+// event, including the repeated child identity. The duplicate check, not
+// order or payload mismatch, must reject before either output list changes.
+fn ts_test_shared_child() i32 {
+    let leaf:Node=Node{.ilit=IntLit{.text="3"}};
+    let child:*Node=&leaf;
+    let parent:Node=Node{.bin=Bin{.op="*",.l=child,.r=child}};
+    let root:*Node=&parent;
+    let nil:*Node=null as *Node;
+    let raw:[]u8="3*3";
+    let es:ArrayList[TSStamp]=make[TSStamp](3);
+    push[TSStamp](&es,ts_stamp(child,nil,nil,1,Tk.Int,raw[0..1],0,1,0,1));
+    push[TSStamp](&es,ts_stamp(child,nil,nil,1,Tk.Int,raw[2..3],2,3,2,3));
+    push[TSStamp](&es,ts_stamp(root,child,child,3,Tk.Op,raw[1..2],1,2,0,3));
+
+    let pos:i32=0; let visits:i32=0;
+    let order:i32=ts_input_walk(root,&es,&pos,&visits,0);
+    let failure:i32=0;
+    if(order!=1 || pos!=3 || visits!=3){failure=19;}
+    let i:i32=0;
+    while(i<es.len && failure==0) {
+        let stamp:TSStamp=es.data[i];
+        let record:TSRecord=ts_record(stamp);
+        if(!ts_payload(record,raw,0) ||
+           !ts_bytes_equal(stamp.token.val,raw[record.t0..record.t1])){
+            failure=19;
+        }
+        i=i+1;
+    }
+    let bytes:ArrayList[u8]=make[u8](raw.len);
+    let saved:ArrayList[TSRecord]=make[TSRecord](es.len);
+    let st:i32=ts_preflight(raw,0,root,&es);
+    let rejected:TSHeader=ts_copy(raw,0,root,&es,&bytes,&saved);
+    if(failure==0 && (st!=0 || rejected.status!=0 ||
+       bytes.len!=0 || saved.len!=0)){failure=20;}
+    free[TSRecord](&saved); free[u8](&bytes); free[TSStamp](&es);
+    return failure;
+}
+
+// Test-only cycle on a live stack node. A valid snapshot is captured first,
+// then a child pointer is changed to the same live node. The depth guard
+// must refuse before another dereference at depth 65, not walk indefinitely.
+// Restore the original child and prove that the owned snapshot still matches.
+fn ts_test_depth_refusal() i32 {
+    let leaf:Node=Node{.ilit=IntLit{.text="1"}};
+    let child:*Node=&leaf;
+    let parent:Node=Node{.un=Un{.op="-",.e=child}};
+    let root:*Node=&parent;
+    let nil:*Node=null as *Node;
+    let raw:[]u8="-1";
+    let es:ArrayList[TSStamp]=make[TSStamp](2);
+    push[TSStamp](&es,ts_stamp(child,nil,nil,1,Tk.Int,raw[1..2],1,2,1,2));
+    push[TSStamp](&es,ts_stamp(root,child,nil,2,Tk.Op,raw[0..1],0,1,0,2));
+    let bytes:ArrayList[u8]=make[u8](raw.len);
+    let saved:ArrayList[TSRecord]=make[TSRecord](es.len);
+    let h:TSHeader=ts_copy(raw,0,root,&es,&bytes,&saved);
+    let failure:i32=0;
+    if(h.status!=1 || ts_match(h,raw,0,root,&bytes,&saved)!=1){failure=21;}
+    if(failure==0) {
+        root.*=Node{.un=Un{.op="-",.e=root}};
+        let pos:i32=0; let visits:i32=0;
+        let order:i32=ts_input_walk(root,&es,&pos,&visits,0);
+        let pre:i32=ts_preflight(raw,0,root,&es);
+        let saved_pos:i32=0; let saved_visits:i32=0;
+        let saved_order:i32=ts_saved_walk(root,&saved,&saved_pos,&saved_visits,0);
+        let matched:i32=ts_match(h,raw,0,root,&bytes,&saved);
+        if(order!=2 || visits!=65 || pos!=0 || pre!=2 ||
+           saved_order!=2 || saved_visits!=65 || saved_pos!=0 ||
+           matched!=2){failure=22;}
+        root.*=Node{.un=Un{.op="-",.e=child}};
+        if(failure==0 && ts_match(h,raw,0,root,&bytes,&saved)!=1){failure=23;}
+    }
+    free[TSRecord](&saved); free[u8](&bytes); free[TSStamp](&es);
+    return failure;
+}
+
+fn main() i32 {
+    // Actual AST union values; manually authored event witnesses, not real
+    // parser provenance. Stack nodes remain live for the entire fixture.
+    let na:Node=Node{.ilit=IntLit{.text="1"}};
+    let nb:Node=Node{.ilit=IntLit{.text="3"}};
+    let nc:Node=Node{.ilit=IntLit{.text="3"}};
+    let a:*Node=&na; let b:*Node=&nb; let c:*Node=&nc;
+    let nd:Node=Node{.bin=Bin{.op="/",.l=a,.r=b}};
+    let d:*Node=&nd;
+    let ne:Node=Node{.bin=Bin{.op="*",.l=d,.r=c}};
+    let e:*Node=&ne;
+    let source:[]u8="let q=1/3*3;";
+    if(ts_lengths(source.len,5,0)!=1){return 1;}
+    if(ts_lengths(4097,5,0)!=2 || ts_lengths(12,257,0)!=2 ||
+       ts_lengths(12,5,2147483640)!=0){return 2;}
+    let raw:ArrayList[u8]=make[u8](source.len);
+    let i:i32=0;
+    while(i<source.len){push[u8](&raw,source[i]); i=i+1;}
+    let es:ArrayList[TSStamp]=make[TSStamp](5);
+    let nil:*Node=null as *Node;
+    push[TSStamp](&es,ts_stamp(a,nil,nil,1,Tk.Int,raw.data[6..7],6,7,6,7));
+    push[TSStamp](&es,ts_stamp(b,nil,nil,1,Tk.Int,raw.data[8..9],8,9,8,9));
+    push[TSStamp](&es,ts_stamp(d,a,b,3,Tk.Op,raw.data[7..8],7,8,6,9));
+    push[TSStamp](&es,ts_stamp(c,nil,nil,1,Tk.Int,raw.data[10..11],10,11,10,11));
+    push[TSStamp](&es,ts_stamp(e,d,c,3,Tk.Op,raw.data[9..10],9,10,6,11));
+    let status:i32=ts_preflight(raw.data[0..raw.len],0,e,&es);
+    if(status!=1){free[TSStamp](&es);free[u8](&raw);return 3;}
+    let frozen:ArrayList[u8]=make[u8](raw.len);
+    let saved:ArrayList[TSRecord]=make[TSRecord](es.len);
+    let failure:i32=0;
+    // Wrong token source: reject before writing either destination.
+    es.data[2].token.byte_start=8;
+    let bad:TSHeader=ts_copy(raw.data[0..raw.len],0,e,&es,&frozen,&saved);
+    if(bad.status!=0 || frozen.len!=0 || saved.len!=0){failure=4;}
+    es.data[2].token.byte_start=7;
+    // Complete postorder root/identity mismatch is also refusal.
+    if(failure==0 && ts_preflight(raw.data[0..raw.len],0,d,&es)!=0){failure=5;}
+    es.data[1].node=a;
+    if(failure==0 && ts_preflight(raw.data[0..raw.len],0,e,&es)!=0){failure=6;}
+    es.data[1].node=b;
+    let short:ArrayList[TSRecord]=make[TSRecord](4);
+    let shortage:TSHeader=ts_copy(raw.data[0..raw.len],0,e,&es,&frozen,&short);
+    if(failure==0 && (shortage.status!=2 || frozen.len!=0 || short.len!=0)){failure=15;}
+    free[TSRecord](&short);
+    if(failure==0 && (!ts_disjoint(100,10,110,10) || ts_disjoint(100,10,109,10) ||
+       ts_disjoint(0,10,110,10))){failure=16;}
+    let h:TSHeader=ts_copy(raw.data[0..raw.len],0,e,&es,&frozen,&saved);
+    if(failure==0 && (h.status!=1 || frozen.len!=source.len || saved.len!=5)){failure=7;}
+    if(failure==0 && (saved.data[2].line!=1 || saved.data[2].col!=8)){failure=8;}
+    let repeated:TSHeader=ts_copy(raw.data[0..raw.len],0,e,&es,&frozen,&saved);
+    if(failure==0 && (repeated.status!=0 || frozen.len!=source.len || saved.len!=5)){
+        failure=17;
+    }
+    // Changing source event metadata cannot mutate independently copied rows.
+    es.data[2].token.line=99;
+    if(failure==0 && saved.data[2].line!=1){failure=18;}
+    // Lexer-event backing destroyed. The owned snapshot retains scalar
+    // metadata and source bytes, not the input Token or its text slice.
+    free[TSStamp](&es);
+    if(failure==0 && ts_match(h,raw.data[0..raw.len],0,e,&frozen,&saved)!=1){failure=9;}
+    raw.data[4]='x';
+    if(failure==0 && (frozen.data[4]!='q' ||
+       ts_match(h,raw.data[0..raw.len],0,e,&frozen,&saved)!=0)){failure=10;}
+    raw.data[4]='q';
+    d.*=Node{.bin=Bin{.op="*",.l=a,.r=b}};
+    if(failure==0 && ts_match(h,raw.data[0..raw.len],0,e,&frozen,&saved)!=0){failure=11;}
+    d.*=Node{.bin=Bin{.op="/",.l=a,.r=b}};
+    // Equal-spelling child pointers nevertheless cannot be swapped.
+    d.*=Node{.bin=Bin{.op="/",.l=a,.r=c}};
+    e.*=Node{.bin=Bin{.op="*",.l=d,.r=b}};
+    if(failure==0 && ts_match(h,raw.data[0..raw.len],0,e,&frozen,&saved)!=0){failure=12;}
+    d.*=Node{.bin=Bin{.op="/",.l=a,.r=b}};
+    e.*=Node{.bin=Bin{.op="*",.l=d,.r=c}};
+    if(failure==0 && ts_match(h,raw.data[0..raw.len],1,e,&frozen,&saved)!=0){failure=13;}
+    if(failure==0 && ts_match(h,raw.data[0..raw.len],0,e,&frozen,&saved)!=1){failure=14;}
+    free[TSRecord](&saved); free[u8](&frozen); free[u8](&raw);
+    if(failure==0){failure=ts_test_shared_child();}
+    if(failure==0){failure=ts_test_depth_refusal();}
+    return failure;
+}
